@@ -610,22 +610,11 @@ class SyncService implements SpacesHost {
     }
   }
 
-  /// The second step as data. A Compatible account's enrolment ([enrolling]) is answered by an authenticator code only, the one
-  /// `twoFactorCode` its last message takes, so no other method is offered for it.
-  Map<String, Object?> _secondStepOfKemlock(KmSecondStep step, {bool enrolling = false}) => {
-    'step': 'second',
-    // The account's recovery code is taken whatever methods it has, so it is always there, but for an enrolment
-    'methods': enrolling
-        ? [if (step.methods.contains('totp')) 'authenticator']
-        : [for (final method in step.methods) ?_secondMethods[method], 'recoveryCode'],
-    'unsupported': [
-      for (final method in step.methods)
-        if (!(enrolling ? method == 'totp' : _secondMethods.containsKey(method))) method,
-      ...step.unsupported,
-    ],
-  };
+  Map<String, Object?> _secondStepOfKemlock(KmSecondStep step, {bool enrolling = false}) => kmSecondStepView(step, enrolling: enrolling);
 
-  static const _secondMethods = {'totp': 'authenticator', 'email': 'email', 'webauthn': 'securityKey', 'recovery': 'recoveryCode'};
+  static const _enrolMethods = kmEnrolMethods;
+
+  static const _secondMethods = kmSecondMethods;
 
   /// An account that signed in and doesn't open yet: an approval from another device, the five words of which both show, or
   /// the master password.
@@ -665,15 +654,15 @@ class SyncService implements SpacesHost {
         final method = _secondMethods.entries.where((entry) => entry.value == answer['method']).firstOrNull?.key;
         if (method == null) throw const CoreFailure(CoreFailure.invalid, 'a second step the server does not offer here');
         final code = (answer['code'] as String? ?? '').trim();
-        // A Compatible account's enrolment takes an authenticator code and nothing else
-        if (pending.signIn.enrolling && method != 'totp') {
-          throw const CoreFailure(CoreFailure.invalid, 'this sign-in is answered by an authenticator code only');
+        // A Compatible account's enrolment takes an authenticator code or the recovery code, and nothing else
+        if (pending.signIn.enrolling && !_enrolMethods.contains(method)) {
+          throw const CoreFailure(CoreFailure.invalid, 'this sign-in is answered by an authenticator code or the recovery code only');
         }
         if (method == 'webauthn') return _answerSecurityKey(pending);
         if (method == 'email' && code.isEmpty) {
           // Asking for the code: the server mails it, and the step is the same
           await pending.signIn.sendEmailCode();
-          return _secondStepOfKemlock(pending.second!);
+          return _secondStepOfKemlock(pending.second!, enrolling: pending.signIn.enrolling);
         }
         return _afterKemlock(pending, await pending.signIn.secondStep(method, code));
       case 'recoveryKit':
@@ -1456,4 +1445,28 @@ class CoreDataAccess {
     final words = wordList;
     return words != null && words.length == effWordCount ? words : null;
   }
+}
+
+/// The names the pages give the Kemlock Server second steps.
+const kmSecondMethods = {'totp': 'authenticator', 'email': 'email', 'webauthn': 'securityKey', 'recovery': 'recoveryCode'};
+
+/// What a Compatible account's enrolment takes in its `twoFactorCode`: an authenticator code or the recovery code.
+const kmEnrolMethods = {'totp', 'recovery'};
+
+/// The second step as data. The core lists the account's recovery code last, whatever methods it has. A Compatible account's
+/// enrolment ([enrolling]) offers only what its last message takes ([kmEnrolMethods]); the rest are named as unsupported.
+Map<String, Object?> kmSecondStepView(KmSecondStep step, {bool enrolling = false}) {
+  bool offered(String method) => enrolling ? kmEnrolMethods.contains(method) : kmSecondMethods.containsKey(method);
+  return {
+    'step': 'second',
+    'methods': <String>{
+      for (final method in step.methods)
+        if (offered(method)) kmSecondMethods[method]!,
+    }.toList(),
+    'unsupported': <String>{
+      for (final method in step.methods)
+        if (!offered(method)) method,
+      ...step.unsupported,
+    }.toList(),
+  };
 }

@@ -117,6 +117,8 @@ export function SendPage(props: { id: string; vault: Vault; onBack: () => void }
   const [asking, setAsking] = useState(false)
   const [showText, setShowText] = useState(false)
   const [busy, setBusy] = useState(false)
+  // The switch shows what was asked at once, not the Send's state until the server answers, so it doesn't spring back
+  const [onAsked, setOnAsked] = useState<boolean | undefined>(undefined)
   const result = loaded.value
 
   if (result === undefined || !result.ok) {
@@ -165,6 +167,7 @@ export function SendPage(props: { id: string; vault: Vault; onBack: () => void }
     } catch (failure) {
       say(errorMessage(failure))
     } finally {
+      setOnAsked(undefined)
       setBusy(false)
     }
   }
@@ -278,11 +281,14 @@ export function SendPage(props: { id: string; vault: Vault; onBack: () => void }
             )}
             <Group>
               <Switch
-                checked={!send.disabled}
+                checked={onAsked ?? !send.disabled}
                 label={t('sends_on')}
                 detail={t('sends_onHint')}
                 disabled={busy}
-                onChange={(on) => void update({ disabled: !on })}
+                onChange={(on) => {
+                  setOnAsked(on)
+                  void update({ disabled: !on })
+                }}
               />
             </Group>
             <p class="muted">{t('sends_linkWarning')}</p>

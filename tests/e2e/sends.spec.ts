@@ -4,7 +4,7 @@
 //   KEMLOCK_SERVER_URL=https://kemlock.example KEMLOCK_SERVER_EMAIL=me@example.com \
 //   KEMLOCK_SERVER_PASSWORD='master password' npm run test:e2e -- sends
 import { expect, test, type Kemlock } from './kemlock'
-import { totp } from './otp'
+import { freshTotp } from './otp'
 
 const server = process.env.KEMLOCK_SERVER_URL ?? ''
 const email = process.env.KEMLOCK_SERVER_EMAIL ?? ''
@@ -87,7 +87,7 @@ test.describe('Sends on Kemlock Server', () => {
             answer: {
               step: 'second',
               method: 'authenticator',
-              code: totp(totpSecret!),
+              code: await freshTotp(totpSecret!),
               remember: false,
             },
           })

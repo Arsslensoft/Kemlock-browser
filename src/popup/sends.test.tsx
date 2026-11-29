@@ -192,6 +192,28 @@ describe('a Send’s page', () => {
     })
   })
 
+  it('shows the switch off as soon as it is turned off, while the server answers', async () => {
+    withSends(available())
+    let answer: (value: SendResult<null>) => void = () => undefined
+    background.set({
+      sendUpdate: (() => new Promise<SendResult<null>>((resolve) => (answer = resolve))) as never,
+    })
+    const root = await openSend()
+    await toggle(switchOf(root, 'On'), false)
+    expect(switchOf(root, 'On')?.checked).toBe(false)
+    answer(ok(null))
+  })
+
+  it('springs back on when the server refuses to turn it off', async () => {
+    withSends(available())
+    background.set({
+      sendUpdate: (() => ({ ok: false, problem: 'unavailable' })) as never,
+    })
+    const root = await openSend()
+    await toggle(switchOf(root, 'On'), false)
+    await vi.waitFor(() => expect(switchOf(root, 'On')?.checked).toBe(true))
+  })
+
   it('asks before deleting, then deletes and goes back to the list', async () => {
     withSends(available())
     const root = await openSend()
