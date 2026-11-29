@@ -4,7 +4,7 @@
 // should have no other trusted device, so that its key opens with the master password. Making an account is tried only with
 // KEMLOCK_SERVER_REGISTER=1, against a server whose sign-ups are open.
 import { expect, test, type Kemlock } from './kemlock'
-import { totp } from './otp'
+import { freshTotp } from './otp'
 import { control, passwordBoxes } from './ui'
 
 const server = process.env.KEMLOCK_SERVER_URL ?? ''
@@ -22,7 +22,7 @@ async function signIn(kemlock: Kemlock): Promise<void> {
           answer: {
             step: 'second',
             method: 'authenticator',
-            code: totp(totpSecret!),
+            code: await freshTotp(totpSecret!),
             remember: false,
           },
         })

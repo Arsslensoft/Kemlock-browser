@@ -26,7 +26,7 @@ import {
   saveButton,
 } from './item-ui'
 import { expect, PASSWORD, test, type Kemlock } from './kemlock'
-import { totp } from './otp'
+import { freshTotp } from './otp'
 import { allowAccess, control, enterAddress, pickPlace, setBrowserPassword } from './ui'
 
 const server = process.env.KEMLOCK_SERVER_URL ?? ''
@@ -45,7 +45,7 @@ async function signIn(kemlock: Kemlock): Promise<void> {
           answer: {
             step: 'second',
             method: 'authenticator',
-            code: totp(totpSecret!),
+            code: await freshTotp(totpSecret!),
             remember: false,
           },
         })
@@ -118,9 +118,9 @@ test.describe('Kemlock Server', () => {
 
     // Unlocked again with the browser's own password, the popup says where it syncs
     expect((await kemlock.call('unlock', { password: PASSWORD })).ok).toBe(true)
+    // The popup's footer names where the vault syncs, and that it did
     const popup = await kemlock.popup()
-    const host = new URL(server).host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    await expect(popup.getByText(new RegExp(host, 'i')).first()).toBeVisible()
+    await expect(popup.getByRole('contentinfo')).toContainText(/Kemlock Server · synced/)
   })
 
   test('the codes and logins of the account are listed', async ({ kemlock }) => {

@@ -2,7 +2,17 @@
 // (RFC 4226 and 6238) and the app's sync files (AES-256-GCM, keyed by scrypt of the sync
 // passphrase), so a test can seed a WebDAV folder as the phone would and open what the browser
 // wrote back.
-import { createCipheriv, createDecipheriv, createHmac, randomBytes, scryptSync } from 'node:crypto'
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  randomBytes,
+  scryptSync,
+} from 'node:crypto'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 
@@ -26,6 +36,34 @@ export function hotp(secret: string, counter: number, digits = 6, algorithm = 's
 
 export function totp(secret: string, at = Date.now(), period = 30, digits = 6): string {
   return hotp(secret, Math.floor(at / 1000 / period), digits)
+}
+
+/**
+ * Where the last time step a sign-in answered with is kept, per secret. A server takes each code once, and Playwright starts a new
+ * worker after a failed test, so the record lives in a file rather than in memory.
+ */
+function usedStepFile(secret: string): string {
+  return join(
+    tmpdir(),
+    `kemlock-e2e-totp-${createHash('sha256').update(secret).digest('hex').slice(0, 16)}`,
+  )
+}
+
+/**
+ * A code of a time step no earlier sign-in used: it waits for the next step when the current one was answered already, as the
+ * server refuses a code it has seen (each is good once).
+ */
+export async function freshTotp(secret: string, period = 30): Promise<string> {
+  const file = usedStepFile(secret)
+  for (;;) {
+    const step = Math.floor(Date.now() / 1000 / period)
+    const used = existsSync(file) ? Number(readFileSync(file, 'utf8')) : -1
+    if (step > used) {
+      writeFileSync(file, String(step))
+      return totp(secret)
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+  }
 }
 
 /** The codes valid around `at`: a code that ticked over while a test ran is still right. */
