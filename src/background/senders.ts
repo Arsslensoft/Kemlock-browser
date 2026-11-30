@@ -58,7 +58,7 @@ export interface PageSender {
 
 export type Sender = ContentSender | PageSender
 
-const extensionSchemes = new Set(['chrome-extension:', 'moz-extension:'])
+const extensionSchemes = new Set(['chrome-extension:', 'moz-extension:', 'safari-web-extension:'])
 
 /**
  * An address's origin. The URL standard gives "null" for schemes it
@@ -66,7 +66,9 @@ const extensionSchemes = new Set(['chrome-extension:', 'moz-extension:'])
  * scheme's, so an extension address's is built from its scheme and host.
  */
 export function originOf(url: URL): string {
-  return extensionSchemes.has(url.protocol) ? `${url.protocol}//${url.host}` : url.origin
+  return extensionSchemes.has(url.protocol) && url.host !== ''
+    ? `${url.protocol}//${url.host}`
+    : url.origin
 }
 
 /**
@@ -92,7 +94,7 @@ export function identifySender(
     return null
   }
   const origin = originOf(url)
-  if (self.origins.includes(origin)) {
+  if (origin !== 'null' && self.origins.includes(origin)) {
     if (sender.origin !== undefined && sender.origin !== origin) return null
     const page = pages[url.pathname]
     if (page === undefined) return null

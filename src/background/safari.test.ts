@@ -171,4 +171,50 @@ describe('the whole background with what Safari lacks taken away', () => {
     expect((await woken.core.state()).unlocked).toBe(true)
     woken.done()
   })
+
+  it('writes no plaintext secrets or tokens to storage.session on Safari (KB-8)', async () => {
+    asSafari()
+    const h = await harness({ mock, unlocked: true })
+    const url = 'https://accounts.orbit-cloud.com/sign-in'
+    await report(h, url, [
+      { id: 'u', kind: 'username' },
+      { id: 'p', kind: 'password' },
+    ])
+    const sender = {
+      id: 'kemlockid',
+      url,
+      origin: 'https://accounts.orbit-cloud.com',
+      tab: { id: 7 } as chrome.tabs.Tab,
+      frameId: 0,
+    }
+    await h.ok({ kind: 'openMenu', fieldId: 'u' }, sender)
+    await h.ok({ kind: 'sent', username: 'sam', password: 'SafariSecretPassword!' }, sender)
+    await h.ok({ kind: 'copy', what: 'backupCode', id: 'orbit' }, popup)
+    Object.assign(h.core, { addRecentPassword: undefined, recentPasswords: undefined })
+    const { token } = await h.ok<{ token: string }>({ kind: 'openMenu', fieldId: 'p' }, sender)
+    await h.ok(
+      {
+        kind: 'fill',
+        tabId: 7,
+        frameId: 0,
+        fieldId: 'p',
+        newPassword: 'SafariGeneratedPass99!',
+        token,
+      },
+      {
+        id: 'kemlockid',
+        url: 'chrome-extension://kemlockid/src/menu/index.html',
+        tab: { id: 7 } as chrome.tabs.Tab,
+        frameId: 9,
+      },
+    )
+    const dumped = JSON.stringify([...mock.session.entries()])
+    expect(dumped).not.toContain('SafariSecretPassword!')
+    expect(dumped).not.toContain('SafariGeneratedPass99!')
+    expect(mock.session.has('kemlock_tabs')).toBe(false)
+    expect(mock.session.has('kemlock_backup_used')).toBe(false)
+    expect(mock.session.has('kemlock_recent')).toBe(false)
+    expect(mock.session.has('kemlock.sessionKey')).toBe(false)
+    h.done()
+  })
 })

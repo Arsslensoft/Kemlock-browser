@@ -125,49 +125,76 @@ interface Copied {
   due: number
   /** What the backend answered the write: a later clear is of the clipboard only if it is still as it left it. */
   token?: number
+  /** Transient clear failures seen so far; stops retrying once exhausted (e.g. unreadable fallback backend). */
+  retries?: number
 }
 
+const maxClearRetries = 5
+const retryTimerMs = 5_000
+const minAlarmMs = 30_000
+
 export class ClipboardManager {
+  private chain: Promise<unknown> = Promise.resolve()
+
   constructor(
     private readonly backend: ClipboardBackend,
     private readonly now: () => number = () => Date.now(),
   ) {}
 
+  private serial<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.chain.then(work, work)
+    this.chain = next.catch(() => undefined)
+    return next
+  }
+
   /**
    * Copies, and clears after `seconds` if nothing else was copied meanwhile. Only a digest of the
    * value (and the write's token, where the backend gives one) is kept, in memory-only session storage, to compare with later.
    */
-  async copy(value: string, seconds: number): Promise<void> {
-    const token = await this.backend.write(value, seconds)
-    const due = this.now() + seconds * 1000
-    await chrome.storage.session.set({
-      [recordKey]: {
-        digest: await digest(value),
-        due,
-        ...(typeof token === 'number' ? { token } : {}),
-      } satisfies Copied,
+  copy(value: string, seconds: number): Promise<void> {
+    return this.serial(async () => {
+      const token = await this.backend.write(value, seconds)
+      const due = this.now() + seconds * 1000
+      await chrome.storage.session.set({
+        [recordKey]: {
+          digest: await digest(value),
+          due,
+          ...(typeof token === 'number' ? { token } : {}),
+        } satisfies Copied,
+      })
+      // A timer for the short delays, since an MV3 alarm may be clamped to >=30s if the worker suspends;
+      // the alarm is the fallback when the worker has been stopped meanwhile.
+      setTimeout(() => void this.clear(), Math.max(0, seconds * 1000))
+      await chrome.alarms.create(clipboardAlarm, { when: due })
     })
-    // A timer for the short delays, since an alarm is never sooner than half a minute; the alarm
-    // is for when the worker has been stopped meanwhile.
-    setTimeout(() => void this.clear(), seconds * 1000)
-    await chrome.alarms.create(clipboardAlarm, { when: due })
   }
 
   /** Empties the clipboard if it still holds what was copied last, and it is time. */
-  async clear(): Promise<void> {
-    const stored = (await chrome.storage.session.get(recordKey))[recordKey] as Copied | undefined
-    if (stored === undefined || this.now() < stored.due - 500) return
-    await chrome.storage.session.remove(recordKey)
-    await chrome.alarms.clear(clipboardAlarm)
-    try {
-      // A backend that can't read (Safari's) clears by the token it gave: the clipboard's own count of changes
-      if (stored.token !== undefined && this.backend.clearIfUnchanged !== undefined)
-        await this.backend.clearIfUnchanged(stored.token)
-      else if ((await digest(await this.backend.read())) === stored.digest)
-        await this.backend.write('')
-    } catch {
-      // The clipboard can't be read or cleared (no focus, no permission): it is left as it is
-    }
+  clear(): Promise<void> {
+    return this.serial(async () => {
+      const stored = (await chrome.storage.session.get(recordKey))[recordKey] as Copied | undefined
+      if (stored === undefined || this.now() < stored.due - 500) return
+      try {
+        // A backend that can't read (Safari's) clears by the token it gave: the clipboard's own count of changes
+        if (stored.token !== undefined && this.backend.clearIfUnchanged !== undefined)
+          await this.backend.clearIfUnchanged(stored.token)
+        else if ((await digest(await this.backend.read())) === stored.digest)
+          await this.backend.write('')
+        // Only remove the record once the check/clear succeeded so transient errors can retry
+        await chrome.storage.session.remove(recordKey)
+        await chrome.alarms.clear(clipboardAlarm)
+      } catch {
+        const retries = (stored.retries ?? 0) + 1
+        if (retries >= maxClearRetries) {
+          await chrome.storage.session.remove(recordKey)
+          await chrome.alarms.clear(clipboardAlarm)
+          return
+        }
+        await chrome.storage.session.set({ [recordKey]: { ...stored, retries } satisfies Copied })
+        setTimeout(() => void this.clear(), retryTimerMs)
+        await chrome.alarms.create(clipboardAlarm, { when: this.now() + minAlarmMs })
+      }
+    })
   }
 
   async alarm(name: string): Promise<void> {

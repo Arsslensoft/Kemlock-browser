@@ -5,8 +5,9 @@
 // (the sign-in flow of SSO, the page that asks a passkey) and the key that seals the open vault's keys for `storage.session`.
 import { adaptCore, KemlockError, open, type CoreBridge } from './bridge'
 import { compile, compileStreaming, type CompiledApp } from './loader'
+import { newSessionSealKey, sessionSealKeyName } from './session-key'
 import type { CoreApi } from '../../shared/api'
-import { detect } from '../../shared/capabilities'
+import { detect, limitSessionToTrusted } from '../../shared/capabilities'
 
 /** What the background lets the core ask of the browser. Each is optional: without one, the way it serves is not offered. */
 export interface CoreHooks {
@@ -23,20 +24,17 @@ export interface CoreHooks {
   redirectUrl?: string
 }
 
-const sessionKeyName = 'kemlock.sessionKey'
-
-function base64(bytes: Uint8Array): string {
-  let text = ''
-  for (const byte of bytes) text += String.fromCharCode(byte)
-  return btoa(text)
-}
-
-/** The key the core seals the open vault's keys with: random for the browser session, kept in `storage.session`. */
+/**
+ * The key the core seals the open vault's keys with: random for the browser session, kept in
+ * `storage.session` ONLY when `limitSessionToTrusted()` succeeds (never on Safari).
+ */
 async function sessionKey(): Promise<string> {
-  const held = (await chrome.storage.session.get(sessionKeyName))[sessionKeyName]
+  const trusted = await limitSessionToTrusted()
+  if (!trusted) return newSessionSealKey()
+  const held = (await chrome.storage.session.get(sessionSealKeyName))[sessionSealKeyName]
   if (typeof held === 'string' && held.length > 0) return held
-  const made = base64(crypto.getRandomValues(new Uint8Array(32)))
-  await chrome.storage.session.set({ [sessionKeyName]: made })
+  const made = newSessionSealKey()
+  await chrome.storage.session.set({ [sessionSealKeyName]: made })
   return made
 }
 
