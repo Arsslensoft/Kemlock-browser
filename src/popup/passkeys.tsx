@@ -135,9 +135,28 @@ export function LoginPasskeys(props: { passkeys: PasskeyView[]; onOpen: (id: str
   )
 }
 
-/** Opens the passkey's site in a tab: its relying party's own address, for a person to sign in there. */
+/** Opens the passkey's site in a tab: its relying party's own https address, validated as a bare host with no path/userinfo/port. */
 export function openSite(rpId: string): void {
-  void chrome.tabs.create({ url: `https://${rpId}/` })
+  const host = rpId.trim()
+  if (host === '' || /[\s/?#@:\\]/.test(host)) return
+  let url: URL
+  try {
+    url = new URL(`https://${host}/`)
+  } catch {
+    return
+  }
+  if (
+    url.protocol !== 'https:' ||
+    url.hostname === '' ||
+    url.username !== '' ||
+    url.password !== '' ||
+    url.port !== '' ||
+    url.pathname !== '/' ||
+    url.search !== '' ||
+    url.hash !== ''
+  )
+    return
+  void chrome.tabs.create({ url: url.href })
 }
 
 /** A passkey's page: what it is for and when it was made, the way to its site and its login, and Delete. */
