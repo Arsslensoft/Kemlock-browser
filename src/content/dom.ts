@@ -121,6 +121,7 @@ export function readFields(
   doc: Document,
   nameOf: (input: HTMLInputElement) => string,
   geometry: Geometry = pageGeometry(doc),
+  visible: (input: Element, geometry: Geometry) => boolean = isVisible,
 ): FieldDescription[] {
   const focused = focusedElement(doc)
   return inputsOf(doc).map((input) => {
@@ -139,7 +140,7 @@ export function readFields(
       ...(maxLength > 0 ? { maxLength } : {}),
       words: wordsOf(input),
       ...(rules !== null ? { passwordRules: rules } : {}),
-      visible: isVisible(input, geometry),
+      visible: visible(input, geometry),
       focused: input === focused,
     }
   })
