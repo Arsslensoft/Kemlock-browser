@@ -4,6 +4,7 @@
 // written back as it was (a field nobody edited, a link or an entry it can't read, the keys of a later version).
 import 'dart:convert';
 
+import 'package:kemlock_core/core/website_rules.dart' show patternRefusal;
 import 'package:kemlock_core/core/websites.dart';
 import 'package:kemlock_core/crypto/account/encoding.dart' show Owner;
 import 'package:kemlock_core/features/sync/kemlock/km_kinds.dart' show itemKindOf;
@@ -215,11 +216,7 @@ void _checkWebsite(String text) {
 /// stays as typed), the address for starts-with and exact, the pattern for a regular expression, which must compile.
 String _ruleUri(String text, String name) {
   if (name == 'regex') {
-    try {
-      RegExp(text);
-    } on FormatException {
-      throw _invalid('a regular expression does not compile');
-    }
+    if (patternRefusal(text) != null) throw _invalid('a regular expression does not compile');
     return text;
   }
   _checkWebsite(text);

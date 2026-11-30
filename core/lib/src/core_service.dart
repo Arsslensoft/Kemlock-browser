@@ -90,6 +90,7 @@ class CoreService {
     'removeVault',
     'exportSession',
     'restoreSession',
+    'setSessionKey',
     'codes',
     'liveCodes',
     'nextHotp',
@@ -378,6 +379,9 @@ class CoreService {
         final restored = await vault.restoreSession(_string(args, 0));
         if (restored) await _opened();
         return restored;
+      case 'setSessionKey':
+        vault.setSessionKey(_string(args, 0));
+        return null;
       case 'codes':
         return vault.codes();
       case 'liveCodes':

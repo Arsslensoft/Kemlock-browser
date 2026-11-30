@@ -10,7 +10,7 @@ import 'package:kemlock_core/core/storage/key_value_store.dart';
 import 'package:kemlock_core/core/websites.dart';
 import 'package:kemlock_core/crypto/account/encoding.dart' show Owner;
 import 'package:kemlock_core/crypto/aes_gcm.dart';
-import 'package:kemlock_core/crypto/bytes.dart' show b64;
+import 'package:kemlock_core/crypto/bytes.dart' show b64, unb64;
 import 'package:kemlock_core/features/accounts/otp.dart';
 import 'package:kemlock_core/features/accounts/otpauth.dart';
 import 'package:kemlock_core/features/accounts/service_names.dart';
@@ -242,28 +242,28 @@ class VaultService {
     return true;
   }
 
+  void _guardList<T extends VaultEntry<T>>(List<T> after, List<T> before) {
+    final kept = <String, String>{for (final e in after) e.id: canonical(e.toJson()).toString()};
+    for (final e in before) {
+      if (kept[e.id] != canonical(e.toJson()).toString()) editGuard?.call(e.spaceId, e.id);
+    }
+  }
+
   /// Checks that [next] changes or removes no entry of a space the verified chain doesn't let this account edit (docs/plans/add-spaces.md),
   /// as the single-entry saves do, before anything is written. What it adds is not checked: an added entry is the vault's own.
   void _guardChanges(Lists next) {
     final now = _lists;
-    void guard<T extends VaultEntry<T>>(List<T> after, List<T> before) {
-      final kept = <String, String>{for (final e in after) e.id: canonical(e.toJson()).toString()};
-      for (final e in before) {
-        if (kept[e.id] != canonical(e.toJson()).toString()) editGuard?.call(e.spaceId, e.id);
-      }
-    }
-
-    guard(next.accounts, now.accounts);
-    guard(next.backupServices, now.backupServices);
-    guard(next.keys, now.keys);
-    guard(next.notes, now.notes);
-    guard(next.passkeys, now.passkeys);
-    guard(next.keyAccounts, now.keyAccounts);
-    guard(next.contacts, now.contacts);
-    guard(next.logins, now.logins);
-    guard(next.cards, now.cards);
-    guard(next.identities, now.identities);
-    guard(next.files, now.files);
+    _guardList(next.accounts, now.accounts);
+    _guardList(next.backupServices, now.backupServices);
+    _guardList(next.keys, now.keys);
+    _guardList(next.notes, now.notes);
+    _guardList(next.passkeys, now.passkeys);
+    _guardList(next.keyAccounts, now.keyAccounts);
+    _guardList(next.contacts, now.contacts);
+    _guardList(next.logins, now.logins);
+    _guardList(next.cards, now.cards);
+    _guardList(next.identities, now.identities);
+    _guardList(next.files, now.files);
   }
 
   /// [next], a change made to [now] (the lists the write holds, so this runs inside a builder), with every entry [_guardChanges] would
@@ -577,6 +577,18 @@ class VaultService {
     );
   }
 
+  /// Replaces the 32-byte key that seals `exportSession`, zeroing the prior key bytes.
+  void setSessionKey(String encoded) {
+    final Uint8List decoded;
+    try {
+      decoded = unb64(encoded);
+    } on FormatException {
+      throw const CoreFailure(CoreFailure.invalid, 'session key must be base64');
+    }
+    if (decoded.length != 32) throw const CoreFailure(CoreFailure.invalid, 'session key must be 32 bytes');
+    platform.setSessionKey(decoded);
+  }
+
   /// Opens the vault again from what [exportSession] gave; false when it doesn't open (another browser session's).
   Future<bool> restoreSession(String blob) async {
     final sealed = await unsealSession(platform.sessionKey, blob);
@@ -630,7 +642,9 @@ class VaultService {
   /// [saveKeys] with the new list worked out by [build] from the keys the vault holds when the write has the lock.
   Future<void> updateKeys(List<VaultKey> Function(List<VaultKey> held) build) => _locked(() async {
     final session = requireSession();
-    final stamped = stampChanged(build(_lists.keys), _lists.keys, now: nowMs);
+    final next = build(_lists.keys);
+    _guardList(next, _lists.keys);
+    final stamped = stampChanged(next, _lists.keys, now: nowMs);
     await vault.saveKeys(stamped, session);
     if (identical(_session, session)) _changed(_with(keys: stamped));
     await store.flush();
@@ -642,7 +656,9 @@ class VaultService {
   /// [saveContacts] with the new list worked out by [build], as [updateKeys] does.
   Future<void> updateContacts(List<Contact> Function(List<Contact> held) build) => _locked(() async {
     final session = requireSession();
-    final stamped = stampChanged(build(_lists.contacts), _lists.contacts, now: nowMs);
+    final next = build(_lists.contacts);
+    _guardList(next, _lists.contacts);
+    final stamped = stampChanged(next, _lists.contacts, now: nowMs);
     await vault.saveContacts(stamped, session);
     if (identical(_session, session)) _changed(_with(contacts: stamped));
     await store.flush();
@@ -650,7 +666,9 @@ class VaultService {
 
   Future<void> _saveAccounts(List<OtpAccount> Function(List<OtpAccount> held) build) => _locked(() async {
     final session = requireSession();
-    final stamped = stampChanged(build(_lists.accounts), _lists.accounts, now: nowMs);
+    final next = build(_lists.accounts);
+    _guardList(next, _lists.accounts);
+    final stamped = stampChanged(next, _lists.accounts, now: nowMs);
     await vault.saveAccounts(stamped, session);
     if (identical(_session, session)) _changed(_with(accounts: stamped));
     await store.flush();
@@ -658,7 +676,9 @@ class VaultService {
 
   Future<void> _saveServices(List<BackupService> Function(List<BackupService> held) build) => _locked(() async {
     final session = requireSession();
-    final stamped = stampChanged(build(_lists.backupServices), _lists.backupServices, now: nowMs);
+    final next = build(_lists.backupServices);
+    _guardList(next, _lists.backupServices);
+    final stamped = stampChanged(next, _lists.backupServices, now: nowMs);
     await vault.saveBackupServices(stamped, session);
     if (identical(_session, session)) _changed(_with(backupServices: stamped));
     await store.flush();

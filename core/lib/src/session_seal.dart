@@ -28,16 +28,21 @@ Future<String> sealSession(Uint8List key, SealedSession session) async {
   final plain = utf8.encode(
     jsonEncode({'v': _version, 'vault': session.vault, 'sk': b64(session.secretKey), 'authenticated': session.authenticated}),
   );
-  final sealed = await aesGcmEncrypt(key, plain);
-  return b64(concatBytes([sealed.nonce, sealed.ct]));
+  try {
+    final sealed = await aesGcmEncrypt(key, plain);
+    return b64(concatBytes([sealed.nonce, sealed.ct]));
+  } finally {
+    plain.fillRange(0, plain.length, 0);
+  }
 }
 
 /// What [blob] holds, or null when it doesn't open under [key]: another browser session's, a changed one, or not one at all.
 Future<SealedSession?> unsealSession(Uint8List key, String blob) async {
+  Uint8List? plain;
   try {
     final bytes = unb64(blob);
     if (bytes.length < 12 + 16) return null;
-    final plain = await aesGcmDecrypt(key, bytes.sublist(0, 12), bytes.sublist(12));
+    plain = await aesGcmDecrypt(key, bytes.sublist(0, 12), bytes.sublist(12));
     final json = jsonDecode(utf8.decode(plain));
     if (json is! Map<String, Object?> || json['v'] != _version) return null;
     final vault = json['vault'];
@@ -48,5 +53,7 @@ Future<SealedSession?> unsealSession(Uint8List key, String blob) async {
     return null;
   } on FormatException {
     return null;
+  } finally {
+    plain?.fillRange(0, plain.length, 0);
   }
 }
