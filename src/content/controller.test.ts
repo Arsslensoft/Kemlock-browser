@@ -32,6 +32,7 @@ function make(isTop = true) {
     calls.push({ kind, args })
     if (kind === 'fields') return { buttons }
     if (kind === 'frame') return { tabId: 4, frameId: 0 }
+    if (kind === 'openMenu') return { token: 'menu-tok' }
     return undefined
   }) as unknown as Call
   controller = new Controller({
@@ -257,7 +258,7 @@ describe('the right-click menu', () => {
 })
 
 describe('the menu frame', () => {
-  it('opens on a field when the background asks, then closes', async () => {
+  it('opens on a field when the background asks, then closes and revokes its token', async () => {
     document.body.innerHTML = signIn
     const c = make()
     await c.scan()
@@ -268,6 +269,7 @@ describe('the menu frame', () => {
     expect(c.menuOpen).toBe(true)
     c.closeMenu(false)
     expect(c.menuOpen).toBe(false)
+    expect(calls.find((call) => call.kind === 'closeMenu')?.args).toEqual({ token: 'menu-tok' })
   })
 
   it('opens on no field it does not know', async () => {
@@ -278,24 +280,41 @@ describe('the menu frame', () => {
     expect(c.menuOpen).toBe(false)
   })
 
-  it('opens from the down arrow', async () => {
+  it('opens from a trusted down arrow, and ignores synthetic page key events', async () => {
     document.body.innerHTML = signIn
     const c = make()
     await c.scan()
     const input = $('[name=email]')
-    const arrow = () =>
-      new KeyboardEvent('keydown', {
-        key: 'ArrowDown',
-        bubbles: true,
-        composed: true,
-        cancelable: true,
-      })
-    const on = arrow()
+    const untrusted = new KeyboardEvent('keydown', {
+      key: 'ArrowDown',
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+    })
     input.addEventListener('keydown', (event) => c.arrowDown(event as KeyboardEvent), {
       once: true,
     })
-    input.dispatchEvent(on)
-    expect(on.defaultPrevented).toBe(true)
+    input.dispatchEvent(untrusted)
+    expect(untrusted.defaultPrevented).toBe(false)
+    expect(c.menuOpen).toBe(false)
+    expect(calls.filter((call) => call.kind === 'openMenu')).toHaveLength(0)
+
+    let prevented = false
+    const trusted = {
+      isTrusted: true,
+      key: 'ArrowDown',
+      defaultPrevented: false,
+      altKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      composedPath: () => [input],
+      preventDefault: () => {
+        prevented = true
+      },
+    } as unknown as KeyboardEvent
+    c.arrowDown(trusted)
+    expect(prevented).toBe(true)
     await vi.waitFor(() => expect(c.menuOpen).toBe(true))
     c.closeMenu(false)
   })
@@ -306,21 +325,33 @@ describe('the menu frame', () => {
     const c = make()
     await c.scan()
     const input = $('[name=email]')
-    const event = new KeyboardEvent('keydown', {
+    let prevented = false
+    const event = {
+      isTrusted: true,
       key: 'ArrowDown',
-      bubbles: true,
-      cancelable: true,
-    })
-    input.addEventListener('keydown', (e) => c.arrowDown(e as KeyboardEvent), { once: true })
-    input.dispatchEvent(event)
-    expect(event.defaultPrevented).toBe(false)
+      defaultPrevented: false,
+      altKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      shiftKey: false,
+      composedPath: () => [input],
+      preventDefault: () => {
+        prevented = true
+      },
+    } as unknown as KeyboardEvent
+    c.arrowDown(event)
+    expect(prevented).toBe(false)
     expect(c.menuOpen).toBe(false)
   })
 
-  it('shows the save prompt in the top frame only', async () => {
-    expect(await make(false).handle({ kind: 'savePrompt' })).toEqual({ ok: false })
+  it('shows the save prompt in the top frame only, and requires its token', async () => {
+    expect(await make(false).handle({ kind: 'savePrompt', token: 'save-tok' })).toEqual({
+      ok: false,
+    })
     const top = make(true)
-    expect(await top.handle({ kind: 'savePrompt' })).toEqual({ ok: true })
+    expect(await top.handle({ kind: 'savePrompt' })).toEqual({ ok: false })
+    expect(await top.handle({ kind: 'savePrompt', token: '' })).toEqual({ ok: false })
+    expect(await top.handle({ kind: 'savePrompt', token: 'save-tok' })).toEqual({ ok: true })
     expect(top.handle({ kind: 'closeMenus' })).toEqual({ ok: true })
   })
 
@@ -347,7 +378,7 @@ describe('the menu frame', () => {
     expect(top.handle({ kind: 'passkeyClose', token: 'abc' })).toEqual({ ok: true })
     expect(card.isOpen).toBe(false)
     // A save prompt is not a passkey card: its close is not the card's to ask
-    expect(await top.handle({ kind: 'savePrompt' })).toEqual({ ok: true })
+    expect(await top.handle({ kind: 'savePrompt', token: 'save-tok' })).toEqual({ ok: true })
     const prompt = (top as unknown as { prompt: { isOpen: boolean } | null }).prompt!
     expect(top.handle({ kind: 'passkeyClose', token: 'abc' })).toEqual({ ok: true })
     expect(prompt.isOpen).toBe(true)

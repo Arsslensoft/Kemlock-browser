@@ -115,9 +115,15 @@ describe('the vault', () => {
   })
 
   it('locks when the idle time passes, and not before a use', async () => {
-    await vi.advanceTimersByTimeAsync(4 * 60_000)
+    for (let m = 1; m <= 4; m += 1) {
+      await vi.advanceTimersByTimeAsync(60_000)
+      await h.bg.onAlarm({ name: 'kemlock-beat' })
+    }
     await h.ok({ kind: 'logins' })
-    vi.setSystemTime(start + 6 * 60_000)
+    for (let m = 5; m <= 6; m += 1) {
+      vi.setSystemTime(start + m * 60_000)
+      await h.bg.onAlarm({ name: 'kemlock-beat' })
+    }
     await h.bg.onAlarm({ name: idleAlarm })
     expect((await h.ok<PopupView>({ kind: 'popup' })).state.unlocked).toBe(true)
     vi.setSystemTime(start + 12 * 60_000)
@@ -204,7 +210,12 @@ describe('who may ask what', () => {
         error: 'refused',
       })
     // The popup is not the menu either
-    expect(await h.send({ kind: 'menu', tabId: 7, frameId: 0, fieldId: 'u' }, popup)).toEqual({
+    expect(
+      await h.send(
+        { kind: 'menu', tabId: 7, frameId: 0, fieldId: 'u', token: 'a'.repeat(32) },
+        popup,
+      ),
+    ).toEqual({
       ok: false,
       error: 'refused',
     })
@@ -540,20 +551,35 @@ describe('filling', () => {
 })
 
 describe('the in-page menu', () => {
+  let token = ''
   const open = async (
     url: string,
     fields: { id: string; kind: string; rules?: string }[],
     frame = 0,
   ) => {
     await report(h, url, fields, 7, frame)
-    await h.ok({ kind: 'openMenu', fieldId: fields[0].id }, content(url, 7, frame))
+    const opened = await h.ok<{ token: string }>(
+      { kind: 'openMenu', fieldId: fields[0].id },
+      content(url, 7, frame),
+    )
+    token = opened.token
+    return token
   }
-  const ask = (fieldId = 'u', frameId = 0, tabId = 7) =>
-    h.send<MenuView>({ kind: 'menu', tabId, frameId, fieldId }, menuFrame)
+  const ask = (fieldId = 'u', frameId = 0, tabId = 7, tok = token) =>
+    h.send<MenuView>({ kind: 'menu', tabId, frameId, fieldId, token: tok }, menuFrame)
 
-  it('lists what the site offers, only to the menu a content script opened', async () => {
-    expect(await ask()).toEqual({ ok: false, error: 'refused' })
+  it('lists what the site offers, only to the menu a content script opened with its secret', async () => {
+    expect(await ask('u', 0, 7, 'wrong')).toEqual({ ok: false, error: 'refused' })
     await open(orbit, loginFields)
+    expect(token).toMatch(/^[0-9a-f]{32}$/)
+    // Wrong token, or no token on list/fill calls, is refused (KB-1)
+    expect(await ask('u', 0, 7, '0'.repeat(32))).toEqual({ ok: false, error: 'refused' })
+    expect(await h.send({ kind: 'logins' }, menuFrame)).toEqual({ ok: false, error: 'refused' })
+    expect(await h.send({ kind: 'codes' }, menuFrame)).toEqual({ ok: false, error: 'refused' })
+    expect(await h.send({ kind: 'logins', token: '0'.repeat(32) }, menuFrame)).toEqual({
+      ok: false,
+      error: 'refused',
+    })
     const answer = await ask()
     expect(answer).toMatchObject({ ok: true, value: { field: { kind: 'username' } } })
     const view = (answer as { value: MenuView }).value
@@ -564,6 +590,34 @@ describe('the in-page menu', () => {
     expect(await ask('p')).toEqual({ ok: false, error: 'refused' })
     expect(await ask('u', 3)).toEqual({ ok: false, error: 'refused' })
     expect(await ask('u', 0, 8)).toEqual({ ok: false, error: 'refused' })
+  })
+
+  it('revokes the menu grant on closeMenu and after a single fill (KB-1)', async () => {
+    const [login] = await logins()
+    await open(orbit, loginFields)
+    await h.ok({ kind: 'closeMenu', token }, content(orbit))
+    expect(await ask()).toEqual({ ok: false, error: 'refused' })
+    await open(orbit, loginFields)
+    await h.ok(
+      { kind: 'fill', tabId: 7, frameId: 0, fieldId: 'u', loginId: login.id, token },
+      menuFrame,
+    )
+    // A second fill or listing with the consumed token is refused
+    expect(
+      await h.send(
+        { kind: 'fill', tabId: 7, frameId: 0, fieldId: 'u', loginId: login.id, token },
+        menuFrame,
+      ),
+    ).toEqual({ ok: false, error: 'refused' })
+    expect(await ask()).toEqual({ ok: false, error: 'refused' })
+  })
+
+  it('does not reset idle auto-lock when a content script opens a menu (KB-2)', async () => {
+    const used = vi.spyOn(h.bg['d'].autoLock, 'used')
+    await vi.advanceTimersByTimeAsync(10_000)
+    used.mockClear()
+    await open(orbit, loginFields)
+    expect(used).not.toHaveBeenCalled()
   })
 
   it('lists nothing while locked, so the menu asks to unlock', async () => {
@@ -582,14 +636,17 @@ describe('the in-page menu', () => {
       },
     })
     expect(
-      await h.ok<UnlockResult>({ kind: 'unlock', password: 'correct horse' }, menuFrame),
+      await h.send<UnlockResult>({ kind: 'unlock', password: 'correct horse' }, menuFrame),
+    ).toEqual({ ok: false, error: 'refused' })
+    expect(
+      await h.ok<UnlockResult>({ kind: 'unlock', password: 'correct horse', token }, menuFrame),
     ).toMatchObject({ ok: true })
     expect(((await ask()) as { value: MenuView }).value.logins).toHaveLength(1)
   })
 
-  it('expires a menu that was opened long ago', async () => {
+  it('expires a menu shortly after it was opened (60s grace)', async () => {
     await open(orbit, loginFields)
-    await vi.advanceTimersByTimeAsync(11 * 60_000)
+    await vi.advanceTimersByTimeAsync(61_000)
     expect(await ask()).toEqual({ ok: false, error: 'refused' })
   })
 
@@ -621,6 +678,7 @@ describe('the in-page menu', () => {
         loginId: login.id,
         remember: true,
         picked: true,
+        token,
       },
       menuFrame,
     )
@@ -635,7 +693,7 @@ describe('the in-page menu', () => {
     const [login] = await logins()
     const url = 'https://id.orbitauth.net/login'
     await open(url, loginFields)
-    const args = { kind: 'fill', tabId: 7, frameId: 0, fieldId: 'u', loginId: login.id }
+    const args = { kind: 'fill', tabId: 7, frameId: 0, fieldId: 'u', loginId: login.id, token }
     // A matched-list click, or a message that claims nothing, may not fill an item the site isn't for
     expect(await h.send(args, menuFrame)).toEqual({ ok: false, error: 'noMatch' })
     expect(await h.send({ ...args, picked: false }, menuFrame)).toEqual({
@@ -654,11 +712,11 @@ describe('the in-page menu', () => {
     await open(orbit, loginFields)
     expect(
       await h.send(
-        { kind: 'fill', tabId: 7, frameId: 0, fieldId: 'p', loginId: login.id },
+        { kind: 'fill', tabId: 7, frameId: 0, fieldId: 'p', loginId: login.id, token },
         menuFrame,
       ),
     ).toEqual({ ok: false, error: 'refused' })
-    expect(await h.send({ kind: 'fill', tabId: 7, loginId: login.id }, menuFrame)).toEqual({
+    expect(await h.send({ kind: 'fill', tabId: 7, loginId: login.id, token }, menuFrame)).toEqual({
       ok: false,
       error: 'refused',
     })
@@ -689,7 +747,14 @@ describe('the in-page menu', () => {
       keptBeforeFill ??= h.core.disk.recent.length
     }
     await h.ok(
-      { kind: 'fill', tabId: 7, frameId: 0, fieldId: 'n1', newPassword: 'Suggested-Pass-42' },
+      {
+        kind: 'fill',
+        tabId: 7,
+        frameId: 0,
+        fieldId: 'n1',
+        newPassword: 'Suggested-Pass-42',
+        token,
+      },
       menuFrame,
     )
     expect(keptBeforeFill).toBe(1)
@@ -967,7 +1032,11 @@ describe('saving logins', () => {
     expect(promptsOn()).toEqual([])
     await h.bg.onTabUpdated(7, { status: 'complete' })
     expect(promptsOn()).toEqual([
-      { tabId: 7, message: { kind: 'savePrompt' }, options: { frameId: 0 } },
+      {
+        tabId: 7,
+        message: { kind: 'savePrompt', token: expect.stringMatching(/^[0-9a-f]{32}$/) },
+        options: { frameId: 0 },
+      },
     ])
     await h.bg.onTabUpdated(7, { status: 'complete' })
     expect(promptsOn()).toHaveLength(1)
@@ -988,6 +1057,7 @@ describe('saving logins', () => {
   })
 
   it('forgets a form after five minutes', async () => {
+    await h.ok({ kind: 'saveSettings', settings: { autoLockMinutes: 15, lockOnSleep: false } })
     await sent({ username: 'sam', password: 'Harbor-Pass-2026' })
     await vi.advanceTimersByTimeAsync(5 * 60_000 + 1000)
     expect(await pending()).toBeNull()
@@ -1015,15 +1085,37 @@ describe('saving logins', () => {
     expect(await h.send({ kind: 'answerSave', tabId: 7, save: true })).toEqual({ ok: true })
   })
 
-  it('answers a menu frame about its own tab only, and sees no sent form from a frame with no web address', async () => {
+  it('answers a menu frame only with its save prompt token, and sees no sent form from a frame with no web address (KB-1)', async () => {
     expect(await h.send({ kind: 'pendingSave', tabId: 8 }, menuFrame)).toEqual({
       ok: false,
       error: 'refused',
     })
     expect(await h.send({ kind: 'pendingSave', tabId: 7 }, menuFrame)).toEqual({
-      ok: true,
-      value: null,
+      ok: false,
+      error: 'refused',
     })
+    await sent({ username: 'sam', password: 'Harbor-Pass-2026' })
+    await h.bg.onTabUpdated(7, { status: 'complete' })
+    const promptMsg = promptsOn()[0]?.message as { kind: 'savePrompt'; token: string }
+    expect(promptMsg.token).toMatch(/^[0-9a-f]{32}$/)
+    expect(await h.send({ kind: 'pendingSave', tabId: 7, token: 'wrong' }, menuFrame)).toEqual({
+      ok: false,
+      error: 'refused',
+    })
+    expect(
+      await h.send({ kind: 'pendingSave', tabId: 7, token: promptMsg.token }, menuFrame),
+    ).toEqual({
+      ok: true,
+      value: { site: 'harbornotes.app', username: 'sam' },
+    })
+    expect(
+      await h.send({ kind: 'answerSave', tabId: 7, save: false, token: 'wrong' }, menuFrame),
+    ).toEqual({ ok: false, error: 'refused' })
+    await h.ok({ kind: 'answerSave', tabId: 7, save: false, token: promptMsg.token }, menuFrame)
+    // Once answered, the save prompt token is revoked
+    expect(
+      await h.send({ kind: 'pendingSave', tabId: 7, token: promptMsg.token }, menuFrame),
+    ).toEqual({ ok: false, error: 'refused' })
     await h.ok(
       { kind: 'sent', username: 'a', password: 'b' },
       { ...content('about:blank'), origin: undefined },
@@ -1248,7 +1340,10 @@ describe('what the popup asks besides', () => {
   it('lists the sites a login was picked for, and forgets one', async () => {
     const [login] = await logins()
     await report(h, 'https://id.orbitauth.net/login', loginFields)
-    await h.ok({ kind: 'openMenu', fieldId: 'u' }, content('https://id.orbitauth.net/login'))
+    const { token } = await h.ok<{ token: string }>(
+      { kind: 'openMenu', fieldId: 'u' },
+      content('https://id.orbitauth.net/login'),
+    )
     await h.ok(
       {
         kind: 'fill',
@@ -1258,6 +1353,7 @@ describe('what the popup asks besides', () => {
         loginId: login.id,
         remember: true,
         picked: true,
+        token,
       },
       menuFrame,
     )
@@ -1278,7 +1374,10 @@ describe('what the popup asks besides', () => {
     // A pick made by the person goes to the core, and to nothing a page can read
     h.mock.local.clear()
     await report(h, 'https://id.orbitauth.net/login', loginFields)
-    await h.ok({ kind: 'openMenu', fieldId: 'u' }, content('https://id.orbitauth.net/login'))
+    const { token } = await h.ok<{ token: string }>(
+      { kind: 'openMenu', fieldId: 'u' },
+      content('https://id.orbitauth.net/login'),
+    )
     await h.ok(
       {
         kind: 'fill',
@@ -1288,6 +1387,7 @@ describe('what the popup asks besides', () => {
         loginId: login.id,
         remember: true,
         picked: true,
+        token,
       },
       menuFrame,
     )
@@ -1325,9 +1425,12 @@ describe('what the popup asks besides', () => {
     Object.assign(h.core, { addRecentPassword: undefined, recentPasswords: undefined })
     await h.ok({ kind: 'copy', what: 'generated', id: '', value: 'x' })
     await report(h, 'https://harbornotes.app/up', [{ id: 'n', kind: 'newPassword' }])
-    await h.ok({ kind: 'openMenu', fieldId: 'n' }, content('https://harbornotes.app/up'))
+    const { token } = await h.ok<{ token: string }>(
+      { kind: 'openMenu', fieldId: 'n' },
+      content('https://harbornotes.app/up'),
+    )
     await h.ok(
-      { kind: 'fill', tabId: 7, frameId: 0, fieldId: 'n', newPassword: 'Gen-Pass-77!' },
+      { kind: 'fill', tabId: 7, frameId: 0, fieldId: 'n', newPassword: 'Gen-Pass-77!', token },
       menuFrame,
     )
     expect(await h.ok<{ value: string }[]>({ kind: 'recentPasswords' })).toMatchObject([
@@ -1353,7 +1456,7 @@ describe('what the content script and the menu picker add', () => {
     expect(await h.send({ kind: 'frame' }, popup)).toEqual({ ok: false, error: 'refused' })
   })
 
-  it('lets the menu list the whole vault for its picker only while one is open for its tab', async () => {
+  it('lets the menu list the whole vault for its picker only while one is open for its tab with its secret', async () => {
     const [login] = await logins()
     for (const message of [
       { kind: 'codes' },
@@ -1365,12 +1468,24 @@ describe('what the content script and the menu picker add', () => {
         error: 'refused',
       })
     await report(h, 'https://example.org/login', loginFields)
-    await h.ok({ kind: 'openMenu', fieldId: 'u' }, content('https://example.org/login'))
-    expect(await h.ok<LoginView[]>({ kind: 'logins' }, menuFrame)).toHaveLength(1)
-    expect(await h.ok<CodeView[]>({ kind: 'codes' }, menuFrame)).toHaveLength(1)
-    expect(await h.ok({ kind: 'rememberedSites', loginId: login.id }, menuFrame)).toEqual([])
-    await h.ok({ kind: 'lock' })
+    const { token } = await h.ok<{ token: string }>(
+      { kind: 'openMenu', fieldId: 'u' },
+      content('https://example.org/login'),
+    )
+    // Without the token or with a wrong token, a framed menu page is refused
     expect(await h.send({ kind: 'logins' }, menuFrame)).toEqual({ ok: false, error: 'refused' })
+    expect(await h.send({ kind: 'logins', token: 'wrong' }, menuFrame)).toEqual({
+      ok: false,
+      error: 'refused',
+    })
+    expect(await h.ok<LoginView[]>({ kind: 'logins', token }, menuFrame)).toHaveLength(1)
+    expect(await h.ok<CodeView[]>({ kind: 'codes', token }, menuFrame)).toHaveLength(1)
+    expect(await h.ok({ kind: 'rememberedSites', loginId: login.id, token }, menuFrame)).toEqual([])
+    await h.ok({ kind: 'lock' })
+    expect(await h.send({ kind: 'logins', token }, menuFrame)).toEqual({
+      ok: false,
+      error: 'refused',
+    })
   })
 
   it('keeps a sign-up whose password comes as the new one alone', async () => {
@@ -1419,5 +1534,131 @@ describe('what the content script and the menu picker add', () => {
       site: 'evil.test',
       username: '',
     })
+  })
+})
+
+describe('audit security regressions (KB-1, KB-2, KB-5, KB-8, KB-10)', () => {
+  it('enforces one-time 128-bit menuToken, revokes on close/single fill, and expires within 60s (KB-1)', async () => {
+    const [login] = await logins()
+    await report(h, orbit, loginFields)
+    const { token } = await h.ok<{ token: string }>(
+      { kind: 'openMenu', fieldId: 'u' },
+      content(orbit),
+    )
+    expect(token).toMatch(/^[0-9a-f]{32}$/)
+    expect(
+      await h.send(
+        { kind: 'menu', tabId: 7, frameId: 0, fieldId: 'u', token: '0'.repeat(32) },
+        menuFrame,
+      ),
+    ).toEqual({ ok: false, error: 'refused' })
+    expect(
+      await h.send(
+        {
+          kind: 'fill',
+          tabId: 7,
+          frameId: 0,
+          fieldId: 'u',
+          loginId: login.id,
+          token: '0'.repeat(32),
+        },
+        menuFrame,
+      ),
+    ).toEqual({ ok: false, error: 'refused' })
+    // Single fill succeeds once, then revokes the grant
+    await h.ok(
+      { kind: 'fill', tabId: 7, frameId: 0, fieldId: 'u', loginId: login.id, token },
+      menuFrame,
+    )
+    expect(
+      await h.send(
+        { kind: 'fill', tabId: 7, frameId: 0, fieldId: 'u', loginId: login.id, token },
+        menuFrame,
+      ),
+    ).toEqual({ ok: false, error: 'refused' })
+    // closeMenu revokes grant immediately
+    const second = await h.ok<{ token: string }>({ kind: 'openMenu', fieldId: 'u' }, content(orbit))
+    await h.ok({ kind: 'closeMenu', token: second.token }, content(orbit))
+    expect(
+      await h.send(
+        { kind: 'menu', tabId: 7, frameId: 0, fieldId: 'u', token: second.token },
+        menuFrame,
+      ),
+    ).toEqual({ ok: false, error: 'refused' })
+    // Menu grant expires after 60s
+    const third = await h.ok<{ token: string }>({ kind: 'openMenu', fieldId: 'u' }, content(orbit))
+    vi.setSystemTime(Date.now() + 61_000)
+    expect(
+      await h.send(
+        { kind: 'menu', tabId: 7, frameId: 0, fieldId: 'u', token: third.token },
+        menuFrame,
+      ),
+    ).toEqual({ ok: false, error: 'refused' })
+  })
+
+  it('requires savePrompt token on pendingSave and answerSave from menuFrame (KB-1)', async () => {
+    const url = 'https://harbornotes.app/sign-up'
+    await h.ok({ kind: 'sent', username: 'sam', password: 'Harbor-Pass-2026' }, content(url))
+    await h.bg.onTabUpdated(7, { status: 'complete' })
+    const sentPrompt = h.mock.sentToTabs.find(
+      (s) => (s.message as { kind: string }).kind === 'savePrompt',
+    )
+    const saveToken = (sentPrompt?.message as { token?: string } | undefined)?.token
+    expect(saveToken).toMatch(/^[0-9a-f]{32}$/)
+    expect(await h.send({ kind: 'pendingSave', tabId: 7 }, menuFrame)).toEqual({
+      ok: false,
+      error: 'refused',
+    })
+    expect(await h.send({ kind: 'answerSave', tabId: 7, save: true }, menuFrame)).toEqual({
+      ok: false,
+      error: 'refused',
+    })
+    expect(
+      await h.send({ kind: 'pendingSave', tabId: 7, token: '0'.repeat(32) }, menuFrame),
+    ).toEqual({ ok: false, error: 'refused' })
+    expect(await h.ok({ kind: 'pendingSave', tabId: 7, token: saveToken }, menuFrame)).toEqual({
+      site: 'harbornotes.app',
+      username: 'sam',
+    })
+    await h.ok({ kind: 'answerSave', tabId: 7, save: false, token: saveToken }, menuFrame)
+    expect(await h.send({ kind: 'pendingSave', tabId: 7, token: saveToken }, menuFrame)).toEqual({
+      ok: false,
+      error: 'refused',
+    })
+  })
+
+  it('does not reset idle auto-lock when content script calls openMenu (KB-2)', async () => {
+    await report(h, orbit, loginFields)
+    const before = h.mock.session.get('kemlock_autolock') as { lastUse: number }
+    vi.setSystemTime(Date.now() + 30_000)
+    await h.ok({ kind: 'openMenu', fieldId: 'u' }, content(orbit))
+    const after = h.mock.session.get('kemlock_autolock') as { lastUse: number }
+    expect(after.lastUse).toBe(before.lastUse)
+  })
+
+  it('refuses to restore an expired session on worker wake before calling restoreSession (KB-5)', async () => {
+    vi.setSystemTime(Date.now() + 10 * 60_000)
+    const restoreSpy = vi.spyOn(h.core, 'restoreSession')
+    const woken = await h.restart()
+    expect((await woken.core.state()).unlocked).toBe(false)
+    expect(restoreSpy).not.toHaveBeenCalled()
+    expect(h.mock.session.has('kemlock_session')).toBe(false)
+    woken.done()
+  })
+
+  it('never writes sent plaintext passwords to storage.session while locked (KB-8)', async () => {
+    await h.ok({ kind: 'lock' })
+    await h.ok(
+      { kind: 'sent', username: 'victim', password: 'SuperSecretLockedPassword!' },
+      content('https://harbornotes.app/sign-in'),
+    )
+    expect(JSON.stringify([...h.mock.session.entries()])).not.toContain('SuperSecretLockedPassword')
+  })
+
+  it('removes kemlock.sessionKey from storage.session on lock (KB-10)', async () => {
+    h.mock.session.set('kemlock.sessionKey', 'old-key-value')
+    await h.ok({ kind: 'lock' })
+    expect(h.mock.session.has('kemlock.sessionKey')).toBe(false)
+    expect(h.mock.session.has('kemlock_session')).toBe(false)
   })
 })

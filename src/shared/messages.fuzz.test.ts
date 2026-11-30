@@ -127,6 +127,7 @@ const contentArgs: Record<string, Spec> = {
   fields: fieldReports.map((fields) => ({ fields })),
   sent: rec({ username: free, password: free }, { newPassword: free }),
   openMenu: rec({ fieldId }),
+  closeMenu: rec({ token: short(1) }),
   frame: rec({}),
   identitySent: rec({
     given: short(),
@@ -363,8 +364,8 @@ const pageArgs: Record<string, Spec> = {
   settings: rec({}),
   saveSettings: rec({ settings: settingsPatch }),
   allSitesGranted: rec({}),
-  menu: rec({ tabId: browserId, frameId: browserId, fieldId }),
-  pendingSave: rec({ tabId: browserId }),
+  menu: rec({ tabId: browserId, frameId: browserId, fieldId, token: short(1) }),
+  pendingSave: rec({ tabId: browserId }, { token: short(1) }),
   // Added by unlock (begin)
   passkeyUnlockInfo: rec({}),
   passkeyUnlockPrepare: rec({}),

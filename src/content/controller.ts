@@ -25,7 +25,7 @@ export type Incoming =
   | { kind: 'openMenu'; fieldId: string }
   | { kind: 'closeMenus' }
   | { kind: 'contextTarget' }
-  | { kind: 'savePrompt' }
+  | { kind: 'savePrompt'; token: string }
   | { kind: 'passkeyPrompt'; token: string }
   | { kind: 'passkeyClose'; token: string }
   | { kind: 'frameVisible'; origin: string }
@@ -284,19 +284,35 @@ export class Controller {
     this.reach = id
     this.closeMenu(false)
     let who: { tabId: number; frameId: number }
+    let token: string
     try {
       who = await this.identity()
-      await this.deps.call('openMenu', { fieldId: id })
+      const opened = await this.deps.call('openMenu', { fieldId: id })
+      token = opened?.token ?? ''
+      if (token === '') return false
     } catch {
       return false
     }
-    if (this.frame !== null || this.stopped) return false
+    if (this.frame !== null || this.stopped) {
+      void this.deps.call('closeMenu', { token }).catch(() => undefined)
+      return false
+    }
     const siteRules = entry.kind === 'newPassword' ? siteRulesOf(this.newPasswords) : undefined
-    const frame = this.frameFor('menu', who, id, siteRules, () => {
-      const current = this.registry.get(id) ?? (this.manual?.id === id ? this.manual : null)
-      return current === null ? null : this.boxOf(current)
-    })
-    if (frame === null) return false
+    const frame = this.frameFor(
+      'menu',
+      who,
+      id,
+      siteRules,
+      () => {
+        const current = this.registry.get(id) ?? (this.manual?.id === id ? this.manual : null)
+        return current === null ? null : this.boxOf(current)
+      },
+      token,
+    )
+    if (frame === null) {
+      void this.deps.call('closeMenu', { token }).catch(() => undefined)
+      return false
+    }
     this.frame = frame
     if (via !== 'auto') frame.focus()
     return true
@@ -333,6 +349,9 @@ export class Controller {
               this.prompt = null
               this.cardToken = null
             }
+            if ((mode === 'menu' || mode === 'save') && token !== undefined) {
+              void this.deps.call('closeMenu', { token }).catch(() => undefined)
+            }
             if (refocus) this.refocus(fieldId)
           },
         },
@@ -363,6 +382,7 @@ export class Controller {
 
   /** The down arrow in a recognised field, with buttons on, opens its menu (spec). */
   arrowDown(event: KeyboardEvent): void {
+    if (!event.isTrusted) return
     if (!this.buttons || event.defaultPrevented) return
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     const target = event.composedPath()[0]
@@ -452,8 +472,11 @@ export class Controller {
         return { ok: true }
       case 'contextTarget':
         return this.contextTarget()
-      case 'savePrompt':
-        return this.showPrompt().then((ok) => ({ ok }))
+      case 'savePrompt': {
+        const { token } = message as Incoming & { kind: 'savePrompt' }
+        if (typeof token !== 'string' || token === '') return { ok: false }
+        return this.showPrompt(token).then((ok) => ({ ok }))
+      }
       case 'passkeyPrompt': {
         const { token } = message as Incoming & { kind: 'passkeyPrompt' }
         if (typeof token !== 'string' || token === '') return { ok: false }
@@ -473,20 +496,66 @@ export class Controller {
     }
   }
 
+  /** Whether [frame]'s live document is cross-origin with this document (throws on cross-origin access). */
+  private liveFrameOrigin(frame: HTMLIFrameElement): {
+    threw: boolean
+    cross: boolean
+    origin: string | null
+  } {
+    const win = frame.contentWindow
+    if (win === null) return { threw: false, cross: false, origin: null }
+    try {
+      const href = win.location.href
+      if (href === '' || href === 'about:blank' || href === 'about:srcdoc')
+        return { threw: false, cross: false, origin: null }
+      const url = new URL(href)
+      if (url.protocol !== 'https:' && url.protocol !== 'http:')
+        return { threw: false, cross: false, origin: null }
+      return { threw: false, cross: url.origin !== this.deps.origin, origin: url.origin }
+    } catch {
+      return { threw: true, cross: true, origin: null }
+    }
+  }
+
   /**
-   * Whether the iframes of [origin] in this document are all in plain view: a page can fade, shrink, clip or cover a frame it
-   * embeds, and a click the person made on what they could not see must not fill it (a Firefox menu has no way to tell). False
-   * when there is no such iframe, which is also the case for a frame inside another frame, whose chain this cannot check.
+   * Whether the iframes of [origin] in this document are all in plain view, AND the page has no
+   * hidden cross-origin or redirectable iframe that could host [origin] behind a visible decoy.
    */
   private frameVisible(origin: string): boolean {
-    const matching = iframesOf(this.doc).filter((frame) => {
-      try {
-        return new URL(frame.src, this.doc.baseURI).origin === origin
-      } catch {
+    let targetOrigin: string
+    try {
+      const parsed = new URL(origin)
+      if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || parsed.origin !== origin)
         return false
+      targetOrigin = parsed.origin
+    } catch {
+      return false
+    }
+    const frames = iframesOf(this.doc)
+    let hasCandidate = false
+    for (const frame of frames) {
+      const live = this.liveFrameOrigin(frame)
+      const rawSrc = frame.getAttribute('src')
+      let staticOrigin: string | null = null
+      if (rawSrc !== null && rawSrc.trim() !== '') {
+        try {
+          const parsed = new URL(rawSrc, this.doc.baseURI)
+          if (parsed.protocol === 'https:' || parsed.protocol === 'http:')
+            staticOrigin = parsed.origin
+        } catch {
+          staticOrigin = null
+        }
       }
-    })
-    return matching.length > 0 && matching.every((frame) => strictlyVisible(frame, this.geometry))
+      const sameOriginOnly =
+        !live.cross &&
+        staticOrigin !== null &&
+        staticOrigin === this.deps.origin &&
+        targetOrigin !== this.deps.origin
+      if (!sameOriginOnly && !strictlyVisible(frame, this.geometry)) return false
+      if (live.origin === targetOrigin || staticOrigin === targetOrigin || live.threw)
+        hasCandidate = true
+    }
+    return hasCandidate
   }
 
   /** Where the field of the last menu is, when it is still on the page. */
@@ -503,12 +572,12 @@ export class Controller {
     const done =
       entry.kind === 'card' || entry.kind === 'identity'
         ? fillFormEntry(entry, value, alt, this.geometry, this.reachBox())
-        : fillEntry(entry, value, this.geometry)
+        : fillEntry(entry, value, this.geometry, this.reachBox())
     if (!done) this.schedule()
     return done
   }
 
-  private async showPrompt(): Promise<boolean> {
+  private async showPrompt(token: string): Promise<boolean> {
     if (!this.deps.isTop || this.stopped) return false
     this.prompt?.close(false)
     let who: { tabId: number; frameId: number }
@@ -517,7 +586,7 @@ export class Controller {
     } catch {
       return false
     }
-    this.prompt = this.frameFor('save', who, '', undefined, () => null)
+    this.prompt = this.frameFor('save', who, '', undefined, () => null, token)
     return this.prompt !== null
   }
 

@@ -39,7 +39,7 @@ import { offerForIdentity, pendingIdentityOf, saveIdentityFrom } from './identit
 import { ClipboardManager, directBackend, type ClipboardBackend } from './clipboard'
 import type { Deps } from './deps'
 import { BackgroundError } from './errors'
-import { Filler, recentKey } from './fill'
+import { Filler } from './fill'
 import { browserExtensionId } from './identity'
 import { copyText, itemCopies, itemHandlers } from './items'
 import { ItemFileHandles, itemFileHandlers } from './item-files'
@@ -93,11 +93,17 @@ const stateAskers: readonly ExtensionPage[] = [
 const menuAndPopup: readonly ExtensionPage[] = ['popup', 'menu']
 const menuOnly: readonly ExtensionPage[] = ['menu']
 
-/** How long an opened menu may list and fill, and how soon a use counts again as activity. */
-const menuGraceMs = 10 * 60_000
+/** How long an opened menu or save prompt grant remains valid, and how soon a use counts again as activity. */
+export const menuGraceMs = 60_000
 const touchEveryMs = 5000
 /** The wait after a form is sent before a prompt on a page that didn't navigate. */
 const promptAfterMs = 2500
+
+/** A 128-bit unpredictable secret for a menu or save prompt, delivered only inside the content script's isolated world. */
+const randomToken = (): string =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('')
 
 /** What a tab offers to save: its kind, when it was sent, whether the prompt was shown already, and what the prompt says. */
 interface Offer {
@@ -121,16 +127,25 @@ export class Background {
   private lastTouch = 0
   /** Tabs that are loading a page right now. */
   private readonly loading = new Set<number>()
+  /** In-memory backup code fallback when `storage.session` is not restricted to trusted contexts (Safari). */
+  private backupMemory: { serviceId: string; code: string; at: number } | undefined
 
   constructor(private readonly d: Deps) {
     this.filler = new Filler(d)
-    // Locking ends every request that waits for the person
-    d.vault.afterLock = () => this.passkeys.locked()
+    // Locking ends every request that waits for the person and clears backup code cache
+    d.vault.afterLock = async () => {
+      await this.passkeys.locked()
+      await chrome.storage.session.remove(backupKey).catch(() => undefined)
+    }
+    d.vault.forgetters.add(() => {
+      this.backupMemory = undefined
+    })
     this.passkeys = new PasskeyProvider(d, {
       needOpen: () => this.needOpen(),
       touch: () => this.touch(),
       changed: () => this.changed(),
     })
+    void this.passkeys.requests.setSessionTrusted(d.vault.sessionTrusted)
     this.account = new AccountManager(d)
     this.fileHandles = new ItemFileHandles(d.core)
     this.handlers = { content: this.contentHandlers(), page: this.pageHandlers() }
@@ -237,32 +252,73 @@ export class Background {
     return status === null ? step : { step: 'done', status }
   }
 
-  /** The menu a content script opened is the one that may list and fill, for its frame and field only. */
+  /** The menu a content script opened is the one that may list and fill, for its frame, field and one-time secret only. */
   private async authorizeMenu(
     sender: PageSender,
     tabId: number,
     frameId: number | undefined,
     fieldId: string | undefined,
+    token: string | undefined,
   ): Promise<void> {
-    if (sender.tabId !== tabId || frameId === undefined || fieldId === undefined)
+    if (
+      sender.tabId !== tabId ||
+      frameId === undefined ||
+      fieldId === undefined ||
+      token === undefined ||
+      token === ''
+    )
       throw new BackgroundError('refused')
     const grant = (await this.d.tabs.get(tabId)).menu
     if (
       grant === undefined ||
       grant.frameId !== frameId ||
       grant.fieldId !== fieldId ||
+      grant.token !== token ||
       this.d.now() - grant.at > menuGraceMs
     )
       throw new BackgroundError('refused')
   }
 
-  /** The menu frame may list the vault for its picker only while a menu was opened for its tab. */
-  private async authorizeList(sender: PageSender): Promise<void> {
+  /** The menu frame may list the vault or generate only while a menu was opened for its tab with its one-time secret. */
+  private async authorizeList(sender: PageSender, token: string | undefined): Promise<void> {
     if (sender.page !== 'menu') return
-    const grant =
-      sender.tabId === undefined ? undefined : (await this.d.tabs.get(sender.tabId)).menu
-    if (grant === undefined || this.d.now() - grant.at > menuGraceMs)
+    if (sender.tabId === undefined || token === undefined || token === '')
       throw new BackgroundError('refused')
+    const grant = (await this.d.tabs.get(sender.tabId)).menu
+    if (grant === undefined || grant.token !== token || this.d.now() - grant.at > menuGraceMs)
+      throw new BackgroundError('refused')
+  }
+
+  /** The menu frame may unlock only with a live menu grant or a live passkey card's secret. */
+  private async authorizeUnlock(sender: PageSender, token: string | undefined): Promise<void> {
+    if (sender.page !== 'menu') return
+    if (sender.tabId === undefined || token === undefined || token === '')
+      throw new BackgroundError('refused')
+    const grant = (await this.d.tabs.get(sender.tabId)).menu
+    if (grant !== undefined && grant.token === token && this.d.now() - grant.at <= menuGraceMs)
+      return
+    if (await this.passkeys.hasToken(sender.tabId, token)) return
+    throw new BackgroundError('refused')
+  }
+
+  /** The save prompt frame may ask or answer only about its own tab and with the secret minted for that prompt. */
+  private async authorizeSave(
+    sender: PageSender,
+    tabId: number,
+    token: string | undefined,
+  ): Promise<void> {
+    if (sender.page !== 'menu') return
+    if (sender.tabId !== tabId || token === undefined || token === '')
+      throw new BackgroundError('refused')
+    const grant = (await this.d.tabs.get(tabId)).savePrompt
+    if (grant === undefined || grant.token !== token || this.d.now() - grant.at > menuGraceMs)
+      throw new BackgroundError('refused')
+  }
+
+  private async revokeMenu(tabId: number, token: string): Promise<void> {
+    await this.d.tabs.update(tabId, (state) => {
+      if (state.menu?.token === token) delete state.menu
+    })
   }
 
   /** The prompt frame and the popup may ask about a tab; a menu frame only about its own. */
@@ -273,8 +329,7 @@ export class Background {
   private async recent(): Promise<GeneratedPassword[]> {
     const { core } = this.d
     if (core.recentPasswords !== undefined) return core.recentPasswords()
-    const stored = (await chrome.storage.session.get(recentKey))[recentKey]
-    return Array.isArray(stored) ? (stored as GeneratedPassword[]) : []
+    return this.filler.recentFallback()
   }
 
   /**
@@ -282,17 +337,23 @@ export class Background {
    * marking it used, in either order, are one code and not two.
    */
   private async backupCode(serviceId: string): Promise<string> {
-    const stored = (await chrome.storage.session.get(backupKey))[backupKey] as
-      { serviceId: string; code: string; at: number } | undefined
+    const trusted = this.d.vault.sessionTrusted
+    const stored = trusted
+      ? ((await chrome.storage.session.get(backupKey))[backupKey] as
+          { serviceId: string; code: string; at: number } | undefined)
+      : this.backupMemory
     const fresh =
       stored !== undefined && stored.serviceId === serviceId && this.d.now() - stored.at < 60_000
     if (fresh) {
       // The second of the two: it takes the one the first used, and the pair is done
-      await chrome.storage.session.remove(backupKey)
+      if (trusted) await chrome.storage.session.remove(backupKey)
+      else this.backupMemory = undefined
       return stored.code
     }
     const code = await this.d.core.useBackupCode(serviceId)
-    await chrome.storage.session.set({ [backupKey]: { serviceId, code, at: this.d.now() } })
+    const entry = { serviceId, code, at: this.d.now() }
+    if (trusted) await chrome.storage.session.set({ [backupKey]: entry })
+    else this.backupMemory = entry
     await this.changed()
     return code
   }
@@ -300,10 +361,7 @@ export class Background {
   /** A saved login holds this password now, so it isn't "recently generated" any more. */
   private async forgetRecent(password: string): Promise<void> {
     if (this.d.core.recentPasswords !== undefined) return
-    const stored = (await chrome.storage.session.get(recentKey))[recentKey]
-    if (!Array.isArray(stored)) return
-    const kept = (stored as GeneratedPassword[]).filter((p) => p.value !== password)
-    await chrome.storage.session.set({ [recentKey]: kept })
+    await this.filler.forgetRecentFallback(password)
   }
 
   private async clipboardSeconds(): Promise<number> {
@@ -342,15 +400,16 @@ export class Background {
           throw new BackgroundError('failed')
         await this.opened()
       },
-      unlock: async ({ password }, sender) => {
+      unlock: async ({ password, token }, sender) => {
         this.check(sender, pagesAndMenu)
+        await this.authorizeUnlock(sender, token)
         if (!(await core.state()).exists) throw new BackgroundError('noVault')
         const result = await core.unlock(password)
         if (result.ok) await this.opened()
         return result
       },
       lock: async (_message, sender) => {
-        this.check(sender, pagesAndMenu)
+        this.check(sender, pages)
         await this.d.vault.lock()
       },
       removeVault: async (_message, sender) => {
@@ -358,9 +417,9 @@ export class Background {
         await this.d.vault.removed()
       },
 
-      codes: async (_message, sender) => {
+      codes: async ({ token }, sender) => {
         this.check(sender, pagesAndMenu)
-        await this.authorizeList(sender)
+        await this.authorizeList(sender, token)
         await this.needOpen()
         await this.touch()
         return core.codes()
@@ -378,9 +437,9 @@ export class Background {
         await this.changed()
         return code
       },
-      logins: async (_message, sender) => {
+      logins: async ({ token }, sender) => {
         this.check(sender, pagesAndMenu)
-        await this.authorizeList(sender)
+        await this.authorizeList(sender, token)
         await this.needOpen()
         await this.touch()
         return core.logins()
@@ -422,8 +481,9 @@ export class Background {
         await this.needOpen()
         return core.health()
       },
-      generate: async ({ options }, sender) => {
+      generate: async ({ options, token }, sender) => {
         this.check(sender, pagesAndMenu)
+        await this.authorizeList(sender, token)
         await this.needOpen()
         await this.touch()
         return core.generate(options)
@@ -478,7 +538,13 @@ export class Background {
         await this.needOpen()
         const fromMenu = sender.page === 'menu'
         if (fromMenu)
-          await this.authorizeMenu(sender, message.tabId, message.frameId, message.fieldId)
+          await this.authorizeMenu(
+            sender,
+            message.tabId,
+            message.frameId,
+            message.fieldId,
+            message.token,
+          )
         await this.filler.fill(
           {
             tabId: message.tabId,
@@ -495,6 +561,9 @@ export class Background {
           // frame's site doesn't offer; every other fill is checked against the sender's frame
           fromMenu && message.picked === true,
         )
+        // A menu grant is single-use: once it fills, it cannot be replayed
+        if (fromMenu && message.token !== undefined)
+          await this.revokeMenu(message.tabId, message.token)
       },
 
       addCodeFromLink: async ({ otpauth, website, linkTo }, sender) => {
@@ -547,9 +616,9 @@ export class Background {
         await this.needOpen()
         await this.backupCode(serviceId)
       },
-      rememberedSites: async ({ loginId }, sender) => {
+      rememberedSites: async ({ loginId, token }, sender) => {
         this.check(sender, pagesAndMenu)
-        await this.authorizeList(sender)
+        await this.authorizeList(sender, token)
         await this.needOpen()
         return pickedHosts(core, loginId)
       },
@@ -670,20 +739,20 @@ export class Background {
         return syncContentScripts()
       },
 
-      menu: async ({ tabId, frameId, fieldId }, sender): Promise<MenuView> => {
+      menu: async ({ tabId, frameId, fieldId, token }, sender): Promise<MenuView> => {
         this.check(sender, menuOnly)
-        await this.authorizeMenu(sender, tabId, frameId, fieldId)
+        await this.authorizeMenu(sender, tabId, frameId, fieldId, token)
         return this.menuView(tabId, frameId, fieldId)
       },
-      pendingSave: async ({ tabId }, sender): Promise<PendingSave | null> => {
+      pendingSave: async ({ tabId, token }, sender): Promise<PendingSave | null> => {
         this.check(sender, menuAndPopup)
-        this.authorizeTab(sender, tabId)
+        await this.authorizeSave(sender, tabId, token)
         // A tab may hold a sent login, card and identity: the newest is the one the prompt shows
         return (await this.offersIn(tabId))[0]?.offer ?? null
       },
-      answerSave: async ({ tabId, save, never, card, identity }, sender) => {
+      answerSave: async ({ tabId, save, never, card, identity, token }, sender) => {
         this.check(sender, menuAndPopup)
-        this.authorizeTab(sender, tabId)
+        await this.authorizeSave(sender, tabId, token)
         // The answer says which offer it is for, and only that one is acted on
         if (card === true) {
           const sent = (await tabs.get(tabId)).pendingCard
@@ -691,6 +760,7 @@ export class Background {
           const offered = (await offerForCard(core, sent, now())) !== null
           await tabs.update(tabId, (state) => {
             delete state.pendingCard
+            delete state.savePrompt
           })
           if (offered && never === true) await neverSave(sent.host)
           if (offered && save) {
@@ -706,6 +776,7 @@ export class Background {
           const offered = (await offerForIdentity(core, sent, now())) !== null
           await tabs.update(tabId, (state) => {
             delete state.pendingIdentity
+            delete state.savePrompt
           })
           if (offered && never === true) await neverSave(sent.host)
           if (offered && save) {
@@ -719,6 +790,7 @@ export class Background {
         if (pending === undefined) return
         await tabs.update(tabId, (state) => {
           delete state.pending
+          delete state.savePrompt
         })
         if (never === true) await neverSave(pending.host)
         if (save) await this.save(pending)
@@ -797,11 +869,12 @@ export class Background {
         this.authorizeTab(sender, tabId)
         await this.passkeys.answer(tabId, token, action, passkeyId)
       },
-      passkeyChoose: async ({ tabId, frameId, fieldId, passkeyId }, sender) => {
+      passkeyChoose: async ({ tabId, frameId, fieldId, passkeyId, token }, sender) => {
         this.check(sender, menuOnly)
-        await this.authorizeMenu(sender, tabId, frameId, fieldId)
+        await this.authorizeMenu(sender, tabId, frameId, fieldId, token)
         const documentId = (await tabs.get(tabId)).frames[frameId]?.documentId
         await this.passkeys.choose(tabId, frameId, documentId, passkeyId)
+        await this.revokeMenu(tabId, token)
       },
       // Added by transfer: the transfer tab's import and export (transfer.ts)
       ...transferHandlers({
@@ -952,6 +1025,8 @@ export class Background {
         // password, which go together when they are of one site and close in time
         const saved = newPassword !== undefined && newPassword !== '' ? newPassword : password
         if (address === null || host === null || (username === '' && saved === '')) return
+        // Never persist plaintext credentials while the vault is locked (and no sweep alarm runs)
+        if (!(await this.d.core.state()).unlocked) return
         if (!(await readPrefs()).offerToSave) return
         await tabs.update(sender.tabId, (state) => {
           const before = state.pending
@@ -1014,10 +1089,18 @@ export class Background {
         const state = await tabs.get(sender.tabId)
         if (!state.frames[sender.frameId]?.fields.some((field) => field.id === fieldId))
           throw new BackgroundError('unknownField')
+        const token = randomToken()
         await tabs.update(sender.tabId, (s) => {
-          s.menu = { frameId: sender.frameId, fieldId, at: now() }
+          s.menu = { frameId: sender.frameId, fieldId, token, at: now() }
         })
-        await this.touch()
+        return { token }
+      },
+
+      closeMenu: async ({ token }, sender) => {
+        await tabs.update(sender.tabId, (s) => {
+          if (s.menu?.frameId === sender.frameId && s.menu.token === token) delete s.menu
+          if (sender.frameId === 0 && s.savePrompt?.token === token) delete s.savePrompt
+        })
       },
 
       // Passkeys (docs/plans/add-passkeys.md)
@@ -1169,6 +1252,7 @@ export class Background {
   private async promptIfDue(tabId: number): Promise<void> {
     const next = (await this.offersIn(tabId)).find((offer) => !offer.prompted)
     if (next === undefined) return
+    const token = randomToken()
     await this.d.tabs.update(tabId, (state) => {
       const held =
         next.kind === 'login'
@@ -1177,8 +1261,9 @@ export class Background {
             ? state.pendingCard
             : state.pendingIdentity
       if (held !== undefined) held.prompted = true
+      state.savePrompt = { token, at: this.d.now() }
     })
-    const message: ToContent = { kind: 'savePrompt' }
+    const message: ToContent = { kind: 'savePrompt', token }
     await chrome.tabs.sendMessage(tabId, message, { frameId: 0 }).catch(() => undefined)
   }
 

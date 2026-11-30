@@ -1,7 +1,7 @@
 // The fill path (design decision 4): a click goes to the background, which checks that the frame's
 // site still matches the item, and sends the value to that tab and frame only. The content script
 // checks the field again. A code's secret never leaves the core: only the digits travel.
-import type { CardFull, IdentityFull, PageApi } from '../shared/api'
+import type { CardFull, GeneratedPassword, IdentityFull, PageApi } from '../shared/api'
 import { fillRefused, type FieldReport, type ToContent } from '../shared/messages'
 import { BackgroundError } from './errors'
 import { formValues } from './forms'
@@ -33,7 +33,14 @@ const originOf = (address: string | null | undefined): string | null => {
 const reportWaitMs = 1500
 
 export class Filler {
-  constructor(private readonly d: Deps) {}
+  /** In-memory fallback for recently generated passwords when `storage.session` is not restricted to trusted contexts (Safari). */
+  private recentMemory: GeneratedPassword[] = []
+
+  constructor(private readonly d: Deps) {
+    d.vault.forgetters.add(() => {
+      this.recentMemory = []
+    })
+  }
 
   /**
    * Fills. `confirmed` is the person's own pick in the menu after seeing the address (the picker
@@ -257,7 +264,11 @@ export class Filler {
         continue
       }
       // A frame the page embeds is drawn by the page, which may fade or cover it: the top frame says it is in plain view
-      if (confirmed && entry.frameId !== 0 && !(await this.topSees(args.tabId, address)))
+      if (
+        confirmed &&
+        entry.frameId !== 0 &&
+        !(await this.topSees(args.tabId, entry.frameId, address))
+      )
         throw new BackgroundError('unverified')
       if (item === undefined && cardId !== undefined) item = await core.revealCard(cardId)
       if (item === undefined && identityId !== undefined)
@@ -296,9 +307,27 @@ export class Filler {
   }
 
   /** Whether the tab's top frame draws the frame at [address] in plain view; false when it can't be asked. */
-  private async topSees(tabId: number, address: string): Promise<boolean> {
+  private async topSees(tabId: number, frameId: number, address: string): Promise<boolean> {
     const origin = originOf(address)
     if (origin === null) return false
+    // When webNavigation is granted, verify the target frame is a direct child of the top frame
+    // (a nested frame-inside-a-frame cannot be verified by the top document alone)
+    try {
+      if (
+        typeof chrome.webNavigation?.getAllFrames === 'function' &&
+        (await chrome.permissions.contains({ permissions: ['webNavigation'] }))
+      ) {
+        const frames = await chrome.webNavigation.getAllFrames({ tabId })
+        if (frames !== null && frames !== undefined) {
+          const found = frames.find((frame) => frame.frameId === frameId)
+          if (found === undefined || found.parentFrameId !== 0) return false
+          const liveOrigin = originOf(found.url)
+          if (liveOrigin !== null && liveOrigin !== origin) return false
+        }
+      }
+    } catch {
+      // Proceed with top-frame visibility check when webNavigation is unavailable
+    }
     const message: ToContent = { kind: 'frameVisible', origin }
     try {
       const answer = await chrome.tabs.sendMessage(tabId, message, { frameId: 0 })
@@ -325,13 +354,36 @@ export class Filler {
     for (const field of fields) await this.send(args.tabId, entry, field.id, value)
   }
 
-  /** Recently generated: sealed in the vault where the core can, else for this browser session. */
+  /** Recently generated: sealed in the vault where the core can, else in trusted session storage (or memory on Safari). */
   async addRecent(password: { value: string; at: number; site?: string }): Promise<void> {
-    const { core } = this.d
+    const { core, vault } = this.d
     if (core.addRecentPassword !== undefined) return core.addRecentPassword(password)
+    if (!vault.sessionTrusted) {
+      this.recentMemory = [password, ...this.recentMemory].slice(0, 50)
+      return
+    }
     const stored = (await chrome.storage.session.get(recentKey))[recentKey]
     const list = Array.isArray(stored) ? stored : []
     await chrome.storage.session.set({ [recentKey]: [password, ...list].slice(0, 50) })
+  }
+
+  /** Recently generated passwords held outside the core (when core lacks `recentPasswords`). */
+  async recentFallback(): Promise<GeneratedPassword[]> {
+    if (!this.d.vault.sessionTrusted) return [...this.recentMemory]
+    const stored = (await chrome.storage.session.get(recentKey))[recentKey]
+    return Array.isArray(stored) ? (stored as GeneratedPassword[]) : []
+  }
+
+  /** Removes a saved password from the non-core recent list. */
+  async forgetRecentFallback(password: string): Promise<void> {
+    if (!this.d.vault.sessionTrusted) {
+      this.recentMemory = this.recentMemory.filter((p) => p.value !== password)
+      return
+    }
+    const stored = (await chrome.storage.session.get(recentKey))[recentKey]
+    if (!Array.isArray(stored)) return
+    const kept = (stored as GeneratedPassword[]).filter((p) => p.value !== password)
+    await chrome.storage.session.set({ [recentKey]: kept })
   }
 }
 

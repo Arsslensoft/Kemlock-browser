@@ -117,6 +117,7 @@ function Card({
   return (
     <Body
       prompt={prompt}
+      token={token}
       notice={notice}
       busy={busy}
       onAnswer={(event, action, passkeyId) => void answer(event, action, passkeyId)}
@@ -127,6 +128,7 @@ function Card({
 
 function Body(props: {
   prompt: PasskeyPrompt
+  token: string
   notice: string | null
   busy: boolean
   onAnswer: (
@@ -136,7 +138,7 @@ function Body(props: {
   ) => void
   onUnlocked: () => void
 }) {
-  const { prompt, notice, busy } = props
+  const { prompt, token, notice, busy } = props
   const create = prompt.kind === 'create'
   const unlocked = prompt.state.unlocked
   const held = prompt.alreadyHeld === true
@@ -161,7 +163,7 @@ function Body(props: {
         )}
       </dl>
       {!unlocked ? (
-        <Unlock wrong={prompt.state.wrongPasswords} onUnlocked={props.onUnlocked} />
+        <Unlock wrong={prompt.state.wrongPasswords} token={token} onUnlocked={props.onUnlocked} />
       ) : create ? (
         held ? (
           <p class="notice">{t('passkeys_already')}</p>

@@ -152,7 +152,12 @@ function MenuScreen({ channel, init }: AppProps) {
   const [fromGuard, setFromGuard] = useState(false)
 
   const load = useCallback(() => {
-    ask('menu', { tabId: init.tabId, frameId: init.frameId, fieldId: init.fieldId }).then(
+    const token = init.token ?? ''
+    if (token === '') {
+      setLoaded({ status: 'failed' })
+      return
+    }
+    ask('menu', { tabId: init.tabId, frameId: init.frameId, fieldId: init.fieldId, token }).then(
       (view) => {
         setLoaded({ status: 'ready', view })
         setScreen(firstScreen(view))
@@ -173,7 +178,7 @@ function MenuScreen({ channel, init }: AppProps) {
   const { view } = loaded
   if (!view.state.exists) return shell(<p class="muted">{t('menu_no_vault')}</p>)
   if (!view.state.unlocked)
-    return shell(<Unlock wrong={view.state.wrongPasswords} onUnlocked={load} />)
+    return shell(<Unlock wrong={view.state.wrongPasswords} token={init.token} onUnlocked={load} />)
   if (view.field.kind === 'card' || view.field.kind === 'identity')
     return shell(<FormMenu channel={channel} init={init} view={view} />)
   if (view.field.kind === 'newPassword')
@@ -291,6 +296,7 @@ function List({ channel, init, view }: AppProps & { view: MenuView }) {
         tabId: init.tabId,
         frameId: init.frameId,
         fieldId: init.fieldId,
+        ...(init.token !== undefined ? { token: init.token } : {}),
         ...ids,
       })
       channel.close(true)
@@ -305,6 +311,7 @@ function List({ channel, init, view }: AppProps & { view: MenuView }) {
         frameId: init.frameId,
         fieldId: init.fieldId,
         passkeyId,
+        token: init.token ?? '',
       })
       channel.close(true)
     })
@@ -496,6 +503,7 @@ function Confirm({
                 ...(chosen.login !== undefined ? { loginId: chosen.login.id } : {}),
                 ...(chosen.code !== undefined ? { codeId: chosen.code.id } : {}),
                 ...((alwaysBox.current?.checked ?? always) && !warn ? { remember: true } : {}),
+                ...(init.token !== undefined ? { token: init.token } : {}),
                 picked: true,
               })
               channel.close(true)
@@ -565,7 +573,15 @@ function Guard({
 
 /* Unlock, inline */
 
-export function Unlock({ wrong, onUnlocked }: { wrong: number; onUnlocked: () => void }) {
+export function Unlock({
+  wrong,
+  token,
+  onUnlocked,
+}: {
+  wrong: number
+  token?: string
+  onUnlocked: () => void
+}) {
   const [password, setPassword] = useState('')
   const [tries, setTries] = useState(wrong)
   const [busy, setBusy] = useState(false)
@@ -579,7 +595,7 @@ export function Unlock({ wrong, onUnlocked }: { wrong: number; onUnlocked: () =>
         event.preventDefault()
         if (busy || password === '') return
         setBusy(true)
-        ask('unlock', { password }).then(
+        ask('unlock', { password, ...(token !== undefined ? { token } : {}) }).then(
           (result) => {
             setBusy(false)
             if (result.ok) {
@@ -643,9 +659,10 @@ function Suggestions({ channel, init, view }: AppProps & { view: MenuView }) {
     if (values !== null && round === 0) return
     const rules = init.siteRules
     const extra = rules !== undefined ? { siteRules: rules } : {}
+    const auth = init.token !== undefined ? { token: init.token } : {}
     Promise.all([
-      ask('generate', { options: { mode: 'random', length: 20, ...extra } }),
-      ask('generate', { options: { mode: 'passphrase', words: 5, ...extra } }),
+      ask('generate', { options: { mode: 'random', length: 20, ...extra }, ...auth }),
+      ask('generate', { options: { mode: 'passphrase', words: 5, ...extra }, ...auth }),
     ]).then(
       ([strong, phrase]) => setValues({ strong, phrase }),
       () => setValues((now) => now ?? { strong: '', phrase: '' }),
@@ -659,6 +676,7 @@ function Suggestions({ channel, init, view }: AppProps & { view: MenuView }) {
         tabId: init.tabId,
         frameId: init.frameId,
         fieldId: init.fieldId,
+        ...(init.token !== undefined ? { token: init.token } : {}),
         newPassword: value,
       })
       channel.close(true)
@@ -708,14 +726,19 @@ function SavePrompt({ channel, init }: AppProps) {
   const { notice, guarded } = useGuarded(channel)
 
   useEffect(() => {
-    ask('pendingSave', { tabId: init.tabId }).then(
+    const token = init.token ?? ''
+    if (token === '') {
+      channel.close(false)
+      return
+    }
+    ask('pendingSave', { tabId: init.tabId, token }).then(
       (found) => {
         if (found === null) channel.close(false)
         else setPending(found)
       },
       () => channel.close(false),
     )
-  }, [channel, init.tabId])
+  }, [channel, init.tabId, init.token])
   useFirstFocus(pending !== undefined && pending !== null)
 
   if (pending === undefined || pending === null) return <p class="muted">{t('menu_loading')}</p>
@@ -728,6 +751,7 @@ function SavePrompt({ channel, init }: AppProps) {
       ...(never ? { never: true } : {}),
       ...(pending.card !== undefined ? { card: true } : {}),
       ...(pending.identity !== undefined ? { identity: true } : {}),
+      ...(init.token !== undefined ? { token: init.token } : {}),
     })
     channel.close(false)
   }
