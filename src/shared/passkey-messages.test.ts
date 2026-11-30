@@ -157,9 +157,17 @@ describe('what the extension’s pages may ask about passkeys', () => {
   })
 
   it('picks a passkey for a field of a frame', () => {
-    const message = { kind: 'passkeyChoose', tabId: 7, frameId: 0, fieldId: 'f1', passkeyId: 'p1' }
+    const message = {
+      kind: 'passkeyChoose',
+      tabId: 7,
+      frameId: 0,
+      fieldId: 'f1',
+      passkeyId: 'p1',
+      token: 'tok',
+    }
     expect(parsePageMessage(message)).toEqual(message)
     expect(parsePageMessage({ ...message, passkeyId: undefined })).toBeNull()
+    expect(parsePageMessage({ ...message, token: undefined })).toBeNull()
   })
 
   it('keeps the provider switch in the settings it takes', () => {

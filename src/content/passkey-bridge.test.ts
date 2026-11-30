@@ -209,7 +209,7 @@ describe('a framed document', () => {
     allowsFeature: (name: string) => allowed.includes(name),
   })
   const framed = (
-    over: { top?: unknown; document?: unknown; navigator?: unknown } = {},
+    over: { top?: unknown; parent?: unknown; document?: unknown; navigator?: unknown } = {},
   ): Record<string, unknown> => ({
     top: seesTop,
     self: {},
@@ -312,6 +312,37 @@ describe('a framed document', () => {
     await settle()
     expect(page.got).toEqual([{ op: 'ack' }])
     page.close()
+  })
+
+  it('walks every parent up to top so A -> B -> A nested cross-origin iframes still require userActivation (KB-13)', async () => {
+    const crossMiddle = {
+      parent: seesTop,
+      get location(): never {
+        throw new DOMException('Blocked cross-origin parent', 'SecurityError')
+      },
+    }
+    const quiet = setup(
+      () => ok({ outcome: 'pending' }),
+      framed({ top: seesTop, parent: crossMiddle }),
+    )
+    const refusedCreate = quiet.post(begin())
+    await settle()
+    expect(quiet.sent).toEqual([])
+    expect(refusedCreate.got).toEqual([refused])
+    refusedCreate.close()
+
+    const active = setup(
+      () => ok({ outcome: 'pending' }),
+      framed({
+        top: seesTop,
+        parent: crossMiddle,
+        navigator: { userActivation: { isActive: true } },
+      }),
+    )
+    const okCreate = active.post(begin())
+    await settle()
+    expect(okCreate.got).toEqual([{ op: 'ack' }])
+    okCreate.close()
   })
 })
 

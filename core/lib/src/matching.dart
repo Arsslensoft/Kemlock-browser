@@ -263,6 +263,7 @@ String? punycodeDecode(String input) {
   const tMax = 26;
   const skew = 38;
   const damp = 700;
+  const maxInt = 0x7fffffff;
   var n = 128;
   var i = 0;
   var bias = 72;
@@ -301,6 +302,7 @@ String? punycodeDecode(String input) {
           ? c - 0x41
           : -1;
       if (digit < 0) return null;
+      if (digit > (maxInt - i) ~/ w) return null;
       i += digit * w;
       final t = k <= bias
           ? tMin
@@ -308,12 +310,16 @@ String? punycodeDecode(String input) {
           ? tMax
           : k - bias;
       if (digit < t) break;
+      if (w > maxInt ~/ (base - t)) return null;
       w *= base - t;
     }
-    bias = adapt(i - oldI, output.length + 1, oldI == 0);
-    n += i ~/ (output.length + 1);
-    i %= output.length + 1;
-    if (n > 0x10ffff) return null;
+    final outLen = output.length + 1;
+    bias = adapt(i - oldI, outLen, oldI == 0);
+    final inc = i ~/ outLen;
+    if (inc > maxInt - n) return null;
+    n += inc;
+    i %= outLen;
+    if (n < 0 || n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff)) return null;
     output.insert(i, n);
     i++;
   }

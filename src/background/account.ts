@@ -38,7 +38,15 @@ function message(name: string, ...subs: string[]): string {
 }
 
 export class AccountManager {
+  private seenChain: Promise<unknown> = Promise.resolve()
+
   constructor(private readonly d: Deps) {}
+
+  private serialSeen<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.seenChain.then(work, work)
+    this.seenChain = next.catch(() => undefined)
+    return next
+  }
 
   /** The account page's address, at the section [hash] names. */
   static pageUrl(hash = ''): string {
@@ -102,19 +110,23 @@ export class AccountManager {
 
   /** Tells the person of each request they haven't been told of. */
   async check(): Promise<void> {
-    const open = await this.pending()
-    const stored = (await chrome.storage.session.get(seenKey))[seenKey] as unknown
-    const seen = new Set(Array.isArray(stored) ? stored.filter((id) => typeof id === 'string') : [])
-    for (const approval of open) {
-      if (seen.has(approval.id)) continue
-      await this.notify(approval)
-    }
-    // What is still open stays told of; what ended is forgotten, with its notification
-    for (const id of seen) {
-      if (!open.some((approval) => approval.id === id))
-        await chrome.notifications?.clear(`${notificationPrefix}${id}`).catch(() => undefined)
-    }
-    await chrome.storage.session.set({ [seenKey]: open.map((approval) => approval.id) })
+    await this.serialSeen(async () => {
+      const open = await this.pending()
+      const stored = (await chrome.storage.session.get(seenKey))[seenKey] as unknown
+      const seen = new Set(
+        Array.isArray(stored) ? stored.filter((id) => typeof id === 'string') : [],
+      )
+      for (const approval of open) {
+        if (seen.has(approval.id)) continue
+        await this.notify(approval)
+      }
+      // What is still open stays told of; what ended is forgotten, with its notification
+      for (const id of seen) {
+        if (!open.some((approval) => approval.id === id))
+          await chrome.notifications?.clear(`${notificationPrefix}${id}`).catch(() => undefined)
+      }
+      await chrome.storage.session.set({ [seenKey]: open.map((approval) => approval.id) })
+    })
     await this.resumeMove()
   }
 
@@ -151,10 +163,12 @@ export class AccountManager {
 
   /** A request was answered here: its notification goes, and it isn't told of again. */
   private async forget(id: string): Promise<void> {
-    await chrome.notifications?.clear(`${notificationPrefix}${id}`).catch(() => undefined)
-    const stored = (await chrome.storage.session.get(seenKey))[seenKey] as unknown
-    if (Array.isArray(stored))
-      await chrome.storage.session.set({ [seenKey]: stored.filter((seen) => seen !== id) })
+    await this.serialSeen(async () => {
+      await chrome.notifications?.clear(`${notificationPrefix}${id}`).catch(() => undefined)
+      const stored = (await chrome.storage.session.get(seenKey))[seenKey] as unknown
+      if (Array.isArray(stored))
+        await chrome.storage.session.set({ [seenKey]: stored.filter((seen) => seen !== id) })
+    })
   }
 
   /** A notification was clicked: the account page opens at the approvals. */

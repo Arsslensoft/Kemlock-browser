@@ -66,16 +66,37 @@ describe('ClipboardManager', () => {
     expect(backend.text).toBe('')
   })
 
-  it('leaves the clipboard if it cannot be read', async () => {
-    const backend = new MemoryClipboard()
-    backend.read = async () => {
+  it('retains the record and retries on transient read failures, then gives up if permanently unreadable (KB-14)', async () => {
+    // Transient failure: fails once, then succeeds on retry and clears the clipboard
+    let calls = 0
+    const transient = new MemoryClipboard()
+    const realRead = transient.read.bind(transient)
+    transient.read = async () => {
+      calls += 1
+      if (calls === 1) throw new Error('no focus')
+      return realRead()
+    }
+    const retrying = new ClipboardManager(transient)
+    await retrying.copy('secret-1', 10)
+    await vi.advanceTimersByTimeAsync(10_500)
+    // First attempt failed: record must still exist in session storage for retry
+    expect(mock.session.has('kemlock_clipboard')).toBe(true)
+    expect(transient.text).toBe('secret-1')
+    await vi.advanceTimersByTimeAsync(5_500)
+    await until(() => transient.text === '')
+    expect(transient.text).toBe('')
+    expect(mock.session.has('kemlock_clipboard')).toBe(false)
+
+    // Permanent failure: gives up after bounded retries and removes record without throwing
+    const permanent = new MemoryClipboard()
+    permanent.read = async () => {
       throw new Error('no focus')
     }
-    const manager = new ClipboardManager(backend)
+    const manager = new ClipboardManager(permanent)
     await manager.copy('x', 10)
-    await vi.advanceTimersByTimeAsync(11_000)
+    await vi.advanceTimersByTimeAsync(60_000)
     await until(() => !mock.session.has('kemlock_clipboard'))
-    expect(backend.text).toBe('x')
+    expect(permanent.text).toBe('x')
   })
 })
 

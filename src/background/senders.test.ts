@@ -10,6 +10,9 @@ describe('originOf', () => {
     expect(originOf(new URL('moz-extension://1b2c3d/src/setup/index.html'))).toBe(
       'moz-extension://1b2c3d',
     )
+    expect(originOf(new URL('safari-web-extension://a1b2c3d4/src/popup/index.html'))).toBe(
+      'safari-web-extension://a1b2c3d4',
+    )
     expect(originOf(new URL('https://accounts.orbit-cloud.com:8443/sign-in'))).toBe(
       'https://accounts.orbit-cloud.com:8443',
     )
@@ -51,5 +54,58 @@ describe('identifySender', () => {
     expect(from('/src/files/index.html')).toMatchObject({ from: 'page', page: 'files' })
     expect(from('/src/files/other.html')).toBeNull()
     expect(from('/src/files/')).toBeNull()
+  })
+
+  it('recognises Safari extension pages and refuses unknown Safari extension paths', () => {
+    const self = { id: 'kemlockid', origins: ['safari-web-extension://a1b2c3d4'] }
+    expect(
+      identifySender(
+        { id: 'kemlockid', url: 'safari-web-extension://a1b2c3d4/src/popup/index.html' },
+        self,
+      ),
+    ).toEqual({ from: 'page', page: 'popup', tabId: undefined, frameId: undefined })
+    expect(
+      identifySender(
+        {
+          id: 'kemlockid',
+          url: 'safari-web-extension://a1b2c3d4/src/unknown.html',
+          tab: { id: 1 } as chrome.tabs.Tab,
+          frameId: 0,
+        },
+        self,
+      ),
+    ).toBeNull()
+    expect(
+      identifySender(
+        {
+          id: 'kemlockid',
+          url: 'safari-web-extension://other/src/popup/index.html',
+          tab: { id: 1 } as chrome.tabs.Tab,
+          frameId: 0,
+        },
+        self,
+      ),
+    ).toBeNull()
+  })
+
+  it('never misclassifies opaque null-origin URLs as privileged extension pages', () => {
+    const self = { id: 'kemlockid', origins: ['null', 'chrome-extension://kemlockid'] }
+    const found = identifySender(
+      {
+        id: 'kemlockid',
+        url: 'file:///src/popup/index.html',
+        tab: { id: 3 } as chrome.tabs.Tab,
+        frameId: 0,
+      },
+      self,
+    )
+    expect(found).toEqual({
+      from: 'content',
+      tabId: 3,
+      frameId: 0,
+      documentId: undefined,
+      url: 'file:///src/popup/index.html',
+      origin: null,
+    })
   })
 })

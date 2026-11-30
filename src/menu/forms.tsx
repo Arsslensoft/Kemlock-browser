@@ -147,6 +147,7 @@ export function FormMenu({
         fieldId: init.fieldId,
         ...('card' in item ? { cardId: item.card.id } : { identityId: item.identity.id }),
         ...(confirmed ? { picked: true } : {}),
+        ...(init.token !== undefined ? { token: init.token } : {}),
       })
       channel.close(true)
     })

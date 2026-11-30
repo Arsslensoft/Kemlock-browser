@@ -389,7 +389,7 @@ describe('a field’s menu for a conditional request', () => {
     rows()[0]!.click()
     await vi.waitFor(() => expect(channel.close).toHaveBeenCalledWith(true))
     expect(sent('passkeyChoose')).toEqual([
-      { kind: 'passkeyChoose', tabId: 4, frameId: 0, fieldId: 'f1', passkeyId: 'p1' },
+      { kind: 'passkeyChoose', tabId: 4, frameId: 0, fieldId: 'f1', passkeyId: 'p1', token: 'tok' },
     ])
   })
 

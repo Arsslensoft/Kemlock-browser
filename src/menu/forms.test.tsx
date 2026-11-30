@@ -74,6 +74,7 @@ const init = (over: Partial<Init> = {}): Init => ({
   tabId: 4,
   frameId: 0,
   fieldId: 'n',
+  token: 'tok',
   ...over,
 })
 
@@ -154,7 +155,7 @@ describe('the list on a card field', () => {
     await click(rows()[0]!)
     expect(channel.permit).toHaveBeenCalled()
     expect(sent('fill')).toEqual([
-      { kind: 'fill', tabId: 4, frameId: 0, fieldId: 'n', cardId: 'k1' },
+      { kind: 'fill', tabId: 4, frameId: 0, fieldId: 'n', cardId: 'k1', token: 'tok' },
     ])
     expect(channel.close).toHaveBeenCalledWith(true)
   })
@@ -213,7 +214,15 @@ describe('the confirmation before a frame or an http page', () => {
     expect(shown()).toContain(message('items_menu_inFrame', ['shop.example.com']))
     await click(button(message('menu_fill')))
     expect(sent('fill')).toEqual([
-      { kind: 'fill', tabId: 4, frameId: 0, fieldId: 'n', cardId: 'k1', picked: true },
+      {
+        kind: 'fill',
+        tabId: 4,
+        frameId: 0,
+        fieldId: 'n',
+        cardId: 'k1',
+        picked: true,
+        token: 'tok',
+      },
     ])
   })
 
@@ -274,7 +283,7 @@ describe('the list on an identity field', () => {
     expect(rows().map((row) => row.textContent)).toEqual(['MMeSam Rivera · sam@example.com'])
     await click(rows()[0]!)
     expect(sent('fill')).toEqual([
-      { kind: 'fill', tabId: 4, frameId: 0, fieldId: 'g', identityId: 'i1' },
+      { kind: 'fill', tabId: 4, frameId: 0, fieldId: 'g', identityId: 'i1', token: 'tok' },
     ])
   })
 })
@@ -298,7 +307,9 @@ describe('the save prompt for a card', () => {
     expect(shown()).not.toContain(message('menu_save_user'))
     await click(button(message('menu_save')))
     // The answer says which offer it is for
-    expect(sent('answerSave')).toEqual([{ kind: 'answerSave', tabId: 4, save: true, card: true }])
+    expect(sent('answerSave')).toEqual([
+      { kind: 'answerSave', tabId: 4, save: true, card: true, token: 'tok' },
+    ])
   })
 
   it('shows an identity by its name, email and address, and answers for it', async () => {
@@ -319,7 +330,7 @@ describe('the save prompt for a card', () => {
     expect(shown()).toContain('1 Orbit Way, 69001 Lyon')
     await click(button(message('menu_save')))
     expect(sent('answerSave')).toEqual([
-      { kind: 'answerSave', tabId: 4, save: true, identity: true },
+      { kind: 'answerSave', tabId: 4, save: true, identity: true, token: 'tok' },
     ])
   })
 
@@ -328,7 +339,7 @@ describe('the save prompt for a card', () => {
     handlers.answerSave = () => undefined
     await mount(init({ mode: 'save', fieldId: '' }))
     await click(button(message('menu_save')))
-    expect(sent('answerSave')).toEqual([{ kind: 'answerSave', tabId: 4, save: true }])
+    expect(sent('answerSave')).toEqual([{ kind: 'answerSave', tabId: 4, save: true, token: 'tok' }])
   })
 })
 

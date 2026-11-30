@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installChromeMock, type ChromeMock } from './test/chrome-mock'
-import { TabStore, type FrameRecord, type PendingLogin } from './tabs'
+import { maxFramesPerTab, TabStore, type FrameRecord, type PendingLogin } from './tabs'
 
 let mock: ChromeMock
 beforeEach(() => {
@@ -49,7 +49,7 @@ describe('TabStore', () => {
     const tabs = new TabStore()
     await tabs.update(1, (s) => {
       s.frames[0] = frame
-      s.menu = { frameId: 0, fieldId: 'f', at: 1 }
+      s.menu = { frameId: 0, fieldId: 'f', token: 'tok', at: 1 }
       s.pending = pending
     })
     await tabs.forgetFrames(1)
@@ -62,5 +62,30 @@ describe('TabStore', () => {
     await tabs.update(5, (s) => void (s.frames[0] = frame))
     await tabs.clear()
     expect(await tabs.tabIds()).toEqual([])
+  })
+
+  it('caps tracked frames per tab while preserving frame 0 (KB-6)', async () => {
+    const tabs = new TabStore()
+    await tabs.update(1, (s) => {
+      for (let i = 0; i < maxFramesPerTab + 20; i += 1) {
+        s.frames[i] = { ...frame, url: `https://a.example/${i}` }
+      }
+    })
+    const state = await tabs.get(1)
+    expect(Object.keys(state.frames)).toHaveLength(maxFramesPerTab)
+    expect(state.frames[0]).toBeDefined()
+  })
+
+  it('keeps tab state and secrets in memory only when session storage is not trusted (KB-8)', async () => {
+    const tabs = new TabStore()
+    await tabs.setSessionTrusted(false)
+    await tabs.update(1, (s) => {
+      s.frames[0] = frame
+      s.menu = { frameId: 0, fieldId: 'f', token: 'secret-token', at: 1 }
+      s.pending = pending
+    })
+    expect(mock.session.has('kemlock_tabs')).toBe(false)
+    expect((await tabs.get(1)).pending?.password).toBe('p')
+    expect((await tabs.get(1)).menu?.token).toBe('secret-token')
   })
 })

@@ -299,7 +299,9 @@ describe('a creation', () => {
     expect(await begin({ id })).toEqual({ outcome: 'pending' })
     expect(await card()).toMatchObject({ kind: 'create', state: { unlocked: false } })
     expect(await answer('save')).toEqual({ ok: false, error: 'locked' })
-    expect(await h.send({ kind: 'unlock', password: 'correct horse' }, menuFrame)).toMatchObject({
+    expect(
+      await h.send({ kind: 'unlock', password: 'correct horse', token: tokenOf() }, menuFrame),
+    ).toMatchObject({
       ok: true,
     })
     expect(await card()).toMatchObject({ state: { unlocked: true } })
@@ -593,7 +595,7 @@ describe('a sign-in', () => {
     // Locked, nothing says whether the site has one: the person is asked
     expect(await begin({ id, type: 'get', options: assertion() })).toEqual({ outcome: 'pending' })
     expect(await card()).toMatchObject({ kind: 'get', state: { unlocked: false }, choices: [] })
-    await h.ok({ kind: 'unlock', password: 'correct horse' }, menuFrame)
+    await h.ok({ kind: 'unlock', password: 'correct horse', token: tokenOf() }, menuFrame)
     expect((await card())!.choices.map((choice) => choice.id)).toEqual([sam.passkeyId])
     await answered('cancel')
 
@@ -608,7 +610,7 @@ describe('a sign-in', () => {
       },
       content('https://harbornotes.app/signin'),
     )
-    await h.ok({ kind: 'unlock', password: 'correct horse' }, menuFrame)
+    await h.ok({ kind: 'unlock', password: 'correct horse', token: tokenOf() }, menuFrame)
     expect(await card()).toBeNull()
     expect(endOf(other)!.message.result).toEqual({ outcome: 'fallback' })
   })
@@ -618,8 +620,12 @@ describe('a conditional sign-in', () => {
   const fields = [{ id: 'u', kind: 'username' }]
   const open = async (fieldId = 'u') => {
     await report(h, site, fields)
-    await h.ok({ kind: 'openMenu', fieldId }, content(site))
-    return h.ok<MenuView>({ kind: 'menu', tabId: 7, frameId: 0, fieldId }, menuFrame)
+    const { token } = await h.ok<{ token: string }>({ kind: 'openMenu', fieldId }, content(site))
+    const view = await h.ok<MenuView>(
+      { kind: 'menu', tabId: 7, frameId: 0, fieldId, token },
+      menuFrame,
+    )
+    return { view, token }
   }
 
   it('shows no card, lists the passkeys in the field’s menu, and is answered from it', async () => {
@@ -629,18 +635,33 @@ describe('a conditional sign-in', () => {
       outcome: 'pending',
     })
     expect(cardRequests()).toHaveLength(0)
-    const view = await open()
+    const { view, token } = await open()
     expect(view.passkeys).toEqual([{ id: made.passkeyId, name: 'Orbit Cloud', detail: 'Sam' }])
     await h.ok(
-      { kind: 'passkeyChoose', tabId: 7, frameId: 0, fieldId: 'u', passkeyId: made.passkeyId },
+      {
+        kind: 'passkeyChoose',
+        tabId: 7,
+        frameId: 0,
+        fieldId: 'u',
+        passkeyId: made.passkeyId,
+        token,
+      },
       menuFrame,
     )
     expect(await verifies(String(made.response.response.publicKey), credentialOf(id))).toBe(true)
     // The request is over: the menu lists none, and a second pick is nothing
-    expect((await open()).passkeys).toBeUndefined()
+    const next = await open()
+    expect(next.view.passkeys).toBeUndefined()
     expect(
       await h.send(
-        { kind: 'passkeyChoose', tabId: 7, frameId: 0, fieldId: 'u', passkeyId: made.passkeyId },
+        {
+          kind: 'passkeyChoose',
+          tabId: 7,
+          frameId: 0,
+          fieldId: 'u',
+          passkeyId: made.passkeyId,
+          token: next.token,
+        },
         menuFrame,
       ),
     ).toEqual({ ok: false, error: 'unknownField' })
@@ -672,24 +693,30 @@ describe('a conditional sign-in', () => {
 
   it('lists nothing without a request of that frame, in a code field, or while locked', async () => {
     await h.core.createPasskey(creation(), origin)
-    expect((await open()).passkeys).toBeUndefined()
+    expect((await open()).view.passkeys).toBeUndefined()
     await h.ok({ kind: 'lock' })
     await begin({ type: 'get', conditional: true, options: assertion() })
-    await h.ok({ kind: 'openMenu', fieldId: 'u' }, content(site))
+    const { token } = await h.ok<{ token: string }>(
+      { kind: 'openMenu', fieldId: 'u' },
+      content(site),
+    )
     const locked = await h.ok<MenuView>(
-      { kind: 'menu', tabId: 7, frameId: 0, fieldId: 'u' },
+      { kind: 'menu', tabId: 7, frameId: 0, fieldId: 'u', token },
       menuFrame,
     )
     expect(locked.passkeys).toBeUndefined()
-    await h.ok({ kind: 'unlock', password: 'correct horse' }, menuFrame)
-    expect((await open()).passkeys).toHaveLength(1)
+    await h.ok({ kind: 'unlock', password: 'correct horse', token }, menuFrame)
+    expect((await open()).view.passkeys).toHaveLength(1)
     await report(h, site, [
       { id: 'u', kind: 'username' },
       { id: 'c', kind: 'code' },
     ])
-    await h.ok({ kind: 'openMenu', fieldId: 'c' }, content(site))
+    const { token: codeToken } = await h.ok<{ token: string }>(
+      { kind: 'openMenu', fieldId: 'c' },
+      content(site),
+    )
     const code = await h.ok<MenuView>(
-      { kind: 'menu', tabId: 7, frameId: 0, fieldId: 'c' },
+      { kind: 'menu', tabId: 7, frameId: 0, fieldId: 'c', token: codeToken },
       menuFrame,
     )
     expect(code.passkeys).toBeUndefined()
@@ -698,20 +725,25 @@ describe('a conditional sign-in', () => {
   it('can only be answered from a menu the frame opened', async () => {
     const made = await h.core.createPasskey(creation(), origin)
     await begin({ type: 'get', conditional: true, options: assertion() })
-    const choose = {
+    const choose = (token = 'wrong') => ({
       kind: 'passkeyChoose',
       tabId: 7,
       frameId: 0,
       fieldId: 'u',
       passkeyId: made.passkeyId,
-    }
+      token,
+    })
     // No menu was opened: no grant
-    expect(await h.send(choose, menuFrame)).toEqual({ ok: false, error: 'refused' })
+    expect(await h.send(choose(), menuFrame)).toEqual({ ok: false, error: 'refused' })
     await report(h, site, fields)
-    expect(await h.send(choose, menuFrame)).toEqual({ ok: false, error: 'refused' })
-    expect(await h.send(choose, popup)).toEqual({ ok: false, error: 'refused' })
-    await h.ok({ kind: 'openMenu', fieldId: 'u' }, content(site))
-    expect(await h.send(choose, menuFrame)).toMatchObject({ ok: true })
+    expect(await h.send(choose(), menuFrame)).toEqual({ ok: false, error: 'refused' })
+    expect(await h.send(choose(), popup)).toEqual({ ok: false, error: 'refused' })
+    const { token } = await h.ok<{ token: string }>(
+      { kind: 'openMenu', fieldId: 'u' },
+      content(site),
+    )
+    expect(await h.send(choose('wrong'), menuFrame)).toEqual({ ok: false, error: 'refused' })
+    expect(await h.send(choose(token), menuFrame)).toMatchObject({ ok: true })
   })
 })
 
@@ -872,5 +904,54 @@ describe('the scripts that make it work', () => {
     h.mock.granted.add('webNavigation')
     await h.bg.setup()
     expect(registered()).toContain('kemlock-passkey-main')
+  })
+})
+
+describe('passkey request scoping and DoS caps (KB-6)', () => {
+  it('scopes request IDs by (tabId, frameId) so another tab cannot overwrite or cancel them', async () => {
+    const sharedId = 'a'.repeat(32)
+    expect(await begin({ id: sharedId }, content(site, 7, 0))).toEqual({ outcome: 'pending' })
+    const tab7Token = tokenOf()
+    expect(await begin({ id: sharedId }, content(site, 8, 0))).toEqual({ outcome: 'pending' })
+    // Tab 8 cancelling the same request id must not affect tab 7's request
+    await h.ok({ kind: 'passkeyCancel', id: sharedId }, content(site, 8, 0))
+    expect(await card(tab7Token, menuFrame)).not.toBeNull()
+  })
+
+  it('keeps at most 1 active conditional request per (tabId, frameId) and enforces a global cap of 32', async () => {
+    const first = rid()
+    const second = rid()
+    expect(
+      await begin({ id: first, type: 'get', conditional: true, options: assertion() }),
+    ).toEqual({ outcome: 'pending' })
+    expect(
+      await begin({ id: second, type: 'get', conditional: true, options: assertion() }),
+    ).toEqual({ outcome: 'pending' })
+    // Only the latest conditional request stays for (7, 0), and the superseded one ended
+    const stored = h.mock.session.get('kemlock_passkey_requests') as Record<string, unknown>
+    expect(Object.keys(stored)).toEqual([`7:0:${second}`])
+    expect(endOf(first)?.message.result).toEqual({ outcome: 'error', name: 'NotAllowedError' })
+
+    // Filling across 32 distinct tabs hits the strict global cap of 32
+    for (let tabId = 100; tabId < 131; tabId += 1) {
+      expect(
+        await begin(
+          { id: rid(), type: 'get', conditional: true, options: assertion() },
+          content(site, tabId, 0),
+        ),
+      ).toEqual({ outcome: 'pending' })
+    }
+    const capped = h.mock.session.get('kemlock_passkey_requests') as Record<string, unknown>
+    expect(Object.keys(capped)).toHaveLength(32)
+    // 33rd concurrent request falls back cleanly instead of growing storage.session unboundedly
+    expect(
+      await begin(
+        { id: rid(), type: 'get', conditional: true, options: assertion() },
+        content(site, 200, 0),
+      ),
+    ).toEqual({ outcome: 'fallback' })
+    expect(
+      Object.keys(h.mock.session.get('kemlock_passkey_requests') as Record<string, unknown>),
+    ).toHaveLength(32)
   })
 })

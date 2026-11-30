@@ -301,7 +301,7 @@ function active(win: Win): Promise<boolean> {
 /* The wrappers                                                                                      */
 /* ----------------------------------------------------------------------------------------------- */
 
-const installed = Symbol.for('kemlock.passkey.page')
+const installed = new WeakSet<object>()
 
 /**
  * What the page can read of an error: the extension's own address, which is in the stack of anything made while one of our
@@ -350,8 +350,7 @@ function scrubbed<T>(call: () => Promise<T>): Promise<T> {
  * (a page without WebAuthn has nothing to wrap).
  */
 export function installPasskeyPage(win: Win): boolean {
-  const scope = win as unknown as Record<symbol, boolean>
-  if (scope[installed] === true) return false
+  if (installed.has(win)) return false
   const proto = win.CredentialsContainer?.prototype
   if (proto === undefined) return false
   const createDescriptor = Object.getOwnPropertyDescriptor(proto, 'create')
@@ -362,7 +361,7 @@ export function installPasskeyPage(win: Win): boolean {
   // Bound once the check passes: the functions below are hoisted, so they would not see the narrowing
   const nativeCreate: CredentialsContainer['create'] = originalCreate
   const nativeGet: CredentialsContainer['get'] = originalGet
-  scope[installed] = true
+  installed.add(win)
 
   const exception = (name: PasskeyErrorName) =>
     scrubError(new win.DOMException(errorText[name], name))

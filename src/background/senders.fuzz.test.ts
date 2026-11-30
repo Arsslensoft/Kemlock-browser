@@ -104,7 +104,8 @@ describe('originOf', () => {
         if (
           url === null ||
           url.protocol === 'chrome-extension:' ||
-          url.protocol === 'moz-extension:'
+          url.protocol === 'moz-extension:' ||
+          url.protocol === 'safari-web-extension:'
         )
           return
         expect(originOf(url)).toBe(url.origin)

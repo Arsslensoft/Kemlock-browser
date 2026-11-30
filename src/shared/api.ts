@@ -868,6 +868,8 @@ export interface CoreApi extends ToolsCoreApi {
   exportSession(): Promise<string>
   /** False when the blob doesn't open (another browser session): the vault stays locked. */
   restoreSession(blob: string): Promise<boolean>
+  /** Replaces the 32-byte base64 key used to seal the open vault's session, wiping the previous key bytes. */
+  setSessionKey?(key: string): Promise<void>
 
   // What it holds
   codes(): Promise<CodeView[]>
@@ -1147,14 +1149,14 @@ export interface PageApi extends ToolsPageApi {
    */
   pageState(): Promise<VaultState>
   createVault(args: { password: string }): Promise<void>
-  unlock(args: { password: string }): Promise<UnlockResult>
+  unlock(args: { password: string; token?: string }): Promise<UnlockResult>
   lock(): Promise<void>
   removeVault(): Promise<void>
 
-  codes(): Promise<CodeView[]>
+  codes(args?: { token?: string }): Promise<CodeView[]>
   liveCodes(args: { ids: string[] }): Promise<LiveCode[]>
   nextHotp(args: { id: string }): Promise<LiveCode>
-  logins(): Promise<LoginView[]>
+  logins(args?: { token?: string }): Promise<LoginView[]>
   saveLogin(args: { id: string | null; input: LoginInput }): Promise<LoginView>
   deleteLogin(args: { id: string }): Promise<void>
   ignoreHealth(args: { id: string; ignored: boolean }): Promise<void>
@@ -1162,7 +1164,7 @@ export interface PageApi extends ToolsPageApi {
   showPassword(args: { id: string }): Promise<string>
   backupCodes(): Promise<BackupCodeView[]>
   health(): Promise<HealthReport>
-  generate(args: { options: GeneratorOptions }): Promise<string>
+  generate(args: { options: GeneratorOptions; token?: string }): Promise<string>
   recentPasswords(): Promise<GeneratedPassword[]>
 
   /** Copies through the background (decision 14), cleared later only if unchanged. */
@@ -1209,6 +1211,8 @@ export interface PageApi extends ToolsPageApi {
     // Added by items: fills the card's or the identity's fields the frame reported (docs/plans/add-items.md, decision 1)
     cardId?: string
     identityId?: string
+    /** The menu frame's one-time secret minted by the background on `openMenu`. */
+    token?: string
   }): Promise<void>
 
   addCodeFromLink(args: { otpauth: string; website?: string; linkTo?: string }): Promise<CodeView>
@@ -1223,7 +1227,7 @@ export interface PageApi extends ToolsPageApi {
   /** Marks the next unused backup code used; `copy({what:'backupCode'})` copies that same code. */
   useBackupCode(args: { serviceId: string }): Promise<void>
   /** The sites a login was picked for with "Always suggest here" (sealed in the vault), and forgetting one. */
-  rememberedSites(args: { loginId: string }): Promise<string[]>
+  rememberedSites(args: { loginId: string; token?: string }): Promise<string[]>
   forgetSite(args: { loginId: string; host: string }): Promise<void>
   // End of added by popup
 
@@ -1309,9 +1313,9 @@ export interface PageApi extends ToolsPageApi {
   allSitesGranted(): Promise<boolean>
 
   /** The in-page menu's list for the frame that opened it. */
-  menu(args: { tabId: number; frameId: number; fieldId: string }): Promise<MenuView>
+  menu(args: { tabId: number; frameId: number; fieldId: string; token: string }): Promise<MenuView>
   /** Saving or updating a login the content script saw sent (decision 10). */
-  pendingSave(args: { tabId: number }): Promise<PendingSave | null>
+  pendingSave(args: { tabId: number; token?: string }): Promise<PendingSave | null>
   /** `card` or `identity` says which offer is answered (a tab may hold a login, a card and an identity); neither is the login. */
   answerSave(args: {
     tabId: number
@@ -1319,6 +1323,7 @@ export interface PageApi extends ToolsPageApi {
     never?: boolean
     card?: boolean
     identity?: boolean
+    token?: string
   }): Promise<void>
 
   // Added by setup (begin)
@@ -1388,6 +1393,7 @@ export interface PageApi extends ToolsPageApi {
     frameId: number
     fieldId: string
     passkeyId: string
+    token: string
   }): Promise<void>
   // Added by passkeys (end)
   // Added by transfer (begin): what the transfer tab asks (no other page may).
@@ -1523,8 +1529,10 @@ export interface ContentApi {
    * answers from the sender it trusts, never from the message.
    */
   frame(args: Record<string, never>): Promise<{ tabId: number; frameId: number }>
-  /** The field's menu was opened by a click in plain view (decision 9). */
-  openMenu(args: { fieldId: string }): Promise<void>
+  /** The field's menu was opened by a click in plain view (decision 9); answers a one-time secret for the menu frame. */
+  openMenu(args: { fieldId: string }): Promise<{ token: string }>
+  /** The menu or save prompt closed: revokes its secret in the background. */
+  closeMenu(args: { token: string }): Promise<void>
 
   // Added by passkeys (begin): the page's WebAuthn requests, as the bridge script hands them over (docs/plans/add-passkeys.md).
   /**

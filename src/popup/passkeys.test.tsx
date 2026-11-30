@@ -229,6 +229,25 @@ describe('a passkey’s page', () => {
     await click(button(root, message('en', 'popup_back')))
     expect(button(root, 'Passkeys 1')).not.toBeNull()
   })
+
+  it('validates rpId in openSite() and refuses malicious values (KB-16)', async () => {
+    const { openSite } = await import('./passkeys')
+    const created: string[] = []
+    chrome.tabs.create = (async (props: chrome.tabs.CreateProperties) => {
+      if (props.url !== undefined) created.push(props.url)
+      return {} as chrome.tabs.Tab
+    }) as typeof chrome.tabs.create
+
+    openSite('orbit-cloud.com')
+    openSite('evil.com/phish')
+    openSite('user@evil.com')
+    openSite('evil.com:8443')
+    openSite('evil.com?q=1')
+    openSite('evil.com#frag')
+    openSite('javascript:alert(1)')
+    openSite('')
+    expect(created).toEqual(['https://orbit-cloud.com/'])
+  })
 })
 
 describe('the site in front', () => {

@@ -6,6 +6,7 @@ import type { ToContent } from '../shared/messages'
 import { broadcastLocked } from '../shared/vault-lock'
 import type { AutoLock } from './autolock'
 import { limitSessionToTrusted } from '../shared/capabilities'
+import { newSessionSealKey, sessionSealKeyName } from './core/session-key'
 import { dropPasskeyScripts } from './passkey-scripts'
 import { dropContentScripts } from './site-access'
 import type { SyncScheduler } from './sync'
@@ -40,6 +41,11 @@ export class VaultSession {
    * not kept in it, and the vault locks when the background unloads.
    */
   private sessionKept = false
+
+  /** Whether `chrome.storage.session` is known to be restricted to trusted extension contexts. */
+  get sessionTrusted(): boolean {
+    return this.sessionKept
+  }
   /** Said when the vault has locked, after the menus closed: the passkey requests that waited for the person end here. */
   afterLock: (() => Promise<void>) | undefined
   /** What the background holds in memory that came out of the vault (the text of a note on its way to the Sends tab): let go on a lock. */
@@ -52,10 +58,22 @@ export class VaultSession {
     private readonly tabs: TabStore,
   ) {}
 
-  /** The worker started: takes the open vault back from the session, if there was one. */
+  /** The worker started: takes the open vault back from the session, if there was one and it has not expired. */
   async restore(): Promise<void> {
     // No content script may read the session. Where the browser can't promise it (Safari), nothing is kept in it
     this.sessionKept = await limitSessionToTrusted()
+    await this.tabs.setSessionTrusted(this.sessionKept)
+    if ((await this.autoLock?.isExpired()) === true) {
+      if ((await this.core.state()).unlocked) {
+        await this.lock()
+        return
+      }
+      await this.autoLock?.locked()
+      await chrome.storage.session.remove([sessionKey, sessionSealKeyName])
+      await this.tabs.clearSecrets()
+      await this.toolbar.setIcon('locked')
+      return
+    }
     if ((await this.core.state()).unlocked) return this.sync.restored()
     const blob = this.sessionKept
       ? (await chrome.storage.session.get(sessionKey))[sessionKey]
@@ -70,8 +88,14 @@ export class VaultSession {
 
   /** The vault is open (created, unlocked): the session, the idle time, the icon and the first sync. */
   async opened(): Promise<void> {
-    if (this.sessionKept)
+    if (this.sessionKept) {
+      if (this.core.setSessionKey !== undefined) {
+        const fresh = newSessionSealKey()
+        await this.core.setSessionKey(fresh)
+        await chrome.storage.session.set({ [sessionSealKeyName]: fresh })
+      }
       await chrome.storage.session.set({ [sessionKey]: await this.core.exportSession() })
+    }
     await this.autoLock?.unlocked()
     await this.toolbar.setIcon('unlocked')
     await this.sync.opened()
@@ -83,8 +107,11 @@ export class VaultSession {
     for (const forget of this.forgetters) forget()
     try {
       await this.core.lock()
+      if (this.core.setSessionKey !== undefined) {
+        await this.core.setSessionKey(newSessionSealKey()).catch(() => undefined)
+      }
     } finally {
-      await chrome.storage.session.remove(sessionKey)
+      await chrome.storage.session.remove([sessionKey, sessionSealKeyName])
       await this.autoLock?.locked()
       await this.sync.closed()
       await this.toolbar.setIcon('locked')
