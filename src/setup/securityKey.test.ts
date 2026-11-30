@@ -19,6 +19,22 @@ describe('connectorUrl', () => {
     expect(url.searchParams.get('v')).toBe('1')
     expect(url.searchParams.get('locale')).toBe('fr')
   })
+
+  it('rejects protocol-relative paths, non-http(s) domains, and origin-hijacking paths (KB-16)', () => {
+    expect(() =>
+      connectorUrl({ ...challenge, path: '//evil.example/phish' }, 'chrome-extension://abc/', 'en'),
+    ).toThrow('address')
+    expect(() =>
+      connectorUrl({ ...challenge, path: '@evil.example/phish' }, 'chrome-extension://abc/', 'en'),
+    ).toThrow('address')
+    expect(() =>
+      connectorUrl(
+        { ...challenge, domain: 'javascript:alert(1)' },
+        'chrome-extension://abc/',
+        'en',
+      ),
+    ).toThrow('address')
+  })
 })
 
 describe('otherAddress', () => {

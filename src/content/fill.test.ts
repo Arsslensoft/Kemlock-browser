@@ -118,4 +118,50 @@ describe('fillEntry', () => {
     expect(fillEntry(entry($('[name=a]')), '', geometry)).toBe(false)
     expect(fillEntry(entry($('[name=a]')), 'x'.repeat(longestValue + 1), geometry)).toBe(false)
   })
+
+  it('refuses fields that are tiny, nearly transparent, clipped, off-screen, or out of reach (KB-4)', () => {
+    document.body.innerHTML = `
+      <input name="tiny">
+      <input name="faded" style="opacity: 0.11">
+      <div style="overflow: hidden"><input name="clipped"></div>
+      <input name="clipPath" style="clip-path: inset(100%)">
+      <input name="offscreen">
+      <input name="far">
+    `
+    const tiny = $('[name=tiny]')
+    const faded = $('[name=faded]')
+    const clipped = $('[name=clipped]')
+    const clippedParent = clipped.parentElement!
+    const clipPath = $('[name=clipPath]')
+    const offscreen = $('[name=offscreen]')
+    const far = $('[name=far]')
+
+    const custom: Geometry = {
+      rect: (el) => {
+        if (el === tiny) return { left: 10, top: 10, width: 1, height: 1 }
+        if (el === clippedParent) return { left: 0, top: 0, width: 100, height: 100 }
+        if (el === clipped) return { left: 200, top: 200, width: 150, height: 30 }
+        if (el === offscreen) return { left: 99999, top: 10, width: 200, height: 30 }
+        if (el === far) return { left: 10, top: 2000, width: 200, height: 30 }
+        return { left: 10, top: 10, width: 200, height: 30 }
+      },
+      elementsAt: () => [],
+      viewport: () => ({ width: 1280, height: 800 }),
+    }
+    const anchor = { left: 10, top: 10, width: 200, height: 30 }
+
+    expect(fillEntry(entry(tiny), 'secret', custom, anchor)).toBe(false)
+    expect(fillEntry(entry(faded), 'secret', custom, anchor)).toBe(false)
+    expect(fillEntry(entry(clipped), 'secret', custom, anchor)).toBe(false)
+    expect(fillEntry(entry(clipPath), 'secret', custom, anchor)).toBe(false)
+    expect(fillEntry(entry(offscreen), 'secret', custom, anchor)).toBe(false)
+    // Even if the page's scrollHeight includes `far`, it is outside the viewport and >600px from the clicked field
+    expect(fillEntry(entry(far), 'secret', custom, anchor)).toBe(false)
+    expect(nativeValue(tiny)).toBe('')
+    expect(nativeValue(faded)).toBe('')
+    expect(nativeValue(clipped)).toBe('')
+    expect(nativeValue(clipPath)).toBe('')
+    expect(nativeValue(offscreen)).toBe('')
+    expect(nativeValue(far)).toBe('')
+  })
 })

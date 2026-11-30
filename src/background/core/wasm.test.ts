@@ -108,7 +108,7 @@ describe('loadCore', () => {
     loader.compile.mockReset()
   })
 
-  function browser(files: Record<string, string>) {
+  function browser(files: Record<string, string>, trustedSession = true) {
     const session = new Map<string, unknown>()
     vi.stubGlobal('chrome', {
       runtime: {
@@ -117,6 +117,7 @@ describe('loadCore', () => {
       },
       storage: {
         session: {
+          ...(trustedSession ? { setAccessLevel: async () => undefined } : {}),
           get: async (key: string) => (session.has(key) ? { [key]: session.get(key) } : {}),
           set: async (items: Record<string, unknown>) => {
             for (const [key, value] of Object.entries(items)) session.set(key, value)
@@ -178,6 +179,22 @@ describe('loadCore', () => {
     expect((vi.mocked(bridge.init).mock.calls[0]?.[0] as { sessionKey: string }).sessionKey).toBe(
       'a2V5',
     )
+  })
+
+  it('never writes kemlock.sessionKey to storage.session when setAccessLevel is unavailable (KB-8 / KB-10)', async () => {
+    const session = browser({}, false)
+    const { bridge } = bridgeWith(() => ok(null))
+    loader.compileStreaming.mockResolvedValue({
+      instantiate: async () => ({
+        invokeMain: () => {
+          ;(globalThis as { kemlockCore?: CoreBridge }).kemlockCore = bridge
+        },
+      }),
+    })
+    await loadCore()
+    const key = (vi.mocked(bridge.init).mock.calls[0]?.[0] as { sessionKey: string }).sessionKey
+    expect(atob(key)).toHaveLength(32)
+    expect(session.has('kemlock.sessionKey')).toBe(false)
   })
 
   it('tells the core it runs in Safari when the build is for Safari, and leaves the others to the user agent', async () => {

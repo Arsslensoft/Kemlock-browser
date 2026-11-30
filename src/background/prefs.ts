@@ -41,13 +41,23 @@ async function neverList(): Promise<string[]> {
   return Array.isArray(stored) ? (stored as string[]) : []
 }
 
+let neverChain: Promise<unknown> = Promise.resolve()
+
+function serialNever<T>(work: () => Promise<T>): Promise<T> {
+  const next = neverChain.then(work, work)
+  neverChain = next.catch(() => undefined)
+  return next
+}
+
 export async function isNeverSave(host: string): Promise<boolean> {
-  return (await neverList()).includes(await digest(host))
+  return serialNever(async () => (await neverList()).includes(await digest(host)))
 }
 
 export async function neverSave(host: string): Promise<void> {
-  const list = await neverList()
-  const hash = await digest(host)
-  if (list.includes(hash)) return
-  await chrome.storage.local.set({ [neverKey]: [...list, hash].slice(-maxNever) })
+  await serialNever(async () => {
+    const list = await neverList()
+    const hash = await digest(host)
+    if (list.includes(hash)) return
+    await chrome.storage.local.set({ [neverKey]: [...list, hash].slice(-maxNever) })
+  })
 }

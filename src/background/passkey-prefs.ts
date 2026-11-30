@@ -44,15 +44,25 @@ async function offList(): Promise<string[]> {
   return Array.isArray(stored) ? (stored as string[]) : []
 }
 
+let offChain: Promise<unknown> = Promise.resolve()
+
+function serialOff<T>(work: () => Promise<T>): Promise<T> {
+  const next = offChain.then(work, work)
+  offChain = next.catch(() => undefined)
+  return next
+}
+
 /** Whether Kemlock stays out of the passkey requests of [host]. */
 export async function isOffHere(host: string): Promise<boolean> {
-  return (await offList()).includes(await digest(host))
+  return serialOff(async () => (await offList()).includes(await digest(host)))
 }
 
 export async function setOffHere(host: string, off: boolean): Promise<void> {
-  const list = await offList()
-  const hash = await digest(host)
-  if (list.includes(hash) === off) return
-  const next = off ? [...list, hash].slice(-maxHosts) : list.filter((item) => item !== hash)
-  await chrome.storage.local.set({ [offKey]: next })
+  await serialOff(async () => {
+    const list = await offList()
+    const hash = await digest(host)
+    if (list.includes(hash) === off) return
+    const next = off ? [...list, hash].slice(-maxHosts) : list.filter((item) => item !== hash)
+    await chrome.storage.local.set({ [offKey]: next })
+  })
 }

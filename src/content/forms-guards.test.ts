@@ -257,4 +257,42 @@ describe('the top frame vouching for a frame', () => {
     page('<iframe src="https://pay.example/a"></iframe>')
     expect(ask(make(false), 'https://pay.example')).toEqual({ ok: false })
   })
+
+  it('rejects a visible decoy paired with a hidden cross-origin, blank, or redirected iframe (KB-9)', () => {
+    // Decoy + hidden cross-origin redirect iframe
+    page(
+      '<iframe src="https://pay.example/blank"></iframe><iframe src="https://evil.example/redir-to-pay" style="opacity: 0"></iframe>',
+    )
+    expect(ask(make(), 'https://pay.example')).toEqual({ ok: false })
+
+    // Decoy + hidden blank/form-targeted iframe
+    page('<iframe src="https://pay.example/blank"></iframe><iframe style="opacity: 0"></iframe>')
+    expect(ask(make(), 'https://pay.example')).toEqual({ ok: false })
+
+    // Decoy + hidden same-origin iframe whose live document redirected cross-origin (SecurityError)
+    page(
+      '<iframe src="https://pay.example/blank"></iframe><iframe id="redir" src="https://shop.test/redir" style="opacity: 0"></iframe>',
+    )
+    const redir = document.getElementById('redir') as HTMLIFrameElement
+    Object.defineProperty(redir, 'contentWindow', {
+      value: {
+        get location(): never {
+          throw new DOMException('Blocked cross-origin frame', 'SecurityError')
+        },
+      },
+    })
+    expect(ask(make(), 'https://pay.example')).toEqual({ ok: false })
+
+    // Legitimate visible redirected iframe with no hidden cross-origin iframes passes
+    page('<iframe id="legit" src="https://shop.test/start-pay"></iframe>')
+    const legit = document.getElementById('legit') as HTMLIFrameElement
+    Object.defineProperty(legit, 'contentWindow', {
+      value: {
+        get location(): never {
+          throw new DOMException('Blocked cross-origin frame', 'SecurityError')
+        },
+      },
+    })
+    expect(ask(make(), 'https://pay.example')).toEqual({ ok: true })
+  })
 })

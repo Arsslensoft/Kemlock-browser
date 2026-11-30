@@ -75,7 +75,7 @@ function start(): void {
     'keydown',
     guard((event: KeyboardEvent) => {
       if (event.key === 'ArrowDown') controller.arrowDown(event)
-      else if (event.key === 'Escape' && controller.menuOpen) {
+      else if (event.isTrusted && event.key === 'Escape' && controller.menuOpen) {
         controller.closeMenu(true)
       }
     }),

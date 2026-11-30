@@ -37,6 +37,7 @@ class FakeBrowser implements AutoLockHost {
   removeSession = async (key: string) => {
     this.session.delete(key)
   }
+  screenLocked?: () => Promise<boolean>
 }
 
 interface Setup {
@@ -219,5 +220,45 @@ describe('once locked', () => {
     await pass(setup, 60 * minute)
     expect(setup.locks).toEqual([])
     expect(setup.browser.alarms.size).toBe(0)
+  })
+
+  it('detects expiry via isExpired() and locks instead of extending inside used() (KB-5)', async () => {
+    const setup = setUp({ idleMinutes: 5, lockOnSleep: true })
+    await setup.autoLock.unlocked()
+    // Simulate idle timeout elapsing while worker slept without alarms firing
+    setup.browser.time += 6 * minute
+    expect(await setup.autoLock.isExpired()).toBe(true)
+    await setup.autoLock.used()
+    expect(setup.locks).toEqual(['sleep'])
+    expect(setup.browser.session.size).toBe(0)
+
+    // With lockOnSleep off, idle timeout still expires and locks on used()
+    const idleOnly = setUp({ idleMinutes: 5, lockOnSleep: false })
+    await idleOnly.autoLock.unlocked()
+    idleOnly.browser.time += 6 * minute
+    expect(await idleOnly.autoLock.isExpired()).toBe(true)
+    await idleOnly.autoLock.used()
+    expect(idleOnly.locks).toEqual(['idle'])
+
+    // With screenLocked() returning true and lockOnSleep on, isExpired() is true
+    const screen = setUp({ idleMinutes: 60, lockOnSleep: true })
+    screen.browser.screenLocked = async () => true
+    await screen.autoLock.unlocked()
+    expect(await screen.autoLock.isExpired()).toBe(true)
+    await screen.autoLock.used()
+    expect(screen.locks).toEqual(['screen'])
+  })
+
+  it('serializes concurrent used() and alarm() mutations without losing state (KB-15)', async () => {
+    const setup = setUp({ idleMinutes: 15, lockOnSleep: true })
+    await setup.autoLock.unlocked()
+    setup.browser.time += 30_000
+    await Promise.all([setup.autoLock.used(), setup.autoLock.alarm(beatAlarm)])
+    const saved = setup.browser.session.get('kemlock_autolock') as {
+      lastUse: number
+      lastBeat: number
+    }
+    expect(saved.lastUse).toBe(setup.browser.time)
+    expect(saved.lastBeat).toBe(setup.browser.time)
   })
 })

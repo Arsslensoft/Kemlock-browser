@@ -49,6 +49,7 @@ export const methods = [
   'removeVault',
   'exportSession',
   'restoreSession',
+  'setSessionKey',
   'codes',
   'liveCodes',
   'nextHotp',

@@ -30,7 +30,7 @@ import type { Deps } from './deps'
 import { BackgroundError, errorWord } from './errors'
 import { isOffHere, readPasskeyPrefs, setOffHere } from './passkey-prefs'
 import { descriptorIds, serveCreate, serveGet } from './passkey-request'
-import { PasskeyRequests, type StoredRequest } from './passkey-requests'
+import { PasskeyRequests, requestKey, type StoredRequest } from './passkey-requests'
 import type { ContentSender } from './senders'
 import { hostOf } from './site'
 
@@ -194,11 +194,14 @@ export class PasskeyProvider {
         expires: at + served.timeout,
         ...(token === undefined ? {} : { token }),
       }
-      if (!message.conditional) await this.endOthers(sender.tabId, message.id)
-      await this.requests.put(request, at)
+      if (!message.conditional) await this.endOthers(sender.tabId, sender.frameId, message.id)
+      const { stored, replaced } = await this.requests.put(request, at)
+      for (const old of replaced)
+        await this.deliver(old, { outcome: 'error', name: 'NotAllowedError' })
+      if (!stored) return fallback
       if (token === undefined) return { outcome: 'pending' }
       if (!(await this.showCard(sender.tabId, token))) {
-        await this.requests.remove(request.id)
+        await this.requests.remove(request.tabId, request.frameId, request.id)
         return fallback
       }
       return { outcome: 'pending' }
@@ -209,10 +212,10 @@ export class PasskeyProvider {
   }
 
   /** A new modal request ends the ones before it in the tab: only one card is asked at a time. */
-  private async endOthers(tabId: number, keep: string): Promise<void> {
+  private async endOthers(tabId: number, keepFrameId: number, keepId: string): Promise<void> {
     for (const other of await this.requests.forTab(tabId)) {
-      if (other.id === keep || other.conditional) continue
-      await this.requests.remove(other.id)
+      if ((other.frameId === keepFrameId && other.id === keepId) || other.conditional) continue
+      await this.requests.remove(other.tabId, other.frameId, other.id)
       await this.deliver(other, { outcome: 'error', name: 'NotAllowedError' })
     }
   }
@@ -230,14 +233,9 @@ export class PasskeyProvider {
 
   /** The page aborted the request, or the script gave up on it: it is forgotten, and its card closed. */
   async cancel(sender: ContentSender, id: string): Promise<void> {
-    const request = await this.requests.get(id)
-    if (
-      request === undefined ||
-      request.tabId !== sender.tabId ||
-      request.frameId !== sender.frameId
-    )
-      return
-    await this.requests.remove(id)
+    const request = await this.requests.get(sender.tabId, sender.frameId, id)
+    if (request === undefined) return
+    await this.requests.remove(request.tabId, request.frameId, request.id)
     await this.closeCard(request)
   }
 
@@ -256,7 +254,7 @@ export class PasskeyProvider {
   async reap(tabId: number): Promise<void> {
     for (const request of await this.requests.forTab(tabId)) {
       if (await this.waiting(request)) continue
-      await this.requests.remove(request.id)
+      await this.requests.remove(request.tabId, request.frameId, request.id)
       await this.deliver(request, { outcome: 'fallback' })
       await this.closeCard(request)
     }
@@ -317,7 +315,7 @@ export class PasskeyProvider {
 
   /** Ends a request: forgotten, and the page told. */
   private async end(request: StoredRequest, result: PasskeyOutcome): Promise<void> {
-    await this.requests.remove(request.id)
+    await this.requests.remove(request.tabId, request.frameId, request.id)
     await this.deliver(request, result)
   }
 
@@ -338,6 +336,11 @@ export class PasskeyProvider {
 
   private vaultState(state: VaultState): PasskeyPrompt['state'] {
     return { exists: state.exists, unlocked: state.unlocked, wrongPasswords: state.wrongPasswords }
+  }
+
+  /** Whether a tab currently has a live modal passkey card holding `token`. */
+  async hasToken(tabId: number, token: string): Promise<boolean> {
+    return (await this.modal(tabId, token)) !== undefined
   }
 
   /** What the card shows; null when the request is over (the card then closes). */
@@ -398,7 +401,9 @@ export class PasskeyProvider {
   ): Promise<void> {
     const request = await this.modal(tabId, token)
     if (request === undefined) throw new BackgroundError('unknownField')
-    return this.once(request.id, () => this.act(request, action, passkeyId))
+    return this.once(requestKey(request.tabId, request.frameId, request.id), () =>
+      this.act(request, action, passkeyId),
+    )
   }
 
   private async act(
@@ -443,7 +448,7 @@ export class PasskeyProvider {
     const { core } = this.d
     await this.hooks.needOpen()
     if (!(await this.waiting(request))) {
-      await this.requests.remove(request.id)
+      await this.requests.remove(request.tabId, request.frameId, request.id)
       throw new BackgroundError('unknownField')
     }
     let made: CreatedPasskey
@@ -470,7 +475,7 @@ export class PasskeyProvider {
     // Only a passkey the card offered: the id the menu sends is checked against what answers this request
     if (!found.some((passkey) => passkey.id === passkeyId)) throw new BackgroundError('refused')
     if (!(await this.waiting(request))) {
-      await this.requests.remove(request.id)
+      await this.requests.remove(request.tabId, request.frameId, request.id)
       throw new BackgroundError('unknownField')
     }
     let credential: PasskeyCredentialJson
@@ -535,7 +540,9 @@ export class PasskeyProvider {
   ): Promise<void> {
     const request = await this.conditional(tabId, frameId, documentId)
     if (request === undefined) throw new BackgroundError('unknownField')
-    return this.once(request.id, () => this.use(request, passkeyId))
+    return this.once(requestKey(request.tabId, request.frameId, request.id), () =>
+      this.use(request, passkeyId),
+    )
   }
 
   /** `passkeyChoose`'s helper for the menu list: adds the passkeys to a menu view when there are any. */

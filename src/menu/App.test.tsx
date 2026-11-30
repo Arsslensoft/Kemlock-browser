@@ -67,6 +67,7 @@ const init = (over: Partial<Init> = {}): Init => ({
   tabId: 4,
   frameId: 0,
   fieldId: 'f1',
+  token: 'tok',
   ...over,
 })
 
@@ -132,7 +133,13 @@ describe('the list for a field', () => {
     expect(rows()[0].textContent).toContain('Orbit Cloud')
     expect(rows()[0].textContent).toContain('alice')
     expect(rows()[1].textContent).toContain('bob')
-    expect(sent('menu')[0]).toEqual({ kind: 'menu', tabId: 4, frameId: 0, fieldId: 'f1' })
+    expect(sent('menu')[0]).toEqual({
+      kind: 'menu',
+      tabId: 4,
+      frameId: 0,
+      fieldId: 'f1',
+      token: 'tok',
+    })
   })
 
   it('fills the login picked, after the gate lets the click count', async () => {
@@ -144,7 +151,7 @@ describe('the list for a field', () => {
     await vi.waitFor(() => expect(channel.close).toHaveBeenCalledWith(true))
     expect(channel.permit).toHaveBeenCalledTimes(1)
     expect(sent('fill')).toEqual([
-      { kind: 'fill', tabId: 4, frameId: 0, fieldId: 'f1', loginId: 'l2' }, // no picked: the background checks the site
+      { kind: 'fill', tabId: 4, frameId: 0, fieldId: 'f1', loginId: 'l2', token: 'tok' }, // no picked: the background checks the site
     ])
   })
 
@@ -229,6 +236,7 @@ describe('an unknown site', () => {
       fieldId: 'f1',
       loginId: 'l1',
       remember: true,
+      token: 'tok',
       picked: true,
     })
   })
@@ -354,6 +362,7 @@ describe('new-password suggestions', () => {
       tabId: 4,
       frameId: 0,
       fieldId: 'f1',
+      token: 'tok',
       newPassword: 'Zq7!kT2#mRw9&vLx',
     })
     expect(channel.close).toHaveBeenCalledWith(true)
@@ -371,6 +380,7 @@ describe('new-password suggestions', () => {
     await vi.waitFor(() => expect(rows()[0].textContent).toContain('Another16Chars!!'))
     expect(sent('generate')[0]).toMatchObject({
       options: { mode: 'random', siteRules: 'maxlength: 16' },
+      token: 'tok',
     })
   })
 })
@@ -387,7 +397,12 @@ describe('the save prompt', () => {
     expect(shown()).toContain('sam')
     button(en.menu_save).click()
     await vi.waitFor(() => expect(sent('answerSave')).toHaveLength(1))
-    expect(sent('answerSave')[0]).toEqual({ kind: 'answerSave', tabId: 4, save: true })
+    expect(sent('answerSave')[0]).toEqual({
+      kind: 'answerSave',
+      tabId: 4,
+      save: true,
+      token: 'tok',
+    })
     expect(channel.permit).toHaveBeenCalledTimes(1)
     expect(channel.close).toHaveBeenCalledWith(false)
   })
@@ -426,6 +441,7 @@ describe('the save prompt', () => {
       tabId: 4,
       save: false,
       never: true,
+      token: 'tok',
     })
   })
 
@@ -450,13 +466,21 @@ describe('the save prompt', () => {
     await vi.waitFor(() => expect(shown()).toContain(en.menu_save_title))
     button(en.menu_not_now).click()
     await vi.waitFor(() => expect(sent('answerSave')).toHaveLength(1))
-    expect(sent('answerSave')[0]).toEqual({ kind: 'answerSave', tabId: 4, save: false })
+    expect(sent('answerSave')[0]).toEqual({
+      kind: 'answerSave',
+      tabId: 4,
+      save: false,
+      token: 'tok',
+    })
     expect(channel.permit).toHaveBeenCalledTimes(1)
   })
 
-  it('closes itself when nothing is pending', async () => {
+  it('closes itself when nothing is pending or no token was given', async () => {
     handlers.pendingSave = () => null
     mount(prompt)
+    await vi.waitFor(() => expect(channel.close).toHaveBeenCalledWith(false))
+    channel.close.mockClear()
+    mount(init({ mode: 'save', fieldId: '', token: undefined }))
     await vi.waitFor(() => expect(channel.close).toHaveBeenCalledWith(false))
   })
 })

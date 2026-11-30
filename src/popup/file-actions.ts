@@ -4,6 +4,7 @@ import { useState } from 'preact/hooks'
 import type { FileSync, ItemRef, SyncStatus } from '../shared/api'
 import { holdBackground } from '../files/keepalive'
 import { readFile, saveBlob } from '../sends/files'
+import { fileNameOnly } from '../sends/links'
 import { errorMessage, hasMessage, t } from '../shared/ui/i18n'
 import { ask } from './send'
 import { useSyncStatus } from './sync-state'
@@ -94,7 +95,7 @@ export async function downloadItemFile(
     )
     try {
       const blob = await readFile((index) => ask('readOpened', { handle: opened.handle, index }))
-      saveBlob(blob, opened.name === '' ? fallbackName : opened.name)
+      saveBlob(blob, fileNameOnly(opened.name === '' ? fallbackName : opened.name))
     } finally {
       await ask('closeOpened', { handle: opened.handle }).catch(() => undefined)
     }

@@ -201,10 +201,16 @@ describe('the frame gate', () => {
     const args = { kind: 'fill', tabId: 7, frameId: 3, fieldId: 'n', cardId: id, picked: true }
     // The popup can't confirm, and a menu that wasn't opened for the field can't either
     expect(await h.send(args, popup)).toEqual({ ok: false, error: 'confirm' })
-    expect(await h.send(args, menuFrame)).toEqual({ ok: false, error: 'refused' })
-    await h.ok({ kind: 'openMenu', fieldId: 'n' }, content(frameUrl, 7, 3))
+    expect(await h.send({ ...args, token: 'wrong' }, menuFrame)).toEqual({
+      ok: false,
+      error: 'refused',
+    })
+    const { token } = await h.ok<{ token: string }>(
+      { kind: 'openMenu', fieldId: 'n' },
+      content(frameUrl, 7, 3),
+    )
     topSees(true)
-    await h.ok(args, menuFrame)
+    await h.ok({ ...args, token }, menuFrame)
     expect(new Set(fills().map((sent) => sent.frameId))).toEqual(new Set([3]))
     expect(fills()).toHaveLength(5)
     // The top frame was asked about the frame's origin, and nothing else was sent with it
@@ -220,8 +226,19 @@ describe('the frame gate', () => {
   it('refuses a confirmed fill into a frame the top frame will not vouch for', async () => {
     const id = await saveCard()
     await report(frameUrl, cardFields, 3)
-    await h.ok({ kind: 'openMenu', fieldId: 'n' }, content(frameUrl, 7, 3))
-    const args = { kind: 'fill', tabId: 7, frameId: 3, fieldId: 'n', cardId: id, picked: true }
+    const { token } = await h.ok<{ token: string }>(
+      { kind: 'openMenu', fieldId: 'n' },
+      content(frameUrl, 7, 3),
+    )
+    const args = {
+      kind: 'fill',
+      tabId: 7,
+      frameId: 3,
+      fieldId: 'n',
+      cardId: id,
+      picked: true,
+      token,
+    }
     // The page faded the frame, or the top frame can't be asked, or says nothing
     topSees(false)
     expect(await h.send(args, menuFrame)).toEqual({ ok: false, error: 'unverified' })
@@ -239,9 +256,12 @@ describe('the frame gate', () => {
   it('lets the menu fill an http page after the person confirmed it', async () => {
     const id = await saveCard()
     await report(plain, cardFields)
-    await h.ok({ kind: 'openMenu', fieldId: 'n' }, content(plain))
+    const { token } = await h.ok<{ token: string }>(
+      { kind: 'openMenu', fieldId: 'n' },
+      content(plain),
+    )
     await h.ok(
-      { kind: 'fill', tabId: 7, frameId: 0, fieldId: 'n', cardId: id, picked: true },
+      { kind: 'fill', tabId: 7, frameId: 0, fieldId: 'n', cardId: id, picked: true, token },
       menuFrame,
     )
     expect(fills()).toHaveLength(5)
@@ -333,15 +353,18 @@ describe('filling an identity', () => {
 })
 
 describe('the menu on a card or identity field', () => {
-  const ask = (fieldId = 'n', frameId = 0) =>
-    h.send<MenuView>({ kind: 'menu', tabId: 7, frameId, fieldId }, menuFrame)
+  const ask = (fieldId = 'n', frameId = 0, token = '') =>
+    h.send<MenuView>({ kind: 'menu', tabId: 7, frameId, fieldId, token }, menuFrame)
 
   it('lists the cards by name, with no number, and the top frame over https fills without asking', async () => {
     await saveCard()
     await saveCard({ name: 'Pinned', number: '5555555555554444', pinned: true })
     await report(shop, cardFields)
-    await h.ok({ kind: 'openMenu', fieldId: 'n' }, content(shop))
-    const answer = await ask()
+    const { token } = await h.ok<{ token: string }>(
+      { kind: 'openMenu', fieldId: 'n' },
+      content(shop),
+    )
+    const answer = await ask('n', 0, token)
     const view = (answer as { value: MenuView }).value
     expect(view.field).toEqual({ kind: 'card' })
     expect(view.cards?.map((card) => card.name)).toEqual(['Pinned', 'Everyday Visa'])
@@ -367,8 +390,11 @@ describe('the menu on a card or identity field', () => {
     await saveCard()
     h.mock.tabs.set(7, { id: 7, url: shop, active: true, windowId: 1 })
     await report(frameUrl, cardFields, 3)
-    await h.ok({ kind: 'openMenu', fieldId: 'n' }, content(frameUrl, 7, 3))
-    const framed = ((await ask('n', 3)) as { value: MenuView }).value
+    const framedOpen = await h.ok<{ token: string }>(
+      { kind: 'openMenu', fieldId: 'n' },
+      content(frameUrl, 7, 3),
+    )
+    const framed = ((await ask('n', 3, framedOpen.token)) as { value: MenuView }).value
     expect(framed.form).toEqual({
       origin: 'https://js.paymentcloud.example',
       top: false,
@@ -377,16 +403,22 @@ describe('the menu on a card or identity field', () => {
       topSite: 'shop.example.com',
     })
     await report(plain, cardFields)
-    await h.ok({ kind: 'openMenu', fieldId: 'n' }, content(plain))
-    const insecure = ((await ask('n', 0)) as { value: MenuView }).value
+    const plainOpen = await h.ok<{ token: string }>(
+      { kind: 'openMenu', fieldId: 'n' },
+      content(plain),
+    )
+    const insecure = ((await ask('n', 0, plainOpen.token)) as { value: MenuView }).value
     expect(insecure.form).toMatchObject({ top: true, secure: false, confirm: true })
   })
 
   it('lists the identities by name and email, never a document', async () => {
     await saveIdentity({ ...me, documents: [{ type: 'passport', number: 'X1234567' }] })
     await report(shop, [{ id: 'g', kind: 'identity', part: 'givenName', group: '1' }])
-    await h.ok({ kind: 'openMenu', fieldId: 'g' }, content(shop))
-    const view = ((await ask('g')) as { value: MenuView }).value
+    const { token } = await h.ok<{ token: string }>(
+      { kind: 'openMenu', fieldId: 'g' },
+      content(shop),
+    )
+    const view = ((await ask('g', 0, token)) as { value: MenuView }).value
     expect(view.identities).toEqual([
       expect.objectContaining({ name: 'Me', fullName: 'Sam Rivera', email: 'sam@example.com' }),
     ])
@@ -398,8 +430,11 @@ describe('the menu on a card or identity field', () => {
     await saveCard()
     await h.ok({ kind: 'lock' })
     await report(shop, cardFields)
-    await h.ok({ kind: 'openMenu', fieldId: 'n' }, content(shop))
-    const view = ((await ask()) as { value: MenuView }).value
+    const { token } = await h.ok<{ token: string }>(
+      { kind: 'openMenu', fieldId: 'n' },
+      content(shop),
+    )
+    const view = ((await ask('n', 0, token)) as { value: MenuView }).value
     expect(view.state.unlocked).toBe(false)
     expect(view.cards).toBeUndefined()
     expect(view.form).toBeUndefined()

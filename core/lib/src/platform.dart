@@ -62,7 +62,13 @@ class CorePlatform {
   final Browser browser;
 
   /// The key `exportSession` seals the open vault's keys with: 32 random bytes the background keeps in `storage.session`.
-  final Uint8List sessionKey;
+  Uint8List sessionKey;
+
+  /// Replaces [sessionKey] with [next], zeroing out the previous key bytes.
+  void setSessionKey(Uint8List next) {
+    sessionKey.fillRange(0, sessionKey.length, 0);
+    sessionKey = next;
+  }
 
   /// An image's pixels, from a data URL; null where the browser can't decode one.
   final Future<Pixels?> Function(String dataUrl)? decodeImage;

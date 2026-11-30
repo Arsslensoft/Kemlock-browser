@@ -387,9 +387,17 @@ describe('creating a credential', () => {
 
   it('makes no mark on the page when it ends, and keeps the browser’s other methods', async () => {
     const { win, container } = makeWindow(reply({ outcome: 'fallback' }))
+    const symbolsBefore = Object.getOwnPropertySymbols(win)
     installPasskeyPage(win)
     const prototype = Object.getPrototypeOf(container) as Record<string, unknown>
     expect(Object.keys(prototype).sort()).toEqual(['create', 'get'])
+    // KB-16: no global Symbol.for('kemlock.passkey.page') or own symbol left on window
+    expect(
+      (win as unknown as Record<symbol, unknown>)[Symbol.for('kemlock.passkey.page')],
+    ).toBeUndefined()
+    expect(Object.getOwnPropertySymbols(win)).toEqual(symbolsBefore)
+    // Calling installPasskeyPage twice still returns false via private WeakSet guard
+    expect(installPasskeyPage(win)).toBe(false)
   })
 })
 
