@@ -13,10 +13,18 @@ export interface FrameRecord {
   fields: FieldReport[]
 }
 
-/** The one menu the content script of a tab asked to open. Only it may list items and fill. */
+/** The one menu the content script of a tab asked to open. Only it, with its secret token, may list items and fill. */
 export interface MenuGrant {
   frameId: number
   fieldId: string
+  /** Unpredictable 128-bit secret minted by the background and delivered only to the content script's isolated world. */
+  token: string
+  at: number
+}
+
+/** The one save prompt the background asked the tab's top frame to show. */
+export interface SavePromptGrant {
+  token: string
   at: number
 }
 
@@ -80,6 +88,7 @@ export interface AfterPassword {
 export interface TabState {
   frames: Record<string, FrameRecord>
   menu?: MenuGrant
+  savePrompt?: SavePromptGrant
   pending?: PendingLogin
   pendingCard?: PendingCard
   pendingIdentity?: PendingIdentity
@@ -89,11 +98,15 @@ export interface TabState {
 /** Five minutes: how long a sent form, or a code that follows a password, is kept. */
 export const keepMs = 5 * 60_000
 
+/** Maximum number of frames tracked per tab to bound session storage usage. */
+export const maxFramesPerTab = 64
+
 const storeKey = 'kemlock_tabs'
 
 const isEmpty = (state: TabState) =>
   Object.keys(state.frames).length === 0 &&
   state.menu === undefined &&
+  state.savePrompt === undefined &&
   state.pending === undefined &&
   state.pendingCard === undefined &&
   state.pendingIdentity === undefined &&
@@ -101,6 +114,19 @@ const isEmpty = (state: TabState) =>
 
 export class TabStore {
   private chain: Promise<unknown> = Promise.resolve()
+  private trusted = true
+  private memory: Record<string, TabState> = {}
+
+  /**
+   * Whether `chrome.storage.session` is known to be restricted to trusted extension contexts.
+   * When false (Safari), tab state and pending secrets stay in memory only and are never written to `storage.session`.
+   */
+  setSessionTrusted(trusted: boolean): Promise<void> {
+    return this.serial(async () => {
+      this.trusted = trusted
+      if (!trusted) await chrome.storage.session.remove(storeKey)
+    })
+  }
 
   /** One change at a time, so two messages in a row don't write over each other. */
   private serial<T>(work: () => Promise<T>): Promise<T> {
@@ -110,8 +136,18 @@ export class TabStore {
   }
 
   private async all(): Promise<Record<string, TabState>> {
+    if (!this.trusted) return structuredClone(this.memory)
     const stored = (await chrome.storage.session.get(storeKey))[storeKey]
     return typeof stored === 'object' && stored !== null ? (stored as Record<string, TabState>) : {}
+  }
+
+  private async write(all: Record<string, TabState>): Promise<void> {
+    if (!this.trusted) {
+      this.memory = structuredClone(all)
+      return
+    }
+    if (Object.keys(all).length === 0) await chrome.storage.session.remove(storeKey)
+    else await chrome.storage.session.set({ [storeKey]: all })
   }
 
   async get(tabId: number): Promise<TabState> {
@@ -124,9 +160,17 @@ export class TabStore {
       const all = await this.all()
       const state = all[tabId] ?? { frames: {} }
       const result = change(state)
+      const frameIds = Object.keys(state.frames)
+      if (frameIds.length > maxFramesPerTab) {
+        const drop = frameIds.filter((id) => id !== '0').slice(0, frameIds.length - maxFramesPerTab)
+        for (const id of drop) {
+          delete state.frames[id]
+          if (state.menu !== undefined && String(state.menu.frameId) === id) delete state.menu
+        }
+      }
       if (isEmpty(state)) delete all[tabId]
       else all[tabId] = state
-      await chrome.storage.session.set({ [storeKey]: all })
+      await this.write(all)
       return result
     })
   }
@@ -139,6 +183,7 @@ export class TabStore {
     return this.update(tabId, (state) => {
       state.frames = {}
       delete state.menu
+      delete state.savePrompt
       delete state.pending
       delete state.pendingCard
       delete state.pendingIdentity
@@ -163,7 +208,14 @@ export class TabStore {
       const all = await this.all()
       let changed = false
       for (const [id, state] of Object.entries(all)) {
-        for (const key of ['pending', 'pendingCard', 'pendingIdentity', 'after'] as const) {
+        for (const key of [
+          'pending',
+          'pendingCard',
+          'pendingIdentity',
+          'after',
+          'menu',
+          'savePrompt',
+        ] as const) {
           const held = state[key]
           if (held !== undefined && now - held.at > keepMs) {
             delete state[key]
@@ -172,7 +224,7 @@ export class TabStore {
         }
         if (isEmpty(state)) delete all[id]
       }
-      if (changed) await chrome.storage.session.set({ [storeKey]: all })
+      if (changed) await this.write(all)
     })
   }
 
@@ -182,17 +234,21 @@ export class TabStore {
       const all = await this.all()
       for (const [id, state] of Object.entries(all)) {
         delete state.menu
+        delete state.savePrompt
         delete state.pending
         delete state.pendingCard
         delete state.pendingIdentity
         delete state.after
         if (isEmpty(state)) delete all[id]
       }
-      await chrome.storage.session.set({ [storeKey]: all })
+      await this.write(all)
     })
   }
 
   async clear(): Promise<void> {
-    await this.serial(() => chrome.storage.session.remove(storeKey))
+    await this.serial(async () => {
+      this.memory = {}
+      await chrome.storage.session.remove(storeKey)
+    })
   }
 }

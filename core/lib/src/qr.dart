@@ -1,11 +1,32 @@
 // Reading a QR code from a screenshot (`CoreApi.readQr`): the extension's Dart entry depends on `zxing2` itself, so the store build of
 // the app, which reads QR codes with ML Kit, doesn't gain it (design decision 1). The image is decoded to pixels by the browser
 // (js/image.dart), and the code is found here.
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:zxing2/qrcode.dart';
 
 import 'platform.dart';
+
+final _imageDataUrlHeader = RegExp(r'^data:(image/[a-z0-9.+-]+)(?:;[a-z0-9.+-]+=[a-z0-9.+-]+)*;base64$', caseSensitive: false);
+
+/// Parses a base64 `data:image/...` URL directly into its MIME type and raw bytes without calling `fetch()`.
+/// Returns null for non-image URLs, non-data URLs, SVG images, or invalid base64 payloads.
+({String mime, Uint8List bytes})? parseImageDataUrl(String dataUrl) {
+  final comma = dataUrl.indexOf(',');
+  if (comma < 0) return null;
+  final match = _imageDataUrlHeader.firstMatch(dataUrl.substring(0, comma));
+  if (match == null) return null;
+  final mime = match.group(1)!.toLowerCase();
+  if (mime.contains('svg')) return null;
+  try {
+    final bytes = base64Decode(dataUrl.substring(comma + 1));
+    if (bytes.isEmpty) return null;
+    return (mime: mime, bytes: bytes);
+  } on FormatException {
+    return null;
+  }
+}
 
 /// The text of the QR code in [pixels], or null when there is none (or none that reads). The page is tried as it is and then
 /// shrunk to a half, a third and a quarter (the reader finds the squares of a code whose modules are a few pixels wide, and a

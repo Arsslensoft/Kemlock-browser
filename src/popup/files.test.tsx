@@ -237,6 +237,22 @@ describe('a File item’s page', () => {
     expect(fake.port.disconnect).toHaveBeenCalledTimes(1)
   })
 
+  it('sanitizes downloaded file names with fileNameOnly() (KB-16)', async () => {
+    const root = await openFile({
+      openItemFile: () => ({
+        handle: 'o2',
+        size: 5,
+        name: '../../evil\u202egpj.exe',
+        type: 'application/octet-stream',
+      }),
+      readOpened: (args: { index: number }) => (args.index === 0 ? 'aGVsbG8=' : ''),
+      closeOpened: () => undefined,
+    })
+    await click(button(root, t('files_downloadNamed', 'lease.pdf')))
+    const [, name] = vi.mocked(saveBlob).mock.calls[0]!
+    expect(name).toBe('evilgpj.exe')
+  })
+
   it('holds the port while the download runs, and lets it go when the download fails', async () => {
     const root = await openFile({
       openItemFile: () => ({ handle: 'o1', size: 10, name: 'lease.pdf' }),

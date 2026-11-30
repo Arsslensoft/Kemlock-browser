@@ -49,6 +49,8 @@ const sleepGap = 2.5 * minute
 interface Times {
   lastUse: number
   lastBeat: number
+  idleMinutes?: IdleMinutes
+  lockOnSleep?: boolean
 }
 
 const isTimes = (value: unknown): value is Times =>
@@ -58,55 +60,142 @@ const isTimes = (value: unknown): value is Times =>
   typeof (value as Times).lastBeat === 'number'
 
 export class AutoLock {
+  private chain: Promise<unknown> = Promise.resolve()
+
   constructor(
     private readonly host: AutoLockHost,
     private readonly settings: () => Promise<AutoLockSettings>,
     private readonly lock: (reason: LockReason) => Promise<void>,
   ) {}
 
-  /** The vault opened: the idle time starts, and the beat. */
-  async unlocked(): Promise<void> {
-    const now = this.host.now()
-    await this.host.writeSession(stateKey, { lastUse: now, lastBeat: now } satisfies Times)
-    await this.host.setAlarm(beatAlarm, { periodInMinutes: 1 })
-    await this.schedule(now)
+  /** Serializes storage read-modify-write operations so concurrent events cannot overwrite each other. */
+  private serial<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.chain.then(work, work)
+    this.chain = next.catch(() => undefined)
+    return next
   }
 
-  /** Kemlock was used (the popup, the menu, a fill): the idle time starts over. */
+  /** The vault opened: the idle time starts, and the beat. */
+  async unlocked(): Promise<void> {
+    await this.serial(async () => {
+      const now = this.host.now()
+      const { idleMinutes, lockOnSleep } = await this.settings()
+      await this.host.writeSession(stateKey, {
+        lastUse: now,
+        lastBeat: now,
+        idleMinutes,
+        lockOnSleep,
+      } satisfies Times)
+      await this.host.setAlarm(beatAlarm, { periodInMinutes: 1 })
+      await this.host.setAlarm(idleAlarm, { when: now + idleMinutes * minute })
+    })
+  }
+
+  /**
+   * Whether the open vault's session has already expired (idle timeout, sleep gap, or locked screen),
+   * checked before restoring a sealed session on service-worker startup or recording a new use.
+   */
+  async isExpired(): Promise<boolean> {
+    return this.serial(async () => {
+      const times = await this.times()
+      if (times === null) return false
+      return (await this.expiredReason(times)) !== null
+    })
+  }
+
+  /** Kemlock was used (the popup, the menu, a fill): locks if already expired, else starts the idle time over. */
   async used(): Promise<void> {
-    const times = await this.times()
-    if (times === null) return
-    const now = this.host.now()
-    await this.host.writeSession(stateKey, { ...times, lastUse: now })
-    await this.schedule(now)
+    const reason = await this.serial(async (): Promise<LockReason | null> => {
+      const times = await this.times()
+      if (times === null) return null
+      const expired = await this.expiredReason(times)
+      if (expired !== null) {
+        await this.clearState()
+        return expired
+      }
+      const now = this.host.now()
+      const { idleMinutes, lockOnSleep } = await this.settings()
+      await this.host.writeSession(stateKey, {
+        ...times,
+        lastUse: now,
+        idleMinutes,
+        lockOnSleep,
+      } satisfies Times)
+      await this.host.setAlarm(idleAlarm, { when: now + idleMinutes * minute })
+      return null
+    })
+    if (reason !== null) await this.lock(reason)
   }
 
   /** The vault locked, by itself or not: nothing more to watch. */
   async locked(): Promise<void> {
-    await this.host.clearAlarm(idleAlarm)
-    await this.host.clearAlarm(beatAlarm)
-    await this.host.removeSession(stateKey)
+    await this.serial(() => this.clearState())
   }
 
   /** An alarm went off. */
   async alarm(name: string): Promise<void> {
-    const times = await this.times()
-    if (times === null) return
-    const now = this.host.now()
-    const { idleMinutes, lockOnSleep } = await this.settings()
-    if (name === beatAlarm) {
-      if (lockOnSleep && now - times.lastBeat > sleepGap) return this.lockFor('sleep')
-      if (lockOnSleep && (await this.screenIsLocked())) return this.lockFor('screen')
-      await this.host.writeSession(stateKey, { ...times, lastBeat: now })
-    }
-    if (now - times.lastUse >= idleMinutes * minute) return this.lockFor('idle')
-    if (name === idleAlarm) await this.schedule(times.lastUse)
+    const reason = await this.serial(async (): Promise<LockReason | null> => {
+      const times = await this.times()
+      if (times === null) return null
+      const now = this.host.now()
+      const { idleMinutes, lockOnSleep } = await this.settings()
+      if (name === beatAlarm) {
+        if (lockOnSleep && now - times.lastBeat > sleepGap) {
+          await this.clearState()
+          return 'sleep'
+        }
+        if (lockOnSleep && (await this.screenIsLocked())) {
+          await this.clearState()
+          return 'screen'
+        }
+        await this.host.writeSession(stateKey, {
+          ...times,
+          lastBeat: now,
+          idleMinutes,
+          lockOnSleep,
+        } satisfies Times)
+      }
+      if (now - times.lastUse >= idleMinutes * minute) {
+        await this.clearState()
+        return 'idle'
+      }
+      if (name === idleAlarm)
+        await this.host.setAlarm(idleAlarm, { when: times.lastUse + idleMinutes * minute })
+      return null
+    })
+    if (reason !== null) await this.lock(reason)
   }
 
   /** The system's idle state changed: `locked` is a locked screen. */
   async idleState(state: string): Promise<void> {
-    if (state !== 'locked' || (await this.times()) === null) return
-    if ((await this.settings()).lockOnSleep) await this.lockFor('screen')
+    const shouldLock = await this.serial(async () => {
+      if (state !== 'locked' || (await this.times()) === null) return false
+      if (!(await this.settings()).lockOnSleep) return false
+      await this.clearState()
+      return true
+    })
+    if (shouldLock) await this.lock('screen')
+  }
+
+  private async expiredReason(times: Times): Promise<LockReason | null> {
+    const now = this.host.now()
+    let idleMinutes = times.idleMinutes
+    let lockOnSleep = times.lockOnSleep
+    if (idleMinutes === undefined || lockOnSleep === undefined) {
+      const current = await this.settings()
+      idleMinutes ??= current.idleMinutes
+      lockOnSleep ??= current.lockOnSleep
+    }
+    if (lockOnSleep && now - times.lastBeat > sleepGap) return 'sleep'
+    if (lockOnSleep && (await this.screenIsLocked())) return 'screen'
+    if (now - times.lastUse >= idleMinutes * minute) return 'idle'
+    return null
+  }
+
+  private async clearState(): Promise<void> {
+    await this.host.clearAlarm(idleAlarm)
+    await this.host.clearAlarm(beatAlarm)
+    await this.host.removeSession(stateKey)
   }
 
   /** The host's word that the screen is locked; no word, or a host that fails, is no. */
@@ -116,16 +205,6 @@ export class AutoLock {
     } catch {
       return false
     }
-  }
-
-  private async lockFor(reason: LockReason): Promise<void> {
-    await this.locked()
-    await this.lock(reason)
-  }
-
-  private async schedule(lastUse: number): Promise<void> {
-    const { idleMinutes } = await this.settings()
-    await this.host.setAlarm(idleAlarm, { when: lastUse + idleMinutes * minute })
   }
 
   private async times(): Promise<Times | null> {

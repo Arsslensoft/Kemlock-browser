@@ -222,6 +222,7 @@ class KeysService {
   Future<Map<String, Object?>> saveKey(Map<String, Object?> args) async {
     vault.requireSession();
     final key = _key(needString(args, 'id'));
+    vault.editGuard?.call(key.spaceId, key.id);
     final name = fieldString(args, 'name')?.trim();
     final note = fieldString(args, 'note')?.trim();
     final tags = args.containsKey('tags') ? asStrings(args['tags']) : null;
@@ -348,6 +349,7 @@ class KeysService {
       if (!fieldBool(args, 'update') || combined == null || combined.publicKey == null) {
         throw CoreFailure(CoreFailure.duplicate, held.name);
       }
+      vault.editGuard?.call(held.spaceId, held.id);
       final grown = grownPgpKey(held, unb64(combined.privateKey), unb64(combined.publicKey!));
       if (grown == null) throw const CoreFailure(CoreFailure.failed, 'the key could not be updated');
       await _saveKeys((current) => [for (final key in current) key.id == held.id ? grown : key]);

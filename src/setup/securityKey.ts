@@ -17,14 +17,32 @@ export const relayKind = 'securityKeyResult'
 
 const maxAssertion = 64 * 1024
 
-/** The connector page's address: the server's own, with the challenge and this page as the parent. */
+/** The connector page's address: the server's own, validated with URL origin/scheme checks, with the challenge and this page as parent. */
 export function connectorUrl(
   challenge: SecurityKeyChallenge,
   parent: string,
   locale: string,
 ): string {
+  let baseOrigin: string | null
+  try {
+    baseOrigin = originOf(challenge.domain)
+  } catch {
+    throw new Error('address')
+  }
+  if (baseOrigin === null) throw new Error('address')
+  if (!challenge.path.startsWith('/') || challenge.path.startsWith('//')) throw new Error('address')
+  let url: URL
+  try {
+    url = new URL(challenge.path, baseOrigin)
+  } catch {
+    throw new Error('address')
+  }
+  if (url.origin !== baseOrigin || (url.protocol !== 'https:' && url.protocol !== 'http:'))
+    throw new Error('address')
   const params = new URLSearchParams({ data: challenge.data, parent, v: '1', locale })
-  return `${challenge.domain.replace(/\/+$/, '')}${challenge.path}?${params.toString()}`
+  url.search = params.toString()
+  url.hash = ''
+  return url.toString()
 }
 
 /**

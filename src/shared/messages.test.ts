@@ -106,12 +106,21 @@ describe('parsePageMessage', () => {
       newPassword: 'p',
       remember: true,
     })
-    expect(parsePageMessage({ kind: 'menu', tabId: 7, frameId: 2, fieldId: 'f' })).toEqual({
+    expect(
+      parsePageMessage({ kind: 'menu', tabId: 7, frameId: 2, fieldId: 'f', token: 'abc' }),
+    ).toEqual({
       kind: 'menu',
       tabId: 7,
       frameId: 2,
       fieldId: 'f',
+      token: 'abc',
     })
+    expect(parsePageMessage({ kind: 'menu', tabId: 7, frameId: 2, fieldId: 'f' })).toBeNull()
+    expect(parseContentMessage({ kind: 'closeMenu', token: 'abc', extra: 1 })).toEqual({
+      kind: 'closeMenu',
+      token: 'abc',
+    })
+    expect(parseContentMessage({ kind: 'closeMenu' })).toBeNull()
     expect(parsePageMessage({ kind: 'answerSave', tabId: 7, save: false, never: true })).toEqual({
       kind: 'answerSave',
       tabId: 7,

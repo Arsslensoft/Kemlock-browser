@@ -3,8 +3,9 @@
 // setter, which a page's framework can't have replaced, then the events a person's typing would
 // have fired. A code in boxes takes one character each. Hidden fields never take a value (spec).
 
-import { isVisible, pageGeometry, type Geometry } from './dom'
+import { pageGeometry, type Geometry } from './dom'
 import type { Registered } from './scan'
+import { inReach, strictlyVisible, type Box } from './strict'
 
 /** The value setter of HTMLInputElement, taken once, before a page script could change it. */
 const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
@@ -31,9 +32,14 @@ const canTakeText = (input: HTMLInputElement) => !input.disabled && !input.readO
 
 /**
  * Fills [entry] with [value]: its one element, or one character into each of its boxes in order.
- * False, with nothing written, when any element of the entry is gone, hidden, covered or locked.
+ * False, with nothing written, when any element of the entry is gone, hidden, covered, out of reach or locked.
  */
-export function fillEntry(entry: Registered, value: string, geometry?: Geometry): boolean {
+export function fillEntry(
+  entry: Registered,
+  value: string,
+  geometry?: Geometry,
+  near?: Box,
+): boolean {
   if (value.length === 0 || value.length > longestValue) return false
   // A card's or an identity's field may be a select or a text area: src/content/form-fill.ts fills those
   if (entry.kind === 'card' || entry.kind === 'identity') return false
@@ -41,7 +47,8 @@ export function fillEntry(entry: Registered, value: string, geometry?: Geometry)
   if (elements.length === 0) return false
   for (const element of elements) {
     if (!element.isConnected || !canTakeText(element)) return false
-    if (!isVisible(element, geometry ?? pageGeometry(element.ownerDocument))) return false
+    const place = geometry ?? pageGeometry(element.ownerDocument)
+    if (!strictlyVisible(element, place) || !inReach(element, place, near)) return false
   }
   if (elements.length === 1) {
     setValue(elements[0], value)

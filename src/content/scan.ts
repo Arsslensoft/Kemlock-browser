@@ -7,6 +7,7 @@ import type { FieldReport } from '../shared/messages'
 import { readFields, type FieldElement, type Geometry } from './dom'
 import { findCodeFields, findLoginFields, type FieldDescription } from './fields'
 import { siteRulesOf } from './rules'
+import { strictlyVisible } from './strict'
 
 /** A field the frame reported: its elements (several for a code in boxes), in order. */
 export interface Registered {
@@ -48,7 +49,7 @@ export function scanFrame(
     elements.set(id, input)
     return id
   }
-  const descriptions: FieldDescription[] = readFields(doc, describe, geometry)
+  const descriptions: FieldDescription[] = readFields(doc, describe, geometry, strictlyVisible)
   const codes = findCodeFields(descriptions)
   const login = findLoginFields(descriptions)
   const registry: Registry = new Map()

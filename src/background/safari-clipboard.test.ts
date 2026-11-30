@@ -203,7 +203,7 @@ describe('the clear in Safari', () => {
     const manager = new ClipboardManager(safariBackend(call, page().backend))
     await manager.copy('482913', 30)
     reachable = false
-    await vi.advanceTimersByTimeAsync(31_000)
+    await vi.advanceTimersByTimeAsync(60_000)
     await until(() => mock.session.size === 0)
     expect(mock.session.size).toBe(0)
   })

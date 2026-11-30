@@ -67,7 +67,7 @@ export type ToContent =
   /** The right-click menu was used: which editable field was it opened on? */
   | { kind: 'contextTarget' }
   /** A form was sent and the next page has loaded: show "Save to Kemlock?" if one is due. */
-  | { kind: 'savePrompt' }
+  | { kind: 'savePrompt'; token: string }
   /** Added by passkeys: show the passkey card (a request of this tab is waiting for the person). The top frame only. */
   | { kind: 'passkeyPrompt'; token: string }
   /** Added by passkeys: close the passkey card of this request, and no other menu or prompt. */
@@ -155,6 +155,7 @@ const text =
     typeof value === 'string' && value.length >= min && value.length <= max ? value : bad
 const id = text(128, 1)
 const fieldId = text(maxIdLength, 1)
+const menuToken = text(64, 1)
 const bool: Parser<boolean> = (value) => (typeof value === 'boolean' ? value : bad)
 const int =
   (min: number, max: number): Parser<number> =>
@@ -532,20 +533,20 @@ const pageSpecs: PageSpecs = {
   popup: { tabId: opt(browserId) },
   pageState: {},
   createVault: { password: req(password) },
-  unlock: { password: req(password) },
+  unlock: { password: req(password), token: opt(menuToken) },
   lock: {},
   removeVault: {},
-  codes: {},
+  codes: { token: opt(menuToken) },
   liveCodes: { ids: req(list(id, 500)) },
   nextHotp: { id: req(id) },
-  logins: {},
+  logins: { token: opt(menuToken) },
   saveLogin: { id: req(nullable(id)), input: req(loginInput) },
   deleteLogin: { id: req(id) },
   ignoreHealth: { id: req(id), ignored: req(bool) },
   showPassword: { id: req(id) },
   backupCodes: {},
   health: {},
-  generate: { options: req(generatorOptions) },
+  generate: { options: req(generatorOptions), token: opt(menuToken) },
   recentPasswords: {},
   copy: {
     what: req(
@@ -583,6 +584,7 @@ const pageSpecs: PageSpecs = {
     picked: opt(bool),
     cardId: opt(id),
     identityId: opt(id),
+    token: opt(menuToken),
   },
   addCodeFromLink: { otpauth: req(otpauth), website: opt(text(253, 1)), linkTo: opt(id) },
   addCodeFromTab: { tabId: req(browserId), linkTo: opt(id) },
@@ -590,7 +592,7 @@ const pageSpecs: PageSpecs = {
   linkCode: { codeId: req(id), loginId: req(nullable(id)) },
   nextCodes: { ids: req(list(id, 500)) },
   useBackupCode: { serviceId: req(id) },
-  rememberedSites: { loginId: req(id) },
+  rememberedSites: { loginId: req(id), token: opt(menuToken) },
   forgetSite: { loginId: req(id), host: req(text(253, 1)) },
   notes: {},
   revealNote: { id: req(id) },
@@ -647,14 +649,20 @@ const pageSpecs: PageSpecs = {
   settings: {},
   saveSettings: { settings: req(settingsPatch) },
   allSitesGranted: {},
-  menu: { tabId: req(browserId), frameId: req(browserId), fieldId: req(fieldId) },
-  pendingSave: { tabId: req(browserId) },
+  menu: {
+    tabId: req(browserId),
+    frameId: req(browserId),
+    fieldId: req(fieldId),
+    token: req(menuToken),
+  },
+  pendingSave: { tabId: req(browserId), token: opt(menuToken) },
   answerSave: {
     tabId: req(browserId),
     save: req(bool),
     never: opt(bool),
     card: opt(bool),
     identity: opt(bool),
+    token: opt(menuToken),
   },
   // Added by unlock (begin)
   passkeyUnlockInfo: {},
@@ -720,6 +728,7 @@ const pageSpecs: PageSpecs = {
     frameId: req(browserId),
     fieldId: req(fieldId),
     passkeyId: req(id),
+    token: req(menuToken),
   },
   // Added by transfer (begin)
   transferUnlock: { password: req(password) },
@@ -849,6 +858,7 @@ const contentSpecs: { [K in keyof ContentApi]: Record<string, Field> } = {
     country: req(text(256)),
   },
   openMenu: { fieldId: req(fieldId) },
+  closeMenu: { token: req(menuToken) },
   frame: {},
   // Added by passkeys
   passkeyBegin: {

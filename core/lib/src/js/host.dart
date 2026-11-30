@@ -14,12 +14,10 @@ import 'package:kemlock_core/features/sync/kemlock/km_sso.dart';
 import 'package:web/web.dart' as web;
 
 import '../platform.dart';
+import '../qr.dart';
 
 @JS('createImageBitmap')
 external JSPromise<web.ImageBitmap> _createImageBitmap(web.Blob blob);
-
-@JS('fetch')
-external JSPromise<web.Response> _fetch(JSString input);
 
 /// The `host` object the background gave.
 class Host {
@@ -114,10 +112,12 @@ class PagePasskeys implements KmPasskeyAsserter {
 /// The longest side of an image the QR reader is given, in pixels: bigger ones are scaled down.
 const _longestSide = 2048;
 
-/// An image's pixels from a data URL, through `createImageBitmap` and an offscreen canvas (a service worker has no DOM).
+/// An image's pixels from a `data:image/...;base64,...` URL, decoded directly into a `Blob` (never `fetch`) and drawn to an offscreen canvas.
 Future<Pixels?> decodeImage(String dataUrl) async {
-  final response = await _fetch(dataUrl.toJS).toDart;
-  final bitmap = await _createImageBitmap(await response.blob().toDart).toDart;
+  final parsed = parseImageDataUrl(dataUrl);
+  if (parsed == null) return null;
+  final blob = web.Blob([parsed.bytes.toJS].toJS, web.BlobPropertyBag(type: parsed.mime));
+  final bitmap = await _createImageBitmap(blob).toDart;
   try {
     final scale = (bitmap.width > bitmap.height ? bitmap.width : bitmap.height) > _longestSide
         ? _longestSide / (bitmap.width > bitmap.height ? bitmap.width : bitmap.height)

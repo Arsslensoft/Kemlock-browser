@@ -51,7 +51,26 @@ function allowedHere(win: Window, type: 'create' | 'get'): boolean {
   if (type === 'get') return true
   let cross = false
   try {
-    void win.top?.location.href
+    const top = win.top
+    if (top === null) {
+      cross = true
+    } else {
+      let current: Window = win
+      for (let depth = 0; current !== top; depth += 1) {
+        if (depth > 64) {
+          cross = true
+          break
+        }
+        const parent = current.parent ?? top
+        if (parent === current) {
+          void top.location.href
+          break
+        }
+        void parent.location.href
+        current = parent
+      }
+      void top.location.href
+    }
   } catch {
     cross = true
   }
