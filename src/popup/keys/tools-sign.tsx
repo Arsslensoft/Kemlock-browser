@@ -10,7 +10,7 @@ import type { KeysData } from './data'
 import { keysError, wantsPassphrase, wordOf } from './data'
 import { base64ToBytes, download } from './files'
 import type { PickedFile } from './files'
-import { CopyBox, Passphrase, SignatureLine, SourceBox, sourceOf } from './parts'
+import { CopyBox, CryptoWarnings, Passphrase, SignatureLine, SourceBox, sourceOf } from './parts'
 import { kindNames } from './format'
 
 type Purpose = 'file' | 'git' | 'other'
@@ -149,6 +149,7 @@ export function Sign(props: { data: KeysData; keyId?: string }) {
           setOut(undefined)
         }}
       />
+      <CryptoWarnings warnings={key?.warnings} />
       {ssh ? (
         <NamespaceChoice
           purpose={purpose}
@@ -219,15 +220,24 @@ type Kind = 'pgp' | 'ssh' | 'git'
 function SshResult(props: { result: SshVerified; wanted: string }) {
   const { result } = props
   if (result.verdict === 'good') {
-    if (result.matches === false) return <Notice kind="error">{t('keys_sshOtherKey')}</Notice>
-    if (result.matches === true) return <Notice kind="ok">{t('keys_sshGoodGiven')}</Notice>
-    if (result.own !== null)
-      return <Notice kind="ok">{t('keys_sshGoodOwn', result.own.name)}</Notice>
+    const verdictNotice =
+      result.matches === false ? (
+        <Notice kind="error">{t('keys_sshOtherKey')}</Notice>
+      ) : result.matches === true ? (
+        <Notice kind="ok">{t('keys_sshGoodGiven')}</Notice>
+      ) : result.own !== null ? (
+        <Notice kind="ok">{t('keys_sshGoodOwn', result.own.name)}</Notice>
+      ) : (
+        <Notice kind="warn">
+          <p>{t('keys_sshGoodUnknown')}</p>
+          <p class="mono keys-fingerprint">{result.fingerprint}</p>
+        </Notice>
+      )
     return (
-      <Notice kind="warn">
-        <p>{t('keys_sshGoodUnknown')}</p>
-        <p class="mono keys-fingerprint">{result.fingerprint}</p>
-      </Notice>
+      <>
+        {verdictNotice}
+        {result.matches !== false && <CryptoWarnings warnings={result.warnings} />}
+      </>
     )
   }
   const text =

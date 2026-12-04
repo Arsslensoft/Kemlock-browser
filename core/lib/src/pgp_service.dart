@@ -117,6 +117,7 @@ class PgpService {
 
   Map<String, Object?> _signatureView(pgp.SignatureResult result, Map<String, Map<String, Object?>> people) {
     final fingerprint = result.signerFingerprint;
+    final warnings = pgp.warningsForPgpSignature(result);
     return {
       'verdict': result.verdict.name,
       'issuer': ?result.issuer,
@@ -126,6 +127,7 @@ class PgpService {
       'keyExpiredSince': result.keyExpiredSince,
       'keyRevoked': result.keyRevoked,
       'detail': ?result.detail,
+      if (warnings.isNotEmpty) 'warnings': cryptoWarningsView(warnings),
     };
   }
 
@@ -199,6 +201,7 @@ class PgpService {
     final people = _people();
     final bytes = result.bytes ?? Uint8List(0);
     final opened = result.openedWithFingerprint;
+    final warnings = pgp.warningsForPgpDecrypted(result);
     return {
       'isText': result.isText,
       'encrypted': result.encrypted,
@@ -208,6 +211,7 @@ class PgpService {
       'openedWith': ?(opened == null ? null : people[opened]),
       'openedWithPassphrase': result.openedWithPassphrase,
       'cipher': ?result.cipher,
+      if (warnings.isNotEmpty) 'warnings': cryptoWarningsView(warnings),
       'signatures': [for (final signature in result.signatures) _signatureView(signature, people)],
     };
   });
@@ -329,6 +333,7 @@ class PgpService {
         continue;
       }
     }
+    final warnings = warningsForSshSignature(signature);
     return {
       'verdict': result.verdict.name,
       'detail': ?result.detail,
@@ -337,6 +342,7 @@ class PgpService {
       'namespace': signature.namespace,
       'matches': expected == null ? null : _same(expected, signature.publicKeyBlob),
       'own': own,
+      if (warnings.isNotEmpty) 'warnings': cryptoWarningsView(warnings),
     };
   }
 

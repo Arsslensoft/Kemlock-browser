@@ -2,7 +2,13 @@
 // passphrase asked twice, and a signature's verdict.
 import { useRef } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
-import type { SignatureView, Source } from '../../shared/keys-api'
+import type {
+  CryptoWarning,
+  CryptoWarningKind,
+  PgpKeyType,
+  SignatureView,
+  Source,
+} from '../../shared/keys-api'
 import { Button, Notice, TextField, useToast } from '../../shared/ui/components'
 import { formatDateTime, t } from '../../shared/ui/i18n'
 import { Icon } from '../../shared/ui/icons'
@@ -209,6 +215,14 @@ export function SignatureLine(props: { signature: SignatureView }) {
       {good && signature.signer?.kind === 'contact' && !signature.signer.checked && (
         <p>{t('keys_signerUnchecked')}</p>
       )}
+      {signature.warnings?.map((warning, index) => (
+        <p
+          key={`${warning.kind}-${warning.detail ?? index}`}
+          class={warning.severity === 'weak' ? 'error-text' : 'warn-text'}
+        >
+          {t(warningNames[warning.kind], warning.detail ?? '')}
+        </p>
+      ))}
     </Notice>
   )
 }
@@ -231,4 +245,66 @@ export function Aside(props: { children?: ComponentChildren }) {
       <span>{props.children}</span>
     </p>
   )
+}
+
+const warningNames: Record<CryptoWarningKind, string> = {
+  weakRsa: 'keys_warn_weakRsa',
+  legacyAlgorithm: 'keys_warn_legacyAlgorithm',
+  notPostQuantum: 'keys_warn_notPostQuantum',
+  pgpPartialPostQuantum: 'keys_warn_pgpPartialPostQuantum',
+  weakCipher: 'keys_warn_weakCipher',
+  weakKdf: 'keys_warn_weakKdf',
+  weakHash: 'keys_warn_weakHash',
+}
+
+/** Banners for weak or non-post-quantum algorithms, ciphers, hashes or key derivations. */
+export function CryptoWarnings(props: { warnings?: CryptoWarning[] }) {
+  const list = props.warnings
+  if (list === undefined || list.length === 0) return null
+  return (
+    <>
+      {list.map((warning, index) => (
+        <Notice
+          key={`${warning.kind}-${warning.detail ?? index}`}
+          kind={warning.severity === 'weak' ? 'error' : 'warn'}
+        >
+          {t(warningNames[warning.kind], warning.detail ?? '')}
+        </Notice>
+      ))}
+    </>
+  )
+}
+
+const pqAlgorithms = new Set([
+  'mldsa44-ed25519',
+  'ml-dsa-87',
+  'ml-dsa-65',
+  'ml-kem-1024',
+  'ml-kem-768',
+])
+
+/** Warnings shown live on the Make screen when a classical or partial-PQ algorithm is picked. */
+export function warningsForSelection(
+  kind: 'ssh' | 'signing' | 'exchange' | 'pgp',
+  algorithm: string,
+  algorithmLabel: string,
+  pgpType: PgpKeyType,
+): CryptoWarning[] {
+  if (kind === 'pgp') {
+    if (pgpType === 'pqCat5' || pgpType === 'pqStandard') return []
+    if (pgpType === 'pqGnupg')
+      return [{ severity: 'notPostQuantum', kind: 'pgpPartialPostQuantum', detail: 'Ed25519' }]
+    return [
+      {
+        severity: 'notPostQuantum',
+        kind: 'notPostQuantum',
+        detail: pgpType === 'rsa4096' ? 'RSA 4096' : 'Ed25519',
+      },
+    ]
+  }
+  if (pqAlgorithms.has(algorithm)) return []
+  const rsaBits = algorithm.startsWith('rsa:') ? Number(algorithm.slice(4)) : undefined
+  if (rsaBits !== undefined && rsaBits < 3072)
+    return [{ severity: 'weak', kind: 'weakRsa', detail: algorithmLabel }]
+  return [{ severity: 'notPostQuantum', kind: 'notPostQuantum', detail: algorithmLabel }]
 }

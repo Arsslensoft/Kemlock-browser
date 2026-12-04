@@ -7,6 +7,7 @@ import type {
   ContactPreview,
   ContactSave,
   ContactView,
+  CryptoWarning,
   KeyExport,
   KeyPreview,
   KeyPublic,
@@ -71,6 +72,26 @@ interface State {
 }
 
 const states = new WeakMap<object, State>()
+
+const pqFakeAlgorithms = new Set([
+  'ML-DSA-44 + Ed25519',
+  'ML-DSA-87',
+  'ML-DSA-65',
+  'ML-KEM-1024',
+  'ML-KEM-768',
+  'ML-DSA-87 + Ed448',
+  'ML-DSA-65 + Ed25519',
+])
+
+const fakeWarnings = (algorithm: string): CryptoWarning[] => {
+  if (pqFakeAlgorithms.has(algorithm)) return []
+  const rsa = /^RSA (\d+)$/.exec(algorithm)
+  if (rsa !== null && Number(rsa[1]) < 3072)
+    return [{ severity: 'weak', kind: 'weakRsa', detail: algorithm }]
+  if (algorithm === 'Kyber-768 + X25519')
+    return [{ severity: 'notPostQuantum', kind: 'pgpPartialPostQuantum', detail: 'Ed25519' }]
+  return [{ severity: 'notPostQuantum', kind: 'notPostQuantum', detail: algorithm }]
+}
 const hex = (seed: number): string =>
   Array.from({ length: 10 }, (_, i) => ((seed * 2_654_435_761 + i * 40_503) >>> 0).toString(16))
     .join('')
@@ -133,6 +154,7 @@ export class KeysFake implements KeysCoreApi {
   private view(key: StoredKey): KeyView {
     const pgp = key.kind === 'pgp'
     const email = key.pgp?.email ?? ''
+    const warnings = fakeWarnings(key.algorithm)
     return {
       id: key.id,
       name: key.name,
@@ -150,6 +172,7 @@ export class KeysFake implements KeysCoreApi {
       hasPublic: true,
       hasSshForm: key.kind === 'ssh',
       inSpace: key.inSpace,
+      ...(warnings.length > 0 ? { warnings } : {}),
       ...(pgp
         ? {
             standing: key.standing,
@@ -277,11 +300,21 @@ export class KeysFake implements KeysCoreApi {
     const fingerprint = hex(state.next * 7919)
     if (args.kind === 'pgp') {
       if (args.email.trim() === '') throw new KeysFakeError('invalid')
+      const pgpAlg =
+        args.type === 'pqCat5'
+          ? 'ML-DSA-87 + Ed448'
+          : args.type === 'pqStandard'
+            ? 'ML-DSA-65 + Ed25519'
+            : args.type === 'pqGnupg'
+              ? 'Kyber-768 + X25519'
+              : args.type === 'rsa4096'
+                ? 'RSA 4096'
+                : 'Ed25519'
       const key: StoredKey = {
         id,
         name: `${args.name.trim()} <${args.email.trim()}>`,
         kind: 'pgp',
-        algorithm: args.type === 'rsa4096' ? 'RSA 4096' : 'Ed25519',
+        algorithm: pgpAlg,
         origin: 'generated',
         fingerprint: grouped(fingerprint),
         secret: '',
@@ -300,11 +333,15 @@ export class KeysFake implements KeysCoreApi {
     const algorithm =
       args.algorithm === 'rsa'
         ? `RSA ${args.bits ?? 3072}`
-        : args.algorithm === 'ed25519'
-          ? 'Ed25519'
-          : args.algorithm === 'ecdsa-p256'
-            ? 'ECDSA P-256'
-            : args.algorithm.toUpperCase()
+        : args.algorithm === 'mldsa44-ed25519'
+          ? 'ML-DSA-44 + Ed25519'
+          : args.algorithm === 'ed25519'
+            ? 'Ed25519'
+            : args.algorithm === 'ecdsa-p256'
+              ? 'ECDSA P-256'
+              : args.algorithm === 'ecdsa-p384'
+                ? 'ECDSA P-384'
+                : args.algorithm.toUpperCase()
     const key: StoredKey = {
       id,
       name: args.name.trim(),
@@ -355,6 +392,7 @@ export class KeysFake implements KeysCoreApi {
     this.need()
     const read = this.read(args)
     const held = this.state.keys.find((key) => key.fingerprint === read.fingerprint)
+    const warnings = fakeWarnings(read.algorithm)
     return {
       kind: read.kind,
       algorithm: read.algorithm,
@@ -363,6 +401,7 @@ export class KeysFake implements KeysCoreApi {
       canBeSsh: read.kind === 'signing' && read.algorithm === 'Ed25519',
       userIds: [],
       protected: false,
+      ...(warnings.length > 0 ? { warnings } : {}),
       held: held === undefined ? null : { id: held.id, name: held.name, update: false },
     }
   }
@@ -560,6 +599,14 @@ export class KeysFake implements KeysCoreApi {
 
   private signature(fingerprint: string | undefined, good: boolean): SignatureView {
     const signer = fingerprint === undefined ? undefined : this.signerOf(fingerprint)
+    const ownKey =
+      signer?.kind === 'key' ? this.state.keys.find((k) => k.id === signer.id) : undefined
+    const warnings =
+      !good || signer === undefined
+        ? []
+        : ownKey !== undefined
+          ? fakeWarnings(ownKey.algorithm)
+          : ([{ severity: 'notPostQuantum', kind: 'notPostQuantum', detail: 'Ed25519' }] as const)
     return {
       verdict: !good ? 'bad' : signer === undefined ? 'unknownSigner' : 'good',
       ...(signer === undefined ? {} : { signer }),
@@ -567,6 +614,7 @@ export class KeysFake implements KeysCoreApi {
       keyExpired: false,
       keyExpiredSince: false,
       keyRevoked: false,
+      ...(warnings.length > 0 ? { warnings: [...warnings] } : {}),
     }
   }
 
@@ -714,14 +762,21 @@ export class KeysFake implements KeysCoreApi {
         : proof.digest === textOf(args).length
           ? 'good'
           : 'bad'
+    const warnings =
+      verdict !== 'good'
+        ? []
+        : own !== undefined
+          ? fakeWarnings(own.algorithm)
+          : ([{ severity: 'notPostQuantum', kind: 'notPostQuantum', detail: 'Ed25519' }] as const)
     return {
       verdict,
       ...(verdict === 'wrongNamespace' ? { detail: namespace } : {}),
-      keyType: 'ssh-ed25519',
+      keyType: own?.algorithm === 'ML-DSA-44 + Ed25519' ? 'ssh-mldsa44-ed25519' : 'ssh-ed25519',
       fingerprint: String(proof.fingerprint),
       namespace,
       matches: null,
       own: own === undefined ? null : { id: own.id, name: own.name },
+      ...(warnings.length > 0 ? { warnings: [...warnings] } : {}),
     }
   }
 }

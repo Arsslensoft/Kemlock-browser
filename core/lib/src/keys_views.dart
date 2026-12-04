@@ -99,9 +99,15 @@ Map<String, Object?> pgpFactsView(crypto.PgpKeyInfo info, DateTime now) {
   };
 }
 
+/// [warnings] as plain JSON objects (`CryptoWarning` in src/shared/keys-api.ts).
+List<Map<String, Object?>> cryptoWarningsView(List<crypto.CryptoWarning> warnings) => [
+  for (final warning in warnings) {'severity': warning.severity.name, 'kind': warning.kind.name, 'detail': ?warning.detail},
+];
+
 /// [key] as a `KeyView`.
 Map<String, Object?> keyView(VaultKey key, KeyFacts facts, DateTime now) {
   final info = facts.info;
+  final warnings = keyWarningsOf(key, now: now);
   return {
     'id': key.id,
     'name': key.name,
@@ -119,6 +125,7 @@ Map<String, Object?> keyView(VaultKey key, KeyFacts facts, DateTime now) {
     'hasPublic': key.publicKey != null,
     'hasSshForm': facts.hasSshForm,
     'inSpace': key.spaceId != null,
+    if (warnings.isNotEmpty) 'warnings': cryptoWarningsView(warnings),
     if (info != null) ...{
       'standing': standingName(info.primary, now),
       'expires': ?info.primary.expires?.millisecondsSinceEpoch,
@@ -202,6 +209,9 @@ Map<String, Object?> contactView(Contact contact, DateTime now, {List<Map<String
   final info = standing.info;
   final fingerprint = info == null ? '' : info.primary.fingerprintHex;
   final named = contact.name.trim();
+  final warnings = info == null
+      ? const <crypto.CryptoWarning>[]
+      : crypto.warningsForPgpInfo(info, transferableKey: unb64(contact.publicKey), now: now);
   return {
     'id': contact.id,
     'name': named.isNotEmpty ? named : (info == null ? '' : nameOfKey(info) ?? fingerprint.substring(0, 8)),
@@ -225,6 +235,7 @@ Map<String, Object?> contactView(Contact contact, DateTime now, {List<Map<String
     'addedAt': contact.addedAt,
     'fields': fields,
     'links': links,
+    if (warnings.isNotEmpty) 'warnings': cryptoWarningsView(warnings),
     // A contact with no key isn't one whose key can't be read
     if (info == null && contact.hasKey) 'unreadable': true,
   };

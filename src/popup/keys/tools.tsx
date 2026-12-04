@@ -9,7 +9,7 @@ import type { KeysData } from './data'
 import { keysError, wantsPassphrase, wordOf } from './data'
 import { base64ToBytes, download } from './files'
 import type { PickedFile } from './files'
-import { CopyBox, Passphrase, SignatureLine, SourceBox, sourceOf } from './parts'
+import { CopyBox, CryptoWarnings, Passphrase, SignatureLine, SourceBox, sourceOf } from './parts'
 import type { KeysRoute, Tool } from './route'
 import { Sign, Verify } from './tools-sign'
 
@@ -204,6 +204,7 @@ function Encrypt(props: { data: KeysData }) {
           onInput={setSignPassphrase}
         />
       )}
+      {signer !== undefined && <CryptoWarnings warnings={signer.warnings} />}
       {error !== undefined && <Notice kind="error">{error}</Notice>}
       <div class="actions">
         <Button kind="primary" tall type="submit" icon="lock" busy={busy} disabled={!ready}>
@@ -319,6 +320,7 @@ function Decrypt(props: { data: KeysData }) {
             fileName={out.fileName === '' ? 'message.txt' : out.fileName}
           />
           <OpenedWith signer={out.openedWith} passphrase={out.openedWithPassphrase} />
+          <CryptoWarnings warnings={out.warnings} />
           {out.signatures.map((signature, index) => (
             <SignatureLine key={index} signature={signature} />
           ))}

@@ -205,14 +205,26 @@ void main() {
       ]);
       expect(kept['kind'], 'ssh');
       final pq = await object(core, 'generateKey', [
-        {'kind': 'signing', 'algorithm': 'ml-dsa-65', 'name': 'pq'},
+        {'kind': 'signing', 'algorithm': 'ml-dsa-87', 'name': 'pq-sig'},
       ]);
       final pqText = (await object(core, 'exportKey', [
         {'id': pq['id'], 'purpose': 'show'},
       ]))['text'];
+      final pqSsh = await object(other, 'importKey', [
+        {'text': pqText, 'name': 'pq-ssh', 'asSsh': true},
+      ]);
+      expect(pqSsh['kind'], 'ssh');
+      expect(pqSsh['warnings'], isNull);
+
+      final kem = await object(core, 'generateKey', [
+        {'kind': 'exchange', 'algorithm': 'ml-kem-1024', 'name': 'kem'},
+      ]);
+      final kemText = (await object(core, 'exportKey', [
+        {'id': kem['id'], 'purpose': 'show'},
+      ]))['text'];
       await expectLater(
         other.call('importKey', [
-          {'text': pqText, 'name': 'pq', 'asSsh': true},
+          {'text': kemText, 'name': 'kem', 'asSsh': true},
         ]),
         failure(CoreFailure.invalid),
       );
@@ -502,6 +514,54 @@ void main() {
       // A new key is not the one that was compared
       expect(replaced['checked'], isFalse);
       expect(await list(mine, 'contacts'), hasLength(1));
+    });
+
+    test('pgpVerify and sshVerify report non-post-quantum warnings for classical signers and none for PQ signers', () async {
+      final pqPgp = await object(mine, 'generateKey', [
+        {'kind': 'pgp', 'type': 'pqCat5', 'name': 'Ada', 'email': 'ada@example.org', 'expiresInYears': 1},
+      ]);
+      final edPgp = await object(mine, 'generateKey', [
+        {'kind': 'pgp', 'type': 'ed25519', 'name': 'Bob', 'email': 'bob@example.org', 'expiresInYears': 1},
+      ]);
+      final pqSigned = await object(mine, 'pgpSign', [
+        {'keyId': pqPgp['id'], 'text': 'hello', 'form': 'cleartext'},
+      ]);
+      final edSigned = await object(mine, 'pgpSign', [
+        {'keyId': edPgp['id'], 'text': 'hello', 'form': 'cleartext'},
+      ]);
+      final pqVerified = await object(mine, 'pgpVerify', [
+        {'text': pqSigned['text']},
+      ]);
+      final edVerified = await object(mine, 'pgpVerify', [
+        {'text': edSigned['text']},
+      ]);
+      expect(((pqVerified['signatures']! as List).single as Map).containsKey('warnings'), isFalse);
+      expect((((edVerified['signatures']! as List).single as Map)['warnings']! as List).single, {
+        'severity': 'notPostQuantum',
+        'kind': 'notPostQuantum',
+        'detail': 'Ed25519',
+      });
+
+      final pqSsh = await object(mine, 'generateKey', [
+        {'kind': 'ssh', 'algorithm': 'mldsa44-ed25519', 'name': 'pq-ssh'},
+      ]);
+      final edSsh = await object(mine, 'generateKey', [
+        {'kind': 'ssh', 'algorithm': 'ed25519', 'name': 'ed-ssh'},
+      ]);
+      final pqSshSig = await object(mine, 'sshSign', [
+        {'keyId': pqSsh['id'], 'namespace': 'file', 'text': 'hello'},
+      ]);
+      final edSshSig = await object(mine, 'sshSign', [
+        {'keyId': edSsh['id'], 'namespace': 'file', 'text': 'hello'},
+      ]);
+      final pqSshVerified = await object(mine, 'sshVerify', [
+        {'namespace': 'file', 'text': 'hello', 'signature': pqSshSig['text']},
+      ]);
+      final edSshVerified = await object(mine, 'sshVerify', [
+        {'namespace': 'file', 'text': 'hello', 'signature': edSshSig['text']},
+      ]);
+      expect(pqSshVerified.containsKey('warnings'), isFalse);
+      expect((edSshVerified['warnings']! as List).single, {'severity': 'notPostQuantum', 'kind': 'notPostQuantum', 'detail': 'Ed25519'});
     });
   });
 }

@@ -23,7 +23,7 @@ import type { KeysData } from './data'
 import { keysError } from './data'
 import { download } from './files'
 import { kindNames, parseTags, standingNames } from './format'
-import { CopyBox, Passphrase } from './parts'
+import { CopyBox, CryptoWarnings, Passphrase } from './parts'
 import type { KeysRoute } from './route'
 
 /** What to do with the private half once the person has read the warning. */
@@ -293,6 +293,7 @@ export function KeyPage(props: {
                 : t('keys_noticeExpiring')}
           </Notice>
         )}
+        <CryptoWarnings warnings={item.warnings} />
         <Group>
           <Detail label={t('keys_kind')}>{t(kindNames[item.kind])}</Detail>
           <Detail label={t('keys_algorithm')}>{item.algorithm}</Detail>
