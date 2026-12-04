@@ -96,6 +96,7 @@ function Unlocked(props: {
           vault={vault}
           onBack={back}
           onOpenLogin={(id) => go({ name: 'login', id })}
+          onOpenKey={(start) => go({ name: 'keys', start })}
           onSettings={() => go({ name: 'settings' })}
           onBreaches={() => go({ name: 'breaches' })}
         />
@@ -117,7 +118,7 @@ function Unlocked(props: {
       return <SendPage id={route.id} vault={vault} onBack={back} />
     // Added by sends (end)
     case 'keys':
-      return <KeysScreen onBack={back} />
+      return <KeysScreen start={route.start} onBack={back} />
     // Notes, cards and identities: after a save the new page replaces the edit page over Home
     case 'note':
       return <NotePage id={route.id} vault={vault} onBack={back} onRoute={go} />

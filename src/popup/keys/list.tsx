@@ -19,10 +19,15 @@ import {
 } from './format'
 import type { KeysRoute } from './route'
 
-function Standing(props: { standing: KeyView['standing'] }) {
-  const { standing } = props
-  if (standing === undefined || standing === 'ok') return null
-  return <span class="mono sub warn-text">{t(standingNames[standing])}</span>
+function Standing(props: { standing: KeyView['standing']; warnings?: KeyView['warnings'] }) {
+  const { standing, warnings } = props
+  if (standing !== undefined && standing !== 'ok')
+    return <span class="mono sub warn-text">{t(standingNames[standing])}</span>
+  if (warnings?.some((w) => w.severity === 'weak') === true)
+    return <span class="mono sub error-text">{t('keys_badgeWeak')}</span>
+  if (warnings !== undefined && warnings.length > 0)
+    return <span class="mono sub warn-text">{t('keys_badgeNotPq')}</span>
+  return null
 }
 
 function KeyRow(props: { item: KeyView; onOpen: (id: string) => void }) {
@@ -43,7 +48,7 @@ function KeyRow(props: { item: KeyView; onOpen: (id: string) => void }) {
           <span class="label mono ellipsis">{`${shortFingerprint(item.fingerprint)}${tags}`}</span>
         </span>
         <span class="value">
-          <Standing standing={item.standing} />
+          <Standing standing={item.standing} warnings={item.warnings} />
         </span>
         <Icon name="chevron" size={16} weight={2} />
       </button>

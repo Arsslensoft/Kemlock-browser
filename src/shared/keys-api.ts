@@ -19,6 +19,23 @@ export type Standing = 'ok' | 'expiringSoon' | 'expired' | 'revoked'
 
 export type SubkeyUse = 'certify' | 'sign' | 'encrypt' | 'authenticate'
 
+export type CryptoWarningSeverity = 'weak' | 'notPostQuantum'
+
+export type CryptoWarningKind =
+  | 'weakRsa'
+  | 'legacyAlgorithm'
+  | 'notPostQuantum'
+  | 'pgpPartialPostQuantum'
+  | 'weakCipher'
+  | 'weakKdf'
+  | 'weakHash'
+
+export interface CryptoWarning {
+  severity: CryptoWarningSeverity
+  kind: CryptoWarningKind
+  detail?: string
+}
+
 export interface PgpSubkey {
   /** Grouped upper-case hexadecimal, as GnuPG prints it. */
   fingerprint: string
@@ -67,6 +84,7 @@ export interface KeyView {
   hasSshForm: boolean
   /** It belongs to a shared space (listed and usable here, never saved to a file). */
   inSpace: boolean
+  warnings?: CryptoWarning[]
   /** A PGP key only. */
   standing?: Standing
   expires?: number
@@ -99,12 +117,12 @@ export interface Source {
   base64?: string
 }
 
-export type PgpKeyType = 'ed25519' | 'pqStandard' | 'pqGnupg' | 'rsa4096'
+export type PgpKeyType = 'pqCat5' | 'ed25519' | 'pqStandard' | 'pqGnupg' | 'rsa4096'
 
 export type GenerateKeyInput =
   | {
       kind: 'ssh' | 'signing' | 'exchange'
-      /** `ed25519`, `ecdsa-p256`, `ecdsa-p384`, `rsa` (with `bits`), `x25519`, `ml-kem-768`, `ml-kem-1024`, `ml-dsa-65`. */
+      /** `mldsa44-ed25519`, `ml-dsa-87`, `ml-dsa-65`, `ed25519`, `ecdsa-p256`, `ecdsa-p384`, `rsa` (with `bits`), `ml-kem-1024`, `ml-kem-768`, `x25519`. */
       algorithm: string
       bits?: number
       name: string
@@ -133,6 +151,7 @@ export interface KeyPreview {
   canBeSsh: boolean
   userIds: string[]
   protected: boolean
+  warnings?: CryptoWarning[]
   /** The vault holds this key already: its id and name, and whether this copy adds to it (subkeys, user IDs, an expiry). */
   held: { id: string; name: string; update: boolean } | null
 }
@@ -169,6 +188,7 @@ export interface ContactView extends ItemExtras {
   canEncrypt: boolean
   note?: string
   addedAt: number
+  warnings?: CryptoWarning[]
   /** The stored key could not be read. */
   unreadable?: true
 }
@@ -194,6 +214,7 @@ export interface ContactPreview {
   sameAddressId?: string
   sameAddressName?: string
   sameAddress?: string
+  warnings?: CryptoWarning[]
 }
 
 /* ----------------------------------------------------------------------------------------------- */
@@ -224,6 +245,7 @@ export interface SignatureView {
   keyRevoked: boolean
   /** What is not supported, or the weak key. */
   detail?: string
+  warnings?: CryptoWarning[]
 }
 
 export type PgpData = Source & {
@@ -259,6 +281,7 @@ export interface PgpDecrypted {
   openedWith?: SignerView
   openedWithPassphrase: boolean
   cipher?: string
+  warnings?: CryptoWarning[]
   signatures: SignatureView[]
 }
 
@@ -285,6 +308,7 @@ export interface SshVerified {
   matches: boolean | null
   /** The vault's own SSH key that made it, if one did. */
   own: { id: string; name: string } | null
+  warnings?: CryptoWarning[]
 }
 
 /**

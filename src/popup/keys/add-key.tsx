@@ -24,17 +24,43 @@ import type { KeysData } from './data'
 import { keysError, wordOf } from './data'
 import type { PickedFile } from './files'
 import { kindNames } from './format'
-import { Aside, Passphrase, SourceBox, sourceOf } from './parts'
+import {
+  Aside,
+  CryptoWarnings,
+  Passphrase,
+  SourceBox,
+  sourceOf,
+  warningsForSelection,
+} from './parts'
 import type { KeysRoute } from './route'
 
 /** What each kind makes, the default first: the app's own list (`generatedAlgorithms`). */
 const algorithms: Record<'ssh' | 'signing' | 'exchange', string[]> = {
-  ssh: ['ed25519', 'ecdsa-p256', 'rsa:3072', 'rsa:4096'],
-  signing: ['ed25519', 'ecdsa-p256', 'ecdsa-p384', 'rsa:3072', 'rsa:4096', 'ml-dsa-65'],
-  exchange: ['x25519', 'ml-kem-768', 'ml-kem-1024'],
+  ssh: [
+    'mldsa44-ed25519',
+    'ml-dsa-87',
+    'ml-dsa-65',
+    'ed25519',
+    'ecdsa-p256',
+    'rsa:3072',
+    'rsa:4096',
+  ],
+  signing: [
+    'ml-dsa-87',
+    'ml-dsa-65',
+    'ed25519',
+    'ecdsa-p256',
+    'ecdsa-p384',
+    'rsa:3072',
+    'rsa:4096',
+  ],
+  exchange: ['ml-kem-1024', 'ml-kem-768', 'x25519'],
 }
 
 const algorithmLabels: Record<string, string> = {
+  'mldsa44-ed25519': 'ML-DSA-44 + Ed25519',
+  'ml-dsa-87': 'ML-DSA-87',
+  'ml-dsa-65': 'ML-DSA-65',
   ed25519: 'Ed25519',
   'ecdsa-p256': 'ECDSA P-256',
   'ecdsa-p384': 'ECDSA P-384',
@@ -43,10 +69,9 @@ const algorithmLabels: Record<string, string> = {
   x25519: 'X25519',
   'ml-kem-768': 'ML-KEM-768',
   'ml-kem-1024': 'ML-KEM-1024',
-  'ml-dsa-65': 'ML-DSA-65',
 }
 
-const pgpTypes: PgpKeyType[] = ['pqStandard', 'pqGnupg', 'ed25519', 'rsa4096']
+const pgpTypes: PgpKeyType[] = ['pqCat5', 'pqStandard', 'pqGnupg', 'ed25519', 'rsa4096']
 /** The expiries offered, in years; 0 is never. The app's own default is two years. */
 const expiries = [1, 2, 5, 0] as const
 
@@ -56,8 +81,8 @@ const kinds: GenKind[] = ['ssh', 'signing', 'exchange', 'pgp']
 
 function Generate(props: { onAdded: (id: string) => void; data: KeysData }) {
   const [kind, setKind] = useState<GenKind>('ssh')
-  const [algorithm, setAlgorithm] = useState('ed25519')
-  const [pgpType, setPgpType] = useState<PgpKeyType>('pqStandard')
+  const [algorithm, setAlgorithm] = useState('mldsa44-ed25519')
+  const [pgpType, setPgpType] = useState<PgpKeyType>('pqCat5')
   const [years, setYears] = useState<number>(2)
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
@@ -71,7 +96,7 @@ function Generate(props: { onAdded: (id: string) => void; data: KeysData }) {
 
   const pick = (next: GenKind) => {
     setKind(next)
-    if (next !== 'pgp') setAlgorithm(algorithms[next][0] ?? 'ed25519')
+    if (next !== 'pgp') setAlgorithm(algorithms[next][0] ?? 'mldsa44-ed25519')
   }
 
   const generate = async () => {
@@ -138,7 +163,7 @@ function Generate(props: { onAdded: (id: string) => void; data: KeysData }) {
             options={pgpTypes.map((value) => ({
               value,
               label:
-                value === 'pqStandard'
+                value === 'pqCat5'
                   ? `${t(`keys_pgp_${value}`)} · ${t('keys_recommended')}`
                   : t(`keys_pgp_${value}`),
             }))}
@@ -162,6 +187,14 @@ function Generate(props: { onAdded: (id: string) => void; data: KeysData }) {
           onChange={setAlgorithm}
         />
       )}
+      <CryptoWarnings
+        warnings={warningsForSelection(
+          kind,
+          algorithm,
+          algorithmLabels[algorithm] ?? algorithm,
+          pgpType,
+        )}
+      />
       <TextField
         label={pgp ? t('keys_pgpName') : t('keys_fieldName')}
         value={name}
@@ -366,6 +399,7 @@ function Import(props: {
               </p>
             ))}
           </div>
+          <CryptoWarnings warnings={preview.warnings} />
           {held !== null ? (
             <>
               <Notice kind="warn">{t('keys_importHeld', held.name)}</Notice>

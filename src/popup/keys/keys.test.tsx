@@ -393,7 +393,7 @@ describe('adding a key', () => {
     expect(background.of('generateKey')[0]?.args).toEqual({
       input: {
         kind: 'pgp',
-        type: 'pqStandard',
+        type: 'pqCat5',
         name: 'Ada',
         email: 'ada@example.org',
         expiresInYears: 2,
@@ -404,18 +404,38 @@ describe('adding a key', () => {
     expect(text(root)).toContain('Private key')
   })
 
-  it('makes an SSH key of the algorithm chosen, and says an RSA one is slow', async () => {
+  it('makes an SSH key of the algorithm chosen, warns on classical keys, and says an RSA one is slow', async () => {
     vault()
     background.set({ generateKey: (() => sshKey({ id: 'k8' })) as never })
     const root = await open({ name: 'addKey' })
     expect(text(root)).not.toContain(say('keys_generateSlow'))
+    expect(text(root)).not.toContain(say('keys_warn_notPostQuantum', 'ML-DSA-44 + Ed25519'))
     await choose(selectOf(root, 'Algorithm'), 'rsa:4096')
     expect(text(root)).toContain(say('keys_generateSlow'))
+    expect(text(root)).toContain(say('keys_warn_notPostQuantum', 'RSA 4096'))
     await change(input(root, 'Name'), 'server')
     await submit(root.querySelector('form'))
     expect(background.of('generateKey')[0]?.args).toEqual({
       input: { kind: 'ssh', algorithm: 'rsa', bits: 4096, name: 'server' },
     })
+  })
+
+  it('shows weak-algorithm and weak-cipher warnings on a key page', async () => {
+    vault({
+      keys: [
+        sshKey({
+          algorithm: 'RSA 2048',
+          warnings: [
+            { severity: 'weak', kind: 'weakRsa', detail: 'RSA 2048' },
+            { severity: 'weak', kind: 'weakCipher', detail: 'aes128-cbc' },
+          ],
+        }),
+      ],
+    })
+    const root = await open()
+    await click(button(root, 'Open laptop'))
+    expect(text(root)).toContain(say('keys_warn_weakRsa', 'RSA 2048'))
+    expect(text(root)).toContain(say('keys_warn_weakCipher', 'aes128-cbc'))
   })
 
   it('imports a key, asking its passphrase when it is protected', async () => {
@@ -852,5 +872,62 @@ describe('the PGP tools', () => {
     expect(fake.tabsCreated).toEqual([
       'chrome-extension://kemlock/src/keys/index.html#tools/decrypt',
     ])
+  })
+
+  it('shows cryptographic warnings on Sign and Verify for classical and weak signers', async () => {
+    vault({
+      keys: [
+        sshKey({
+          id: 'k-weak',
+          name: 'Legacy SSH',
+          line: 'RSA 2048',
+          warnings: [{ severity: 'weak', kind: 'weakRsa', detail: 'RSA 2048' }],
+        }),
+        sshKey({
+          id: 'k-pq',
+          name: 'PQ SSH',
+          line: 'ML-DSA-44 + Ed25519',
+        }),
+      ],
+    })
+    const signRoot = await open({ name: 'tools', tool: 'sign', keyId: 'k-weak' })
+    expect(text(signRoot)).toContain(say('keys_warn_weakRsa', 'RSA 2048'))
+    await choose(selectOf(signRoot, say('keys_signWithKey')), 'k-pq')
+    expect(text(signRoot)).not.toContain(say('keys_warn_weakRsa', 'RSA 2048'))
+
+    background.set({
+      pgpVerify: (() => ({
+        isText: true,
+        text: 'ok',
+        signatures: [
+          {
+            verdict: 'good',
+            signer: { kind: 'key', id: 'k1', name: 'Ed Key', checked: true },
+            keyExpired: false,
+            keyExpiredSince: false,
+            keyRevoked: false,
+            warnings: [{ severity: 'notPostQuantum', kind: 'notPostQuantum', detail: 'Ed25519' }],
+          },
+        ],
+      })) as never,
+      sshVerify: (() => ({
+        verdict: 'good',
+        keyType: 'ssh-ed25519',
+        fingerprint: 'SHA256:abc',
+        namespace: 'git',
+        matches: null,
+        own: { id: 'k1', name: 'laptop' },
+        warnings: [{ severity: 'notPostQuantum', kind: 'notPostQuantum', detail: 'Ed25519' }],
+      })) as never,
+    })
+    const verifyRoot = await open({ name: 'tools', tool: 'verify' })
+    await change(input(verifyRoot, 'Signed text or file'), 'signed')
+    await submit(verifyRoot.querySelector('form'))
+    expect(text(verifyRoot)).toContain(say('keys_warn_notPostQuantum', 'Ed25519'))
+
+    await choose(selectOf(verifyRoot, 'What to check'), 'git')
+    await change(input(verifyRoot, 'The commit or tag, as git cat-file prints it'), 'tree 4b825dc')
+    await submit(verifyRoot.querySelector('form'))
+    expect(text(verifyRoot)).toContain(say('keys_warn_notPostQuantum', 'Ed25519'))
   })
 })

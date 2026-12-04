@@ -1,4 +1,5 @@
 // Where the popup is: a stack of one page over the home screen.
+import type { KeysRoute } from './keys/route'
 import type { ToolsRoute } from './tools/routes'
 
 /** What a new login starts with, from a recently generated password. */
@@ -26,7 +27,7 @@ export type Route =
   | { name: 'sends' }
   | { name: 'send'; id: string }
   // Keys, contacts and the PGP tools, which keep their own pages (src/popup/keys)
-  | { name: 'keys' }
+  | { name: 'keys'; start?: KeysRoute }
   // Added by tools: the vault tools' pages (src/popup/tools/)
   | ToolsRoute
   // Notes, cards and identities (items.css, note-page.tsx, card-page.tsx, identity-page.tsx)

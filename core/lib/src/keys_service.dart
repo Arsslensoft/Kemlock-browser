@@ -258,7 +258,7 @@ class KeysService {
     if (kindName == 'pgp') {
       final email = needString(args, 'email').trim();
       if (email.isEmpty) throw const CoreFailure(CoreFailure.invalid, 'a PGP key needs an email address');
-      final typeName = fieldString(args, 'type') ?? 'pqStandard';
+      final typeName = fieldString(args, 'type') ?? 'pqCat5';
       final type = crypto.PgpKeyType.values.where((type) => type.name == typeName).firstOrNull;
       if (type == null) throw CoreFailure(CoreFailure.invalid, 'no such PGP key type: $typeName');
       final years = args['expiresInYears'];
@@ -327,6 +327,7 @@ class KeysService {
     } on ArgumentError {
       fingerprint = '';
     }
+    final warnings = crypto.warningsForParsedKey(parsed, now: _now);
     return {
       'kind': parsed.kind.name,
       'algorithm': algorithmLabel(parsed.algorithm, parsed.bits),
@@ -335,6 +336,7 @@ class KeysService {
       'canBeSsh': parsed.hasSshForm && parsed.kind != crypto.KeyKind.ssh,
       'userIds': parsed.pgp?.userIdsMainFirst ?? const <String>[],
       'protected': parsed.pgp?.protected ?? false,
+      if (warnings.isNotEmpty) 'warnings': cryptoWarningsView(warnings),
       'held': held == null ? null : {'id': held.id, 'name': held.name, 'update': read.combined != null},
     };
   }
@@ -466,6 +468,8 @@ class KeysService {
           'sameAddressId': ?plan.sameAddress?.$1.id,
           'sameAddressName': ?plan.sameAddress?.$1.name,
           'sameAddress': ?plan.sameAddress?.$2,
+          if (crypto.warningsForPgpInfo(plan.key.info, transferableKey: plan.key.bytes, now: now) case final w when w.isNotEmpty)
+            'warnings': cryptoWarningsView(w),
         },
     ];
   }

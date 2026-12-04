@@ -32,7 +32,7 @@ for (const file of sources(join(root, 'src', 'keys')))
 // Names the code builds: the kinds' help, the PGP types, a subkey's uses
 const dynamic = [
   ...['ssh', 'signing', 'exchange', 'pgp'].map((kind) => `keys_generate_${kind}`),
-  ...['pqStandard', 'pqGnupg', 'ed25519', 'rsa4096'].flatMap((type) => [
+  ...['pqCat5', 'pqStandard', 'pqGnupg', 'ed25519', 'rsa4096'].flatMap((type) => [
     `keys_pgp_${type}`,
     `keys_pgp_${type}_caption`,
   ]),
