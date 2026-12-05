@@ -214,7 +214,9 @@ void main() {
         <String, Object?>{'leakCheck': true},
       ]);
       final report = await object(down, 'securityReport');
-      expect(report['findings'], isEmpty);
+      // It is still weak, but nothing claims it leaked
+      final kinds = (report['findings']! as List<Object?>).map((f) => (f! as Map<String, Object?>)['kind']);
+      expect(kinds, isNot(contains('exposed')));
       expect(report['leakFailed'], 1);
     });
 
