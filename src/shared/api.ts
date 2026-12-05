@@ -680,6 +680,8 @@ export interface VaultState {
   wrongPasswords: number
   lastWrongAt?: number
   sync?: SyncStatus
+  /** Said once after unlocking, with no `sync`: the place the vault synced with before is gone (`syncRemoved`). */
+  syncNotice?: 'syncRemoved'
   /** Added by item format: `kemlock` only when the vault syncs with Kemlock Server, which then holds the files. */
   fileSync: FileSync
 }

@@ -344,7 +344,12 @@ class CoreService {
         final state = vault.state();
         final status = vault.session == null ? null : sync.status();
         // Files are listed with any place and go up and come down with Kemlock Server only
-        return {...state, 'fileSync': sync.syncPlace == 'kemlock' ? 'kemlock' : 'readOnly', 'sync': ?status};
+        return {
+          ...state,
+          'fileSync': sync.syncPlace == 'kemlock' ? 'kemlock' : 'readOnly',
+          'sync': ?status,
+          'syncNotice': ?(status == null ? sync.notice : null),
+        };
       case 'createVault':
         await vault.createVault(_string(args, 0));
         await _opened();

@@ -235,6 +235,7 @@
   "popup_syncNow": "Sync now",
   "popup_syncOff": "This browser isn’t syncing. Sync keeps its MFA codes and logins together with your phone’s.",
   "popup_syncPlace": "Syncs with",
+  "popup_syncRemoved": "Your previous sync was removed. Set up Kemlock Server to sync.",
   "popup_syncServer": "Server",
   "popup_syncing": "Syncing…",
   "popup_tagBreached": "Breached",

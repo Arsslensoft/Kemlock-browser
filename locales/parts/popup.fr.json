@@ -235,6 +235,7 @@
   "popup_syncNow": "Synchroniser maintenant",
   "popup_syncOff": "Ce navigateur ne synchronise pas. La synchronisation garde ses codes MFA et identifiants d’accord avec ceux de votre téléphone.",
   "popup_syncPlace": "Synchronise avec",
+  "popup_syncRemoved": "Votre ancienne synchronisation a été retirée. Configurez Kemlock Server pour synchroniser.",
   "popup_syncServer": "Serveur",
   "popup_syncing": "Synchronisation…",
   "popup_tagBreached": "Compromis",
