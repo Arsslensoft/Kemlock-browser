@@ -42,6 +42,13 @@ beforeEach(() => {
   dispatched = []
   accountReply = () => ({})
   vi.mocked(ask).mockReset()
+  // The estimator's answer, by length alone: enough for the screens to tell a weak password from a strong one
+  vi.mocked(ask).mockImplementation(((kind: string, args?: { password?: string }) =>
+    Promise.resolve(
+      kind === 'passwordStrength'
+        ? { score: (args?.password ?? '').length < 12 ? 1 : 4, guessesLog10: 3 }
+        : undefined,
+    )) as never)
   vi.mocked(account).mockReset()
   vi.mocked(account).mockImplementation(((op: string, args?: object) =>
     Promise.resolve(accountReply({ op, ...(args ?? {}) }))) as never)
@@ -94,6 +101,7 @@ const type = async (label: string, value: string) => {
     ;(input as HTMLInputElement).value = value
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
+  await settle()
 }
 
 const show = async (node: ComponentChild) => {

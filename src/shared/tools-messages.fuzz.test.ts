@@ -28,9 +28,6 @@ const kinds = [
   'setDuplicateMatching',
   'breaches',
   'dismissBreach',
-  'checkBreaches',
-  'toolsSettings',
-  'saveToolsSettings',
 ]
 
 const anything = fc.anything({ maxDepth: 3 })

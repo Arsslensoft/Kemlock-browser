@@ -142,21 +142,63 @@ describe('logins', () => {
     expect((await core.revealLogin(login.id)).password).toBe('A-brand-new-pass-9')
   })
 
-  it('reports health', async () => {
+  it('reports findings, and a dismissal stops one', async () => {
     const core = new FakeCore({ sample: true })
     await core.unlock('correct horse')
     const input = { name: 'a', username: 'u', websites: ['github.com'] }
     const weak = await core.saveLogin(null, { ...input, password: 'short' })
     const same1 = await core.saveLogin(null, { ...input, password: 'Same-Strong-Pass-123' })
     const same2 = await core.saveLogin(null, { ...input, password: 'Same-Strong-Pass-123' })
-    const report = await core.health()
-    expect(report.weak).toEqual([weak.id])
-    expect(report.reused.sort()).toEqual([same1.id, same2.id].sort())
-    expect(report.withoutItsCode).toContain(weak.id)
-    await core.ignoreHealth(weak.id, true)
-    expect((await core.health()).weak).toEqual([])
+    const report = await core.securityReport()
+    const of = (kind: string) => report.findings.filter((finding) => finding.kind === kind)
+    expect(of('weak').map((finding) => finding.itemIds)).toEqual([[weak.id]])
+    expect(of('reused')[0]?.itemIds.sort()).toEqual([same1.id, same2.id].sort())
+    expect(of('noTwoStep').flatMap((finding) => finding.itemIds)).toContain(weak.id)
+    expect(report.counts.reused).toBe(1)
+    await core.dismissFinding(`weak:${weak.id}`)
+    const after = await core.securityReport()
+    expect(after.findings.some((finding) => finding.id === `weak:${weak.id}`)).toBe(false)
+    expect(after.dismissed).toBe(1)
+    expect((await core.logins()).find((login) => login.id === weak.id)?.health.weak).toBe(false)
     expect(strengthOf('short')).toBe(0)
     expect(strengthOf('Correct-Horse-Battery-9')).toBeGreaterThanOrEqual(3)
+  })
+
+  it('names unsecured logins, and switches them to https', async () => {
+    const core = new FakeCore({ sample: true })
+    await core.unlock('correct horse')
+    const saved = await core.saveLogin(null, {
+      name: 'Old',
+      username: 'u',
+      password: 'Z8#kq!vN2m$Lp4xR',
+      websites: ['http://old.example/login', 'http://localhost:3000'],
+    })
+    expect((await core.securityReport()).findings.find((f) => f.kind === 'unsecured')).toMatchObject({
+      itemIds: [saved.id],
+      detail: { uris: ['http://old.example/login'] },
+    })
+    expect(await core.switchToHttps(saved.id)).toEqual({ changed: 1 })
+    expect((await core.logins()).find((login) => login.id === saved.id)?.websites).toEqual([
+      'https://old.example/login',
+      'http://localhost:3000',
+    ])
+    expect((await core.securityReport()).findings.some((f) => f.kind === 'unsecured')).toBe(false)
+  })
+
+  it('checks passwords only once the synced check is on and this device has agreed to it', async () => {
+    const core = new FakeCore({ sample: true })
+    await core.unlock('correct horse')
+    await core.saveLogin(null, { name: 'b', username: 'u', password: 'password', websites: ['b.example'] })
+    expect((await core.securityReport()).findings.some((f) => f.kind === 'exposed')).toBe(false)
+    expect(await core.saveReportSettings({ leakCheck: true })).toMatchObject({
+      leakCheck: true,
+      leakDevice: 'confirmed',
+    })
+    expect((await core.securityReport()).findings.some((f) => f.kind === 'exposed')).toBe(true)
+    expect(await core.saveReportSettings({ leakCheck: false })).toMatchObject({
+      leakDevice: 'unasked',
+    })
+    expect((await core.securityReport()).findings.some((f) => f.kind === 'exposed')).toBe(false)
   })
 })
 

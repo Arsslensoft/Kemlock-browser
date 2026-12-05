@@ -130,14 +130,14 @@ test.describe('the vault tools', () => {
     await kemlock.seedOrbit()
     const popup = await kemlock.popup()
     await openSection(popup, 'Logins')
-    await control(popup, /^password health/i).click()
-    // No "Check now" while the breached-passwords check is off
+    await control(popup, /^security/i).click()
+    // No "Check now" while the password check and the refresh of the lists are off
     await expect(control(popup, 'Check now')).toHaveCount(0)
-    await control(popup, 'Service breaches').click()
+    await control(popup, /^service breaches/i).click()
     await expect(popup.getByText(/have i been pwned/i).first()).toBeVisible()
     // The daily refresh is off, and turning it on is the person's
-    const refresh = popup.getByRole('switch', { name: /look for newer breaches online/i })
+    const refresh = popup.getByRole('switch', { name: /look for newer lists online/i })
     await expect(refresh).not.toBeChecked()
-    expect((await kemlock.call('toolsSettings')).breachRefresh).toBe(false)
+    expect((await kemlock.call('reportSettings')).listRefresh).toBe(false)
   })
 })

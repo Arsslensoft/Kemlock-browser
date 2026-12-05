@@ -1,0 +1,78 @@
+import fc from 'fast-check'
+import { describe, expect, it } from 'vitest'
+import { parsePageMessage } from './messages'
+
+const kinds = [
+  'securityReport',
+  'dismissFinding',
+  'switchToHttps',
+  'reportSettings',
+  'saveReportSettings',
+  'decideLeakCheck',
+  'checkNow',
+  'passwordStrength',
+]
+
+describe('the security report requests', () => {
+  it('keep their known fields and drop what a sender adds', () => {
+    expect(
+      parsePageMessage({ kind: 'dismissFinding', findingId: 'reused:l1,l2', host: 'x' }),
+    ).toEqual({ kind: 'dismissFinding', findingId: 'reused:l1,l2' })
+    expect(parsePageMessage({ kind: 'switchToHttps', loginId: 'l1', x: 1 })).toEqual({
+      kind: 'switchToHttps',
+      loginId: 'l1',
+    })
+    expect(
+      parsePageMessage({
+        kind: 'saveReportSettings',
+        settings: { leakCheck: true, listRefresh: false, oldPasswordDays: 30 },
+      }),
+    ).toEqual({ kind: 'saveReportSettings', settings: { leakCheck: true, listRefresh: false } })
+    expect(parsePageMessage({ kind: 'decideLeakCheck', confirmed: false })).toEqual({
+      kind: 'decideLeakCheck',
+      confirmed: false,
+    })
+    expect(
+      parsePageMessage({ kind: 'passwordStrength', password: 'hunter2', userInputs: ['orbit'] }),
+    ).toEqual({ kind: 'passwordStrength', password: 'hunter2', userInputs: ['orbit'] })
+    expect(parsePageMessage({ kind: 'passwordStrength', password: '' })).toEqual({
+      kind: 'passwordStrength',
+      password: '',
+    })
+    for (const kind of ['securityReport', 'reportSettings', 'checkNow'])
+      expect(parsePageMessage({ kind })).toEqual({ kind })
+  })
+
+  it('refuse what is missing, of the wrong kind, or too long', () => {
+    for (const raw of [
+      { kind: 'dismissFinding' },
+      { kind: 'dismissFinding', findingId: '' },
+      { kind: 'switchToHttps', loginId: 7 },
+      { kind: 'saveReportSettings' },
+      { kind: 'saveReportSettings', settings: { leakCheck: 'yes' } },
+      { kind: 'decideLeakCheck' },
+      { kind: 'passwordStrength' },
+      { kind: 'passwordStrength', password: 'x'.repeat(1_001) },
+      {
+        kind: 'passwordStrength',
+        password: 'x',
+        userInputs: Array.from({ length: 21 }, () => 'a'),
+      },
+    ])
+      expect(parsePageMessage(raw), JSON.stringify(raw)).toBeNull()
+  })
+
+  it('are never made to throw, whatever they carry', () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom(...kinds),
+        fc.dictionary(fc.string({ maxLength: 12 }), fc.anything({ maxDepth: 3 }), { maxKeys: 6 }),
+        (kind, rest) => {
+          const parsed = parsePageMessage({ ...rest, kind })
+          if (parsed !== null) expect(parsed.kind).toBe(kind)
+        },
+      ),
+      { numRuns: 200 },
+    )
+  })
+})

@@ -121,7 +121,7 @@
   "tools_reason_samePasskey": "The same passkey",
   "tools_reason_sameSignIn": "The same sign-in",
   "tools_refreshDetail": "Asks Have I Been Pwned and 2FA Directory once a day for breaches, two-step sites and passkey sites newer than the lists Kemlock ships. The same requests go from everyone and carry nothing from your vault. The setting syncs.",
-  "tools_refreshSwitch": "Look for newer breaches online",
+  "tools_refreshSwitch": "Look for newer lists online",
   "tools_removeCode": "Remove",
   "tools_removeCodeNumber": "Remove recovery code {n}",
   "tools_removeCodeTitle": "Remove this code?",

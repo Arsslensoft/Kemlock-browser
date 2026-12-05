@@ -64,7 +64,14 @@ describe('the vault', () => {
   it('shows nothing while locked, and counts wrong passwords until it opens', async () => {
     await h.ok({ kind: 'lock' })
     expect(h.mock.icons.at(-1)).toBe('icons/locked-16.png')
-    for (const kind of ['codes', 'logins', 'health', 'backupCodes', 'settings', 'syncStatus'])
+    for (const kind of [
+      'codes',
+      'logins',
+      'securityReport',
+      'backupCodes',
+      'settings',
+      'syncStatus',
+    ])
       expect(await h.send({ kind })).toEqual({ ok: false, error: 'locked' })
     activeTab(orbit)
     expect(await h.ok<PopupView>({ kind: 'popup' })).toEqual({
@@ -298,7 +305,6 @@ describe('what the vault holds', () => {
     expect(h.mock.alarms.has('kemlock-sync-soon')).toBe(true)
     await vi.advanceTimersByTimeAsync(11_000)
     expect(h.core.calls).toContain('syncNow')
-    await h.ok({ kind: 'ignoreHealth', id: saved.id, ignored: true })
     await h.ok({ kind: 'deleteLogin', id: saved.id })
     expect(await logins()).toHaveLength(1)
   })
@@ -317,14 +323,14 @@ describe('what the vault holds', () => {
     expect((await h.ok<{ left: number }[]>({ kind: 'backupCodes' }))[0].left).toBe(2)
   })
 
-  it('links a code, reads the health and the generator', async () => {
+  it('links a code, reads the security report and the generator', async () => {
     const [login] = await logins()
     const [code] = await codes()
     await h.ok({ kind: 'linkCode', codeId: code.id, loginId: null })
     expect((await logins())[0].codeId).toBeUndefined()
     await h.ok({ kind: 'linkCode', codeId: code.id, loginId: login.id })
     expect((await logins())[0].codeId).toBe(code.id)
-    expect(await h.ok({ kind: 'health' })).toMatchObject({ reused: [], weak: [] })
+    expect(await h.ok({ kind: 'securityReport' })).toMatchObject({ dismissed: 0 })
     expect(
       await h.ok<string>({ kind: 'generate', options: { mode: 'random', length: 24 } }),
     ).toHaveLength(24)

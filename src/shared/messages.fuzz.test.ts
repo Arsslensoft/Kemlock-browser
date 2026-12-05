@@ -221,7 +221,6 @@ const settingsPatch = rec(
     lockOnSleep: fc.boolean(),
     codeAfterPassword: fc.boolean(),
     buttonsOnPages: fc.boolean(),
-    breachedPasswords: fc.boolean(),
     offerToSave: fc.boolean(),
     clipboardSeconds: fc.constantFrom(10, 30, 60, 120),
   },
@@ -305,10 +304,8 @@ const pageArgs: Record<string, Spec> = {
   logins: rec({}),
   saveLogin: rec({ id: fc.option(short(1), { nil: null }), input: loginInput }),
   deleteLogin: rec({ id: short(1) }),
-  ignoreHealth: rec({ id: short(1), ignored: fc.boolean() }),
   showPassword: rec({ id: short(1) }),
   backupCodes: rec({}),
-  health: rec({}),
   generate: rec({ options: generatorOptions }),
   recentPasswords: rec({}),
   copy: rec(

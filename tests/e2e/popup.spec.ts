@@ -153,7 +153,7 @@ test.describe('the popup', () => {
     const popup = await kemlock.popup()
     await openSection(popup, 'Logins')
     // The counts row, as the spec words it
-    await expect(popup.getByText(/password health/i).first()).toBeVisible()
+    await expect(popup.getByText('Security', { exact: true }).first()).toBeVisible()
     await expect(popup.getByText(/2 reused/i).first()).toBeVisible()
     await expect(popup.getByText(/1 without its MFA code/i).first()).toBeVisible()
     await expect(
@@ -168,7 +168,7 @@ test.describe('the popup', () => {
     ).toBeVisible()
 
     // "Don't warn for this login" stops the tag, and the count
-    await kemlock.call('ignoreHealth', { id: github.id, ignored: true })
+    await kemlock.call('dismissFinding', { findingId: `noTwoStep:${github.id}` })
     await popup.reload()
     await openSection(popup, 'Logins')
     await expect(popup.getByText(/without its MFA code/i)).toHaveCount(0)

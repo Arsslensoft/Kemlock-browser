@@ -38,9 +38,6 @@ describe('the vault tools’ requests', () => {
       picks: { password: 'b', name: 'a' },
     })
     expect(
-      parsePageMessage({ kind: 'saveToolsSettings', settings: { breachRefresh: true, extra: 1 } }),
-    ).toEqual({ kind: 'saveToolsSettings', settings: { breachRefresh: true } })
-    expect(
       parsePageMessage({ kind: 'removeBackupCode', serviceId: 's', index: 1, code: 'abcd', x: 1 }),
     ).toEqual({ kind: 'removeBackupCode', serviceId: 's', index: 1, code: 'abcd' })
     expect(parsePageMessage({ kind: 'duplicateUndo', recordId: 'm', overwrite: true })).toEqual({
@@ -51,7 +48,7 @@ describe('the vault tools’ requests', () => {
     expect(
       parsePageMessage({ kind: 'setTags', itemKind: 'passkey', id: 'p', tags: ['a'], x: 1 }),
     ).toEqual({ kind: 'setTags', itemKind: 'passkey', id: 'p', tags: ['a'] })
-    for (const kind of ['tags', 'backupCoverage', 'duplicates', 'breaches', 'checkBreaches'])
+    for (const kind of ['tags', 'backupCoverage', 'duplicates', 'breaches'])
       expect(parsePageMessage({ kind })).toEqual({ kind })
   })
 
@@ -76,7 +73,6 @@ describe('the vault tools’ requests', () => {
       { kind: 'duplicateUndo', recordId: 'm', overwrite: 'yes' },
       { kind: 'setNoBackupCodes', codeId: 'c' },
       { kind: 'dismissBreach', name: 'X', accountIds: [], serviceIds: 'y' },
-      { kind: 'saveToolsSettings', settings: { breachRefresh: 'on' } },
       { kind: 'setDuplicateMatching' },
     ])
       expect(parsePageMessage(raw), JSON.stringify(raw)).toBeNull()

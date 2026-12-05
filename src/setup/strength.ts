@@ -34,27 +34,24 @@ export function canMakeVault(
 }
 
 /**
- * The estimator's score for [password], asked of the core through the background a moment after the typing pauses; undefined while
- * it is being asked (and for a password the core could not score), 0 for nothing typed.
+ * The estimator's score for [password], asked of the core through the background as it is typed; undefined while it is being asked
+ * (and for a password the core could not score), 0 for nothing typed.
  */
 export function useStrength(password: string): number | undefined {
   const [held, setHeld] = useState<{ password: string; score: number } | undefined>()
   useEffect(() => {
     if (password === '') return
     let current = true
-    const timer = setTimeout(() => {
-      ask('passwordStrength', { password }).then(
-        (answer) => {
-          if (current) setHeld({ password, score: answer.score })
-        },
-        () => {
-          if (current) setHeld(undefined)
-        },
-      )
-    }, 120)
+    ask('passwordStrength', { password }).then(
+      (answer) => {
+        if (current) setHeld({ password, score: answer.score })
+      },
+      () => {
+        if (current) setHeld(undefined)
+      },
+    )
     return () => {
       current = false
-      clearTimeout(timer)
     }
   }, [password])
   if (password === '') return 0

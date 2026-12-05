@@ -16,6 +16,7 @@ import {
   login,
   message,
   mount,
+  reportSettings,
   settle,
   text,
   unlockedHandlers,
@@ -188,7 +189,7 @@ describe('the Logins list', () => {
     const root = await openPopup()
     await click(button(root, 'Logins 3'))
     expect(names(root)).toEqual(['Orbit Cloud', 'Linear', 'Docs'])
-    expect(text(root)).toContain('Password health')
+    expect(text(root)).toContain('Security')
     expect(text(root)).toContain('2 reused · 1 without its MFA code')
     expect(root.querySelectorAll('.item .sub.warn-text')).toHaveLength(3)
     expect(text(root)).toContain('Without its MFA code')
@@ -198,37 +199,48 @@ describe('the Logins list', () => {
     expect(background.of('showPassword')).toHaveLength(0)
   })
 
-  it('shows Breached only while the breach switch is on', async () => {
-    const breached = login({
+  it('shows what the report found of a login: breached, compromised and not secure', async () => {
+    const flagged = login({
       id: 'l4',
       name: 'Old',
-      health: { reused: false, weak: false, withoutItsCode: false, ignored: false, breached: true },
+      health: {
+        reused: false,
+        weak: false,
+        withoutItsCode: false,
+        ignored: false,
+        breached: true,
+        compromised: true,
+        unsecured: true,
+      },
     })
-    background.reset(unlockedHandlers(world({ logins: [breached] })))
-    let root = await openPopup()
+    background.reset(unlockedHandlers(world({ logins: [flagged] })))
+    const root = await openPopup()
+    await click(button(root, 'Logins 1'))
+    // The row says the worst one; the card counts them all
+    expect(text(root)).toContain('Breached')
+    expect(text(root)).toContain('1 breached · 1 on breached sites · 1 not secure')
+  })
+
+  it('shows no password-check word for a login the check did not name', async () => {
+    background.reset(unlockedHandlers(world({ logins: [login({ id: 'l4', name: 'Old' })] })))
+    const root = await openPopup()
     await click(button(root, 'Logins 1'))
     expect(text(root)).not.toContain('Breached')
-    unmountAll()
+  })
 
-    background.reset(
-      unlockedHandlers(
-        world({
-          logins: [breached],
-          settings: {
-            autoLockMinutes: 5,
-            lockOnSleep: true,
-            codeAfterPassword: true,
-            buttonsOnPages: false,
-            breachedPasswords: true,
-            offerToSave: true,
-            clipboardSeconds: 30,
-          },
-        }),
+  it('asks this device about a check turned on elsewhere, on the Logins list', async () => {
+    background.reset({
+      ...unlockedHandlers(
+        world({ logins: [login()], reports: reportSettings({ leakCheck: true }) }),
       ),
-    )
-    root = await openPopup()
+      decideLeakCheck: (() =>
+        reportSettings({ leakCheck: true, leakDevice: 'confirmed' })) as never,
+    })
+    const root = await openPopup()
     await click(button(root, 'Logins 1'))
-    expect(text(root)).toContain('Breached')
+    expect(text(root)).toContain(message('en', 'reports_bannerTitle'))
+    await click(button(root, message('en', 'reports_turnOnHere')))
+    expect(background.of('decideLeakCheck')[0]?.args).toEqual({ confirmed: true })
   })
 })
 

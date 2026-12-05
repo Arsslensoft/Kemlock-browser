@@ -121,7 +121,7 @@
   "tools_reason_samePasskey": "La même clé d’accès",
   "tools_reason_sameSignIn": "La même connexion",
   "tools_refreshDetail": "Interroge Have I Been Pwned et 2FA Directory une fois par jour pour les fuites, les sites à connexion en deux étapes et les sites à clés d’accès plus récents que les listes livrées avec Kemlock. Les mêmes requêtes partent de chacun et ne contiennent rien de votre coffre. Le réglage se synchronise.",
-  "tools_refreshSwitch": "Chercher des fuites plus récentes en ligne",
+  "tools_refreshSwitch": "Chercher des listes plus récentes en ligne",
   "tools_removeCode": "Retirer",
   "tools_removeCodeNumber": "Retirer le code de récupération {n}",
   "tools_removeCodeTitle": "Retirer ce code ?",
