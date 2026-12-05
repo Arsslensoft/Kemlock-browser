@@ -21,7 +21,6 @@ Future<Object?> listDevices(AccountContext c) async {
           'trusted': device.trusted,
           'createdAt': millis(device.createdAt),
           'lastSeen': millis(device.lastSeen),
-          'lastKemlock': millis(device.lastKemlock),
         },
     ],
   };

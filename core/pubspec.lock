@@ -188,9 +188,11 @@ packages:
   kemlock_core:
     dependency: "direct main"
     description:
-      path: "../../core-drop-bw"
-      relative: true
-    source: path
+      path: "."
+      ref: e5c5cebb56d960813e1aeba92fc10f3a35300fa9
+      resolved-ref: e5c5cebb56d960813e1aeba92fc10f3a35300fa9
+      url: "https://github.com/Arsslensoft/Kemlock-core.git"
+    source: git
     version: "0.1.0"
   lints:
     dependency: "direct dev"

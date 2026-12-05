@@ -75,7 +75,6 @@ export class FakeAccount {
           trusted: false,
           createdAt: now() - 86_400_000,
           lastSeen: now(),
-          lastKemlock: now(),
         },
         {
           id: 'device-phone',
@@ -85,7 +84,6 @@ export class FakeAccount {
           trusted: true,
           createdAt: now() - 30 * 86_400_000,
           lastSeen: now() - 3_600_000,
-          lastKemlock: now() - 3_600_000,
         },
       ],
       approvals: [],

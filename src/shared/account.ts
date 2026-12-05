@@ -20,7 +20,6 @@ export interface DeviceView {
   trusted: boolean
   createdAt?: number | null
   lastSeen?: number | null
-  lastKemlock?: number | null
 }
 
 /** A new device waiting to be approved. */
