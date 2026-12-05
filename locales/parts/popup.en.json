@@ -54,7 +54,6 @@
   "popup_digits": "Digits · 0 to 9",
   "popup_done": "Done",
   "popup_dontWarn": "Don’t warn for this login",
-  "popup_dontWarnOf": "Don’t warn for {name}",
   "popup_edit": "Edit",
   "popup_editLogin": "Edit login",
   "popup_errorFailed": "Something went wrong. Try again.",

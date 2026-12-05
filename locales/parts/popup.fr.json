@@ -54,7 +54,6 @@
   "popup_digits": "Chiffres · 0 à 9",
   "popup_done": "Terminé",
   "popup_dontWarn": "Ne plus avertir pour cet identifiant",
-  "popup_dontWarnOf": "Ne plus avertir pour {name}",
   "popup_edit": "Modifier",
   "popup_editLogin": "Modifier l’identifiant",
   "popup_errorFailed": "Une erreur est survenue. Réessayez.",

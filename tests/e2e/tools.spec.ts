@@ -48,25 +48,27 @@ test.describe('the vault tools', () => {
     await expect(popup.locator('li.item .name').first()).toHaveText(ORBIT.name)
   })
 
-  test('backup codes are added by pasting, hidden until shown, and marked used by place', async ({
+  test('recovery codes are added by pasting, hidden until shown, and marked used by place', async ({
     kemlock,
   }) => {
     await kemlock.seedOrbit()
     const popup = await kemlock.popup()
-    await control(popup, /backup codes/i).click()
-    await control(popup, /add a service’s backup codes/i).click()
+    await control(popup, /recovery codes/i).click()
+    await control(popup, /add a service’s recovery codes/i).click()
     await popup.getByLabel('Service', { exact: true }).fill('Google')
-    await popup.getByLabel('Backup codes', { exact: true }).fill('1234 5678\n2345 6789\n3456 7890')
+    await popup
+      .getByLabel('Recovery codes', { exact: true })
+      .fill('1234 5678\n2345 6789\n3456 7890')
     await expect(popup.getByText('3 codes found')).toBeVisible()
     await control(popup, 'Save 3 codes').click()
 
     const [service] = (await kemlock.call('backupCodes')).filter((b) => b.issuer === 'Google')
     expect(service).toMatchObject({ total: 3, left: 3 })
-    await control(popup, 'Manage the backup codes of Google').click()
+    await control(popup, 'Manage the recovery codes of Google').click()
     await expect(popup.getByText('1234 5678')).toHaveCount(0)
     await control(popup, 'Show the codes of Google').click()
     await expect(popup.getByText('1234 5678')).toBeVisible()
-    await control(popup, 'Mark backup code 1 used').click()
+    await control(popup, 'Mark recovery code 1 used').click()
     await expect
       .poll(
         async () =>

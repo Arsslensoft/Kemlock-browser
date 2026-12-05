@@ -140,9 +140,9 @@ describe('a login’s page', () => {
     expect(text(root)).toContain('8 of 10 left')
     await click(root.querySelector('button.link-row'))
 
-    await click(button(root, 'Copy a backup code of Orbit Cloud'))
+    await click(button(root, 'Copy a recovery code of Orbit Cloud'))
     expect(background.of('copy')[0]?.args).toEqual({ what: 'backupCode', id: 'c1' })
-    await click(button(root, 'Mark a backup code of Orbit Cloud used'))
+    await click(button(root, 'Mark a recovery code of Orbit Cloud used'))
     expect(background.of('useBackupCode')[0]?.args).toEqual({ serviceId: 'c1' })
     expect(text(root)).toContain('7 of 10 left')
   })

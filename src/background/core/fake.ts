@@ -1747,15 +1747,11 @@ export class FakeCore implements CoreApi {
 }
 
 // Added by tools: the vault tools' methods (src/background/core/fake-tools.ts) join the class
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unsafe-declaration-merging
+// eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
 export interface FakeCore extends ToolsCoreApi, ReportsCoreApi {}
 Object.assign(FakeCore.prototype, fakeToolsMethods, fakeReportsMethods)
 
 export const twoStepSites = new Set(['github.com', 'orbit-cloud.com'])
 export const breachedPasswords = new Set(['password', '123456', 'qwerty'])
-const registrableOf = (website: string) => {
-  const host = hostOf(website)
-  return host === null ? website : registrable(host)
-}
 const bytesEqual = (a: Uint8Array, b: Uint8Array) =>
   a.length === b.length && a.every((byte, i) => byte === b[i])

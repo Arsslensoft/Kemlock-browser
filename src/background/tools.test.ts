@@ -2,12 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackupCodeView, CodeView, LoginView } from '../shared/api'
 import type {
   BackupDetail,
-  BreachCheck,
   BreachesView,
   DuplicatesView,
   MergePlan,
   TagCount,
-  ToolsSettings,
 } from '../shared/tools-api'
 import { content, harness, menuFrame, popup, setup, useClock, type Harness } from './test/harness'
 

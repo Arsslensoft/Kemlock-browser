@@ -285,7 +285,7 @@ describe('moving the vault into Kemlock Server', () => {
     await show(<MoveScreen state={step()} dispatch={dispatch} />)
     expect(text()).toContain('What moves: 6 entries')
     expect(text()).toContain('Logins')
-    expect(text()).toContain('Backup codes')
+    expect(text()).toContain('Recovery codes')
     expect(text()).toContain('The WebDAV file stays as it is')
     expect(vi.mocked(account).mock.calls.some(([op]) => op === 'moveStart')).toBe(false)
   })
