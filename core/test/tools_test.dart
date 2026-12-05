@@ -1,5 +1,5 @@
 // The vault tools over a fake browser (docs/plans/add-vault-tools.md): tags, pins and order, backup codes, the duplicate cleaner and the
-// breach checks, each held to what the app writes, since a phone reads what the browser saves.
+// breach alerts and checks, each held to what the app writes, since a phone reads what the browser saves.
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -63,7 +63,7 @@ void main() {
 
   test('the tools need the vault open', () async {
     await core.call('lock');
-    for (final method in ['tags', 'duplicates', 'backupCoverage', 'breaches', 'toolsSettings']) {
+    for (final method in ['tags', 'duplicates', 'backupCoverage', 'breaches']) {
       await expectLater(core.call(method), failure(CoreFailure.locked), reason: method);
     }
   });
@@ -669,15 +669,17 @@ void main() {
   });
 
   group('the breach checks', () {
+    // The list as core's data/reports/breaches.json holds it
     const breaches = {
-      'source': 'https://haveibeenpwned.com',
-      'updated': '2026-11-15',
-      'license': 'Breach data from Have I Been Pwned, licensed under Creative Commons Attribution 4.0.',
-      'entries': [
+      'generated': '2026-11-15',
+      'source': 'haveibeenpwned.com/api/v3/breaches',
+      'licence': 'CC BY 4.0, Have I Been Pwned',
+      'rows': [
         ['OrbitCloud', 'Orbit Cloud', 'orbit-cloud.com', '2026-02-01', '2026-02-10', 1200000, 1],
       ],
     };
     final asked = <Uri>[];
+    var askedPadded = true;
 
     Future<CoreService> startWith(MemoryArea area, {http.Client Function(String?)? clientFor}) => CoreService.start(
       fakePlatform(area, clientFor: clientFor),
@@ -686,11 +688,13 @@ void main() {
 
     setUp(() async {
       asked.clear();
+      askedPadded = true;
       area = MemoryArea();
       core = await startWith(
         area,
         clientFor: (_) => MockClient((request) async {
           asked.add(request.url);
+          if (request.url.host == 'api.pwnedpasswords.com' && request.headers['Add-Padding'] != 'true') askedPadded = false;
           // SHA-1("password") is 5BAA6 1E4C9B93F3F0682250B6CF8331B7EE68FD8
           if (request.url.host == 'api.pwnedpasswords.com' && request.url.path == '/range/5BAA6') {
             return http.Response('0018A45C4D1DEF81644B54AB7F969B88D65:1\r\n1E4C9B93F3F0682250B6CF8331B7EE68FD8:3', 200);
@@ -744,55 +748,52 @@ void main() {
       expect((await object(bare, 'breaches'))['alerts'], isEmpty);
     });
 
-    test('the refresh of the list is off until turned on, and then asks Have I Been Pwned', () async {
-      expect(await object(core, 'toolsSettings'), {'breachRefresh': false});
-      expect(
-        await object(core, 'saveToolsSettings', [
-          <String, Object?>{'breachRefresh': true},
-        ]),
-        {'breachRefresh': true},
-      );
-      expect(
-        await object(core, 'saveToolsSettings', [
-          <String, Object?>{'other': 1},
-        ]),
-        {'breachRefresh': true},
-      );
-      final check = await object(core, 'checkBreaches');
-      expect(asked.map((u) => u.host), contains('haveibeenpwned.com'));
-      // The service said no: the list wasn't checked, and nothing broke
-      expect((check['list']! as Map<String, Object?>)['on'], isTrue);
-      expect((check['list']! as Map<String, Object?>)['checked'], isFalse);
+    test('the refresh of the lists is off until turned on, and then asks Have I Been Pwned and 2FA Directory', () async {
+      expect((await object(core, 'reportSettings'))['listRefresh'], isFalse);
+      await object(core, 'breaches');
+      expect(asked, isEmpty);
+      final saved = await object(core, 'saveReportSettings', [
+        <String, Object?>{'listRefresh': true},
+      ]);
+      expect(saved['listRefresh'], isTrue);
+      final check = await object(core, 'checkNow');
+      expect(asked.map((u) => u.host), containsAll(['haveibeenpwned.com', 'api.2fa.directory']));
+      // The service said no: the lists weren't checked, and nothing broke
+      expect((check['lists']! as Map<String, Object?>)['on'], isTrue);
+      expect((check['lists']! as Map<String, Object?>)['checked'], isFalse);
       expect((check['passwords']! as Map<String, Object?>)['on'], isFalse);
-      // The switch is sealed with the vault
+      expect((await object(core, 'breaches'))['refreshOn'], isTrue);
+      // The setting is sealed with the vault
       final again = await startWith(MemoryArea(area.values));
       await again.call('unlock', [password]);
-      expect(await object(again, 'toolsSettings'), {'breachRefresh': true});
+      expect((await object(again, 'reportSettings'))['listRefresh'], isTrue);
     });
 
     test('"Check now" asks Pwned Passwords again for every password, five characters of a hash at a time', () async {
       final login = await addLogin(core, 'Orbit', secret: 'password');
       await addLogin(core, 'Docs', username: 'kim', secret: 'Fresh-and-unseen-4!');
-      await core.call('saveSettings', [
-        <String, Object?>{'breachedPasswords': true},
+      await core.call('saveReportSettings', [
+        <String, Object?>{'leakCheck': true},
       ]);
-      var check = await object(core, 'checkBreaches');
+      var check = await object(core, 'checkNow');
       expect(check['passwords'], {'on': true, 'breached': 1, 'failed': 0});
       final first = asked.where((u) => u.host == 'api.pwnedpasswords.com').length;
       expect(first, 2);
+      // Padded, so the size of the answer says nothing of the prefix
+      expect(askedPadded, isTrue);
       // Five characters of a hash, nothing else
       expect(asked.every((u) => RegExp(r'^/range/[0-9A-F]{5}$').hasMatch(u.path)), isTrue);
       final logins = await list(core, 'logins');
       expect(((logins.firstWhere((l) => l['id'] == login)['health']! as Map<String, Object?>)['breached']), isTrue);
 
       // Asked again, not remembered
-      check = await object(core, 'checkBreaches');
+      check = await object(core, 'checkNow');
       expect(asked.where((u) => u.host == 'api.pwnedpasswords.com').length, first * 2);
     });
 
     test('"Check now" with the password check off asks nothing about passwords', () async {
       await addLogin(core, 'Orbit', secret: 'password');
-      final check = await object(core, 'checkBreaches');
+      final check = await object(core, 'checkNow');
       expect(check['passwords'], {'on': false, 'breached': 0, 'failed': 0});
       expect(asked, isEmpty);
     });
@@ -801,10 +802,10 @@ void main() {
       final down = await startWith(MemoryArea(), clientFor: (_) => MockClient((_) async => http.Response('no', 503)));
       await down.call('createVault', [password]);
       await addLogin(down, 'Orbit', secret: 'password');
-      await down.call('saveSettings', [
-        <String, Object?>{'breachedPasswords': true},
+      await down.call('saveReportSettings', [
+        <String, Object?>{'leakCheck': true},
       ]);
-      final check = await object(down, 'checkBreaches');
+      final check = await object(down, 'checkNow');
       expect(check['passwords'], {'on': true, 'breached': 0, 'failed': 1});
     });
   });

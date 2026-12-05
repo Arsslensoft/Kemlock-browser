@@ -185,7 +185,9 @@ void main() {
       expect((await object(core, 'match', ['chrome://extensions'])), {'site': '', 'logins': [], 'codes': []});
     });
 
-    test('health names reused and weak passwords, and "don\'t warn" is kept', () async {
+    test('the security report names reused and weak passwords, and a dismissal is kept', () async {
+      core = await CoreService.start(fakePlatform(MemoryArea()), reportData());
+      await core.call('createVault', [password]);
       final a = await save(null, {
         'name': 'A',
         'username': 'a',
@@ -198,12 +200,54 @@ void main() {
         'password': 'samepass',
         'websites': ['b.example.com'],
       });
-      final report = await object(core, 'health');
-      expect(report['reused'], unorderedEquals([a['id'], b['id']]));
-      expect(report['weak'], unorderedEquals([a['id'], b['id']]));
-      await core.call('ignoreHealth', [a['id'], true]);
-      final listed = await list(core, 'logins');
-      expect((listed.first['health']! as Map<String, Object?>)['ignored'], isTrue);
+      Future<List<Map<String, Object?>>> findings(String kind) async => [
+        for (final finding in (await object(core, 'securityReport'))['findings']! as List<Object?>)
+          if ((finding! as Map<String, Object?>)['kind'] == kind) finding as Map<String, Object?>,
+      ];
+      final reused = (await findings('reused')).single;
+      expect(reused['itemIds'], unorderedEquals([a['id'], b['id']]));
+      expect(reused['severity'], 'high');
+      expect((await findings('weak')).map((f) => (f['itemIds']! as List<Object?>).single), unorderedEquals([a['id'], b['id']]));
+      var listed = await list(core, 'logins');
+      expect((listed.first['health']! as Map<String, Object?>)['reused'], isTrue);
+
+      await core.call('dismissFinding', [reused['id']]);
+      expect(await findings('reused'), isEmpty);
+      expect(await findings('weak'), hasLength(2));
+      listed = await list(core, 'logins');
+      expect((listed.first['health']! as Map<String, Object?>)['reused'], isFalse);
+      // The dismissal is in each login's own body, where sync and the other clients read it
+      expect(core.vault.lists.logins.every((login) => login.extra['healthIgnore'] is Map<String, Object?>), isTrue);
+      // A password that changes takes the dismissals about it with it
+      await save(a['id'] as String, {'name': 'A', 'username': 'a', 'password': 'another-p4ss-Word-3', 'websites': ['a.example.com']});
+      expect(core.vault.lists.logins.firstWhere((login) => login.id == a['id']).extra.containsKey('healthIgnore'), isFalse);
+      await expectLater(core.call('dismissFinding', ['reused:gone']), failure(CoreFailure.notFound));
+    });
+
+    test('a site that offers two-step sign-in is named, and dismissing it also writes the legacy "don\'t warn"', () async {
+      core = await CoreService.start(fakePlatform(MemoryArea()), reportData());
+      await core.call('createVault', [password]);
+      final login = await save(null, {
+        'name': 'GitHub',
+        'username': 'sam',
+        'password': 'Correct-Horse-9!x',
+        'websites': ['github.com'],
+      });
+      Future<List<Object?>> twoStep() async => [
+        for (final finding in (await object(core, 'securityReport'))['findings']! as List<Object?>)
+          if ((finding! as Map<String, Object?>)['kind'] == 'noTwoStep') finding,
+      ];
+      final found = (await twoStep()).single! as Map<String, Object?>;
+      final detail = found['detail']! as Map<String, Object?>;
+      expect(detail['domain'], 'github.com');
+      expect(detail['documentation'], startsWith('https://'));
+      await core.call('dismissFinding', [found['id']]);
+      expect(await twoStep(), isEmpty);
+      expect(core.vault.lists.logins.single.codeWarning, isFalse);
+      final health = (await list(core, 'logins')).single['health']! as Map<String, Object?>;
+      expect(health['ignored'], isTrue);
+      expect(health['withoutItsCode'], isFalse);
+      expect(login['id'], core.vault.lists.logins.single.id);
     });
   });
 

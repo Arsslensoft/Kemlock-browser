@@ -1,4 +1,5 @@
 // What the tests give the core in place of the browser.
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -59,3 +60,12 @@ herokuapp.com
 
 Future<CoreService> startCore(MemoryArea area, {String? publicSuffixList = smallSuffixList, String? wordList, String? directory}) =>
     CoreService.start(fakePlatform(area), CoreData(publicSuffixList: publicSuffixList, wordList: wordList, twoFactorDirectory: directory));
+
+/// What the extension hands the core, with the security reports' data as it ships (`core/data/reports`, which the tests run from).
+CoreData reportData({String? publicSuffixList = smallSuffixList}) => CoreData(
+  publicSuffixList: publicSuffixList,
+  breachList: File('data/reports/breaches.json').readAsStringSync(),
+  twoFactorList: File('data/reports/two_factor.json').readAsStringSync(),
+  passkeyList: File('data/reports/passkeys.json').readAsStringSync(),
+  strengthData: File('data/reports/strength_data.json').readAsStringSync(),
+);

@@ -1,0 +1,404 @@
+// The security reports over a fake browser (docs/security-reports.md in Kemlock-core): the findings the engine makes of the open vault,
+// the synced settings and this device's answer about the password check, the lookups of Pwned Passwords, the refresh of the lists, a
+// finding's dismissal and "Switch to https", and the strength estimator. The engine's own rules are Kemlock-core's, and its vectors hold
+// them; this holds what the extension does around it.
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
+import 'package:kemlock_core/models/login.dart';
+import 'package:kemlock_core/models/report_settings.dart';
+import 'package:kemlock_core/models/website_rule.dart';
+import 'package:kemlock_extension_core/src/core_service.dart';
+import 'package:kemlock_extension_core/src/failure.dart';
+import 'package:kemlock_extension_core/src/platform.dart';
+import 'package:kemlock_extension_core/src/storage_area.dart';
+import 'package:kemlock_extension_core/src/vault_service.dart' show keyExtensionSettings, keyExtensionTools;
+import 'package:test/test.dart';
+
+import 'support.dart';
+
+const password = 'correct horse battery staple';
+
+Future<Map<String, Object?>> object(CoreService core, String method, [List<Object?> args = const []]) async =>
+    (await core.call(method, args))! as Map<String, Object?>;
+
+Matcher failure(String code) => throwsA(isA<CoreFailure>().having((e) => e.code, 'code', code));
+
+Future<List<Map<String, Object?>>> findings(CoreService core, [String? kind]) async => [
+  for (final finding in (await object(core, 'securityReport'))['findings']! as List<Object?>)
+    if (kind == null || (finding! as Map<String, Object?>)['kind'] == kind) finding! as Map<String, Object?>,
+];
+
+void main() {
+  final asked = <Uri>[];
+  final padded = <bool>[];
+  late MemoryArea area;
+  late CoreService core;
+
+  /// SHA-1("password") is 5BAA6 1E4C9B93F3F0682250B6CF8331B7EE68FD8
+  http.Client pwnedClient(String? pin) => MockClient((request) async {
+    asked.add(request.url);
+    if (request.url.host == 'api.pwnedpasswords.com') {
+      padded.add(request.headers['Add-Padding'] == 'true');
+      if (request.url.path == '/range/5BAA6') {
+        return http.Response('0018A45C4D1DEF81644B54AB7F969B88D65:0\r\n1E4C9B93F3F0682250B6CF8331B7EE68FD8:3', 200);
+      }
+      return http.Response('0000000000000000000000000000000000A:0', 200);
+    }
+    return http.Response('no', 503);
+  });
+
+  Future<CoreService> start(MemoryArea at, {http.Client Function(String?)? clientFor}) =>
+      CoreService.start(fakePlatform(at, clientFor: clientFor ?? pwnedClient), reportData());
+
+  Future<String> addLogin(String name, String secret, {List<String> websites = const ['orbit-cloud.com'], String username = 'sam'}) async =>
+      (await object(core, 'saveLogin', [
+            null,
+            {'name': name, 'username': username, 'password': secret, 'websites': websites},
+          ]))['id']!
+          as String;
+
+  setUp(() async {
+    asked.clear();
+    padded.clear();
+    area = MemoryArea();
+    core = await start(area);
+    await core.call('createVault', [password]);
+  });
+
+  test('the report needs the vault open, but the estimator does not', () async {
+    await core.call('lock');
+    for (final method in ['securityReport', 'reportSettings', 'checkNow']) {
+      await expectLater(core.call(method), failure(CoreFailure.locked), reason: method);
+    }
+    expect((await object(core, 'passwordStrength', ['password', <String>[]]))['score'], 0);
+    expect((await object(core, 'passwordStrength', ['X7#qL!z9vB2\$mQ4w', <String>[]]))['score'], 4);
+  });
+
+  group('the findings', () {
+    test('an empty vault has none', () async {
+      final report = await object(core, 'securityReport');
+      expect(report['findings'], isEmpty);
+      expect(report['counts'], isEmpty);
+      expect(report['lists'], containsPair('breachesUpdated', matches(RegExp(r'^\d{4}-\d{2}-\d{2}$'))));
+    });
+
+    test('name an address that is http://, and leave a local one alone', () async {
+      final rules = [const WebsiteRule('http://example.com/login'), const WebsiteRule('http://localhost:3000')];
+      final sites = websitesOf(rules);
+      await core.vault.saveChanged(
+        (lists) => Lists(
+          logins: [
+            Login(id: 'u1', name: 'Example', username: 'sam', password: 'Correct-Horse-9!x', websites: sites.websites, uris: sites.uris, addedAt: 1),
+          ],
+        ),
+      );
+      final unsecured = (await findings(core, 'unsecured')).single;
+      expect(unsecured['itemIds'], ['u1']);
+      expect((unsecured['detail']! as Map<String, Object?>)['uris'], ['http://example.com/login']);
+      expect(unsecured['severity'], 'high');
+    });
+
+    test('name a site that was breached after the password was set', () async {
+      await core.vault.saveChanged(
+        (lists) => Lists(
+          logins: [
+            const Login(id: 'c1', name: 'Webhost', username: 'sam', password: 'Correct-Horse-9!x', websites: ['000webhost.com'], addedAt: 1),
+            const Login(
+              id: 'c2',
+              name: 'Webhost, changed since',
+              username: 'sam',
+              password: 'Another-Horse-9!x',
+              websites: ['000webhost.com'],
+              passwordChangedAt: 1700000000000,
+              addedAt: 1,
+            ),
+          ],
+        ),
+      );
+      final found = (await findings(core, 'compromisedSite')).single;
+      expect(found['itemIds'], ['c1']);
+      expect(found['context'], '2015-03-01');
+      expect(found['severity'], 'critical');
+    });
+
+    test('a login linked to a code is not named for two-step sign-in', () async {
+      final github = await addLogin('GitHub', 'Correct-Horse-9!x', websites: ['github.com']);
+      expect((await findings(core, 'noTwoStep')).single['itemIds'], [github]);
+      final code = await object(core, 'addCode', ['otpauth://totp/GitHub:sam?secret=JBSWY3DPEHPK3PXP&issuer=GitHub', null, null]);
+      await core.call('linkCode', [code['id'], github]);
+      expect(await findings(core, 'noTwoStep'), isEmpty);
+    });
+
+    test('count a hidden password for nothing about its password', () async {
+      final one = await addLogin('One', 'samepass', websites: ['one.example.com']);
+      final two = await addLogin('Two', 'samepass', websites: ['two.example.com']);
+      expect((await findings(core, 'reused')).single['itemIds'], unorderedEquals([one, two]));
+      core.vault.passwordHides = (space, id) => id == two;
+      // What a sync that changed a space's rules does: the report is worked out again
+      await core.vault.saveLoginOrder(const []);
+      expect(await findings(core, 'reused'), isEmpty);
+      expect(await findings(core, 'weak'), hasLength(1));
+    });
+  });
+
+  group('the password check', () {
+    test('is off until turned on, and sends nothing while it is', () async {
+      await addLogin('Orbit', 'password');
+      expect((await object(core, 'reportSettings')), {
+        'leakCheck': false,
+        'listRefresh': false,
+        'oldPasswordDays': 365,
+        'leakDevice': 'unasked',
+      });
+      await findings(core);
+      await object(core, 'checkNow');
+      expect(asked, isEmpty);
+      expect(await findings(core, 'exposed'), isEmpty);
+    });
+
+    test('turned on, it asks the range service for five characters at a time, padded, and names the exposed login', () async {
+      final orbit = await addLogin('Orbit', 'password');
+      await addLogin('Docs', 'Fresh-and-unseen-4!', username: 'kim');
+      await addLogin('Same prefix', 'password', username: 'lee');
+      final saved = await object(core, 'saveReportSettings', [
+        <String, Object?>{'leakCheck': true},
+      ]);
+      expect(saved['leakCheck'], isTrue);
+      // The person turned it on here, so this device has agreed to it
+      expect(saved['leakDevice'], 'confirmed');
+      final exposed = await findings(core, 'exposed');
+      expect(exposed.map((f) => (f['itemIds']! as List<Object?>).single), contains(orbit));
+      expect(exposed, hasLength(2));
+      expect((exposed.first['detail']! as Map<String, Object?>)['count'], 3);
+      // One request for each distinct prefix, however many logins share it
+      final ranges = asked.where((u) => u.host == 'api.pwnedpasswords.com').toList();
+      expect(ranges, hasLength(2));
+      expect(ranges.every((u) => RegExp(r'^/range/[0-9A-F]{5}$').hasMatch(u.path)), isTrue);
+      expect(padded.every((p) => p), isTrue);
+      // What it learned this session is not asked again, until "Check now"
+      await findings(core);
+      expect(asked.where((u) => u.host == 'api.pwnedpasswords.com'), hasLength(2));
+      final check = await object(core, 'checkNow');
+      expect(check['passwords'], {'on': true, 'breached': 2, 'failed': 0});
+      expect(asked.where((u) => u.host == 'api.pwnedpasswords.com'), hasLength(4));
+    });
+
+    test('a password the service cannot answer for is counted, not guessed', () async {
+      final down = await start(MemoryArea(), clientFor: (_) => MockClient((_) async => http.Response('no', 503)));
+      await down.call('createVault', [password]);
+      await object(down, 'saveLogin', [
+        null,
+        {'name': 'Orbit', 'username': 'sam', 'password': 'password', 'websites': ['orbit-cloud.com']},
+      ]);
+      await down.call('saveReportSettings', [
+        <String, Object?>{'leakCheck': true},
+      ]);
+      final report = await object(down, 'securityReport');
+      expect(report['findings'], isEmpty);
+      expect(report['leakFailed'], 1);
+    });
+
+    test('a synced "on" that this device has not agreed to sends nothing until the person says so, and a refusal stays here', () async {
+      await addLogin('Orbit', 'password');
+      final id = localSettingsItemId(core.vault.registry.active);
+      // What another device's sync brought
+      await core.vault.applySynced(
+        Lists(
+          logins: core.vault.lists.logins,
+          settings: [ReportSettings(id: id, leakCheck: const SettingValue(true, 50))],
+        ),
+      );
+      expect(await object(core, 'reportSettings'), containsPair('leakCheck', true));
+      expect(await object(core, 'reportSettings'), containsPair('leakDevice', 'unasked'));
+      expect(await findings(core, 'exposed'), isEmpty);
+      expect(asked, isEmpty);
+
+      expect(await object(core, 'decideLeakCheck', [false]), containsPair('leakDevice', 'declined'));
+      expect(await findings(core, 'exposed'), isEmpty);
+      expect(asked, isEmpty);
+      // The synced setting is as it was: only this device said no
+      expect(core.vault.reportSettings.leakCheck.value, isTrue);
+
+      expect(await object(core, 'decideLeakCheck', [true]), containsPair('leakDevice', 'confirmed'));
+      expect(await findings(core, 'exposed'), hasLength(1));
+      expect(asked, isNotEmpty);
+
+      // Turned off somewhere else later: the confirmation here goes
+      await core.vault.applySynced(
+        Lists(
+          logins: core.vault.lists.logins,
+          settings: [ReportSettings(id: id, leakCheck: const SettingValue(false, 90))],
+        ),
+      );
+      expect(await object(core, 'reportSettings'), containsPair('leakDevice', 'unasked'));
+      await expectLater(core.call('decideLeakCheck', [true]), failure(CoreFailure.invalid));
+    });
+
+    test('turned off here, it forgets the confirmation and what it learned', () async {
+      await addLogin('Orbit', 'password');
+      await core.call('saveReportSettings', [
+        <String, Object?>{'leakCheck': true},
+      ]);
+      expect(await findings(core, 'exposed'), hasLength(1));
+      final off = await object(core, 'saveReportSettings', [
+        <String, Object?>{'leakCheck': false},
+      ]);
+      expect(off['leakDevice'], 'unasked');
+      expect(await findings(core, 'exposed'), isEmpty);
+    });
+
+    test('a hidden password is never asked, not even as the five characters of its hash', () async {
+      final id = await addLogin('Orbit', 'password');
+      core.vault.passwordHides = (space, item) => item == id;
+      await core.call('saveReportSettings', [
+        <String, Object?>{'leakCheck': true},
+      ]);
+      await findings(core);
+      expect(asked, isEmpty);
+    });
+  });
+
+  group('the settings', () {
+    test('are sealed with the vault, in one synced item the sync carries', () async {
+      await core.call('saveReportSettings', [
+        <String, Object?>{'listRefresh': true},
+      ]);
+      final item = core.vault.lists.settings.single;
+      expect(item.id, localSettingsItemId(core.vault.registry.active));
+      expect(item.listRefresh.value, isTrue);
+      expect(item.listRefresh.changedAt, 1700000000000);
+      expect(item.leakCheck.changedAt, 0);
+      // Changing something else keeps the item
+      await addLogin('Orbit', 'Correct-Horse-9!x');
+      expect(core.vault.lists.settings.single.listRefresh.value, isTrue);
+      final again = await start(MemoryArea(area.values));
+      await again.call('unlock', [password]);
+      expect((await object(again, 'reportSettings'))['listRefresh'], isTrue);
+    });
+
+    test('take the old local switches once, and confirm the password check on this device', () async {
+      final session = core.vault.requireSession();
+      await core.vault.vault.saveEncryptedValue(keyExtensionSettings, <String, Object?>{
+        'breachedPasswords': true,
+        'clipboardSeconds': 60,
+      }, session);
+      await core.vault.vault.saveEncryptedValue(keyExtensionTools, <String, Object?>{'breachRefresh': true}, session);
+      await core.vault.store.flush();
+      await core.call('lock');
+      await core.call('unlock', [password]);
+      expect(await object(core, 'reportSettings'), {
+        'leakCheck': true,
+        'listRefresh': true,
+        'oldPasswordDays': 365,
+        'leakDevice': 'confirmed',
+      });
+      expect(await core.vault.vault.loadEncryptedValue(keyExtensionTools, core.vault.requireSession()), isNull);
+      final old = await core.vault.vault.loadEncryptedValue(keyExtensionSettings, core.vault.requireSession()) as Map<String, Object?>;
+      expect(old.containsKey('breachedPasswords'), isFalse);
+      expect(old['clipboardSeconds'], 60);
+      expect((await object(core, 'settings')).containsKey('breachedPasswords'), isFalse);
+    });
+
+    test('keep what the account already chose over the old local switch', () async {
+      await core.call('saveReportSettings', [
+        <String, Object?>{'leakCheck': true},
+      ]);
+      await core.call('saveReportSettings', [
+        <String, Object?>{'leakCheck': false},
+      ]);
+      final session = core.vault.requireSession();
+      await core.vault.vault.saveEncryptedValue(keyExtensionSettings, <String, Object?>{'breachedPasswords': true}, session);
+      await core.call('lock');
+      await core.call('unlock', [password]);
+      expect(await object(core, 'reportSettings'), containsPair('leakCheck', false));
+    });
+  });
+
+  group('the lists', () {
+    test('are not asked for until the refresh is turned on, and then once a day', () async {
+      await findings(core);
+      await object(core, 'breaches');
+      expect(asked, isEmpty);
+      await core.call('saveReportSettings', [
+        <String, Object?>{'listRefresh': true},
+      ]);
+      await findings(core);
+      final hosts = asked.map((u) => u.host).toSet();
+      expect(hosts, containsAll(['haveibeenpwned.com', 'api.2fa.directory', 'passkeys-api.2fa.directory']));
+      expect(asked.every((u) => u.scheme == 'https'), isTrue);
+    });
+  });
+
+  group('a dismissal', () {
+    test('of a finding on an item that cannot be edited stays on this device, and is never synced', () async {
+      final one = await addLogin('One', 'samepass', websites: ['one.example.com']);
+      final two = await addLogin('Two', 'samepass', websites: ['two.example.com']);
+      core.vault.editGuard = (space, id) {
+        if (id == two) throw const CoreFailure('space_notChecked');
+      };
+      final reused = (await findings(core, 'reused')).single;
+      final before = core.vault.lists.logins.map((l) => l.toJson()).toList();
+      await core.call('dismissFinding', [reused['id']]);
+      expect(await findings(core, 'reused'), isEmpty);
+      // The login that can be edited carries it, and the one that cannot does not
+      expect(core.vault.lists.logins.firstWhere((l) => l.id == one).extra, contains('healthIgnore'));
+      expect(core.vault.lists.logins.firstWhere((l) => l.id == two).toJson(), before.firstWhere((j) => j['id'] == two));
+      // It is still dismissed after the vault is locked and opened again
+      await core.call('lock');
+      await core.call('unlock', [password]);
+      expect(await findings(core, 'reused'), isEmpty);
+    });
+
+    test('brings a reused password back when another login joins the group', () async {
+      await addLogin('One', 'samepass', websites: ['one.example.com']);
+      await addLogin('Two', 'samepass', websites: ['two.example.com']);
+      await core.call('dismissFinding', [(await findings(core, 'reused')).single['id']]);
+      expect(await findings(core, 'reused'), isEmpty);
+      await addLogin('Three', 'samepass', websites: ['three.example.com']);
+      final back = (await findings(core, 'reused')).single;
+      expect(back['itemIds'], unorderedEquals([for (final login in core.vault.lists.logins) login.id]));
+    });
+  });
+
+  group('Switch to https', () {
+    test('changes only the http:// addresses the report names, keeps their rules and ends the finding', () async {
+      final rules = [const WebsiteRule('http://example.com/login', match: WebsiteMatch.startsWith), const WebsiteRule('http://localhost:3000')];
+      final sites = websitesOf(rules);
+      await core.vault.saveChanged(
+        (lists) => Lists(
+          logins: [
+            Login(id: 'u1', name: 'Example', username: 'sam', password: 'Correct-Horse-9!x', websites: sites.websites, uris: sites.uris, addedAt: 1),
+          ],
+        ),
+      );
+      expect(await object(core, 'switchToHttps', ['u1']), {'changed': 1});
+      final uris = core.vault.lists.logins.single.uris!;
+      expect(uris.map((r) => r.uri), ['https://example.com/login', 'http://localhost:3000']);
+      expect(uris.first.match, WebsiteMatch.startsWith);
+      expect(await findings(core, 'unsecured'), isEmpty);
+      // Nothing left to change
+      expect(await object(core, 'switchToHttps', ['u1']), {'changed': 0});
+      await expectLater(core.call('switchToHttps', ['nope']), failure(CoreFailure.notFound));
+    });
+  });
+
+  group('the strength', () {
+    test('of a login is the estimator\'s score, and a hidden password has none', () async {
+      final weak = await addLogin('Weak', 'password', websites: ['weak.example.com']);
+      final strong = await addLogin('Strong', 'X7#qL!z9vB2\$mQ4w', websites: ['strong.example.com']);
+      final views = ((await core.call('logins'))! as List<Object?>).cast<Map<String, Object?>>();
+      expect(views.firstWhere((v) => v['id'] == weak)['strength'], lessThan(3));
+      expect(views.firstWhere((v) => v['id'] == strong)['strength'], 4);
+    });
+
+    test('uses what the login says of itself as words the attacker knows', () async {
+      final plain = await object(core, 'passwordStrength', ['orbitcloud2026', <String>[]]);
+      final known = await object(core, 'passwordStrength', [
+        'orbitcloud2026',
+        ['orbitcloud'],
+      ]);
+      expect(known['guessesLog10'] as num, lessThan(plain['guessesLog10']! as num));
+    });
+  });
+}
