@@ -2,24 +2,37 @@
 // makes to what it holds (browser-vault and browser-popup specs). Every format is Kemlock-core's; this only asks it to read and
 // write, and keeps the open vault's lists in memory.
 import 'dart:convert';
+import 'dart:math' show Random;
 import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart' show sha256;
 
 import 'package:kemlock_core/core/ids.dart';
 import 'package:kemlock_core/core/public_suffix_list.dart';
 import 'package:kemlock_core/core/storage/key_value_store.dart';
 import 'package:kemlock_core/core/websites.dart';
-import 'package:kemlock_core/crypto/account/encoding.dart' show Owner;
+import 'package:kemlock_core/crypto/account/encoding.dart' show Owner, uuidText;
 import 'package:kemlock_core/crypto/aes_gcm.dart';
 import 'package:kemlock_core/crypto/bytes.dart' show b64, unb64;
 import 'package:kemlock_core/features/accounts/otp.dart';
 import 'package:kemlock_core/features/accounts/otpauth.dart';
 import 'package:kemlock_core/features/accounts/service_names.dart';
+import 'package:kemlock_core/features/breaches/breach_scan.dart' show scanBreaches;
+import 'package:kemlock_core/features/reports/leak_check_confirmation.dart';
+import 'package:kemlock_core/features/reports/report_dismiss.dart' as dismissals;
+import 'package:kemlock_core/features/reports/report_engine.dart' show report, reportUserInputs;
+import 'package:kemlock_core/features/reports/report_input_builder.dart' as reports show SiteMatcher, reportInputFromVault;
+import 'package:kemlock_core/features/reports/report_lists.dart';
+import 'package:kemlock_core/features/reports/report_lists_refresh.dart';
+import 'package:kemlock_core/features/reports/report_types.dart';
+import 'package:kemlock_core/features/reports/strength/strength.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_kinds.dart' show itemKindOf;
 import 'package:kemlock_core/features/sync/sync_merge.dart';
 import 'package:kemlock_core/models/backup_service.dart';
 import 'package:kemlock_core/models/contact.dart';
 import 'package:kemlock_core/models/custom_field.dart';
 import 'package:kemlock_core/models/generated_password.dart';
+import 'package:kemlock_core/models/health_ignore.dart';
 import 'package:kemlock_core/models/identity.dart';
 import 'package:kemlock_core/models/json.dart';
 import 'package:kemlock_core/models/key_account.dart';
@@ -27,6 +40,7 @@ import 'package:kemlock_core/models/login.dart';
 import 'package:kemlock_core/models/otp_account.dart';
 import 'package:kemlock_core/models/passkey.dart';
 import 'package:kemlock_core/models/payment_card.dart';
+import 'package:kemlock_core/models/report_settings.dart';
 import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_core/models/vault_entry.dart';
 import 'package:kemlock_core/models/vault_key.dart';
@@ -51,6 +65,7 @@ import 'views.dart';
 
 part 'vault_items.dart';
 part 'vault_links.dart';
+part 'vault_reports.dart';
 
 /// The count of wrong passwords, in the app's own key and format: `{"count": n, "last": ms}`, in the clear like the vault's
 /// config (openspec: harden-unlock-and-clipboard).
@@ -58,6 +73,19 @@ const keyUnlockFailures = 'backmycodes_unlock_failures';
 
 /// The extension's own settings, sealed in the vault like the app's.
 const keyExtensionSettings = 'backmycodes_extension_settings';
+
+/// What the vault tools kept before the breach refresh moved to the synced report settings, `{"breachRefresh": true}`; read once, to move
+/// the setting, and then removed.
+const keyExtensionTools = 'backmycodes_extension_tools';
+
+/// The account's report settings item, as the sync file holds it (`ReportSettings` in Kemlock-core), sealed in the vault: a list of the
+/// one item. It is the item the sync carries to the account's other devices; the device's own answer about the password check is not
+/// in it (`keyReportLeakCheckConfirm` in Kemlock-core's storage).
+const keyExtensionReportSettings = 'backmycodes_extension_report_settings';
+
+/// This device's dismissals of findings about items it may only read (a shared space's), `{loginId: {kind: {at, context}}}`, sealed in
+/// the vault and never synced.
+const keyExtensionReportIgnores = 'backmycodes_extension_report_ignores';
 
 /// "Always suggest here": the items the person picked on each host, `{host: [itemId]}`, sealed in the vault, never synced, and
 /// deleted with it. Only the open vault can read or change them.
@@ -78,7 +106,6 @@ Map<String, Object?> defaultSettings() => {
   'lockOnSleep': true,
   'codeAfterPassword': true,
   'buttonsOnPages': false,
-  'breachedPasswords': false,
   'offerToSave': true,
   'passkeys': true,
   'clipboardSeconds': 30,
@@ -92,7 +119,7 @@ Map<String, Object?> readSettings(Object? raw, [Map<String, Object?>? base]) {
   if (minutes is int && const [1, 5, 15, 60].contains(minutes)) settings['autoLockMinutes'] = minutes;
   final seconds = raw['clipboardSeconds'];
   if (seconds is int && seconds >= 1 && seconds <= 3600) settings['clipboardSeconds'] = seconds;
-  for (final name in const ['lockOnSleep', 'codeAfterPassword', 'buttonsOnPages', 'breachedPasswords', 'offerToSave', 'passkeys']) {
+  for (final name in const ['lockOnSleep', 'codeAfterPassword', 'buttonsOnPages', 'offerToSave', 'passkeys']) {
     final value = raw[name];
     if (value is bool) settings[name] = value;
   }
@@ -310,6 +337,7 @@ class VaultService {
         cards: restoring(next.cards, now.cards),
         identities: restoring(next.identities, now.identities),
         files: restoring(next.files, now.files),
+        settings: next.settings,
       ),
       skipped: skipped,
     );
@@ -514,7 +542,9 @@ class VaultService {
         cards: await vault.loadCards(session),
         identities: await vault.loadIdentities(session),
         files: await vault.loadFiles(session),
+        settings: await VaultReports(this)._loadReportSettings(session),
       );
+      _deviceIgnores = await VaultReports(this)._loadDeviceIgnores(session);
       _settings = readSettings(await vault.loadEncryptedValue(keyExtensionSettings, session));
       _picks = readPicks(await vault.loadEncryptedValue(keyExtensionPicks, session));
       _loginOrder = readOrder(await vault.loadEncryptedValue(keyExtensionLoginOrder, session));
@@ -546,8 +576,12 @@ class VaultService {
     _lists = const Lists();
     _settings = defaultSettings();
     _health = LoginHealth.empty;
+    _report = const ReportResult();
     _healthKey = '';
     _leaked.clear();
+    _deviceIgnores = {};
+    _strengths.clear();
+    _inUseLists = null;
   }
 
   /// Locks the vault: its keys and contents are forgotten.
@@ -608,7 +642,7 @@ class VaultService {
 
   /// Keeps [next] for the lists, after [save] wrote it, and counts the change.
   void _changed(Lists next) {
-    _lists = next;
+    _lists = _keepingSettings(next);
     _revision++;
     _healthKey = '';
   }
@@ -619,6 +653,7 @@ class VaultService {
     List<VaultKey>? keys,
     List<Contact>? contacts,
     List<Login>? logins,
+    List<ReportSettings>? settings,
   }) => Lists(
     accounts: accounts ?? _lists.accounts,
     backupServices: backupServices ?? _lists.backupServices,
@@ -631,7 +666,28 @@ class VaultService {
     cards: _lists.cards,
     identities: _lists.identities,
     files: _lists.files,
+    settings: settings ?? _lists.settings,
   );
+
+  /// [next] with the report settings the vault holds when it has none of its own: the lists a change builds from the ones it read leave
+  /// the settings item out, and a change to something else must not take it away. A sync that brings one is taken as it is.
+  Lists _keepingSettings(Lists next) {
+    if (next.settings.isNotEmpty || _lists.settings.isEmpty) return next;
+    return Lists(
+      accounts: next.accounts,
+      backupServices: next.backupServices,
+      keys: next.keys,
+      notes: next.notes,
+      passkeys: next.passkeys,
+      keyAccounts: next.keyAccounts,
+      contacts: next.contacts,
+      logins: next.logins,
+      cards: next.cards,
+      identities: next.identities,
+      files: next.files,
+      settings: _lists.settings,
+    );
+  }
 
   /// Saves the keys. The lists are read again after the write, so a sync or a save that landed meanwhile stays; a vault that
   /// locked meanwhile is not put back in memory.
@@ -716,6 +772,8 @@ class VaultService {
       cards: stampChanged(next.cards, now.cards, now: stampAt),
       identities: stampChanged(next.identities, now.identities, now: stampAt),
       files: stampChanged(next.files, now.files, now: stampAt),
+      // The settings item is never written by a builder of the other kinds: it keeps what the vault holds
+      settings: now.settings,
     );
     _guardChanges(next);
     final undo = <Future<void> Function()>[];
@@ -820,6 +878,7 @@ class VaultService {
         cards: _lists.cards,
         identities: _lists.identities,
         files: _lists.files,
+        settings: _lists.settings,
       ),
     );
     await store.flush();
@@ -844,7 +903,8 @@ class VaultService {
   });
 
   /// The body of [applySynced], for what already has the lock.
-  Future<void> _writeLists(Lists next, VaultSession session) async {
+  Future<void> _writeLists(Lists held, VaultSession session) async {
+    final next = _keepingSettings(held);
     bool changed(List<VaultEntry<Object?>> a, List<VaultEntry<Object?>> b) =>
         canonical([for (final e in a) e.toJson()]) != canonical([for (final e in b) e.toJson()]);
     final now = _lists;
@@ -859,6 +919,9 @@ class VaultService {
     if (changed(next.cards, now.cards)) await vault.saveCards(next.cards, session);
     if (changed(next.identities, now.identities)) await vault.saveIdentities(next.identities, session);
     if (changed(next.files, now.files)) await vault.saveFiles(next.files, session);
+    if (changed(next.settings, now.settings)) {
+      await vault.saveEncryptedValue(keyExtensionReportSettings, [for (final item in next.settings) item.toJson()], session);
+    }
     // A vault that locked meanwhile is not put back in memory
     if (identical(_session, session)) {
       _lists = next;
@@ -1051,76 +1114,37 @@ class VaultService {
 
   // ─── Logins ───────────────────────────────────────────────────────────
 
+  // The report's state (vault_reports.dart): what the engine found, until a change makes it stale, and what this session learned.
+  ReportResult _report = const ReportResult();
   LoginHealth _health = LoginHealth.empty;
   var _healthKey = '';
 
   /// What Pwned Passwords said this session, by the SHA-1 of each password, so each is asked once. Never stored.
   final Map<String, int> _leaked = {};
 
-  /// The warnings of the open vault's logins, worked out again after a change. Breached passwords are those Pwned Passwords
-  /// has already answered for, while the switch is on; [ask] asks it for the rest, one request for each distinct password,
-  /// sending five characters of its hash and never the password.
-  Future<LoginHealth> health({bool ask = false, bool again = false}) async {
-    final session = requireSession();
-    final on = _settings['breachedPasswords'] == true;
-    // "Check now": what Pwned Passwords said this session is asked again
-    if (again) _leaked.clear();
-    if (on && ask) await _askLeaks();
-    final breached = <String>{
-      if (on)
-        for (final login in _lists.logins)
-          if (!_hidden(login))
-            if (login.password case final password? when password.isNotEmpty && (_leaked[PwnedPasswords.hashOf(password)] ?? 0) > 0)
-              login.id,
-    };
-    final key = '$_revision:$on:${breached.length}:${identityHashCode(session)}';
-    if (key == _healthKey) return _health;
-    final directory = _readDirectory();
-    final offering = directory == null ? const <String>{} : codeDomains([for (final entry in directory.entries) entry.domain], matcher);
-    // A hidden password takes no part in "reused" or "weak": that a login shares one with a login the person can read, or how strong
-    // it is, would tell what it is
-    final readable = [for (final login in _lists.logins) _hidden(login) ? login.copyWith(password: unset) : login];
-    _health = loginHealth(readable, matcher, offering: offering, breached: breached);
-    _healthKey = key;
-    return _health;
-  }
-
   /// How many passwords the last check couldn't get an answer for.
   int leakFailures = 0;
 
-  Future<void> _askLeaks() async {
-    leakFailures = 0;
-    final client = platform.clientFor(null);
-    try {
-      final pwned = PwnedPasswords(client);
-      for (final login in _lists.logins) {
-        // A hidden password is never sent, not even as the five characters of its hash
-        if (_hidden(login)) continue;
-        final password = login.password;
-        if (password == null || password.isEmpty) continue;
-        final hash = PwnedPasswords.hashOf(password);
-        if (_leaked.containsKey(hash)) continue;
-        try {
-          _leaked[hash] = await pwned.timesLeaked(password);
-        } on LeakCheckError {
-          // A password the service couldn't tell of is asked again next time
-          leakFailures++;
-        }
-      }
-    } finally {
-      client.close();
-    }
-  }
+  /// This device's dismissals of findings about items it may only read, by login id, merged into the report. Never synced.
+  Map<String, Map<String, HealthIgnoreEntry>> _deviceIgnores = {};
+
+  /// The estimator's score of each login's password, by a digest of what it was worked out from, so it is worked out once.
+  final Map<String, ({String key, int score})> _strengths = {};
+
+  StrengthData? _strengthData;
+  ReportLists? _bundledLists;
+  ReportLists? _inUseLists;
 
   Future<List<Map<String, Object?>>> logins() async {
     requireSession();
-    final health = await this.health();
+    final health = await VaultReports(this).health();
     return [
       for (final (i, login) in _lists.logins.indexed)
         loginView(
           login,
           order: _loginPlace(login.id, i),
           health: health,
+          strength: VaultReports(this).strengthOf(login),
           space: spaceNote?.call(login.spaceId, login.id, login: true),
           hidden: _hidden(login),
           fields: fieldViews(login.fields),
@@ -1242,7 +1266,8 @@ class VaultService {
       ...loginView(
         stored,
         order: _loginPlace(saved.id, index),
-        health: await health(),
+        health: await VaultReports(this).health(),
+        strength: VaultReports(this).strengthOf(stored),
         space: spaceNote?.call(stored.spaceId, stored.id, login: true),
         hidden: _hidden(stored),
         fields: fieldViews(stored.fields),
@@ -1260,13 +1285,6 @@ class VaultService {
       final removed = held.logins.where((login) => login.id == id).firstOrNull;
       return removed == null ? held : VaultLinks(this).withoutEntry(held, removed);
     });
-  }
-
-  Future<void> ignoreHealth(String id, bool ignored) async {
-    requireSession();
-    final current = _login(id);
-    editGuard?.call(current.spaceId, id);
-    await _saveLogins((held) => [for (final login in held) login.id == id ? login.copyWith(codeWarning: ignored ? false : unset) : login]);
   }
 
   // ─── Recently generated passwords ─────────────────────────────────────

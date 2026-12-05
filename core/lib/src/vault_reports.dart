@@ -1,0 +1,493 @@
+// The security reports of the open vault (docs/security-reports.md in Kemlock-core): the engine is Kemlock-core's
+// (`features/reports/`); this builds its input from the vault, asks Pwned Passwords while the person's check is on and this device
+// has agreed to it, keeps the lists current, and writes what the person does with a finding (a dismissal, switching a login to https).
+// A part of the vault service, so it reads the open vault's lists and counts a change as the logins do. Nothing here is stored but the
+// synced settings item and this device's dismissals of items it may only read: the report is worked out again after a change.
+part of 'vault_service.dart';
+
+/// The day a list that is not there is said to be made.
+const _noDay = '1970-01-01';
+
+/// The estimator's data when the background gave none: two tiny keyboards and no word lists. Every password then looks as strong as
+/// its length and kinds of character make it, which only the tests that give no data see.
+StrengthData _bareStrengthData() => StrengthData(
+  frequencyLists: const {},
+  adjacencyGraphs: const {
+    'qwerty': {
+      'q': ['w'],
+    },
+    'keypad': {
+      '5': ['6'],
+    },
+  },
+);
+
+extension VaultReports on VaultService {
+  // ─── The data ─────────────────────────────────────────────────────────
+
+  /// The estimator's data (`data/reports/strength_data.json`), read once.
+  StrengthData get strengthData {
+    final held = _strengthData;
+    if (held != null) return held;
+    final text = data.strengthData;
+    if (text != null && text.isNotEmpty) {
+      try {
+        final json = jsonDecode(text);
+        if (json is Map<Object?, Object?>) return _strengthData = StrengthData.fromJson(json);
+      } catch (_) {
+        // A file that isn't the data: the estimator goes without it
+      }
+    }
+    return _strengthData = _bareStrengthData();
+  }
+
+  T _readList<T>(String? text, T Function(Object? json) read, T Function() none) {
+    if (text == null || text.isEmpty) return none();
+    try {
+      return read(jsonDecode(text));
+    } catch (_) {
+      return none();
+    }
+  }
+
+  /// The lists the extension ships (`data/reports/`): a list that is missing, or isn't one, is empty.
+  ReportLists get bundledLists => _bundledLists ??= ReportLists(
+    breaches: _readList(data.breachList, BreachesFile.fromJson, () => const BreachesFile(generated: _noDay, rows: [])),
+    twoFactor: _readList(
+      data.twoFactorList,
+      SitesFile.fromJson,
+      () => const SitesFile(generated: _noDay, source: twoFactorSource, licence: twoFactorLicence, sites: {}),
+    ),
+    passkeys: _readList(
+      data.passkeyList,
+      SitesFile.fromJson,
+      () => const SitesFile(generated: _noDay, source: passkeysSource, licence: passkeysLicence, sites: {}),
+    ),
+  );
+
+  /// Runs [action] over a refresh of the lists through a client of the browser, which is closed after.
+  Future<T> withListsRefresh<T>(Future<T> Function(ReportListsRefresh refresh) action) async {
+    final client = platform.clientFor(null);
+    try {
+      return await action(ReportListsRefresh(client: client, store: store, now: platform.clock));
+    } finally {
+      client.close();
+    }
+  }
+
+  /// The lists in use: for each, the later of the shipped one and the one a refresh stored.
+  ReportLists get listsInUse {
+    final held = _inUseLists;
+    if (held != null) return held;
+    final client = platform.clientFor(null);
+    try {
+      return _inUseLists = ReportListsRefresh(client: client, store: store, now: platform.clock).inUse(bundledLists);
+    } finally {
+      client.close();
+    }
+  }
+
+  /// A refresh stored newer lists: the ones in use and the report are worked out again.
+  void listsChanged() {
+    _inUseLists = null;
+    _healthKey = '';
+  }
+
+  /// When the lists were last asked for newer ones (epoch ms), or null.
+  int? get listsCheckedAt {
+    try {
+      final json = jsonDecode(store.getItem(keyReportListsCheck) ?? '');
+      if (json is Map<String, Object?> && json['at'] is int) return json['at']! as int;
+    } catch (_) {
+      // Nothing recorded
+    }
+    return null;
+  }
+
+  /// How many alerts the services of the vault's codes and backup-code lists have (the vault tools' breach alerts).
+  int get serviceBreachCount => scanBreaches(_lists.accounts, _lists.backupServices, listsInUse.breaches.toBreachList()).alerts.length;
+
+  // ─── The settings ─────────────────────────────────────────────────────
+
+  /// The id of this account's settings item: the Kemlock Server user's, else the vault's own.
+  String get _settingsId {
+    final owner = accountOwner?.call();
+    return owner == null ? localSettingsItemId(registry.active) : settingsItemId(uuidText(owner.id));
+  }
+
+  Future<List<ReportSettings>> _loadReportSettings(VaultSession session) async {
+    final stored = await vault.loadEncryptedValue(keyExtensionReportSettings, session);
+    if (stored is! List<Object?>) return const [];
+    return [
+      for (final item in stored)
+        if (item is Map<String, Object?>) ReportSettings.fromJson(item),
+    ];
+  }
+
+  Future<Map<String, Map<String, HealthIgnoreEntry>>> _loadDeviceIgnores(VaultSession session) async {
+    final stored = await vault.loadEncryptedValue(keyExtensionReportIgnores, session);
+    if (stored is! Map<String, Object?>) return {};
+    return {
+      for (final MapEntry(:key, :value) in stored.entries)
+        if (value is Map<String, Object?>)
+          key: {
+            for (final MapEntry(key: kind, value: entry) in value.entries)
+              if (HealthIgnoreEntry.fromJson(entry) case final ignore?) kind: ignore,
+          },
+    };
+  }
+
+  /// The account's report settings: its item, or one made of another settings item's values when this account's has none yet (a vault
+  /// that signed in to a server holds the id it had before), or the defaults.
+  ReportSettings get reportSettings {
+    final id = _settingsId;
+    for (final item in _lists.settings) {
+      if (item.id == id) return item;
+    }
+    final other = _lists.settings.firstOrNull;
+    if (other == null) return ReportSettings.defaults(id);
+    return ReportSettings(
+      id: id,
+      leakCheck: other.leakCheck,
+      listRefresh: other.listRefresh,
+      oldPasswordDays: other.oldPasswordDays,
+      extra: other.extra,
+    );
+  }
+
+  /// This device's answer about the password check, in the browser's own storage (never synced).
+  LeakCheckConfirmation get leakConfirmation => LeakCheckConfirmation(store);
+
+  /// The password check runs on this device: on in the synced settings, and agreed to here.
+  bool get leakCheckRuns => leakConfirmation.mayLookUp(reportSettings);
+
+  /// The settings as the popup shows them: the synced values, and this device's answer.
+  Map<String, Object?> reportSettingsView() {
+    final settings = reportSettings;
+    final confirmation = leakConfirmation..clearWhenOff(settings);
+    return {
+      'leakCheck': settings.leakCheck.value,
+      'listRefresh': settings.listRefresh.value,
+      'oldPasswordDays': settings.oldPasswordDays.value,
+      'leakDevice': settings.leakCheck.value ? (confirmation.choice?.name ?? 'unasked') : 'unasked',
+    };
+  }
+
+  Future<void> _storeSettings(ReportSettings next, VaultSession session) async {
+    final held = [
+      for (final item in _lists.settings)
+        if (item.id != next.id) item,
+      next,
+    ];
+    await vault.saveEncryptedValue(keyExtensionReportSettings, [for (final item in held) item.toJson()], session);
+    if (identical(_session, session)) _changed(_with(settings: held));
+    await store.flush();
+  }
+
+  /// Changes the synced settings (each one that differs is stamped now, so it wins a merge). Turning the password check on is the
+  /// person's own word on this device, so it is confirmed here; turning it off forgets every confirmation here and what was learned.
+  Future<Map<String, Object?>> changeReportSettings({bool? leakCheck, bool? listRefresh}) async {
+    await _locked(() async {
+      final session = requireSession();
+      final next = reportSettings.copyWith(leakCheck: leakCheck, listRefresh: listRefresh, now: nowMs);
+      if (next != reportSettings) await _storeSettings(next, session);
+      if (leakCheck == true) leakConfirmation.confirm();
+      if (leakCheck == false) {
+        leakConfirmation.clear();
+        _leaked.clear();
+        leakFailures = 0;
+      }
+      _healthKey = '';
+      await store.flush();
+    });
+    return reportSettingsView();
+  }
+
+  /// This device's answer when the synced check is on and was not agreed to here. A refusal is for this device alone.
+  Map<String, Object?> decideLeakCheck(bool confirmed) {
+    requireSession();
+    if (!reportSettings.leakCheck.value) throw const CoreFailure(CoreFailure.invalid, 'the password check is off');
+    if (confirmed) {
+      leakConfirmation.confirm();
+    } else {
+      leakConfirmation.decline();
+      _leaked.clear();
+    }
+    _healthKey = '';
+    return reportSettingsView();
+  }
+
+  /// Moves the settings the extension kept locally before the synced item existed (the breached-passwords switch and the tools'
+  /// breach refresh) to the synced item, once: a setting nobody has changed in the account takes the old value, and a password check
+  /// that was on here is confirmed on this device, since the person turned it on here. The old keys are removed. A failure leaves them,
+  /// and the move is tried again at the next unlock.
+  Future<void> migrateReportSettings() async {
+    try {
+      final session = requireSession();
+      final old = await vault.loadEncryptedValue(keyExtensionSettings, session);
+      final tools = await vault.loadEncryptedValue(keyExtensionTools, session);
+      final leakWas = old is Map<String, Object?> && old['breachedPasswords'] == true;
+      final refreshWas = tools is Map<String, Object?> && tools['breachRefresh'] == true;
+      final oldKey = old is Map<String, Object?> && old.containsKey('breachedPasswords');
+      if (!oldKey && tools == null) return;
+      await _locked(() async {
+        var settings = reportSettings;
+        final before = settings;
+        if (leakWas && settings.leakCheck.changedAt == 0) settings = settings.copyWith(leakCheck: true, now: nowMs);
+        if (refreshWas && settings.listRefresh.changedAt == 0) settings = settings.copyWith(listRefresh: true, now: nowMs);
+        if (settings != before) await _storeSettings(settings, session);
+        if (leakWas && settings.leakCheck.value) leakConfirmation.confirm();
+        if (old is Map<String, Object?> && oldKey) {
+          await vault.saveEncryptedValue(keyExtensionSettings, {...old}..remove('breachedPasswords'), session);
+        }
+        if (tools != null) vault.removeEncryptedValue(keyExtensionTools);
+        _healthKey = '';
+        await store.flush();
+      });
+    } catch (_) {
+      // The old values stay where they are, and the next unlock tries again
+    }
+  }
+
+  // ─── The report ───────────────────────────────────────────────────────
+
+  /// Asks Pwned Passwords for the passwords not asked about yet: one request for each five-character prefix of a SHA-1, in a shuffled
+  /// order, each padded. A hidden password is never asked, not even as the five characters of its hash.
+  Future<void> _askLeaks() async {
+    leakFailures = 0;
+    final byPrefix = <String, Set<String>>{};
+    for (final login in _lists.logins) {
+      if (_hidden(login)) continue;
+      final password = login.password;
+      if (password == null || password.isEmpty) continue;
+      final hash = PwnedPasswords.hashOf(password);
+      if (_leaked.containsKey(hash)) continue;
+      (byPrefix[hash.substring(0, 5)] ??= {}).add(hash.substring(5));
+    }
+    if (byPrefix.isEmpty) return;
+    final prefixes = byPrefix.keys.toList()..shuffle(Random.secure());
+    final client = platform.clientFor(null);
+    try {
+      final pwned = PwnedPasswords(client);
+      for (final prefix in prefixes) {
+        final suffixes = byPrefix[prefix]!;
+        try {
+          final counts = await pwned.range(prefix);
+          for (final suffix in suffixes) {
+            _leaked['$prefix$suffix'] = counts[suffix] ?? 0;
+          }
+        } on LeakCheckError {
+          // A prefix the service couldn't tell of is asked again next time
+          leakFailures += suffixes.length;
+        }
+      }
+    } finally {
+      client.close();
+    }
+    _healthKey = '';
+  }
+
+  reports.SiteMatcher get _reportSites => reports.SiteMatcher(suffixes: _readSuffixes());
+
+  /// The report of the open vault's logins, worked out again after a change. While the password check runs on this device, [ask] asks
+  /// Pwned Passwords for the passwords it has no answer for, and [again] forgets the answers first ("Check now").
+  Future<ReportResult> securityReportResult({bool ask = false, bool again = false}) async {
+    final session = requireSession();
+    final settings = reportSettings;
+    leakConfirmation.clearWhenOff(settings);
+    final runs = leakConfirmation.mayLookUp(settings);
+    if (!runs || again) _leaked.clear();
+    if (runs && ask) await _askLeaks();
+    final key = '$_revision:$runs:${identityHashCode(session)}';
+    if (key == _healthKey) return _report;
+    final sites = _reportSites;
+    final pwned = <String, int>{
+      if (runs)
+        for (final login in _lists.logins)
+          if (!_hidden(login))
+            if (login.password case final password? when password.isNotEmpty)
+              if ((_leaked[PwnedPasswords.hashOf(password)] ?? 0) > 0) password: _leaked[PwnedPasswords.hashOf(password)]!,
+    };
+    final input = reports.reportInputFromVault(
+      logins: _lists.logins,
+      passkeys: _lists.passkeys,
+      accounts: _lists.accounts,
+      sites: sites,
+      now: nowMs,
+      oldPasswordDays: settings.oldPasswordDays.value,
+      hiddenPasswordIds: hiddenPasswordIds,
+      pwned: pwned,
+      data: listsInUse.toData(sites),
+      deviceIgnores: _deviceIgnores,
+      account: accountOwner?.call(),
+    );
+    _report = report(input, strength: strengthData);
+    _health = LoginHealth.of(_report);
+    _healthKey = key;
+    return _report;
+  }
+
+  /// What the engine found about each login, for the rows and pages (without asking Pwned Passwords: only what it said already).
+  Future<LoginHealth> health() async {
+    await securityReportResult();
+    return _health;
+  }
+
+  /// The report as the Security page shows it: with the lists asked for newer ones first (at most once a day, while the refresh is on),
+  /// and the passwords asked of Pwned Passwords while the check runs on this device.
+  Future<Map<String, Object?>> securityReportView() async {
+    requireSession();
+    if (reportSettings.listRefresh.value) {
+      final stored = await withListsRefresh((refresh) => refresh.run(listsInUse, listRefresh: true, offline: false));
+      if (stored.isNotEmpty) listsChanged();
+    }
+    final result = await securityReportResult(ask: true);
+    final lists = listsInUse;
+    return {
+      'findings': [for (final finding in result.findings) finding.toJson()],
+      'counts': result.counts,
+      'dismissed': result.dismissed.length,
+      'settings': reportSettingsView(),
+      'leakFailed': leakCheckRuns ? leakFailures : 0,
+      'serviceBreaches': serviceBreachCount,
+      'lists': {
+        'breachesUpdated': lists.breaches.generated,
+        'twoFactorUpdated': lists.twoFactor.generated,
+        'passkeysUpdated': lists.passkeys.generated,
+        'checkedAt': ?listsCheckedAt,
+      },
+    };
+  }
+
+  /// "Check now": asks the lists for newer ones (while the refresh is on) and Pwned Passwords again for every password (while the
+  /// check runs here), whatever the last check was. How each went.
+  Future<Map<String, Object?>> checkNow() async {
+    requireSession();
+    final refreshOn = reportSettings.listRefresh.value;
+    var listChecked = false;
+    var listUpdated = false;
+    if (refreshOn) {
+      await withListsRefresh((refresh) async {
+        final before = refresh.lastCheckAt;
+        listUpdated = (await refresh.run(listsInUse, listRefresh: true, offline: false, force: true)).isNotEmpty;
+        final after = refresh.lastCheckAt;
+        listChecked = after != null && (before == null || after > before || listUpdated);
+      });
+      listsChanged();
+    }
+    final passwordsOn = leakCheckRuns;
+    final result = await securityReportResult(ask: true, again: true);
+    final breached = passwordsOn ? result.counts[FindingKind.exposed] ?? 0 : 0;
+    return {
+      'at': nowMs,
+      'passwords': {'on': passwordsOn, 'breached': breached, 'failed': passwordsOn ? leakFailures : 0},
+      'lists': {'on': refreshOn, 'checked': listChecked, 'updated': listUpdated},
+    };
+  }
+
+  // ─── Dismissals and fixes ─────────────────────────────────────────────
+
+  /// Dismisses the finding [findingId] names. A login the person may edit takes the dismissal in its own sealed body (`healthIgnore`,
+  /// and for `noTwoStep` the legacy `codeWarning: false`), so it syncs and every member sees it; a login of a shared space they may only
+  /// read takes it on this device alone, kept in the vault's sealed storage and never synced.
+  Future<void> dismissFinding(String findingId) async {
+    final session = requireSession();
+    final result = await securityReportResult();
+    final finding = result.findings.where((found) => found.id == findingId).firstOrNull;
+    if (finding == null) throw const CoreFailure(CoreFailure.notFound, 'no such finding');
+    final now = nowMs;
+    final editable = <Login>[];
+    final readOnly = <String>[];
+    for (final login in _lists.logins) {
+      if (!finding.itemIds.contains(login.id)) continue;
+      try {
+        editGuard?.call(login.spaceId, login.id);
+        editable.add(login);
+      } on CoreFailure {
+        readOnly.add(login.id);
+      }
+    }
+    if (editable.isNotEmpty) {
+      final dismissed = {for (final login in dismissals.dismiss(finding, editable, now: now)) login.id: login};
+      await _saveLogins((held) => [for (final login in held) dismissed[login.id] ?? login]);
+    }
+    if (readOnly.isNotEmpty) {
+      final entry = dismissals.dismissalOf(finding, now: now);
+      await _locked(() async {
+        for (final id in readOnly) {
+          _deviceIgnores[id] = {...?_deviceIgnores[id], finding.kind: entry};
+        }
+        final stored = {
+          for (final MapEntry(:key, :value) in _deviceIgnores.entries)
+            key: {
+              for (final MapEntry(key: kind, value: ignore) in value.entries) kind: ignore.toJson(),
+            },
+        };
+        await vault.saveEncryptedValue(keyExtensionReportIgnores, stored, session);
+        _healthKey = '';
+        await store.flush();
+      });
+    }
+  }
+
+  /// Switches the `http://` addresses of the login [id] that the report names to `https://`, keeping their rules, and how many changed.
+  Future<Map<String, Object?>> switchToHttps(String id) async {
+    requireSession();
+    final login = _login(id);
+    editGuard?.call(login.spaceId, id);
+    // The engine is asked about this login alone, with its dismissals and its password left out, so it names every address it would
+    final probe = ReportLogin(
+      id: login.id,
+      hiddenPassword: true,
+      uris: [for (final rule in login.rules) ReportUri(rule.uri, match: rule.match)],
+    );
+    final found = report(ReportInput(now: nowMs, logins: [probe]), strength: strengthData);
+    final targets = <String>{
+      for (final finding in found.findings)
+        if (finding.kind == FindingKind.unsecured && finding.detail['uris'] is List<Object?>)
+          ...(finding.detail['uris']! as List<Object?>).whereType<String>(),
+    };
+    if (targets.isEmpty) return {'changed': 0};
+    Login switched(Login held) {
+      final rules = [
+        for (final rule in held.rules)
+          if (targets.contains(rule.uri)) rule.withMatch(rule.match, uri: _https(rule.uri)) else rule,
+      ];
+      final sites = websitesOf(rules);
+      return held.copyWith(websites: sites.websites ?? unset, uris: sites.uris ?? unset);
+    }
+
+    await _saveLogins((held) {
+      if (!held.any((l) => l.id == id)) throw const CoreFailure(CoreFailure.notFound, 'no such login');
+      return [for (final l in held) l.id == id ? switched(l) : l];
+    });
+    return {'changed': targets.length};
+  }
+
+  /// [uri] with its `http://` scheme (whatever its case) made `https://`.
+  String _https(String uri) => 'https://${uri.trim().substring('http://'.length)}';
+
+  // ─── Strength ─────────────────────────────────────────────────────────
+
+  /// The estimator's score of [login]'s password, 0 to 4, with what the report knows of the login as its user inputs (its name,
+  /// username and sites). Worked out once for the same password and inputs. 0 for no password.
+  int strengthOf(Login login) {
+    final password = login.password;
+    if (password == null || password.isEmpty) return 0;
+    final inputs = reportUserInputs(
+      ReportLogin(id: login.id, name: login.name, username: login.username ?? '', domains: _reportSites.domainsOf(login.rules)),
+    );
+    final key = sha256.convert(utf8.encode('$password\u0000${inputs.join('\u0000')}')).toString();
+    final held = _strengths[login.id];
+    if (held != null && held.key == key) return held.score;
+    final score = estimateStrength(password, userInputs: inputs, data: strengthData).score;
+    _strengths[login.id] = (key: key, score: score);
+    return score;
+  }
+
+  /// The estimator's answer for any [password], for the meters of the generator and of a master password; needs no open vault.
+  Map<String, Object?> passwordStrength(String password, List<String> userInputs) {
+    final result = estimateStrength(password, userInputs: userInputs, data: strengthData);
+    return {'score': result.score, 'guessesLog10': result.guessesLog10};
+  }
+}

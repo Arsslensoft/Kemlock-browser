@@ -11,7 +11,6 @@ import 'browser.dart';
 import 'custom_fields.dart';
 import 'failure.dart';
 import 'generate.dart';
-import 'health.dart';
 import 'item_extras.dart';
 import 'item_files.dart';
 import 'keys_service.dart';
@@ -20,6 +19,7 @@ import 'passkey_service.dart';
 import 'platform.dart';
 import 'sends.dart';
 import 'sync_service.dart';
+import 'reports_service.dart';
 import 'tools_service.dart';
 import 'transfer_service.dart';
 import 'vault_service.dart';
@@ -47,6 +47,7 @@ class CoreService {
     };
     sends = SendsApi(vault, sync);
     tools = ToolsService(vault, sync);
+    reports = ReportsService(vault);
     itemFiles = ItemFiles(vault, sync);
     customFields = CustomFieldDefs(sync);
     // A file that never went up is taken out once a run has merged, and the admin's fields are read again after one
@@ -72,8 +73,11 @@ class CoreService {
   /// The vault's keys, contacts and the PGP tools (docs/plans/add-keys.md).
   final KeysService keys;
 
-  /// Tags, order, backup codes, duplicates and breach checks (docs/plans/add-vault-tools.md).
+  /// Tags, order, backup codes, duplicates and breach alerts (docs/plans/add-vault-tools.md).
   late final ToolsService tools;
+
+  /// The security reports and the strength estimator (reports_service.dart).
+  late final ReportsService reports;
 
   /// Import and export (transfer_service.dart).
   final TransferService transfer;
@@ -98,7 +102,6 @@ class CoreService {
     'revealLogin',
     'saveLogin',
     'deleteLogin',
-    'ignoreHealth',
     'backupCodes',
     'useBackupCode',
     'addCode',
@@ -107,7 +110,6 @@ class CoreService {
     'linkCode',
     'match',
     'generate',
-    'health',
     'syncStatus',
     'signInKemlock',
     'signInKemlockSso',
@@ -161,6 +163,8 @@ class CoreService {
     ...sendsMethods,
     ...keysMethods,
     ...ToolsService.methods,
+    // The security reports (reports_service.dart)
+    ...ReportsService.methods,
     // Passkeys (docs/plans/add-passkeys.md)
     'passkeys',
     'deletePasskey',
@@ -248,6 +252,8 @@ class CoreService {
     } catch (_) {
       sync.unload();
     }
+    // The settings kept here before the synced item existed move to it, once the account (and so the item's id) is known
+    await vault.migrateReportSettings();
   }
 
   /// Everything that holds a file's bytes or a definition lets go: the vault locks, or is removed.
@@ -337,6 +343,7 @@ class CoreService {
   Future<Object?> call(String method, [List<Object?> args = const []]) async {
     if (keys.handles(method)) return keys.call(method, args);
     if (ToolsService.methods.contains(method)) return tools.call(method, args);
+    if (ReportsService.methods.contains(method)) return reports.call(method, args);
     if (TransferService.methods.contains(method)) return transfer.call(method, args);
     if (itemFilesMethods.contains(method)) return itemFiles.call(method, args);
     switch (method) {
@@ -402,9 +409,6 @@ class CoreService {
       case 'deleteLogin':
         await vault.deleteLogin(_string(args, 0));
         return null;
-      case 'ignoreHealth':
-        await vault.ignoreHealth(_string(args, 0), args.length > 1 && args[1] == true);
-        return null;
       case 'backupCodes':
         return vault.backupCodes();
       case 'useBackupCode':
@@ -427,14 +431,6 @@ class CoreService {
             .toJson();
       case 'generate':
         return generate(_object(args, 0), words: CoreDataAccess(vault).wordList);
-      case 'health':
-        final health = await vault.health(ask: true);
-        return {
-          'reused': health.idsWith(LoginWarning.reused),
-          'weak': health.idsWith(LoginWarning.weak),
-          'withoutItsCode': health.idsWith(LoginWarning.noCode),
-          'breached': health.idsWith(LoginWarning.breached),
-        };
       case 'syncStatus':
         return vault.session == null ? null : sync.status();
       case 'signInKemlock':

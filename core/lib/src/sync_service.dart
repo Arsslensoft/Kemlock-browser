@@ -1113,6 +1113,7 @@ class SyncService implements SpacesHost {
     cards: doc.cards,
     identities: doc.identities,
     files: doc.files,
+    settings: doc.settings,
     seq: seq,
     extra: doc.extra,
   );

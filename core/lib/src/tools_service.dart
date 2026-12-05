@@ -109,9 +109,6 @@ class ToolsService {
     'setDuplicateMatching',
     'breaches',
     'dismissBreach',
-    'checkBreaches',
-    'toolsSettings',
-    'saveToolsSettings',
   };
 
   // ─── Reading the arguments ────────────────────────────────────────────
@@ -228,12 +225,6 @@ class ToolsService {
       case 'dismissBreach':
         await breaches.dismiss(_string(args, 0), accountIds: _strings(args, 1), serviceIds: _strings(args, 2));
         return null;
-      case 'checkBreaches':
-        return breaches.check();
-      case 'toolsSettings':
-        return breaches.settings();
-      case 'saveToolsSettings':
-        return breaches.saveSettings(_object(args, 0));
     }
     throw CoreFailure(CoreFailure.invalid, 'no such method: $method');
   }
