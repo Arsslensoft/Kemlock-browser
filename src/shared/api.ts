@@ -21,6 +21,7 @@ import type {
 } from './sends'
 
 import type { ToolsCoreApi, ToolsPageApi } from './tools-api'
+import type { ReportsCoreApi, ReportsPageApi } from './reports-api'
 import type {
   CreatedPasskey,
   PasskeyAction,
@@ -110,14 +111,19 @@ export interface LiveCode {
   expiresAt?: number
 }
 
+/** The findings a login is in (src/shared/reports-api.ts), as its row and its page show them; a dismissed finding is not here. */
 export interface LoginHealth {
   reused: boolean
   weak: boolean
-  /** The site offers two-step sign-in and no code is linked. */
+  /** The site offers two-step sign-in, no code is linked and no passkey is. */
   withoutItsCode: boolean
-  /** Known from a breach (only behind the breached-passwords switch). */
+  /** The password is in known breaches (only while the password check is on and confirmed on this device). */
   breached?: boolean
-  /** "Don't warn for this login". */
+  /** The site was breached after the password was set. */
+  compromised?: boolean
+  /** An address of the login is `http://`. */
+  unsecured?: boolean
+  /** The person dismissed the two-step finding ("Don't warn for this login"). */
   ignored: boolean
 }
 
@@ -135,7 +141,7 @@ export interface LoginView extends ItemExtras {
   pinned?: boolean
   note?: string
   hasPassword: boolean
-  /** Strength 0 (weakest) to 4, the app's meter. Left out for a password a shared space hides from this account. */
+  /** Strength 0 (weakest) to 4, the estimator's score (the same the meters show). Left out for a password a shared space hides from this account. */
   strength?: number
   passwordChangedAt?: number
   previousPasswords: number
@@ -213,13 +219,6 @@ export interface GeneratedPassword {
   value: string
   at: number
   site?: string
-}
-
-export interface HealthReport {
-  reused: string[]
-  weak: string[]
-  withoutItsCode: string[]
-  breached: string[]
 }
 
 /* ----------------------------------------------------------------------------------------------- */
@@ -752,8 +751,6 @@ export interface Settings {
   codeAfterPassword: boolean
   /** Buttons in fields on every site (the optional all-sites permission). */
   buttonsOnPages: boolean
-  /** Look passwords up in known breaches (k-anonymity, off by default). */
-  breachedPasswords: boolean
   /** Save and update prompts. */
   offerToSave: boolean
   clipboardSeconds: number
@@ -829,7 +826,7 @@ export interface PasskeyUnlockResult {
  * The Dart core, as the background sees it (src/background/core/). Implemented by core/ through
  * dart2wasm; `FakeCore` (src/background/core/fake.ts) stands in for it in tests.
  */
-export interface CoreApi extends ToolsCoreApi {
+export interface CoreApi extends ToolsCoreApi, ReportsCoreApi {
   // The vault (browser-vault spec)
   state(): Promise<VaultState>
   createVault(password: string): Promise<void>
@@ -852,8 +849,6 @@ export interface CoreApi extends ToolsCoreApi {
   revealLogin(id: string): Promise<LoginSecret>
   saveLogin(id: string | null, input: LoginInput): Promise<LoginView>
   deleteLogin(id: string): Promise<void>
-  /** "Don't warn for this login". */
-  ignoreHealth(id: string, ignored: boolean): Promise<void>
   backupCodes(): Promise<BackupCodeView[]>
   /** Marks the next backup code used and returns it. */
   useBackupCode(serviceId: string): Promise<string>
@@ -937,7 +932,6 @@ export interface CoreApi extends ToolsCoreApi {
   // Matching, generating, health
   match(address: string): Promise<SiteMatch>
   generate(options: GeneratorOptions): Promise<string>
-  health(): Promise<HealthReport>
 
   // Sync (browser-sync spec, and docs/plans/add-kemlock-server-sync.md)
   syncStatus(): Promise<SyncStatus | null>
@@ -1092,7 +1086,7 @@ export type ServerCheck = { ok: true } | { ok: false; problem: SyncProblem }
  * The extension's own pages' requests. Each is `{ kind, ...args }` on the wire
  * (`PageRequest`), and the answer is the method's result, or `{ error }`.
  */
-export interface PageApi extends ToolsPageApi {
+export interface PageApi extends ToolsPageApi, ReportsPageApi {
   /** The tab in front, or the one named (the e2e tests open the popup as a tab with ?tabId=). */
   popup(args?: { tabId?: number }): Promise<PopupView>
   /**
@@ -1111,11 +1105,9 @@ export interface PageApi extends ToolsPageApi {
   logins(args?: { token?: string }): Promise<LoginView[]>
   saveLogin(args: { id: string | null; input: LoginInput }): Promise<LoginView>
   deleteLogin(args: { id: string }): Promise<void>
-  ignoreHealth(args: { id: string; ignored: boolean }): Promise<void>
   /** Shows the password on the login's page, after the vault's password again when it was set so. */
   showPassword(args: { id: string }): Promise<string>
   backupCodes(): Promise<BackupCodeView[]>
-  health(): Promise<HealthReport>
   generate(args: { options: GeneratorOptions; token?: string }): Promise<string>
   recentPasswords(): Promise<GeneratedPassword[]>
 

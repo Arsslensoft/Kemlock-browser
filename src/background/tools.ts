@@ -181,17 +181,5 @@ export function toolsHandlers(c: ToolsContext): ToolsImpl {
       await core.dismissBreach(name, accountIds, serviceIds)
       await c.changed()
     },
-    checkBreaches: async (_message, sender) => {
-      await gate(sender)
-      return core.checkBreaches()
-    },
-    toolsSettings: async (_message, sender) => {
-      await gate(sender)
-      return core.toolsSettings()
-    },
-    saveToolsSettings: async ({ settings }, sender) => {
-      await gate(sender)
-      return core.saveToolsSettings(settings)
-    },
   }
 }

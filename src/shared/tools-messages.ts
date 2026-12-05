@@ -106,8 +106,5 @@ export function toolsPageSpecs(p: Primitives): ToolsPageSpecs {
       accountIds: req(list(id, 500)),
       serviceIds: req(list(id, 500)),
     },
-    checkBreaches: {},
-    toolsSettings: {},
-    saveToolsSettings: { settings: req(obj({ breachRefresh: opt(bool) })) },
   }
 }

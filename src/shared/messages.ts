@@ -19,6 +19,7 @@ import type {
 import { spacePageSpecs } from './spaces-messages'
 import { keysPageSpecs } from './keys-messages'
 import { toolsPageSpecs } from './tools-messages'
+import { reportsPageSpecs } from './reports-messages'
 import type { PasskeyOutcome } from './passkeys'
 import { parseAccountRequest } from './account'
 
@@ -409,7 +410,6 @@ const settingsPatch = obj({
   lockOnSleep: opt(bool),
   codeAfterPassword: opt(bool),
   buttonsOnPages: opt(bool),
-  breachedPasswords: opt(bool),
   offerToSave: opt(bool),
   clipboardSeconds: opt(oneOf(10, 30, 60, 120)),
   passkeys: opt(bool),
@@ -535,10 +535,8 @@ const pageSpecs: PageSpecs = {
   logins: { token: opt(menuToken) },
   saveLogin: { id: req(nullable(id)), input: req(loginInput) },
   deleteLogin: { id: req(id) },
-  ignoreHealth: { id: req(id), ignored: req(bool) },
   showPassword: { id: req(id) },
   backupCodes: {},
-  health: {},
   generate: { options: req(generatorOptions), token: opt(menuToken) },
   recentPasswords: {},
   copy: {
@@ -702,6 +700,8 @@ const pageSpecs: PageSpecs = {
   ...keysPageSpecs({ text, id, bool, int, oneOf, list, nullable, obj, req, opt }, itemExtras),
   // Added by tools: the vault tools' requests (src/shared/tools-messages.ts)
   ...toolsPageSpecs({ bad, text, id, bool, int, oneOf, list, obj, req, opt }),
+  // The security reports' requests (src/shared/reports-messages.ts)
+  ...reportsPageSpecs({ bad, text, id, bool, int, oneOf, list, obj, req, opt }),
   // Added by passkeys (docs/plans/add-passkeys.md)
   passkeys: {},
   deletePasskey: { id: req(id) },

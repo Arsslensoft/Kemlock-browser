@@ -154,16 +154,10 @@ export interface BreachesView {
   source: string
   /** The data's notice, as its licence asks it to be shown. */
   license: string
-  /** The daily refresh of the list is on. */
+  /** The daily refresh of the lists is on (the synced report setting). */
   refreshOn: boolean
   /** When the list was last asked for a newer breach. */
   checkedAt?: number
-}
-
-export interface BreachCheck {
-  at: number
-  passwords: { on: boolean; breached: number; failed: number }
-  list: { on: boolean; checked: boolean; updated: boolean }
 }
 
 /**
@@ -173,11 +167,6 @@ export interface BreachCheck {
 export interface TagChange {
   changed: number
   skipped: number
-}
-
-export interface ToolsSettings {
-  /** Ask Have I Been Pwned once a day for breaches newer than the list the extension ships. Off until turned on. */
-  breachRefresh: boolean
 }
 
 /** What the background calls in the core. */
@@ -225,9 +214,6 @@ export interface ToolsCoreApi {
 
   breaches(): Promise<BreachesView>
   dismissBreach(name: string, accountIds: string[], serviceIds: string[]): Promise<void>
-  checkBreaches(): Promise<BreachCheck>
-  toolsSettings(): Promise<ToolsSettings>
-  saveToolsSettings(settings: Partial<ToolsSettings>): Promise<ToolsSettings>
 }
 
 /** What the extension's own pages (the popup, setup) may ask the background. */
@@ -283,7 +269,4 @@ export interface ToolsPageApi {
 
   breaches(): Promise<BreachesView>
   dismissBreach(args: { name: string; accountIds: string[]; serviceIds: string[] }): Promise<void>
-  checkBreaches(): Promise<BreachCheck>
-  toolsSettings(): Promise<ToolsSettings>
-  saveToolsSettings(args: { settings: Partial<ToolsSettings> }): Promise<ToolsSettings>
 }

@@ -6,7 +6,6 @@ import type {
   BackupCoverage,
   BackupDetail,
   BreachAlert,
-  BreachCheck,
   BreachesView,
   DuplicateGroup,
   DuplicateItem,
@@ -19,7 +18,6 @@ import type {
   TagChange,
   TagCount,
   ToolsCoreApi,
-  ToolsSettings,
   UndoResult,
 } from '../../shared/tools-api'
 import type { FakeDisk, StoredBackup, StoredCode, StoredLogin } from './fake'
@@ -482,14 +480,14 @@ export const fakeToolsMethods: ToolsCoreApi & ThisType<Internals> = {
       ]
       if (entries.length > 0) alerts.push({ ...breach, entries })
     }
-    const checkedAt = disk.tools?.listCheckedAt
+    const checkedAt = disk.reports?.checkedAt
     return {
       alerts,
       serviceCount: alerts.length,
       listUpdated: '2026-11-15',
       source: 'https://haveibeenpwned.com',
       license: 'Breach data from Have I Been Pwned, licensed under CC BY 4.0.',
-      refreshOn: disk.tools?.refreshOn === true,
+      refreshOn: disk.reports?.listRefresh === true,
       ...(checkedAt === undefined ? {} : { checkedAt }),
     }
   },
@@ -501,30 +499,5 @@ export const fakeToolsMethods: ToolsCoreApi & ThisType<Internals> = {
     for (const backup of disk.backups)
       if (serviceIds.includes(backup.serviceId))
         backup.breachesDismissed = [...(backup.breachesDismissed ?? []), name]
-  },
-
-  async checkBreaches(): Promise<BreachCheck> {
-    const disk = this.need()
-    const on = disk.settings.breachedPasswords
-    const breached = on
-      ? disk.logins.filter((login) => ['password', '123456', 'qwerty'].includes(login.password)).length
-      : 0
-    const refresh = disk.tools?.refreshOn === true
-    if (refresh) (disk.tools ??= {}).listCheckedAt = this.now()
-    return {
-      at: this.now(),
-      passwords: { on, breached, failed: 0 },
-      list: { on: refresh, checked: refresh, updated: false },
-    }
-  },
-
-  async toolsSettings(): Promise<ToolsSettings> {
-    return { breachRefresh: this.need().tools?.refreshOn === true }
-  },
-
-  async saveToolsSettings(settings: Partial<ToolsSettings>): Promise<ToolsSettings> {
-    const disk = this.need()
-    if (settings.breachRefresh !== undefined) (disk.tools ??= {}).refreshOn = settings.breachRefresh
-    return { breachRefresh: disk.tools?.refreshOn === true }
   },
 }
