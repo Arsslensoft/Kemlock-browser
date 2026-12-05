@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { BackgroundError } from './errors'
-import { isForOtherPages, route, type Handlers } from './router'
+import { route, type Handlers } from './router'
 import type { Identity } from './senders'
 
 const self: Identity = { id: 'kemlockid', origins: ['chrome-extension://kemlockid'] }
@@ -321,14 +321,5 @@ describe('the log', () => {
     expect(text).not.toContain('JBSWY3DP')
     expect(text).toContain('JSObject')
     expect(text).toContain('Kemlock: unlock failed')
-  })
-})
-
-describe('messages for other pages', () => {
-  it('are left alone: the setup tab hears the security key relay itself', () => {
-    expect(isForOtherPages({ kind: 'securityKeyResult', data: 'x', remember: true })).toBe(true)
-    expect(isForOtherPages({ kind: 'popup' })).toBe(false)
-    expect(isForOtherPages('securityKeyResult')).toBe(false)
-    expect(isForOtherPages(null)).toBe(false)
   })
 })

@@ -250,28 +250,8 @@ describe('the pretend sync', () => {
     await core.unlock('correct horse')
     expect(await core.syncStatus()).toBeNull()
     expect(
-      await core.signInVaultwarden({
-        server: 'https://vw.example',
-        email: 'a@b.c',
-        password: 'bad',
-      }),
+      await core.signInKemlock({ server: 'https://k.example', email: 'a@b.c', password: 'bad' }),
     ).toMatchObject({ step: 'error', problem: 'auth' })
-    expect(
-      await core.signInVaultwarden({
-        server: 'https://vw.example',
-        email: 'a@b.c',
-        password: 'ok',
-      }),
-    ).toMatchObject({ step: 'homes' })
-    expect(await core.answerStep({ step: 'homes', homeId: 'home-1' })).toMatchObject({
-      step: 'firstSync',
-    })
-    const done = await core.answerStep({ step: 'firstSync', go: true })
-    expect(done).toMatchObject({
-      step: 'done',
-      status: { place: 'vaultwarden', loginsNotSynced: true },
-    })
-    expect(await core.syncStatus()).toMatchObject({ server: 'https://vw.example' })
     expect(
       await core.signInWebdav({ folder: 'https://dav.example/k', username: 'u', password: 'p' }),
     ).toEqual({ step: 'passphrase' })
@@ -281,13 +261,8 @@ describe('the pretend sync', () => {
     expect(
       await core.signInKemlock({ server: 'https://k.example', email: 'second@x.y', password: 'p' }),
     ).toMatchObject({ step: 'second' })
-    expect(await core.securityKeyChallenge()).toEqual({
-      domain: 'https://k.example',
-      path: '/kem/v1/webauthn',
-      data: 'fake-challenge',
-    })
-    expect(await core.checkServer('kemlock', 'https://k.example')).toEqual({ ok: true })
-    expect(await core.checkServer('vaultwarden', 'http://k.example')).toEqual({
+    expect(await core.checkServer('https://k.example')).toEqual({ ok: true })
+    expect(await core.checkServer('http://k.example')).toEqual({
       ok: false,
       problem: 'insecure',
     })
@@ -298,8 +273,8 @@ describe('the pretend sync', () => {
     await core.unlock('correct horse')
     await core.signInKemlock({ server: 'https://k.example', email: 'a@b.c', password: 'p' })
     expect(await core.syncNow()).toMatchObject({ lastSync: 77 })
-    core.syncProblem = 'signedOut'
-    expect(await core.syncNow()).toMatchObject({ problem: 'signedOut' })
+    core.syncProblem = 'sessionEnded'
+    expect(await core.syncNow()).toMatchObject({ problem: 'sessionEnded' })
     core.syncProblem = undefined
     expect((await core.confirmRemovals()).problem).toBeUndefined()
     await core.signOut()

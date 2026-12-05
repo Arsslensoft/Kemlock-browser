@@ -73,7 +73,7 @@ class CorePlatform {
   /// An image's pixels, from a data URL; null where the browser can't decode one.
   final Future<Pixels?> Function(String dataUrl)? decodeImage;
 
-  /// The extension's version, which Vaultwarden is told.
+  /// The extension's version, which Kemlock Server is told.
   final String version;
 
   final DateTime Function() clock;

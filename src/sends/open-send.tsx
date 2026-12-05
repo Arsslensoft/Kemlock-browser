@@ -10,7 +10,6 @@ import { ask, AskError, isGone } from './ask'
 import { readFile, saveBlob } from './files'
 import { useBackgroundHeld } from './keepalive'
 import { fileNameOnly, findSendLink, hostOfLink, originPatternOf } from './links'
-import { openLinkInTab } from './tabs'
 
 /** What a received Send shows: its text with Copy, or its file with Save. */
 function Received(props: { send: ReceivedSendView; onClose: () => void }) {
@@ -219,7 +218,6 @@ export function OpenSend() {
       </div>
     )
 
-  const found = findSendLink(link)
   return (
     <form
       class="sends-panel"
@@ -272,11 +270,6 @@ export function OpenSend() {
         >
           {t('sends_openAction')}
         </Button>
-        {failure?.problem === 'bitwarden' && found !== null && (
-          <Button tall onClick={() => openLinkInTab(found)}>
-            {t('sends_openInTab')}
-          </Button>
-        )}
       </div>
     </form>
   )

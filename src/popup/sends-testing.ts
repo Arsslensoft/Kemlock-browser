@@ -8,7 +8,7 @@ import popupEn from '../../locales/parts/popup.en.json'
 import popupFr from '../../locales/parts/popup.fr.json'
 import sendsEn from '../../locales/parts/sends.en.json'
 import sendsFr from '../../locales/parts/sends.fr.json'
-import type { ForeignSendView, SendDetail, SendView } from '../shared/sends'
+import type { SendDetail, SendView } from '../shared/sends'
 import { installChrome, type FakeChrome } from './testing'
 
 const sets = {
@@ -59,15 +59,5 @@ export const sendDetail = (over: Partial<SendDetail> = {}): SendDetail => ({
   ...sendView(),
   notes: 'for the guests',
   text: 'the password is on the fridge',
-  ...over,
-})
-
-export const foreignSend = (over: Partial<ForeignSendView> = {}): ForeignSendView => ({
-  id: 'f1',
-  kind: 'text',
-  status: 'active',
-  accessCount: 0,
-  deletionAt: Date.parse('2026-12-01T12:00:00Z'),
-  disabled: false,
   ...over,
 })

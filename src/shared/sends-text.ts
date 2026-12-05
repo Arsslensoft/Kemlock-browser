@@ -1,9 +1,9 @@
 // Sends in words: statuses, sizes, dates and what a Send problem says, shared by the popup and the Sends tab. The words are the
 // app's (assets/i18n sends.*), in locales/parts/sends.<lang>.json.
 import type { SyncPlace } from './api'
-import type { ForeignSendView, SendFailure, SendInvalid, SendStatus, SendView } from './sends'
+import type { SendFailure, SendInvalid, SendStatus, SendView } from './sends'
 import { sendFileLimit } from './sends'
-import { formatDate, t } from './ui/i18n'
+import { t } from './ui/i18n'
 
 /** "Active", "Used up", "Waiting for its file". */
 export const sendStatusText = (status: SendStatus): string => t(`sends_status_${status}`)
@@ -42,27 +42,20 @@ export function formatClock(ms: number): string {
 }
 
 /** "Opens: 2" or "Opens: 2 of 5". */
-export function sendOpensText(
-  send: Pick<SendView | ForeignSendView, 'accessCount' | 'maxAccess'>,
-): string {
+export function sendOpensText(send: Pick<SendView, 'accessCount' | 'maxAccess'>): string {
   return send.maxAccess === undefined
     ? t('sends_opens', send.accessCount)
     : t('sends_opensOf', send.accessCount, send.maxAccess)
 }
 
-/** "Deleted on 1 Dec 2026". */
-export const sendDeletesText = (deletionAt: number): string =>
-  t('sends_deletesOn', formatDate(deletionAt))
-
 /** A row's second line: "Text · Active · Opens: 1 of 3". */
-export function sendSummary(send: SendView | ForeignSendView): string {
+export function sendSummary(send: SendView): string {
   return [sendKindText(send.kind), sendStatusText(send.status), sendOpensText(send)].join(' · ')
 }
 
 const placeNames: Record<SyncPlace, string> = {
   kemlock: 'popup_placeKemlock',
   webdav: 'popup_placeWebdav',
-  vaultwarden: 'popup_placeVaultwarden',
 }
 
 const invalidNames: Record<SendInvalid, string> = {
@@ -126,8 +119,6 @@ export function sendProblemText(failure: SendFailure, received = false): string 
       return t(received ? 'sends_lostReceived' : 'sends_lostFile')
     case 'badLink':
       return t('sends_notASend')
-    case 'bitwarden':
-      return t('sends_bitwarden')
     case 'insecure':
       return t('sends_insecure')
     default:

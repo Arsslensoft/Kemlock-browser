@@ -33,8 +33,6 @@ export function stageOf(screen: ScreenName): number {
     case 'approval':
     case 'masterPassword':
       return 2
-    case 'homes':
-    case 'noHome':
     case 'passphrase':
     case 'firstSync':
     case 'move':
@@ -84,21 +82,14 @@ export function railOf(state: FlowState): RailStage[] {
     },
     {
       id: 3,
-      label: place === 'vaultwarden' ? t('setup_homes_title') : t('setup_first_title'),
-      subs:
-        place === 'vaultwarden'
-          ? [
-              sub('homes', t('setup_homes_title')),
-              sub('passphrase', t('setup_passphrase_title_home')),
-              sub('firstSync', t('setup_first_title')),
-            ]
-          : [
-              // A WebDAV folder's passphrase is asked again only when the one typed with the sign-in was wrong
-              ...(folder && screen === 'passphrase'
-                ? [sub('passphrase', t('setup_passphrase_title_folder'))]
-                : []),
-              sub('firstSync', t('setup_first_title')),
-            ],
+      label: t('setup_first_title'),
+      subs: [
+        // A WebDAV folder's passphrase is asked again only when the one typed with the sign-in was wrong
+        ...(folder && screen === 'passphrase'
+          ? [sub('passphrase', t('setup_passphrase_title_folder'))]
+          : []),
+        sub('firstSync', t('setup_first_title')),
+      ],
     },
   ]
   const listed = state.mode === 'first' ? stages : stages.slice(1)

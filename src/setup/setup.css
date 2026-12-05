@@ -801,15 +801,6 @@ button:disabled {
   background: var(--accent-soft);
 }
 
-.radio.home {
-  min-height: 64px;
-  padding: 14px 16px;
-}
-
-.methods:has(.home) {
-  gap: 10px;
-}
-
 .radio-text {
   flex: 1;
   min-width: 0;
@@ -823,30 +814,9 @@ button:disabled {
   font-weight: 600;
 }
 
-.home .radio-name {
-  font-size: 15px;
-}
-
 .radio-hint {
   font-size: 12.5px;
   color: var(--text-secondary);
-}
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  padding: 0 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  background: var(--accent-soft);
-  color: var(--accent-text);
-}
-
-.chip.warn {
-  background: var(--warn-soft);
-  color: var(--warning);
 }
 
 /* The five words */

@@ -61,7 +61,7 @@ describe('SyncScheduler', () => {
   })
 
   it('puts the warning dot on the icon while stopped, and takes it off', async () => {
-    core.syncProblem = 'signedOut'
+    core.syncProblem = 'sessionEnded'
     await sync.run(true)
     expect(mock.icons.at(-1)).toBe('icons/sync-stopped-16.png')
     core.syncProblem = undefined
@@ -70,7 +70,7 @@ describe('SyncScheduler', () => {
   })
 
   it('does not go on by itself after a problem that needs the person, but Sync now does', async () => {
-    core.syncProblem = 'signedOut'
+    core.syncProblem = 'sessionEnded'
     await sync.run(true)
     core.syncProblem = undefined
     const before = syncRuns()

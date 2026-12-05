@@ -83,7 +83,7 @@ export class SiteServer {
 
   /**
    * The browser's flag: every name goes to this server, on the https port the address has, but the
-   * real servers a run was pointed at (KEMLOCK_SERVER_URL, VAULTWARDEN_URL) and localhost.
+   * real server a run was pointed at (KEMLOCK_SERVER_URL) and localhost.
    */
   resolverRules(exclude: string[] = []): string {
     const rules = [`MAP * 127.0.0.1:${this.port}`, 'EXCLUDE localhost']

@@ -32,7 +32,7 @@ hold a PGP key.
     or No, and edits them on each edit page: add, rename, change, remove. Where the account has
     admin-defined fields for the kind they are offered first; "Your own field" is offered when the
     account allows its own.
-  - Fields the browser can't edit (a `linked` field the Bitwarden import writes, a kind this
+  - Fields the browser can't edit (a `linked` field an import writes, a kind this
     version doesn't know, a field with no name) stay where they were.
 - **Links.** An item can link to others, and a link is two-way: saving one writes both items.
   A code's `linkedLoginId` counts as a link. The popup lists an item's linked items (each opens
@@ -45,7 +45,7 @@ hold a PGP key.
     person picks one. It stages the file in 1 MiB pieces and keeps the background awake while it
     works. The note page's "Add files" and the File item's Replace open it.
   - Download reads the file back in 1 MiB pieces and saves it as a download.
-  - With WebDAV or Vaultwarden the files are listed, read-only, with the notice "Files need
+  - With WebDAV the files are listed, read-only, with the notice "Files need
     Kemlock Server sync".
 - **Contacts.** A contact carries a company, an email, a phone and an address, and the PGP key is
   optional: a contact with no key is a plain contact (`source: manual`).
@@ -64,8 +64,8 @@ hold a PGP key.
    attachments it doesn't know) stay in place, and an empty member is left out. A body written by
    a newer version round-trips.
 2. **Files work only with Kemlock Server sync.** The vault's file bytes live apart from the vault
-   (`KMA1`, sealed with the item's own key) and are fetched when the person asks, so WebDAV and
-   Vaultwarden have nowhere the browser can put or read them. There they are listed with the
+   (`KMA1`, sealed with the item's own key) and are fetched when the person asks, so WebDAV
+   has nowhere the browser can put or read them. There they are listed with the
    notice and offer no action. A File item added without the server is refused (`unavailable`).
 3. **Secrets leave the core one at a time.** A list view carries no hidden field's value and no
    file key. The page asks for one hidden value on Show or Copy (`revealField`); the edit page asks
@@ -95,7 +95,7 @@ hold a PGP key.
 - Custom fields on passkeys and File items (the format has none), and a required field (never).
 - Editing a `linked` field, or an attachment's name: they are kept as they are.
 - Previewing a file in the browser: Download is the only way to read one.
-- Pushing the Files tab's work through WebDAV or Vaultwarden: there are no file routes there.
+- Pushing the Files tab's work through WebDAV: there are no file routes there.
 - Admin fields for the kinds the server doesn't list; a definition applies to the kinds it names.
 - Moving a vault with files to another Kemlock Server account from the browser: the account move
   refuses (`filesNeedPhone`) a vault that holds a File item or an attachment, as it does today.

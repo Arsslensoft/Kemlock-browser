@@ -8,7 +8,7 @@ screenshots are [chrome.md](chrome.md)'s; what differs is here.
 
 - **Name**: Kemlock. **Add-on id**: `kemlock@arsslensoft.com` (`browser_specific_settings.gecko.id`).
 - **Summary** (250 characters at most): Your Kemlock one-time codes and logins in Firefox, filled only
-  on the sites they belong to, and synced with your own Kemlock Server, Vaultwarden or WebDAV folder.
+  on the sites they belong to, and synced with your own Kemlock Server or WebDAV folder.
 - **Description**: chrome.md's, with "Chrome and Edge" read as "Firefox". AMO takes basic Markdown-like
   formatting; the bullet list stays.
 - **Categories**: Privacy & Security; Other.
@@ -46,7 +46,7 @@ event page with a document, so it uses the clipboard itself), and with Firefox's
 ```
 Kemlock fills the person's one-time codes and logins from a vault that lives in the browser's extension
 storage, sealed (ML-KEM-1024 and AES-256-GCM, the key wrapped by scrypt of the person's password).
-It syncs with a WebDAV folder, a Vaultwarden or a Kemlock Server the person chooses; there is no server
+It syncs with a WebDAV folder or a Kemlock Server the person chooses; there is no server
 of ours. A sync place is needed to see it work: use <WebDAV address, username, password, passphrase>,
 made for this review.
 

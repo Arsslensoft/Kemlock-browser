@@ -134,10 +134,7 @@ const pick = async (label: string) => {
 }
 
 /** From the place step to the sign-in form of `place`, at the address typed. */
-const toForm = async (
-  place: 'Kemlock Server' | 'WebDAV folder' | 'Vaultwarden',
-  address: string,
-) => {
+const toForm = async (place: 'Kemlock Server' | 'WebDAV folder', address: string) => {
   handlers.checkServer = () => ({ ok: true })
   await click(place)
   await type(place === 'WebDAV folder' ? 'Folder address' : 'Server address', address)
@@ -173,7 +170,7 @@ describe('first run', () => {
     expect(vi.mocked(ask)).toHaveBeenCalledWith('createVault', { password: 'Abcdefghijk1' })
     expect(heading()).toBe('Where does your phone sync?')
     const choices = [...container.querySelectorAll('.choice-title')].map((e) => e.textContent)
-    expect(choices).toEqual(['Kemlock Server', 'WebDAV folder', 'Vaultwarden'])
+    expect(choices).toEqual(['Kemlock Server', 'WebDAV folder'])
     expect(text()).toContain('Settings › Sync')
   })
 
@@ -190,10 +187,10 @@ describe('first run', () => {
 describe('the address and the access step', () => {
   it('refuses http, says only https, and asks for nothing', async () => {
     await open()
-    await click('Vaultwarden')
+    await click('Kemlock Server')
     await type('Server address', 'http://vault.example')
     await click('Continue')
-    expect(heading()).toBe('Address of Vaultwarden')
+    expect(heading()).toBe('Address of Kemlock Server')
     expect(text()).toContain('Use an https:// address.')
     expect(request).not.toHaveBeenCalled()
   })
@@ -202,7 +199,7 @@ describe('the address and the access step', () => {
     handlers.checkServer = () => ({ ok: true })
     request.mockResolvedValue(false)
     await open()
-    await click('Vaultwarden')
+    await click('Kemlock Server')
     await type('Server address', 'https://vault.riverstudio.co')
     await click('Continue')
     expect(heading()).toBe('Allow access to vault.riverstudio.co')
@@ -215,9 +212,8 @@ describe('the address and the access step', () => {
 
     request.mockResolvedValue(true)
     await click('Ask again')
-    expect(heading()).toBe('Sign in to Vaultwarden')
+    expect(heading()).toBe('Sign in to Kemlock Server')
     expect(vi.mocked(ask)).toHaveBeenCalledWith('checkServer', {
-      place: 'vaultwarden',
       server: 'https://vault.riverstudio.co',
     })
     expect(request.mock.invocationCallOrder[1]).toBeLessThan(
@@ -225,15 +221,15 @@ describe('the address and the access step', () => {
     )
   })
 
-  it('stops at the address when the server is not a Vaultwarden, before any password', async () => {
-    handlers.checkServer = () => ({ ok: false, problem: 'address' })
+  it('stops at the address when the server is not a Kemlock Server, before any password', async () => {
+    handlers.checkServer = () => ({ ok: false, problem: 'kemlockAddress' })
     await open()
-    await click('Vaultwarden')
+    await click('Kemlock Server')
     await type('Server address', 'https://other.example')
     await click('Continue')
     await click('Allow access to')
-    expect(heading()).toBe('Address of Vaultwarden')
-    expect(text()).toContain('No Vaultwarden answers at that address.')
+    expect(heading()).toBe('Address of Kemlock Server')
+    expect(text()).toContain('No Kemlock Server answers at that address.')
     expect(container.querySelector('input[type=password]')).toBeNull()
   })
 })
@@ -482,80 +478,18 @@ describe('Kemlock Server, by SSO or a passkey', () => {
   })
 })
 
-describe('Vaultwarden', () => {
-  const homes = [
-    { id: 'h1', name: 'Kemlock', storage: 'sealed', items: 22 },
-    { id: 'h2', name: 'Spare', storage: 'plain', items: 1 },
-  ]
-
-  const toHomes = async () => {
-    await open()
-    await toForm('Vaultwarden', 'https://vault.example')
-    handlers.signInVaultwarden = () => ({ step: 'homes', homes })
-    await type('Email', 'me@vault.example')
-    await type('Master password', 'pw')
-    await click('Sign in')
-  }
-
-  it('lists the homes with storage and counts, warns about a plain one, and joins the one picked', async () => {
-    await toHomes()
-    expect(heading()).toBe('Join your Kemlock home')
-    expect(text()).toContain('Kemlock, sealed, 22 items')
-    expect(text()).toContain('Spare, plain, 1 item')
-    expect(button('Continue').disabled).toBe(true)
-
-    await pick('Kemlock, sealed')
-    expect(text()).toContain('its passphrase comes next')
-    await pick('Spare')
-    expect(text()).toContain('both factors')
-    expect(text()).toContain('No passphrase is asked')
-
-    handlers.answerStep = () => ({ step: 'firstSync', adds: 9, removes: 0 })
-    await click('Continue')
-    expect(vi.mocked(ask)).toHaveBeenCalledWith('answerStep', {
-      answer: { step: 'homes', homeId: 'h2' },
-    })
-    expect(heading()).toBe('The first sync')
-    expect(text()).toContain('Vaultwarden keeps them in this browser')
-  })
-
-  it('asks a sealed home for its passphrase and says when it is wrong', async () => {
-    await toHomes()
-    await pick('Kemlock, sealed')
-    handlers.answerStep = () => ({ step: 'passphrase' })
-    await click('Continue')
-    expect(heading()).toBe("The home's passphrase")
-    handlers.answerStep = () => ({ step: 'error', problem: 'key' })
-    await type('Sync passphrase', 'nope')
-    await click('Continue')
-    expect(heading()).toBe("The home's passphrase")
-    expect(text()).toContain('Nothing was stored.')
-  })
-
-  it('says to turn sync on in the phone when there is no home, and offers no way to make one', async () => {
-    await open()
-    await toForm('Vaultwarden', 'https://vault.example')
-    handlers.signInVaultwarden = () => ({ step: 'homes', homes: [] })
-    await type('Email', 'me@vault.example')
-    await type('Master password', 'pw')
-    await click('Sign in')
-    expect(heading()).toBe('No Kemlock home yet')
-    expect(text()).toContain('Turn on Vaultwarden sync in Kemlock on your phone first')
-    const labels = [...container.querySelectorAll('button')].map((b) => b.textContent ?? '')
-    expect(labels.some((label) => /create|make|new/i.test(label))).toBe(false)
-  })
-
+describe('a second step', () => {
   it('offers an email code by sending it, and remembers the browser by default', async () => {
     await open()
-    await toForm('Vaultwarden', 'https://vault.example')
-    handlers.signInVaultwarden = () => second(['authenticator', 'email'], ['duo'])
-    await type('Email', 'me@vault.example')
+    await toForm('Kemlock Server', 'https://km.example')
+    handlers.signInKemlock = () => second(['authenticator', 'email'], ['smartcard'])
+    await type('Email', 'me@km.example')
     await type('Master password', 'pw')
     await click('Sign in')
     expect(heading()).toBe('Second step')
-    expect(text()).toContain('Not available in the browser: Duo.')
+    expect(text()).toContain('Not available in the browser: smartcard.')
 
-    handlers.answerStep = () => second(['authenticator', 'email'], ['duo'])
+    handlers.answerStep = () => second(['authenticator', 'email'], ['smartcard'])
     await pick('Email code')
     expect(vi.mocked(ask)).toHaveBeenCalledWith('answerStep', {
       answer: { step: 'second', method: 'email', code: '', remember: true },
@@ -569,57 +503,6 @@ describe('Vaultwarden', () => {
     expect(vi.mocked(ask)).toHaveBeenCalledWith('answerStep', {
       answer: { step: 'second', method: 'email', code: '123456', remember: true },
     })
-  })
-
-  it('offers the API key when only Duo is left', async () => {
-    await open()
-    await toForm('Vaultwarden', 'https://vault.example')
-    handlers.signInVaultwarden = () => second([], ['duo'])
-    await type('Email', 'me@vault.example')
-    await type('Master password', 'pw')
-    await click('Sign in')
-    expect(text()).toContain("Duo can't be done in the browser")
-    expect(field('Personal API key').type).toBe('password')
-  })
-
-  it('names the address to use before any security key is asked', async () => {
-    await open()
-    await toForm('Vaultwarden', 'https://vault.example')
-    handlers.signInVaultwarden = () => second(['securityKey', 'authenticator'])
-    await type('Email', 'me@vault.example')
-    await type('Master password', 'pw')
-    await click('Sign in')
-
-    await pick('Security key')
-    handlers.securityKeyChallenge = () => ({
-      domain: 'https://vw.example',
-      path: '/webauthn-fallback-connector.html',
-      data: 'abc',
-    })
-    await click('Use my security key')
-    expect(text()).toContain('https://vw.example')
-    expect(createTab).not.toHaveBeenCalled()
-
-    await click('Use that address')
-    expect(heading()).toBe('Address of Vaultwarden')
-    expect(field('Server address').value).toBe('https://vw.example')
-  })
-
-  it('offers the other methods when the server has no page for a key', async () => {
-    await open()
-    await toForm('Vaultwarden', 'https://vault.example')
-    handlers.signInVaultwarden = () => second(['securityKey', 'authenticator'])
-    await type('Email', 'me@vault.example')
-    await type('Master password', 'pw')
-    await click('Sign in')
-
-    await pick('Security key')
-    handlers.securityKeyChallenge = () => null
-    await click('Use my security key')
-    expect(text()).toContain("This server can't ask a security key from the browser")
-    expect(createTab).not.toHaveBeenCalled()
-    expect(() => radio('Security key')).toThrow()
-    expect(field('Authenticator code')).toBeTruthy()
   })
 })
 

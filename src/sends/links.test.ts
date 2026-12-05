@@ -24,9 +24,8 @@ describe('a Send link in text', () => {
     expect(findSendLink(`${link}A`)).toBeNull()
     expect(findSendLink(`https://vault.example.com/#/send/${access}/${'A'.repeat(30)}`)).toBeNull()
     expect(findSendLink(`https://vault.example.com/#/send/${access}A/${key}`)).toBeNull()
-    // A Bitwarden Send's key is 22 characters
-    const bitwarden = `https://vault.example.com/#/send/${access}/${'A'.repeat(22)}`
-    expect(findSendLink(bitwarden)).toBe(bitwarden)
+    // A key of 22 characters is not a Send's
+    expect(findSendLink(`https://vault.example.com/#/send/${access}/${'A'.repeat(22)}`)).toBeNull()
     // No second `#` inside what comes before the first
     expect(findSendLink(`https://a.example/#x#/send/${access}/${key}`)).toBeNull()
   })

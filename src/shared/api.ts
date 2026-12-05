@@ -631,15 +631,11 @@ export type FormPart = CardPart | IdentityPart
 /* The vault's state, and sync                                                                       */
 /* ----------------------------------------------------------------------------------------------- */
 
-export type SyncPlace = 'kemlock' | 'webdav' | 'vaultwarden'
+export type SyncPlace = 'kemlock' | 'webdav'
 
 /** The app's sync problems (sync_problem_* in _locales): sync stops and says why. */
 export type SyncProblem =
-  | 'signedOut'
-  | 'modeChanged'
-  | 'homeMissing'
   | 'removals'
-  | 'unsupported'
   | 'older'
   | 'auth'
   | 'network'
@@ -673,12 +669,6 @@ export interface SyncStatus {
   scopeSize?: number
   /** With `pendingRemovals`: what would go, by name and kind, when the run can tell ("Review"). */
   pendingRemovalItems?: RemovalItem[]
-  /** Vaultwarden: logins travel through WebDAV only (spec), so the popup says so. */
-  loginsNotSynced?: boolean
-  // Added by popup
-  storage?: 'sealed' | 'plain'
-  /** The home's name. */
-  home?: string
   /** Added by item format: whether files can go up and down (only with Kemlock Server). */
   fileSync?: FileSync
 }
@@ -690,6 +680,8 @@ export interface VaultState {
   wrongPasswords: number
   lastWrongAt?: number
   sync?: SyncStatus
+  /** Said once after unlocking, with no `sync`: the place the vault synced with before is gone (`syncRemoved`). */
+  syncNotice?: 'syncRemoved'
   /** Added by item format: `kemlock` only when the vault syncs with Kemlock Server, which then holds the files. */
   fileSync: FileSync
 }
@@ -699,7 +691,7 @@ export interface UnlockResult {
   wrongPasswords: number
 }
 
-/** Sign-in as steps, the engine's own (KmSignIn, VwSignInStep), as data. */
+/** Sign-in as steps, the engine's own (KmSignIn), as data. */
 export type SignInStep =
   | { step: 'done'; status: SyncStatus }
   /** A second step: the methods the browser can answer, the others named. */
@@ -707,27 +699,23 @@ export type SignInStep =
       step: 'second'
       methods: SecondMethod[]
       unsupported: string[]
-      /** Added by core: Vaultwarden's obscured address for the email code ("m***@example.com"). */
-      emailHint?: string
     }
   /** Kemlock Server: approve from another device, which shows these five words. */
   | { step: 'approval'; phrase: string[]; requestId: string }
   /** Kemlock Server: the account key opens with the master password (no trusted device). */
   | { step: 'masterPassword' }
-  /** Vaultwarden: the vault's Kemlock homes to join, with their storage and counts. */
-  | { step: 'homes'; homes: HomeView[] }
-  /** A WebDAV folder or a sealed home asks for the sync passphrase. */
+  /** A WebDAV folder asks for the sync passphrase. */
   | { step: 'passphrase' }
   /** The first sync is shown before it runs (spec). */
   | { step: 'firstSync'; adds: number; removes: number }
   /**
-   * Kemlock Server: the vault syncs with Vaultwarden on this server, or with WebDAV, so it moves into Kemlock Server before the old
+   * Kemlock Server: the vault syncs with WebDAV, so it moves into Kemlock Server before the old
    * store is let go (docs/plans/add-browser-account.md). The sign-in is held, sealed, until the person says; the move runs through
    * the account's `moveStart`.
    */
   | {
       step: 'move'
-      source: 'vaultwarden' | 'webdav'
+      source: 'webdav'
       /** What would move, by kind. */
       counts: Record<string, number>
       /** Attached files the vault's notes name: a browser keeps none, so the move waits for the phone. */
@@ -740,19 +728,9 @@ export type SignInStep =
 export type SecondMethod =
   | 'authenticator'
   | 'email'
-  | 'yubikey'
   | 'securityKey'
-  | 'duo'
-  | 'apiKey'
   /** Kemlock Server: the account's recovery code, which every account takes as its second step. */
   | 'recoveryCode'
-
-export interface HomeView {
-  id: string
-  name: string
-  storage: 'sealed' | 'plain'
-  items: number
-}
 
 export interface KemlockSignIn {
   server: string
@@ -763,12 +741,6 @@ export interface KemlockSignIn {
 export interface WebdavSignIn {
   folder: string
   username: string
-  password: string
-}
-
-export interface VaultwardenSignIn {
-  server: string
-  email: string
   password: string
 }
 
@@ -971,8 +943,7 @@ export interface CoreApi extends ToolsCoreApi {
   syncStatus(): Promise<SyncStatus | null>
   signInKemlock(input: KemlockSignIn): Promise<SignInStep>
   signInWebdav(input: WebdavSignIn): Promise<SignInStep>
-  signInVaultwarden(input: VaultwardenSignIn): Promise<SignInStep>
-  /** Answers the step the last sign-in returned (a code, a passphrase, a home id, `approve` to poll). */
+  /** Answers the step the last sign-in returned (a code, a passphrase, `approve` to poll). */
   answerStep(answer: StepAnswer): Promise<SignInStep>
   syncNow(): Promise<SyncStatus>
   /** The removal guard: go on with the run that would remove many. */
@@ -982,9 +953,7 @@ export interface CoreApi extends ToolsCoreApi {
   signOut(): Promise<void>
   // Added by setup
   /** Checks that the address answers as a supported server, before any password is asked. */
-  checkServer(place: 'kemlock' | 'vaultwarden', server: string): Promise<ServerCheck>
-  /** The connector page for the last sign-in's security-key step, or null. */
-  securityKeyChallenge(): Promise<SecurityKeyChallenge | null>
+  checkServer(server: string): Promise<ServerCheck>
   // End of added by setup
 
   settings(): Promise<Settings>
@@ -1090,11 +1059,8 @@ export interface CoreApi extends ToolsCoreApi {
 
 export type StepAnswer =
   | { step: 'second'; method: SecondMethod; code: string; remember: boolean }
-  /** A security key's assertion, from the setup tab on the server's own address. */
-  | { step: 'securityKey'; assertion: string; remember: boolean }
   | { step: 'approval'; requestId: string }
   | { step: 'masterPassword'; password: string }
-  | { step: 'homes'; homeId: string }
   | { step: 'passphrase'; passphrase: string }
   | { step: 'firstSync'; go: boolean }
   /** Kemlock Server: opens an account that signed in without opening, with two pieces of its Recovery Kit. */
@@ -1117,23 +1083,9 @@ export interface PopupView {
 }
 
 // Added by setup (begin): what the setup tab needs beyond the sign-in steps.
-/** What `checkServer` found: the address answers as the place's server, or the app's problem. */
+/** What `checkServer` found: the address answers as a Kemlock Server, or the app's problem. */
 export type ServerCheck = { ok: true } | { ok: false; problem: SyncProblem }
 
-/**
- * The security key's connector on the server's own address (design decision 13). Setup opens
- * `domain + path + ?data=<data>&parent=<setup page>&v=1&locale=<language>` in a tab, relays the
- * page's `webAuthnResult` and answers `{ step: 'securityKey', assertion }`. Vaultwarden: the web
- * vault's `/webauthn-fallback-connector.html`; Kemlock Server: `/kem/v1/webauthn`.
- */
-export interface SecurityKeyChallenge {
-  /** The server's own address (Vaultwarden's DOMAIN, the Kemlock server's address), no trailing slash. */
-  domain: string
-  /** The connector page's path on it. */
-  path: string
-  /** The challenge, encoded for the connector's `data` parameter. */
-  data: string
-}
 // Added by setup (end)
 
 /**
@@ -1282,7 +1234,6 @@ export interface PageApi extends ToolsPageApi {
   syncStatus(): Promise<SyncStatus | null>
   signInKemlock(args: KemlockSignIn): Promise<SignInStep>
   signInWebdav(args: WebdavSignIn): Promise<SignInStep>
-  signInVaultwarden(args: VaultwardenSignIn): Promise<SignInStep>
   answerStep(args: { answer: StepAnswer }): Promise<SignInStep>
   syncNow(): Promise<SyncStatus>
   confirmRemovals(): Promise<SyncStatus>
@@ -1328,15 +1279,10 @@ export interface PageApi extends ToolsPageApi {
 
   // Added by setup (begin)
   /**
-   * Before the master password: the address answers as a Vaultwarden at a supported version, or
-   * as a Kemlock Server (its /kem/v1/config). Sends nothing but the check; needs the access step.
+   * Before the master password: the address answers as a Kemlock Server (its /kem/v1/config).
+   * Sends nothing but the check; needs the access step.
    */
-  checkServer(args: { place: 'kemlock' | 'vaultwarden'; server: string }): Promise<ServerCheck>
-  /**
-   * The challenge of the last sign-in's security key step, or null when the server serves no
-   * connector page (the other methods and the API key are offered instead).
-   */
-  securityKeyChallenge(): Promise<SecurityKeyChallenge | null>
+  checkServer(args: { server: string }): Promise<ServerCheck>
   // Added by setup (end)
 
   // Added by sends (begin): the popup and the Sends tab. Copying a link or a received text goes through the background's clipboard.

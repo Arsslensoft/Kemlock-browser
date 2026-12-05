@@ -1,4 +1,4 @@
 {
   "extName": "Kemlock",
-  "extDescription": "Vos codes et identifiants Kemlock dans le navigateur, synchronisés avec Kemlock Server, un dossier WebDAV ou votre propre Vaultwarden."
+  "extDescription": "Vos codes et identifiants Kemlock dans le navigateur, synchronisés avec Kemlock Server ou un dossier WebDAV."
 }

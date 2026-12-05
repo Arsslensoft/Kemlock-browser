@@ -46,7 +46,7 @@
 ---
 
 The Kemlock browser extension fills one-time codes and logins from a Kemlock vault into
-websites. It syncs with your own Vaultwarden or WebDAV folder, as the
+websites. It syncs with your own Kemlock Server or WebDAV folder, as the
 [phone app](https://github.com/Arsslensoft/Kemlock) does.
 
 - 🔢 **One-time codes and logins** found on a page by the same rules as the Android app,
@@ -77,7 +77,7 @@ one (below). To load a build unzipped:
 1. A password for this browser, typed twice. It opens this browser's vault and nothing else, and
    nothing recovers it: if it is forgotten, remove Kemlock from the browser, set it up again and join
    sync, and every item comes back.
-2. Where your phone syncs: Kemlock Server, a Vaultwarden, or a WebDAV folder. The phone shows it under
+2. Where your phone syncs: Kemlock Server or a WebDAV folder. The phone shows it under
    Settings › Sync. Setup joins that one place and never makes a new one. Before the first sync it says
    what it will bring to the browser and what it will send.
 3. Access to all websites, which is optional. It is only for Kemlock's button in sign-in and code
@@ -134,7 +134,7 @@ the account does beyond syncing ([the plan](docs/plans/add-browser-account.md)):
   code, and opening an account with two pieces at sign-in.
 - The authenticator app and the mailed code as second steps. Security keys, YubiKeys and Duo are set up
   in the web vault.
-- Moving a vault off Vaultwarden or WebDAV into Kemlock Server, with the phone's steps and checks. It
+- Moving a vault off WebDAV into Kemlock Server, with the phone's steps and checks. It
   runs once, resumes where it stopped (the vault doesn't sync meanwhile, and the sync card says so), can be
   abandoned before its last step, and is refused when notes have attached files,
   which a browser doesn't keep.
@@ -166,7 +166,7 @@ Premium check.
 
 **What never leaves the browser.**
 
-- The browser password, and the Vaultwarden or Kemlock account's master password: derived into a key in
+- The browser password, and the Kemlock account's master password: derived into a key in
   the browser and never stored.
 - A code's secret: only the digits go to a page, and only after a click. A password goes only to the
   field you picked it for, on the site it belongs to, after the background checks the frame's address
@@ -243,10 +243,6 @@ KEMLOCK_SERVER_URL=https://kemlock.example KEMLOCK_SERVER_EMAIL=me@example.com \
 KEMLOCK_SERVER_PASSWORD='master password' npm run test:e2e -- kemlock-server
 # add KEMLOCK_SERVER_TOTP_SECRET=... for an account with an authenticator, and KEMLOCK_SERVER_SSO=1
 # for the SSO test, which needs the server to list the extension id (see above)
-
-# Vaultwarden (https, with a Kemlock home made by the app)
-VAULTWARDEN_URL=https://vault.example VAULTWARDEN_EMAIL=me@example.com \
-VAULTWARDEN_PASSWORD='master password' npm run test:e2e -- vaultwarden
 ```
 
 Firefox can't run them: [docs/firefox-checklist.md](docs/firefox-checklist.md) lists what is checked by

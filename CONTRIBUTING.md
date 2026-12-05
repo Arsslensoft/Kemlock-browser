@@ -34,7 +34,7 @@ shows:
 - **E2E**: the built extension in a real Chromium, over local fixture sites and an in-memory WebDAV
   server (`tests/e2e`): setup, the vault, sync, the popup and filling pages. `npm run build`, then
   `xvfb-run -a npm run test:e2e` (`npm run test:e2e` on your machine, where you watch it). The tests
-  that need a real Kemlock Server or Vaultwarden skip themselves.
+  that need a real Kemlock Server skip themselves.
 - **Title** (its own workflow, `title.yml`): the title is a Conventional Commit
   (`fix(popup): ...`), since it becomes the commit's subject when the pull request is squashed,
   and a `feat` or a `fix` becomes a line of the release's notes. Write it in plain words.

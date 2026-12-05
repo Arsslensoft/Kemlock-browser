@@ -48,7 +48,6 @@ import type {
   SignInStep,
   StagedAttachment,
   RemovalItem,
-  SecurityKeyChallenge,
   ServerCheck,
   SiteMatch,
   StepAnswer,
@@ -56,7 +55,6 @@ import type {
   SyncStatus,
   UnlockResult,
   VaultState,
-  VaultwardenSignIn,
   WebdavSignIn,
   WebsiteRuleView,
 } from '../../shared/api'
@@ -1298,7 +1296,6 @@ export class FakeCore implements CoreApi {
       ...(account === undefined ? {} : { account }),
       deviceName: 'Kemlock · Chrome',
       running: false,
-      ...(place === 'vaultwarden' ? { loginsNotSynced: true } : {}),
     }
     this.disk.sync = status
     this.step = null
@@ -1336,31 +1333,11 @@ export class FakeCore implements CoreApi {
     return { step: 'passphrase' }
   }
 
-  async signInVaultwarden(input: VaultwardenSignIn): Promise<SignInStep> {
-    this.log('signInVaultwarden')
-    this.need()
-    if (input.password === 'bad') return { step: 'error', problem: 'auth' }
-    this.step = { place: 'vaultwarden', server: input.server, account: input.email, at: 'homes' }
-    return {
-      step: 'homes',
-      homes: [{ id: 'home-1', name: 'Kemlock', storage: 'sealed', items: 9 }],
-    }
-  }
-
   async answerStep(answer: StepAnswer): Promise<SignInStep> {
     this.log('answerStep')
     const step = this.step
     if (step === null || step.at !== answer.step) return { step: 'error', problem: 'unsupported' }
     switch (answer.step) {
-      case 'homes':
-        step.at = 'firstSync'
-        return { step: 'firstSync', adds: 9, removes: 0 }
-      case 'firstSync':
-        if (!answer.go) {
-          this.step = null
-          return { step: 'error', problem: 'sessionEnded' }
-        }
-        return this.joined(step.place, step.server, step.account)
       case 'second':
         return answer.code === '000000'
           ? { step: 'error', problem: 'auth' }
@@ -1370,21 +1347,10 @@ export class FakeCore implements CoreApi {
     }
   }
 
-  async checkServer(place: 'kemlock' | 'vaultwarden', server: string): Promise<ServerCheck> {
+  async checkServer(server: string): Promise<ServerCheck> {
     this.log('checkServer')
-    void place
     if (server.startsWith('http://')) return { ok: false, problem: 'insecure' }
     return server.startsWith('https://') ? { ok: true } : { ok: false, problem: 'kemlockAddress' }
-  }
-
-  async securityKeyChallenge(): Promise<SecurityKeyChallenge | null> {
-    const step = this.step
-    if (step === null || step.at !== 'second') return null
-    return {
-      domain: step.server,
-      path: step.place === 'kemlock' ? '/kem/v1/webauthn' : '/webauthn-fallback-connector.html',
-      data: 'fake-challenge',
-    }
   }
 
   async account(request: AccountRequest): Promise<AccountResult> {

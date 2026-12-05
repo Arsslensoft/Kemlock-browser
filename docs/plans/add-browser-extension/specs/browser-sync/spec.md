@@ -3,21 +3,21 @@
 ## Purpose
 
 Joins the browser's vault to the sync the person's phone already uses,
-Vaultwarden or a WebDAV folder, so the browser holds the same items and
-keeps them current as another device, with no Kemlock server.
+Kemlock Server or a WebDAV folder, so the browser holds the same items and
+keeps them current as another device.
 
 ## ADDED Requirements
 
 ### Requirement: Setup joins the phone's sync place
 
 After the browser's password, setup SHALL ask where the phone syncs,
-Vaultwarden or a WebDAV folder, and join that one place. Setup SHALL say
+Kemlock Server or a WebDAV folder, and join that one place. Setup SHALL say
 that the phone shows it under Settings › Sync.
 
-#### Scenario: Choosing Vaultwarden
+#### Scenario: Choosing Kemlock Server
 
-- **WHEN** the person picks Vaultwarden
-- **THEN** setup goes on to "Sign in to Vaultwarden"
+- **WHEN** the person picks Kemlock Server
+- **THEN** setup goes on to "Sign in to Kemlock Server"
 
 #### Scenario: Choosing WebDAV
 
@@ -42,7 +42,7 @@ certificate the phone has pinned.
 
 #### Scenario: An http address
 
-- **WHEN** the person types `http://vault.example` as the server
+- **WHEN** the person types `http://kemlock.example` as the server
 - **THEN** setup refuses it and says only https is accepted
 
 #### Scenario: A self-signed server
@@ -50,26 +50,20 @@ certificate the phone has pinned.
 - **WHEN** the server's certificate isn't trusted by the computer
 - **THEN** setup stops with the certificate message, and nothing is stored
 
-### Requirement: The Vaultwarden server is checked first
+### Requirement: The Kemlock Server is checked first
 
 Before asking for the master password, the extension SHALL check that the
-address is a Vaultwarden at a version the app supports, and read the
-account's key derivation from the server.
+address answers as a Kemlock Server.
 
-#### Scenario: Not a Vaultwarden
+#### Scenario: Not a Kemlock Server
 
-- **WHEN** the address answers but isn't a Vaultwarden
+- **WHEN** the address answers but isn't a Kemlock Server
 - **THEN** setup says so and doesn't ask for the master password
-
-#### Scenario: An old Vaultwarden
-
-- **WHEN** the server is older than the oldest version the app supports
-- **THEN** setup names that version and stops
 
 ### Requirement: The master password is never kept
 
 The extension SHALL derive the account's key from the master password in the
-browser, PBKDF2 or Argon2id as the server says, and SHALL keep only the
+browser, as the server says, and SHALL keep only the
 session and the account key, sealed in the browser's vault, never the
 master password.
 
@@ -85,47 +79,35 @@ master password.
 
 ### Requirement: Every second step the app offers
 
-When Vaultwarden asks for a second step, setup SHALL offer the account's
-methods among an authenticator code, an email code (sending the email), a
-YubiKey OTP and a security key, and SHALL offer the personal API key when
-none of them can be used, Duo among them.
+When Kemlock Server asks for a second step, setup SHALL offer the account's
+methods among an authenticator code, an email code (sending the email) and a
+security key.
 
 #### Scenario: An authenticator code
 
 - **WHEN** the account has an authenticator and the person types its code
-- **THEN** sign-in succeeds and setup goes on to the Kemlock home
+- **THEN** sign-in succeeds and setup goes on to the first sync
 
 #### Scenario: An email code
 
 - **WHEN** the person picks Email
-- **THEN** Vaultwarden sends the code, setup names the obscured address, and offers to send it again
-
-#### Scenario: Duo only
-
-- **WHEN** the account's only second step is Duo
-- **THEN** setup says it can't be done in the browser and offers to sign in with the personal API key
+- **THEN** the server sends the code, and setup offers to send it again
 
 ### Requirement: A security key answers on the server's own address
 
 For a security key, the extension SHALL have the browser ask the key on a
-page of the server's own address, the origin Vaultwarden checks, and SHALL
-send the key's answer as the second step. When the server can't serve that
-page, setup SHALL offer the other methods and the API key.
+page of the server's own address, the origin the server checks, and SHALL
+send the key's answer as the second step.
 
 #### Scenario: Touching the key
 
-- **WHEN** the person picks Security key and touches a registered key in the tab the browser opens on the server's address
-- **THEN** the tab closes and sign-in succeeds
-
-#### Scenario: A server reached at another name
-
-- **WHEN** the server's own address differs from the one typed
-- **THEN** setup names the address to use before any key is asked
+- **WHEN** the person picks Security key and touches a registered key in the page the browser opens on the server's address
+- **THEN** the page closes and sign-in succeeds
 
 ### Requirement: The browser can be remembered
 
 Setup SHALL offer "Remember this browser", on by default, which keeps
-Vaultwarden's remember token so the next sign-in skips the second step.
+the server's remember token so the next sign-in skips the second step.
 
 #### Scenario: Signing in again
 
@@ -134,41 +116,14 @@ Vaultwarden's remember token so the next sign-in skips the second step.
 
 ### Requirement: The browser shows up as its own device
 
-The extension SHALL sign in to Vaultwarden as a browser extension named
+The extension SHALL sign in to Kemlock Server as a browser extension named
 "Kemlock · " followed by the browser's name, with a device id made once, so
 it appears once in the account's device list.
 
 #### Scenario: The device list
 
-- **WHEN** the person opens their Vaultwarden account's devices after setup in Chrome
+- **WHEN** the person opens their account's devices after setup in Chrome
 - **THEN** one device named "Kemlock · Chrome" is listed
-
-### Requirement: Joining the vault's Kemlock home
-
-Setup SHALL list the account's Kemlock homes with each one's storage and
-item count, join the one picked and SHALL NOT make a new home. A sealed home
-SHALL need its sealing passphrase, checked against the home before anything
-syncs.
-
-#### Scenario: A sealed home
-
-- **WHEN** the person picks the home "Kemlock, sealed, 22 items" and types its passphrase
-- **THEN** setup goes on to the first sync
-
-#### Scenario: A wrong passphrase
-
-- **WHEN** the passphrase doesn't open the home's seal
-- **THEN** setup says so and nothing is stored
-
-#### Scenario: No home yet
-
-- **WHEN** the account holds no Kemlock home
-- **THEN** setup says to turn on Vaultwarden sync in Kemlock on the phone first
-
-#### Scenario: A plain home
-
-- **WHEN** the person picks a plain home
-- **THEN** setup says that anyone who gets into the account has both factors, and asks for no passphrase
 
 ### Requirement: Joining a WebDAV folder
 
@@ -202,7 +157,7 @@ that sync needs it.
 #### Scenario: Access before the server check
 
 - **WHEN** the person types `https://vault.riverstudio.co` and continues
-- **THEN** the browser asks for access to that address before setup checks that it is a Vaultwarden
+- **THEN** the browser asks for access to that address before setup checks that it is a Kemlock Server
 
 ### Requirement: The first sync is shown before it runs
 
@@ -210,17 +165,17 @@ Before the first sync, setup SHALL say what it will bring to the browser and
 what it will send, counting codes, logins, backup-code lists and the items
 kept but not shown.
 
-#### Scenario: Joining Vaultwarden from an empty browser
+#### Scenario: Joining from an empty browser
 
-- **WHEN** the home holds 9 codes, 2 backup-code lists and 4 keys, notes and passkeys
-- **THEN** setup says those come to the browser, that logins aren't synced with Vaultwarden yet, and that nothing is sent
+- **WHEN** the sync holds 9 codes, 2 backup-code lists and 4 keys, notes and passkeys
+- **THEN** setup says those come to the browser, and that nothing is sent
 
 ### Requirement: Syncing as the app syncs
 
 The extension SHALL merge as the app does: by item id, the newest change
 winning, deletions kept as tombstones, HOTP counters never going back, each
-Vaultwarden write checked against the item's revision, and the run started
-over after a conflict.
+write checked against the item's revision, and the run started over after a
+conflict.
 
 #### Scenario: A code added on the phone
 
@@ -264,21 +219,13 @@ delete one on the server.
 - **WHEN** a note with an attached file is synced through the browser
 - **THEN** the file stays on the server and still opens on the phone
 
-### Requirement: Logins travel through WebDAV only
+### Requirement: Logins sync
 
-Logins SHALL sync through WebDAV in the format of `add-passwords`. While the
-browser syncs with Vaultwarden, logins SHALL stay in the browser, and the
-popup's Logins list, the settings and setup SHALL say they aren't synced
-with Vaultwarden yet.
+Logins SHALL sync in the format of `add-passwords`.
 
-#### Scenario: A login saved with Vaultwarden sync
+#### Scenario: A login saved with sync
 
-- **WHEN** the browser syncs with Vaultwarden and saves a new login
-- **THEN** no cipher is written for it, and the Logins list says logins stay in this browser
-
-#### Scenario: A login saved with WebDAV sync
-
-- **WHEN** the browser syncs with WebDAV and saves a new login
+- **WHEN** the browser syncs and saves a new login
 - **THEN** the login reaches the phone at the next sync of both
 
 ### Requirement: No password is lost in a sync
@@ -307,33 +254,26 @@ shows what would go, and offer to review it.
 ### Requirement: Sync problems stop sync and say why
 
 Sync SHALL stop, change nothing in the browser and show the app's message
-when the session ended, the home's storage changed on another device, the
-home is gone, the removal guard stopped a run, or the account's encryption
-isn't supported. Everything in the browser SHALL keep working meanwhile.
+when the session ended, the removal guard stopped a run, or the server
+handed back an older copy of the vault. Everything in the browser SHALL keep working meanwhile.
 
 #### Scenario: The session ended
 
-- **WHEN** Vaultwarden refuses to renew the session
-- **THEN** the popup says "Sign in to Vaultwarden again", the toolbar icon shows a warning dot, and codes and logins still fill
-
-#### Scenario: Storage changed on another device
-
-- **WHEN** the phone switched the home from sealed to plain
-- **THEN** the browser stops before reading any item and offers to follow
+- **WHEN** Kemlock Server ends the session
+- **THEN** the popup says "Sign in again", the toolbar icon shows a warning dot, and codes and logins still fill
 
 #### Scenario: Offline
 
 - **WHEN** the computer is offline
 - **THEN** the popup says when it last synced, and changes wait for the next sync
 
-### Requirement: Changing storage and signing out
+### Requirement: Signing out
 
-Settings SHALL show the server, account, storage, home, last sync and
-device, and SHALL offer Sync now, Change storage, with the app's
-acknowledgement and warnings, and Sign out, which forgets the session and
-settings in the browser and never removes the home or its items.
+Settings SHALL show the server, account, last sync and device, and SHALL
+offer Sync now and Sign out, which forgets the session and settings in the
+browser and never removes the vault's items on the server.
 
 #### Scenario: Signing out
 
-- **WHEN** the person signs out of Vaultwarden in the browser's settings
-- **THEN** sync stops, the browser keeps its items, and the home and its items on the server are untouched
+- **WHEN** the person signs out of Kemlock Server in the browser's settings
+- **THEN** sync stops, the browser keeps its items, and its items on the server are untouched

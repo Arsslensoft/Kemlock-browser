@@ -229,22 +229,12 @@ const settingsPatch = rec(
 const stepAnswer = fc.oneof(
   rec({
     step: fc.constant('second'),
-    method: fc.constantFrom(
-      'authenticator',
-      'email',
-      'yubikey',
-      'securityKey',
-      'duo',
-      'apiKey',
-      'recoveryCode',
-    ),
+    method: fc.constantFrom('authenticator', 'email', 'securityKey', 'recoveryCode'),
     code: free,
     remember: fc.boolean(),
   }),
-  rec({ step: fc.constant('securityKey'), assertion: free, remember: fc.boolean() }),
   rec({ step: fc.constant('approval'), requestId: short(1) }),
   rec({ step: fc.constant('masterPassword'), password: free }),
-  rec({ step: fc.constant('homes'), homeId: short(1) }),
   rec({ step: fc.constant('passphrase'), passphrase: free }),
   rec({ step: fc.constant('firstSync'), go: fc.boolean() }),
   rec({ step: fc.constant('recoveryKit'), pieces: fc.array(short(1), { maxLength: 3 }) }),
@@ -353,10 +343,8 @@ const pageArgs: Record<string, Spec> = {
   signInKemlockSso: rec({ server: address }, { email: short() }),
   signInKemlockPasskey: rec({ server: address }, { email: short() }),
   signInWebdav: rec({ folder: address, username: free, password: free }),
-  signInVaultwarden: rec({ server: address, email: short(1), password: free }),
   answerStep: rec({ answer: stepAnswer }),
-  checkServer: rec({ place: fc.constantFrom('kemlock', 'vaultwarden'), server: address }),
-  securityKeyChallenge: rec({}),
+  checkServer: rec({ server: address }),
   syncNow: rec({}),
   confirmRemovals: rec({}),
   keepRemovals: rec({}),
@@ -701,7 +689,7 @@ describe('parsePageMessage', () => {
         short(1),
         (scheme, rest) => {
           const server = `${scheme}://${rest}`
-          expect(parsePageMessage({ kind: 'checkServer', place: 'kemlock', server })).toBeNull()
+          expect(parsePageMessage({ kind: 'checkServer', server })).toBeNull()
           expect(
             parsePageMessage({ kind: 'signInKemlock', server, email: 'a@b.c', password: 'p' }),
           ).toBeNull()

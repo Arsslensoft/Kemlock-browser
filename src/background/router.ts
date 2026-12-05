@@ -47,19 +47,6 @@ async function run<M extends { kind: string }, S>(
 }
 
 /**
- * Messages that go from one extension page to another and are not the background's: the setup tab's
- * relay of a security key's answer, which setup listens for itself. The background neither answers
- * nor counts them as refused.
- */
-const forOtherPages: ReadonlySet<unknown> = new Set(['securityKeyResult'])
-
-export function isForOtherPages(raw: unknown): boolean {
-  return (
-    typeof raw === 'object' && raw !== null && forOtherPages.has((raw as { kind?: unknown }).kind)
-  )
-}
-
-/**
  * Answers one message. A content script gets answers for its own frame
  * only, and may not send what only the extension's pages may.
  */

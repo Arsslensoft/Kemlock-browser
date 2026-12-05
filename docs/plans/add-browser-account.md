@@ -2,7 +2,7 @@
 
 The extension makes a Kemlock Server account, approves the account's other devices, lists and signs
 them out, holds emergency access and the Recovery Kit, sets up the account's second steps, and moves a
-vault off Vaultwarden or WebDAV, with the phone's checks. Everything runs in the background's Dart core
+vault off WebDAV, with the phone's checks. Everything runs in the background's Dart core
 over the same engine the phone and the web vault use, so a secret never leaves it.
 
 This plan changes `add-kemlock-server-sync` (`docs/plans/add-kemlock-server-sync.md`), whose "Not in
@@ -13,7 +13,7 @@ this plan" left these out. Where the two disagree, this one wins.
 The owner asked on 24 November 2026 for browser parity: the extension should do what the account's
 other clients do, so that a person with only a computer at hand is not stuck. Today a new browser
 device waits on a phone to approve it, and a person who lost the phone has no way back from here; an
-account is made only in the web vault or the app, and a vault on Vaultwarden or WebDAV moves only from
+account is made only in the web vault or the app, and a vault on WebDAV moves only from
 the phone.
 
 ## What changes
@@ -44,8 +44,7 @@ the phone.
   page shows it behind the fresh proof.
 - **Second steps.** The account page lists the methods the account has, turns the authenticator app
   on (secret and `otpauth://` link, confirmed by a code) and the email code on and off.
-- **Moving a vault.** Signing in to Kemlock Server from a vault that syncs with Vaultwarden on that
-  server, or with WebDAV, does not replace the old store: setup shows what moves and what stays, then
+- **Moving a vault.** Signing in to Kemlock Server from a vault that syncs with WebDAV does not replace the old store: setup shows what moves and what stays, then
   runs the app's move (`km_move.dart`: the old store's last run, the copy that creates only what is
   absent, the check that reads everything back, and the old store). It runs once (a finished record
   stops it), resumes where it stopped (the status says `moveUnfinished` meanwhile, and an alarm goes on with it after a restart),
@@ -68,8 +67,8 @@ Not in this plan:
   (design 13 of `add-browser-extension`); the web vault makes them.
 - **Moving files.** The browser keeps no attached files, so a vault whose notes have them is not
   moved from here: the phone moves it (`km_files.dart` needs the files on the device).
-- **Going back to Vaultwarden** after a sealed home is closed, and keeping a plain home's Bitwarden
-  copy in sync: the browser syncs one place, so after a move it syncs Kemlock Server only.
+- **Going back to WebDAV** after a move: the browser syncs one place, so after a move it syncs Kemlock
+  Server only.
 - **Spaces, Sends, and a second account in one vault.**
 
 ## Decisions

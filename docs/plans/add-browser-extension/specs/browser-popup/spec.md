@@ -259,7 +259,7 @@ saved login holds it, and SHALL NOT be synced.
 #### Scenario: Not synced
 
 - **WHEN** the browser syncs after generating a password
-- **THEN** nothing about the generated password is written to the sync file or to Vaultwarden
+- **THEN** nothing about the generated password is written to the sync file or to the server
 
 ### Requirement: Nothing in the extension asks for Premium
 

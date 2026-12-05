@@ -2,7 +2,7 @@
 // opening a Send from its link as a recipient, all through Kemlock-core's own `SendsService` and `SendsRecipient`, which the app's
 // Sends use too. Nothing here is a format: the core seals, wraps and proves, and this turns what it gives into JSON for the pages.
 //
-// - Sends live on Kemlock Server only. Any other place (a WebDAV folder, Vaultwarden) or none answers `available: false`, naming it,
+// - Sends live on Kemlock Server only. Any other place (a WebDAV folder) or none answers `available: false`, naming it,
 //   and the pages say so where Sends would be. Opening a link needs no place at all.
 // - A link, the key in it and the password never leave the core except as the link the background copies through the clipboard
 //   (`sendsLink`). A file's bytes cross in chunks, since a message is JSON: the page stages a file to make a Send in pieces, and reads
@@ -229,28 +229,13 @@ class SendsApi {
     };
   }
 
-  Map<String, Object?> _foreignView(ForeignSend foreign) {
-    final send = foreign.send;
-    return {
-      'id': send.id,
-      'kind': send.kind,
-      'status': _statusName(foreign.status),
-      'accessCount': send.accessCount,
-      'maxAccess': ?send.maxAccess,
-      'deletionAt': send.deletionAt.millisecondsSinceEpoch,
-      'expiresAt': ?send.expiresAt?.millisecondsSinceEpoch,
-      'disabled': send.disabled,
-    };
-  }
-
   Future<Object?> _list() async {
     final place = _sync.kemlockPlace;
     if (place == null) return {'available': false, 'place': _sync.syncPlace};
-    final listing = await _service().listing();
+    final owned = await _service().list();
     return {
       'available': true,
-      'sends': [for (final owned in listing.owned) _viewOf(owned)],
-      'foreign': [for (final foreign in listing.foreign) _foreignView(foreign)],
+      'sends': [for (final send in owned) _viewOf(send)],
     };
   }
 
@@ -408,7 +393,6 @@ class SendsApi {
   Future<Object?> _open(String text, String? password) async {
     final parsed = SendLink.parse(text.trim());
     if (parsed == null) throw const _Refused('badLink');
-    if (parsed is! SendLink) throw const _Refused('bitwarden');
     final recipient = SendsRecipient(clientFor: _vault.platform.clientFor);
     final ReceivedSend received;
     try {
@@ -516,7 +500,7 @@ class _Open {
   }
 }
 
-/// The vault syncs with no Kemlock Server: [place] is where it syncs instead (`webdav`, `vaultwarden`), or null for nowhere.
+/// The vault syncs with no Kemlock Server: [place] is where it syncs instead (`webdav`), or null for nowhere.
 class _NoSync implements Exception {
   const _NoSync(this.place);
 

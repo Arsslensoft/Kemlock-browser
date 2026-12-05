@@ -28,8 +28,7 @@ someone a password or a file by a link that ends has to take the phone out.
   is**: it should drop its copies and import the core's later (see "Not in this plan").
 - **A Sends list in the popup**, from a card on Home: each Send's name, kind (text or file),
   status (active, expired, used up, off, waiting for its file), opens used of the limit, and when
-  it is deleted. A Send made in a Bitwarden app is listed apart and can be deleted, never opened,
-  edited or shared, as in the app. A Send whose name doesn't open here is listed with Delete only.
+  it is deleted. A Send whose name doesn't open here is listed with Delete only.
 - **A Send's page in the popup**: its state and notes, its text (hidden until asked), Copy link,
   the on and off switch, Edit and Delete. Copying goes through the background's clipboard, which
   clears itself (`src/background/clipboard.ts`): the core rebuilds the link from the Send's
@@ -50,14 +49,13 @@ someone a password or a file by a link that ends has to take the phone out.
   (Save, which fetches it, counts an open and hands the browser a download). A password is asked
   only when the server says so; the Argon2id proof is made in the core and only it is sent. The
   vault must be unlocked, as the app's vault must be open; no Kemlock Server sync is needed.
-  A Bitwarden Send's link is refused with an offer to open it in a browser tab.
 - **Access to the link's server** is asked from the click that opens it
   (`permissions.request` for `https://<host>/*`), since a link may name any server; the sync
   server's access was asked at setup.
 - **Where Sends can't be**, the popup and the tab say so: "Sends need Kemlock Server sync" for a
-  vault that syncs with a WebDAV folder or Vaultwarden (named) or with nothing, with a button to
+  vault that syncs with a WebDAV folder (named) or with nothing, with a button to
   the setup tab. Opening a Send someone gave you still works. The app supports Sends on Kemlock
-  Server only, so Vaultwarden has none here either.
+  Server only.
 - **The server's own words** (a space policy's reason, the biggest file, the wait after too many
   tries, "home server offline since …", "session ended") reach the page, as text, with the app's
   wording and its French.
@@ -80,8 +78,6 @@ someone a password or a file by a link that ends has to take the phone out.
 - **Streaming a file.** A file is held whole in the core (up to 50 MiB, plus its sealed copy)
   while it is made or opened, and dropped, zeroed, when the Send is made, the page goes, or the
   vault locks. Bytes reach no disk until the person's browser saves the download.
-- **A Bitwarden app's Sends opened, edited or shared.** The server keeps them in another format
-  ("a client never mixes the two").
 - **Offline mode.** The extension has none; a Send request that can't reach the server says so.
 
 ## Design

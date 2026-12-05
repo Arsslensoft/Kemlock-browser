@@ -20,16 +20,5 @@ void main() {
       final view = kmSecondStepView(KmSecondStep.of(const []));
       expect(view['methods'], ['recoveryCode']);
     });
-
-    test('an enrolment offers the authenticator code and the recovery code only', () {
-      final view = kmSecondStepView(KmSecondStep.of(['totp', 'email', 'webauthn']), enrolling: true);
-      expect(view['methods'], ['authenticator', 'recoveryCode']);
-      expect(view['unsupported'], containsAll(['email', 'webauthn']));
-    });
-
-    test('an enrolment with no authenticator still offers the recovery code', () {
-      final view = kmSecondStepView(KmSecondStep.of(['recovery']), enrolling: true);
-      expect(view['methods'], ['recoveryCode']);
-    });
   });
 }

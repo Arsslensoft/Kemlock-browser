@@ -75,7 +75,7 @@ of it, and the extension leaned on four things Safari lacks:
   - The locked screen: the app says whether the session's screen is locked, asked at each beat of
     the auto-lock (the alarm each minute), so the vault locks within a minute of it, as Chrome
     and Firefox lock at once from `idle`.
-- **The core knows Safari.** `Browser.safari` in the core (Bitwarden's device type for a Safari
+- **The core knows Safari.** `Browser.safari` in the core (the device type for a Safari
   extension, 20), found from the user agent and given by the build, so the account's device list
   says "Kemlock · Safari".
 - **An Xcode wrapper.** `tool/safari/convert.sh` runs `xcrun safari-web-extension-converter` on

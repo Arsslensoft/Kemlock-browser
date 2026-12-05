@@ -3,12 +3,10 @@
 // them for its own entries. This holds the sign-in steps as data, the settings and state the app keeps (same keys, sealed in the
 // vault), and a run: read the scope, merge, take what changed, write down what was held.
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' show max;
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
-import 'package:kemlock_core/core/ids.dart';
 import 'package:kemlock_core/crypto/account/bundle.dart' show KeyBundle;
 import 'package:kemlock_core/crypto/account/encoding.dart';
 import 'package:kemlock_core/crypto/account/keys.dart';
@@ -48,11 +46,6 @@ import 'package:kemlock_core/features/sync/sync.dart';
 import 'package:kemlock_core/features/sync/sync_crypto.dart';
 import 'package:kemlock_core/features/sync/sync_merge.dart';
 import 'package:kemlock_core/features/sync/sync_personal.dart';
-import 'package:kemlock_core/features/sync/vaultwarden/vw_api.dart';
-import 'package:kemlock_core/features/sync/vaultwarden/vw_backend.dart';
-import 'package:kemlock_core/features/sync/vaultwarden/vw_models.dart';
-import 'package:kemlock_core/features/sync/vaultwarden/vw_sync.dart';
-import 'package:kemlock_core/features/sync/vaultwarden/vw_webauthn.dart';
 import 'package:kemlock_core/features/sync/webdav.dart';
 import 'package:kemlock_core/vault/vault_store.dart';
 
@@ -69,9 +62,9 @@ import 'vault_service.dart';
 part 'account/sync_account.dart';
 
 /// Why [address] can't be signed in to before anything is sent, or null when it is an https address: the sync problem's name
-/// (`insecure` for http, [other] for anything else that isn't a URL with a host). The engines check again; this keeps a
-/// password from reaching a client at all.
-String? addressProblem(Object? address, {String other = 'address'}) {
+/// (`insecure` for http, [other] for anything else that isn't a URL with a host: `kemlockAddress` for a Kemlock Server's address).
+/// The engines check again; this keeps a password from reaching a client at all.
+String? addressProblem(Object? address, {String other = 'kemlockAddress'}) {
   if (address is! String) return other;
   final url = Uri.tryParse(address.trim());
   if (url == null || !url.hasScheme) return other;
@@ -84,6 +77,10 @@ Map<String, Object?> _refused(String problem) => {'step': 'error', 'problem': pr
 /// Where the vault's sync settings and state are kept, as the app keeps them: sealed in the vault.
 const keySyncSettings = 'backmycodes_sync';
 const keySyncState = 'backmycodes_sync_state';
+
+/// What an earlier version stored for a sync place that is gone, sealed in the vault.
+const _removedPlaceSession = 'backmycodes_vaultwarden';
+const _removedPlaceCache = 'backmycodes_vaultwarden_cache';
 
 /// The tag of the vault's device key. Keys are tagged by vault, as the phone does.
 String deviceKeyTag(String vaultId) => 'dpop.$vaultId';
@@ -234,27 +231,6 @@ class _PendingDav extends _Pending {
   void close() {}
 }
 
-class _PendingVw extends _Pending {
-  _PendingVw({required this.setup, required this.client, required this.password, required this.deviceId});
-
-  final VwAccountSetup setup;
-  final http.Client client;
-  String? password;
-  final String deviceId;
-
-  VwSignInNeedsStep? second;
-  VwConnection? connection;
-  VwVaultInfo? found;
-  VwHomeInfo? home;
-  VaultwardenTarget? target;
-
-  @override
-  void close() {
-    password = null;
-    client.close();
-  }
-}
-
 /// Sync for the open vault.
 class SyncService implements SpacesHost {
   SyncService(this._vault);
@@ -271,11 +247,8 @@ class SyncService implements SpacesHost {
   RemovalChoice? _removalChoice;
   _Pending? _pending;
 
-  /// The name of the Vaultwarden home joined in this session (the settings keep only its id).
-  String? _homeName;
   final Map<String, KmDpop> _dpops = {};
   KmHost? _kemlock;
-  VaultwardenBackend? _vaultwarden;
 
   /// The vault's shared spaces, which run as scopes after the vault's own (docs/plans/add-spaces.md).
   late final SpacesService spaces = SpacesService(_vault, this);
@@ -293,6 +266,9 @@ class SyncService implements SpacesHost {
   Future<void> Function()? afterMerge;
   void Function()? afterRun;
 
+  /// What the popup says once about the place the vault synced with before (`syncRemoved`), until the vault locks or a place is set up.
+  String? notice;
+
   /// Whether a run of this loop merged what it read.
   var _merged = false;
 
@@ -304,19 +280,8 @@ class SyncService implements SpacesHost {
   DateTime Function() get _clock => _vault.platform.clock;
   VaultStore get _store => _vault.vault;
 
-  VwClientInfo get _vwInfo => VwClientInfo(
-    deviceType: _vault.platform.browser.deviceType,
-    deviceName: _vault.platform.browser.deviceName,
-    clientVersion: _vault.platform.version,
-    clientId: 'browser',
-  );
-
-  KmDeviceInfo _deviceInfo({String? bitwardenDeviceId}) => KmDeviceInfo(
-    name: _vault.platform.browser.deviceName,
-    kind: 'kemlock-browser',
-    deviceType: _vault.platform.browser.deviceType,
-    bitwardenDeviceId: bitwardenDeviceId,
-  );
+  KmDeviceInfo _deviceInfo() =>
+      KmDeviceInfo(name: _vault.platform.browser.deviceName, kind: 'kemlock-browser', deviceType: _vault.platform.browser.deviceType);
 
   // ─── Loading ────────────────────────────────────────────────────────
 
@@ -332,6 +297,8 @@ class SyncService implements SpacesHost {
           if (value is Map<String, Object?>) key: ScopeState.fromJson(value),
     };
     _status.clear();
+    // A Vaultwarden the vault synced with before is let go once: the browser has nothing to do with it
+    if (_settings.vaultwarden != null) await _forgetRemovedPlace();
     // Whether a move that stopped is waiting, which the status says (it can't read the record itself)
     try {
       _accountState.moveUnfinished = kmMoveUnfinished(await KmMoveStore(SealedValues(_store, session)).load());
@@ -341,9 +308,21 @@ class SyncService implements SpacesHost {
     _loaded = true;
   }
 
+  /// Drops what an earlier version kept of a sync place this one doesn't have: its settings, the scope's state, its session and
+  /// its cache. Said to the person once, by [notice].
+  Future<void> _forgetRemovedPlace() async {
+    _store.removeEncryptedValue(_removedPlaceSession);
+    _store.removeEncryptedValue(_removedPlaceCache);
+    _states.remove(vaultwardenScope);
+    await _saveStates();
+    await _saveSettings(_settings.copyWith(vaultwarden: null));
+    notice = 'syncRemoved';
+  }
+
   /// Forgets everything when the vault locks: a sign-in under way is dropped, and so are the hosts.
   void unload() {
     _loaded = false;
+    notice = null;
     _settings = const SyncSettings();
     _states = {};
     _status.clear();
@@ -353,7 +332,6 @@ class SyncService implements SpacesHost {
     _accountState.reset();
     _kemlock?.dispose();
     _kemlock = null;
-    _vaultwarden = null;
     _dpops.clear();
     pendingFiles.clear();
     spaces.unload();
@@ -396,13 +374,6 @@ class SyncService implements SpacesHost {
         account: kemlock.email,
         device: _vault.platform.browser.deviceName,
       ),
-      SyncSettings(:final vaultwarden?) => (
-        place: 'vaultwarden',
-        scope: vaultwardenScope,
-        server: vaultwarden.server,
-        account: vaultwarden.email,
-        device: _vault.platform.browser.deviceName,
-      ),
       SyncSettings(:final personal?) => (
         place: 'webdav',
         scope: personalScope,
@@ -435,11 +406,6 @@ class SyncService implements SpacesHost {
               for (final item in status!.items) {'name': item.name, 'kind': item.kind},
             ]
           : null),
-      if (place == 'vaultwarden') ...{
-        'loginsNotSynced': true,
-        'storage': _settings.vaultwarden!.mode == VaultwardenMode.sealed ? 'sealed' : 'plain',
-        'home': _homeName ?? _settings.vaultwarden!.home,
-      },
     };
   }
 
@@ -458,13 +424,6 @@ class SyncService implements SpacesHost {
       case KmSignInError(:final issue, :final detail):
         problem = issue == KmSignInIssue.wrongPassword ? 'auth' : issue.name;
         message = detail;
-      case VwPassphraseError():
-        // A sealed home's passphrase that doesn't open it, as a sync file's key that doesn't
-        problem = SyncProblem.key.name;
-        message = 'passphrase';
-      case VwError(problem: VwProblem.code):
-        problem = SyncProblem.auth.name;
-        message = 'code';
       case CoreFailure():
         throw failure;
       default:
@@ -505,30 +464,25 @@ class SyncService implements SpacesHost {
             'firstSync' => _firstSyncDav(pending, go: answer['go'] == true),
             _ => throw _noStep,
           };
-        case _PendingVw():
-          return _answerVaultwarden(pending, answer);
       }
     }, keep: true);
   }
 
   // ─── Kemlock Server ─────────────────────────────────────────────────
 
-  Future<_PendingKemlock> _startKemlock(String address, String email, {String? bitwardenDeviceId}) async {
+  Future<_PendingKemlock> _startKemlock(String address, String email) async {
     _dropPending();
     final server = kmServerUrl(address);
     final tag = deviceKeyTag(_vault.registry.active);
     final key = await _vault.platform.deviceKeys.create(tag);
     final proofs = _dpops[tag] = KmDpop(key, clock: _clock);
     final client = _vault.platform.clientFor(null);
-    final values = SealedValues(_store, _vault.requireSession());
     final signIn = KmSignIn(
       api: KmApi(client, proofs: proofs, clock: _clock),
       server: server,
-      device: _deviceInfo(bitwardenDeviceId: bitwardenDeviceId),
+      device: _deviceInfo(),
       opaque: OpaqueKmOpaque(),
       deviceKey: {'protection': DeviceKeyProtection.browser, 'tag': tag},
-      opaqueSeen: await kmOpaqueSeen(values),
-      rememberOpaque: () => kmRememberOpaque(values),
       clock: _clock,
     );
     final pending = _PendingKemlock(signIn: signIn, client: client, server: server, email: email.trim(), tag: tag);
@@ -591,7 +545,7 @@ class SyncService implements SpacesHost {
     switch (step) {
       case KmSecondStep():
         pending.second = step;
-        return _secondStepOfKemlock(step, enrolling: pending.signIn.enrolling);
+        return _secondStepOfKemlock(step);
       case KmSignedIn():
         pending.signed = step;
         var account = step.account;
@@ -610,9 +564,7 @@ class SyncService implements SpacesHost {
     }
   }
 
-  Map<String, Object?> _secondStepOfKemlock(KmSecondStep step, {bool enrolling = false}) => kmSecondStepView(step, enrolling: enrolling);
-
-  static const _enrolMethods = kmEnrolMethods;
+  Map<String, Object?> _secondStepOfKemlock(KmSecondStep step) => kmSecondStepView(step);
 
   static const _secondMethods = kmSecondMethods;
 
@@ -654,15 +606,11 @@ class SyncService implements SpacesHost {
         final method = _secondMethods.entries.where((entry) => entry.value == answer['method']).firstOrNull?.key;
         if (method == null) throw const CoreFailure(CoreFailure.invalid, 'a second step the server does not offer here');
         final code = (answer['code'] as String? ?? '').trim();
-        // A Compatible account's enrolment takes an authenticator code or the recovery code, and nothing else
-        if (pending.signIn.enrolling && !_enrolMethods.contains(method)) {
-          throw const CoreFailure(CoreFailure.invalid, 'this sign-in is answered by an authenticator code or the recovery code only');
-        }
         if (method == 'webauthn') return _answerSecurityKey(pending);
         if (method == 'email' && code.isEmpty) {
           // Asking for the code: the server mails it, and the step is the same
           await pending.signIn.sendEmailCode();
-          return _secondStepOfKemlock(pending.second!, enrolling: pending.signIn.enrolling);
+          return _secondStepOfKemlock(pending.second!);
         }
         return _afterKemlock(pending, await pending.signIn.secondStep(method, code));
       case 'recoveryKit':
@@ -753,19 +701,19 @@ class SyncService implements SpacesHost {
     );
     pending.close();
     _pending = null;
-    // A vault that syncs with Vaultwarden on this server, or with WebDAV, moves into Kemlock Server before the old store is let go
+    // A vault that syncs with WebDAV moves into Kemlock Server before the old store is let go
     final move = await _holdForMove(this, target);
     if (move != null) return move;
     await _forgetScope(kemlockScope);
-    await _replacePlaces(_settings.copyWith(personal: null, vaultwarden: null, kemlock: target));
+    await _replacePlaces(_settings.copyWith(personal: null, kemlock: target));
     return _done();
   }
 
   /// Saves [next] as the one place the browser syncs with: the other places it had are left, and the sessions with them.
   Future<void> _replacePlaces(SyncSettings next) async {
+    notice = null;
     _kemlock?.dispose();
     _kemlock = null;
-    _vaultwarden = null;
     await _saveSettings(next);
   }
 
@@ -820,119 +768,18 @@ class SyncService implements SpacesHost {
     pending.close();
     _pending = null;
     await _forgetScope(personalScope);
-    await _replacePlaces(_settings.copyWith(personal: target, vaultwarden: null, kemlock: null));
+    await _replacePlaces(_settings.copyWith(personal: target, kemlock: null));
     return _done();
   }
 
-  // ─── Vaultwarden ────────────────────────────────────────────────────
-
-  Future<Map<String, Object?>> signInVaultwarden(Map<String, Object?> input) async {
-    _vault.requireSession();
-    final refused = addressProblem(input['server']);
-    if (refused != null) return _refused(refused);
-    return _guard(() async {
-      _dropPending();
-      final client = _vault.platform.clientFor(null);
-      final setup = VwAccountSetup(
-        VwApi(client, clock: _clock, info: _vwInfo),
-        clock: _clock,
-      )..canReachKey = true;
-      final pending = _PendingVw(setup: setup, client: client, password: input['password']! as String, deviceId: newUuid());
-      _pending = pending;
-      await setup.connect(input['server']! as String, input['email']! as String);
-      return _afterVaultwarden(pending, await setup.signIn(pending.password!, deviceId: pending.deviceId));
-    });
-  }
-
-  static const _vwSecondMethods = {
-    VwTwoFactor.authenticator: 'authenticator',
-    VwTwoFactor.email: 'email',
-    VwTwoFactor.yubikey: 'yubikey',
-    VwTwoFactor.webauthn: 'securityKey',
-    VwTwoFactor.duo: 'duo',
-  };
-
-  Future<Map<String, Object?>> _afterVaultwarden(_PendingVw pending, VwSignInStep step) async {
-    switch (step) {
-      case VwSignInNeedsStep():
-        pending.second = step;
-        return _secondStepOfVaultwarden(pending, step);
-      case VwSignInDone(:final credentials):
-        final backend = _vwBackend();
-        await backend.saveCredentials(credentials);
-        final connection = pending.connection = pending.setup.connection(credentials, onCredentials: backend.saveCredentials);
-        final found = pending.found = await pending.setup.readVault(connection);
-        if (found.homes.isEmpty) return {'step': 'error', 'problem': 'homeMissing'};
-        return {
-          'step': 'homes',
-          'homes': [
-            for (final info in found.homes)
-              {
-                'id': info.home.id,
-                'name': info.home.name,
-                'storage': info.home.mode == VaultwardenMode.sealed ? 'sealed' : 'plain',
-                'items': info.entries,
-              },
-          ],
-        };
-    }
-  }
-
-  Map<String, Object?> _secondStepOfVaultwarden(_PendingVw pending, VwSignInNeedsStep step) {
-    final methods = <String>[
-      for (final provider in step.supported) ?_vwSecondMethods[provider],
-      // The personal API key signs in without a second step, so it is always there when a step is owed
-      'apiKey',
-    ];
-    return {
-      'step': 'second',
-      'methods': methods,
-      'unsupported': [
-        for (final provider in step.providers)
-          if (!step.supported.contains(provider) && provider != VwTwoFactor.remember) _vwSecondMethods[provider] ?? 'provider$provider',
-      ],
-      'emailHint': ?step.emailHint,
-    };
-  }
-
-  /// Where the browser asks a security key for the pending second step (design decision 13): the server's own address, the
-  /// web vault's WebAuthn connector page, and the challenge it takes. Null without a security-key step.
-  Map<String, Object?>? securityKeyChallenge() {
-    final pending = _pending;
-    if (pending is! _PendingVw) return null;
-    final step = pending.second;
-    final challenge = step?.keyChallenge;
-    if (step == null || challenge == null || step.keyOffer != VwKeyOffer.offered) return null;
-    return {
-      'domain': vwKeyOrigin(pending.setup.server),
-      'path': '/webauthn-fallback-connector.html',
-      'data': jsonEncode({
-        'challenge': challenge.challenge,
-        'timeout': challenge.timeout.inMilliseconds,
-        'rpId': challenge.rpId,
-        'allowCredentials': [
-          for (final id in challenge.allowCredentials) {'type': 'public-key', 'id': b64url(id)},
-        ],
-        'userVerification': 'discouraged',
-      }),
-    };
-  }
-
   /// Reads the server's own answer about itself, before any password is asked for (browser-sync spec: "The server is checked
-  /// first"): a Kemlock Server's `/kem/v1/config`, a Vaultwarden's `/api/config`. The problem is the sync problem the setup says.
-  Future<Map<String, Object?>> checkServer(String place, String server) async {
+  /// first"): a Kemlock Server's `/kem/v1/config`. The problem is the sync problem the setup says.
+  Future<Map<String, Object?>> checkServer(String server) async {
     final refused = addressProblem(server);
     if (refused != null) return {'ok': false, 'problem': refused};
     final client = _vault.platform.clientFor(null);
     try {
-      switch (place) {
-        case 'kemlock':
-          await KmApi(client, clock: _clock).config(kmServerUrl(server));
-        case 'vaultwarden':
-          await VwApi(client, clock: _clock, info: _vwInfo).config(vwServerUrl(server));
-        default:
-          throw const CoreFailure(CoreFailure.invalid, 'no such place');
-      }
+      await KmApi(client, clock: _clock).config(kmServerUrl(server));
       return {'ok': true};
     } on CoreFailure {
       rethrow;
@@ -941,99 +788,6 @@ class SyncService implements SpacesHost {
     } finally {
       client.close();
     }
-  }
-
-  VaultwardenBackend _vwBackend() => _vaultwarden ??= VaultwardenBackend(
-    vault: _store,
-    session: _vault.requireSession(),
-    clientFor: _vault.platform.clientFor,
-    info: _vwInfo,
-    websiteFor: (issuer) {
-      final domain = _vault.directory?.findService(issuer)?.domain;
-      return domain == null || domain.isEmpty ? null : 'https://$domain';
-    },
-    clock: _clock,
-  );
-
-  Future<Map<String, Object?>> _answerVaultwarden(_PendingVw pending, Map<String, Object?> answer) async {
-    final setup = pending.setup;
-    switch (answer['step']) {
-      case 'second':
-        final method = answer['method'];
-        final code = (answer['code'] as String? ?? '').trim();
-        final remember = answer['remember'] == true;
-        final password = pending.password!;
-        switch (method) {
-          case 'email' when code.isEmpty:
-            // Asking for the code: the server sends it, and the step is the same
-            await setup.sendEmailCode();
-            return _secondStepOfVaultwarden(pending, pending.second!);
-          case 'apiKey':
-            final parts = code.split(':');
-            if (parts.length != 2) throw const CoreFailure(CoreFailure.invalid, 'the API key is client_id:client_secret');
-            return _afterVaultwarden(pending, await setup.signInWithApiKey(parts[0], parts[1], password, deviceId: pending.deviceId));
-          default:
-            final provider = _vwSecondMethods.entries.where((entry) => entry.value == method).firstOrNull?.key;
-            if (provider == null || provider == VwTwoFactor.duo || provider == VwTwoFactor.webauthn) {
-              throw const CoreFailure(CoreFailure.invalid, 'a second step this browser cannot answer');
-            }
-            return _afterVaultwarden(
-              pending,
-              await setup.signIn(
-                password,
-                deviceId: pending.deviceId,
-                step: VwSecondStep(provider: provider, code: code, remember: remember),
-              ),
-            );
-        }
-      case 'securityKey':
-        return _afterVaultwarden(
-          pending,
-          await setup.signIn(
-            pending.password!,
-            deviceId: pending.deviceId,
-            step: VwSecondStep(
-              provider: VwTwoFactor.webauthn,
-              code: answer['assertion'] as String? ?? '',
-              remember: answer['remember'] == true,
-            ),
-          ),
-        );
-      case 'homes':
-        final id = answer['homeId'];
-        final info = pending.found?.homes.where((home) => home.home.id == id).firstOrNull;
-        if (info == null) throw const CoreFailure(CoreFailure.notFound, 'no such home');
-        pending.home = info;
-        if (info.home.mode == VaultwardenMode.sealed) return {'step': 'passphrase'};
-        return _firstSyncOf(pending, await setup.joinHome(info));
-      case 'passphrase':
-        final info = pending.home;
-        if (info == null) throw _noStep;
-        return _firstSyncOf(pending, await setup.joinHome(info, passphrase: answer['passphrase'] as String? ?? '', derive: deriveVaultKey));
-      case 'firstSync':
-        final target = pending.target;
-        if (target == null) throw _noStep;
-        if (answer['go'] != true) {
-          // Not joined: the session it signed in with goes too
-          _vwBackend().forgetCredentials();
-          _dropPending();
-          return {'step': 'error', 'problem': 'cancelled'};
-        }
-        _homeName = pending.home?.home.name;
-        pending.close();
-        _pending = null;
-        await _forgetScope(vaultwardenScope);
-        await _replacePlaces(_settings.copyWith(personal: null, kemlock: null, vaultwarden: target));
-        return _done();
-    }
-    throw _noStep;
-  }
-
-  /// What the first sync does, before it runs (spec): the entries it brings and the ones it takes off.
-  Future<Map<String, Object?>> _firstSyncOf(_PendingVw pending, VaultwardenTarget target) async {
-    pending.target = target;
-    final preview = await pending.setup.previewFirstSync(pending.connection!, _vault.lists, target: target);
-    return {'step': 'firstSync', 'adds': preview.fromVault.values.fold<int>(0, (sum, n) => sum + n), 'removes': preview.removedHere};
   }
 
   // ─── Runs ───────────────────────────────────────────────────────────
@@ -1138,7 +892,6 @@ class SyncService implements SpacesHost {
   String? get syncPlace {
     if (!_loaded) return null;
     if (_settings.kemlock != null) return 'kemlock';
-    if (_settings.vaultwarden != null) return 'vaultwarden';
     return _settings.personal != null ? 'webdav' : null;
   }
 
@@ -1210,12 +963,6 @@ class SyncService implements SpacesHost {
     if (settings.kemlock case final target?) {
       key = kemlockScope;
       run = (local, state, now) => _kmHost().sync(target, local, state, now: now, choice: _removalChoice);
-    } else if (settings.vaultwarden case final target?) {
-      key = vaultwardenScope;
-      run = (local, state, now) async {
-        final result = await _vwBackend().sync(target, local, state, now: now, choice: _removalChoice);
-        return (doc: result.doc, known: result.known, state: result.state, skipped: result.skipped);
-      };
     } else if (settings.personal case final target?) {
       key = personalScope;
       final dav = WebDav(client = _vault.platform.clientFor(null));
@@ -1371,7 +1118,6 @@ class SyncService implements SpacesHost {
   );
 
   int _countOf(Object error) => switch (error) {
-    VwSyncError(:final count) => count,
     KmSyncError(:final count) => count,
     _ => 0,
   };
@@ -1411,13 +1157,8 @@ class SyncService implements SpacesHost {
       await _vault.platform.deviceKeys.delete(tag);
       await _forgetScope(kemlockScope);
     }
-    if (settings.vaultwarden != null) {
-      _vwBackend().forgetCredentials();
-      _store.removeEncryptedValue(keyVaultwardenCache);
-      await _forgetScope(vaultwardenScope);
-    }
     if (settings.personal != null) await _forgetScope(personalScope);
-    await _replacePlaces(settings.copyWith(personal: null, vaultwarden: null, kemlock: null));
+    await _replacePlaces(settings.copyWith(personal: null, kemlock: null));
   }
 
   /// Takes the words of the word list, for the five words of an approval.
@@ -1450,23 +1191,16 @@ class CoreDataAccess {
 /// The names the pages give the Kemlock Server second steps.
 const kmSecondMethods = {'totp': 'authenticator', 'email': 'email', 'webauthn': 'securityKey', 'recovery': 'recoveryCode'};
 
-/// What a Compatible account's enrolment takes in its `twoFactorCode`: an authenticator code or the recovery code.
-const kmEnrolMethods = {'totp', 'recovery'};
-
-/// The second step as data. The core lists the account's recovery code last, whatever methods it has. A Compatible account's
-/// enrolment ([enrolling]) offers only what its last message takes ([kmEnrolMethods]); the rest are named as unsupported.
-Map<String, Object?> kmSecondStepView(KmSecondStep step, {bool enrolling = false}) {
-  bool offered(String method) => enrolling ? kmEnrolMethods.contains(method) : kmSecondMethods.containsKey(method);
-  return {
-    'step': 'second',
-    'methods': <String>{
-      for (final method in step.methods)
-        if (offered(method)) kmSecondMethods[method]!,
-    }.toList(),
-    'unsupported': <String>{
-      for (final method in step.methods)
-        if (!offered(method)) method,
-      ...step.unsupported,
-    }.toList(),
-  };
-}
+/// The second step as data. The core lists the account's recovery code last, whatever methods it has.
+Map<String, Object?> kmSecondStepView(KmSecondStep step) => {
+  'step': 'second',
+  'methods': <String>{
+    for (final method in step.methods)
+      if (kmSecondMethods.containsKey(method)) kmSecondMethods[method]!,
+  }.toList(),
+  'unsupported': <String>{
+    for (final method in step.methods)
+      if (!kmSecondMethods.containsKey(method)) method,
+    ...step.unsupported,
+  }.toList(),
+};

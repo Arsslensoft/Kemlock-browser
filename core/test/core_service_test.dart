@@ -438,14 +438,12 @@ void main() {
     });
 
     test('refuses a server or a folder that is not https, before anything is sent', () async {
-      expect(await object(core, 'checkServer', ['kemlock', 'http://k.example']), {'ok': false, 'problem': 'insecure'});
-      expect(await object(core, 'checkServer', ['vaultwarden', 'http://vw.example']), {'ok': false, 'problem': 'insecure'});
-      expect(await object(core, 'checkServer', ['kemlock', 'ftp://k.example']), containsPair('ok', false));
+      expect(await object(core, 'checkServer', ['http://k.example']), {'ok': false, 'problem': 'insecure'});
+      expect(await object(core, 'checkServer', ['ftp://k.example']), containsPair('ok', false));
       final signIns = {
         'signInKemlock': {'server': 'http://k.example', 'email': 'a@b.c', 'password': 'p'},
         'signInKemlockSso': {'server': 'http://k.example'},
         'signInKemlockPasskey': {'server': 'http://k.example'},
-        'signInVaultwarden': {'server': 'http://vw.example', 'email': 'a@b.c', 'password': 'p'},
         'signInWebdav': {'folder': 'http://dav.example/k', 'username': 'u', 'password': 'p'},
       };
       for (final MapEntry(:key, :value) in signIns.entries) {

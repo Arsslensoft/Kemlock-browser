@@ -23,7 +23,7 @@ Use a new profile for each run (`firefox -P`, Create Profile), so that nothing i
 - A sync place you can reach over https that your phone's Kemlock also uses, or a throwaway one:
   - a WebDAV folder (Nextcloud, ownCloud, Synology, Koofr, or any server with a certificate your
     computer trusts), holding a sync file the app wrote, with its sync passphrase; and/or
-  - a Vaultwarden with a Kemlock home, and its master password.
+  - a Kemlock Server account, and its master password.
 - A website where you can sign in and sign up with a throwaway account, and one that asks for a
   one-time code. A password-change page too, for the save step.
 - A second tab you can type text into, to check the clipboard.
@@ -48,7 +48,7 @@ Check: the add-on's id in `about:support`, under Extensions, is `kemlock@arsslen
 1. In the setup tab, "A password for this browser": type two different passwords and continue.
    Expect: it doesn't go on and says they don't match.
 2. Type the same password twice. Expect: the strength meter moves, and setup goes on.
-3. "Where does your phone sync?": Expect Kemlock Server, WebDAV folder and Vaultwarden, and the line
+3. "Where does your phone sync?": Expect Kemlock Server and WebDAV folder, and the line
    that the phone shows it under Settings › Sync.
 4. WebDAV folder: type an `http://` address. Expect: refused, only https is accepted.
 5. Type the real folder, its username and password and a wrong sync passphrase. Expect: Firefox
@@ -127,13 +127,12 @@ first).
    listed.
 2. In the browser, add a code ("Add a code", paste an `otpauth://` link, Add). Sync the phone.
    Expect: the phone has it.
-3. With WebDAV: save a login in the browser; after both sync, the phone has it. With Vaultwarden:
-   the Logins list says logins aren't synced with Vaultwarden yet, and the phone doesn't get it.
+3. Save a login in the browser; after both sync, the phone has it.
 4. Sign out in Settings › Sync. Expect: sync stops, the browser keeps its items, nothing is deleted
    on the server.
 5. Take the network down (airplane mode) and Sync now. Expect: it says when it last synced; codes and
    logins still fill.
-6. Only with Vaultwarden: a remembered browser signs in again without the second step; the account's
+6. With Kemlock Server: a remembered browser signs in again without the second step; the account's
    device list shows one device, "Kemlock · Firefox".
 
 ## 8. Add a code from a page
@@ -157,7 +156,7 @@ Copy a block for each run. Write "ok", or what happened, beside every section.
 Date:
 Firefox version:  (minimum, 140.x)
 Build:            (commit or release)
-Sync place:       WebDAV (server)  /  Vaultwarden (version)
+Sync place:       Kemlock Server / WebDAV (server)
 1 Install:
 2 Setup:
 3 Unlock and lock:

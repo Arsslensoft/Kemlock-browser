@@ -176,7 +176,10 @@ function Unlocked(props: {
           tab={tab}
           ui={homeUi}
           onUi={setHomeUi}
-          notice={props.notice}
+          notice={
+            props.notice ??
+            (props.view.state.syncNotice === undefined ? undefined : t('popup_syncRemoved'))
+          }
           onRoute={go}
           onLock={lock}
         />

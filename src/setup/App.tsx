@@ -9,9 +9,7 @@ import { ask } from './send'
 import {
   ApprovalScreen,
   FirstSyncScreen,
-  HomesScreen,
   MasterPasswordScreen,
-  NoHomeScreen,
   PassphraseScreen,
   SecondScreen,
 } from './stepScreens'
@@ -94,10 +92,6 @@ function Step({ state, dispatch }: { state: FlowState; dispatch: Dispatch }) {
       return <ApprovalScreen {...props} />
     case 'masterPassword':
       return <MasterPasswordScreen {...props} />
-    case 'homes':
-      return <HomesScreen {...props} />
-    case 'noHome':
-      return <NoHomeScreen {...props} />
     case 'passphrase':
       return <PassphraseScreen {...props} />
     case 'firstSync':

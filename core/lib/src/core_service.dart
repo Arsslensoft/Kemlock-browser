@@ -113,7 +113,6 @@ class CoreService {
     'signInKemlockSso',
     'signInKemlockPasskey',
     'signInWebdav',
-    'signInVaultwarden',
     'answerStep',
     'syncNow',
     'confirmRemovals',
@@ -128,7 +127,6 @@ class CoreService {
     'pickedHosts',
     'forgetPick',
     'checkServer',
-    'securityKeyChallenge',
     'passkeyUnlockInfo',
     'passkeyUnlockPrepare',
     'addPasskeyUnlock',
@@ -346,7 +344,12 @@ class CoreService {
         final state = vault.state();
         final status = vault.session == null ? null : sync.status();
         // Files are listed with any place and go up and come down with Kemlock Server only
-        return {...state, 'fileSync': sync.syncPlace == 'kemlock' ? 'kemlock' : 'readOnly', 'sync': ?status};
+        return {
+          ...state,
+          'fileSync': sync.syncPlace == 'kemlock' ? 'kemlock' : 'readOnly',
+          'sync': ?status,
+          'syncNotice': ?(status == null ? sync.notice : null),
+        };
       case 'createVault':
         await vault.createVault(_string(args, 0));
         await _opened();
@@ -442,8 +445,6 @@ class CoreService {
         return sync.signInKemlockPasskey(_object(args, 0));
       case 'signInWebdav':
         return sync.signInWebdav(_object(args, 0));
-      case 'signInVaultwarden':
-        return sync.signInVaultwarden(_object(args, 0));
       case 'answerStep':
         return sync.answer(_object(args, 0));
       case 'syncNow':
@@ -476,10 +477,7 @@ class CoreService {
         await vault.forgetPick(_string(args, 0), _string(args, 1));
         return null;
       case 'checkServer':
-        return sync.checkServer(_string(args, 0), _string(args, 1));
-      case 'securityKeyChallenge':
-        vault.requireSession();
-        return sync.securityKeyChallenge();
+        return sync.checkServer(_string(args, 0));
       case 'passkeyUnlockInfo':
         return vault.passkeyUnlock.info();
       case 'passkeyUnlockPrepare':

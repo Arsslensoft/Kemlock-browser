@@ -2,10 +2,10 @@
 // name as a name and not a path. A Send link is `https://<host>/#/send/<access id>/<key>` (docs/crypto.md "Sends"); the core reads
 // it for real, strictly. This only finds the shape, to ask for the server's address before the core does.
 
-// The access id is 22 characters, the key 43 (a Kemlock Send) or 22 (a Bitwarden one), and nothing of the key follows. The part before the
+// The access id is 22 characters, the key 43, and nothing of the key follows. The part before the
 // `#` has none, so the first `#` is the one the core's own reading takes.
 const linkShape =
-  /https:\/\/[^\s<>"'()#]+#\/send\/[A-Za-z0-9_-]{22}\/(?:[A-Za-z0-9_-]{43}|[A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])/i
+  /https:\/\/[^\s<>"'()#]+#\/send\/[A-Za-z0-9_-]{22}\/[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/i
 
 /** The first thing in [text] that has the shape of a Send link, or null. */
 export function findSendLink(text: string): string | null {

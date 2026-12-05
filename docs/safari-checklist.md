@@ -29,7 +29,7 @@ left over. Step 13 is for an iPhone or iPad.
     `kemlock-<version>-safari-xcode.zip`, which is the project of step 1 already made.
 - A sync place you can reach over https that your phone's Kemlock also uses, or a throwaway one: a Kemlock
   Server account (with a phone to approve the device), a WebDAV folder with a sync file the app wrote and its
-  passphrase, and/or a Vaultwarden with a Kemlock home and its master password.
+  passphrase.
 - A website where you can sign in and sign up with a throwaway account, one that asks for a one-time code,
   and a password-change page, for the save step.
 - A second place you can type text into, to check the clipboard, and, if you have one, a clipboard manager
@@ -69,7 +69,7 @@ is the number for `strict_min_version`.
 
 1. Type two passwords that differ and continue. Expect: it doesn't go on, and says they don't match.
 2. Type the same password twice. Expect: the strength meter moves, and setup goes on.
-3. "Where does your phone sync?": Expect Kemlock Server, WebDAV folder and Vaultwarden.
+3. "Where does your phone sync?": Expect Kemlock Server and WebDAV folder.
 4. Kemlock Server: type the server's address. Expect: a Safari prompt to allow Kemlock on that website
    ("Always Allow" / "Allow for One Day" / "Don't Allow"; say who it is for), before anything is sent. The
    sign-in form has the email and password only: **no** "Sign in with SSO" and no "Use a passkey or security
@@ -82,8 +82,7 @@ is the number for `strict_min_version`.
 6. Refuse the access prompt once. Expect: setup stays on the access step and says sync needs it.
 7. Now with the right passphrase and the access allowed. Expect: the first sync is shown before it runs, with
    the counts. Go on.
-8. Vaultwarden, if you have one: sign in. A security key as a second step opens a tab on the server's own
-   address and takes the answer back (design decision 13). Expect: the account's device list shows one device,
+8. Kemlock Server, if you have one: sign in. Expect: the account's device list shows one device,
    "Kemlock · Safari".
 9. Access to all websites: allow it when setup asks, or in Safari › Settings › Extensions › Kemlock. Expect:
    Safari's own prompt, then "Always Allow on Every Website" shown for Kemlock. If setup's request shows no
@@ -169,8 +168,7 @@ Safari copies through the Mac app, not the page: a background timer has no click
 1. On the phone, add a code and sync. In the browser: Sync now (Settings › Sync). Expect: the code is listed.
 2. In the browser, add a code ("Add a code", paste an `otpauth://` link, Add). Sync the phone. Expect: the
    phone has it.
-3. With Kemlock Server or WebDAV: save a login in the browser; after both sync, the phone has it. With
-   Vaultwarden: the Logins list says logins aren't synced with Vaultwarden yet.
+3. With Kemlock Server or WebDAV: save a login in the browser; after both sync, the phone has it.
 4. Sign out in Settings › Sync. Expect: sync stops, the browser keeps its items, nothing is deleted on the
    server.
 5. Take the network down and Sync now. Expect: it says when it last synced; codes and logins still fill.
@@ -254,7 +252,7 @@ Date:
 macOS and Safari version:  (minimum, 18.4 or what step 1 found)
 Xcode version:
 Build:            (commit or release)
-Sync place:       Kemlock Server / WebDAV (server)  /  Vaultwarden (version)
+Sync place:       Kemlock Server / WebDAV (server)
 1 The project and the install:
 2 Setup:
 3 Unlock and lock:

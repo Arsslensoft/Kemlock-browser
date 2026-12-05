@@ -15,10 +15,10 @@ the two disagree, this one wins.
 
 The owner asked on 23 November 2026 that the extension "also sync to Kemlock Server" and "support
 Kemlock". `add-browser-extension` was written before Kemlock Server existed. It joins the vault's
-Vaultwarden or WebDAV sync, and Vaultwarden can't carry logins. The app moves people off both:
-`move-off-vaultwarden-sync` moves a vault into `kem1` items at its first Kemlock API sign-in,
+WebDAV sync, which can't carry logins. The app moves people off it:
+the move moves a vault into `kem1` items at its first Kemlock API sign-in,
 after which its own entries stop syncing through the old store. So an extension that knows only
-Vaultwarden and WebDAV stops seeing the vault of anyone who has moved. The app's plan left this
+WebDAV stops seeing the vault of anyone who has moved. The app's plan left this
 for later on purpose ("A Kemlock Server backend in the browser extension. It is a later plan over
 the same engine."), and wrote the engine to make it cheap: `lib/features/sync/kemlock/` is about
 10,000 lines of Dart with two `dart:io` uses and no Flutter.
@@ -29,7 +29,7 @@ the same engine."), and wrote the engine to make it cheap: `lib/features/sync/ke
 ## What changes
 
 - **Kemlock Server in setup.** The setup tab's place step offers Kemlock Server first, then
-  WebDAV and Vaultwarden, which stay as `add-browser-extension` has them (D2). For Kemlock
+  WebDAV, which stays as `add-browser-extension` has it (D2). For Kemlock
   Server:
   - The server's address. `/kem/v1/config` is read before anything is sent, https only, with the
     certificate pins the app keeps.
@@ -64,14 +64,14 @@ Not in this plan:
 
 - Shared spaces. The personal vault only, as `add-browser-extension` already said for WebDAV
   spaces. A later plan, over `add-server-spaces`' engine.
-- Moving a vault off Vaultwarden or WebDAV from the browser. That stays the phone's job, so it
+- Moving a vault off WebDAV from the browser. That stays the phone's job, so it
   runs once, where the old store's checks already are.
 - Approving other devices from the browser.
 - Making an account. Accounts are made in the web vault or the app.
 - Sends, emergency access and account recovery.
 
 Of these, `docs/plans/add-browser-account.md` takes up approving other devices, making an account, emergency
-access, account recovery and the move off Vaultwarden or WebDAV.
+access, account recovery and the move off WebDAV.
 
 ## Decisions
 
@@ -81,7 +81,7 @@ asked and are taken as recommended; the owner may overturn them.
 | #   | Question                                                                   | Decision                                                                                                                                                                                                                                                                      |
 | --- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | D1  | What "support Kemlock" covers.                                             | The Kemlock API and account.                                                                                                                                                                                                                                                  |
-| D2  | Which backends the first release offers.                                   | All three: Kemlock Server, WebDAV and Vaultwarden. `add-browser-extension` tasks 5.1 to 5.3 stay.                                                                                                                                                                             |
+| D2  | Which backends the first release offers.                                   | Both: Kemlock Server and WebDAV. `add-browser-extension` tasks 5.1 to 5.3 stay.                                                                                                                                                                                               |
 | D3  | How the extension gets the app's Dart now that the repositories are apart. | A new repository, Kemlock-core (`git@github.com:Arsslensoft/Kemlock-core.git`), holding the pure-Dart `kemlock_core` package. The app and the extension both depend on it at a pinned commit (design 6).                                                                      |
 | D4  | Which sign-in ways the first release supports.                             | Master password, the second steps, device approval, SSO through `chrome.identity.launchWebAuthFlow`, and a passkey or security key with PRF through the browser's own WebAuthn. The browser has WebAuthn and PRF built in, so none of the phone's NFC and USB code is needed. |
 | D5  | The server's device kind for the extension.                                | A new `KemlockBrowser` kind, with the browser in the device name. `KemlockWeb` is the web vault, and the device list would show the two alike.                                                                                                                                |
@@ -105,13 +105,13 @@ go behind seams first, in the app:
 
 ### 2. The browser's side of the engine's interfaces
 
-| Interface             | Browser implementation                                                                                                                                                                                                                                                                                                                                                   |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `DeviceKey`           | WebCrypto ECDSA P-256, non-extractable, in IndexedDB (D6). Signing goes through `crypto.subtle.sign`.                                                                                                                                                                                                                                                                    |
-| `KmPasskeyAsserter`   | `navigator.credentials.get` with the `prf` extension, from the setup tab (WebAuthn needs a page, not the service worker). The relying party is the server's, which an extension may only claim from a page on that server's origin: the setup tab opens the server's own `/kem/v1/webauthn` connector page, as `add-browser-extension` decision 13 does for Vaultwarden. |
-| `KmBrowserAuth` (SSO) | `chrome.identity.launchWebAuthFlow` (Firefox: `browser.identity.launchWebAuthFlow`), with the PKCE and device key binding the app already sends. The redirect address is the browser's `identity` address, which the server's SSO allows for `KemlockBrowser` devices.                                                                                                   |
-| `LiveSocketConnector` | The browser's `WebSocket`, from the background. Chrome keeps a service worker running while a socket sends at least every 30 seconds; the socket is closed when the popup and the setup tabs close.                                                                                                                                                                      |
-| Key-derivation runner | The core's existing web runner (decision 2 of `add-browser-extension`), for OPAQUE's Argon2id.                                                                                                                                                                                                                                                                           |
+| Interface             | Browser implementation                                                                                                                                                                                                                                                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DeviceKey`           | WebCrypto ECDSA P-256, non-extractable, in IndexedDB (D6). Signing goes through `crypto.subtle.sign`.                                                                                                                                                                                                                                                         |
+| `KmPasskeyAsserter`   | `navigator.credentials.get` with the `prf` extension, from the setup tab (WebAuthn needs a page, not the service worker). The relying party is the server's, which an extension may only claim from a page on that server's origin: the setup tab opens the server's own `/kem/v1/webauthn` connector page, as `add-browser-extension` decision 13 describes. |
+| `KmBrowserAuth` (SSO) | `chrome.identity.launchWebAuthFlow` (Firefox: `browser.identity.launchWebAuthFlow`), with the PKCE and device key binding the app already sends. The redirect address is the browser's `identity` address, which the server's SSO allows for `KemlockBrowser` devices.                                                                                        |
+| `LiveSocketConnector` | The browser's `WebSocket`, from the background. Chrome keeps a service worker running while a socket sends at least every 30 seconds; the socket is closed when the popup and the setup tabs close.                                                                                                                                                           |
+| Key-derivation runner | The core's existing web runner (decision 2 of `add-browser-extension`), for OPAQUE's Argon2id.                                                                                                                                                                                                                                                                |
 
 ### 3. What the browser keeps
 
@@ -149,7 +149,7 @@ host permission is not a page's cross-origin request, and Kemlock Server sends n
 extension in its own repository, the package gets one too (D3):
 
 - **What it holds.** What task 2 moves (the crypto, the models, the vault store, the sync merge,
-  the WebDAV client, the Vaultwarden engine, OTP, the generator and site matching), and this
+  the WebDAV client, OTP, the generator and site matching), and this
   plan's additions: `lib/features/sync/kemlock`, `lib/crypto/account`, `lib/crypto/opaque`. Pure
   Dart, no Flutter, licensed GPL-3.0-or-later like the app. Its tests and the fixtures they read
   move with it. The app's fixtures that other formats pin stay in the app too, and a test there

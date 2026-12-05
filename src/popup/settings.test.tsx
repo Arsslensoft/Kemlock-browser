@@ -148,7 +148,7 @@ describe('the settings', () => {
 
   it('shows no Premium anywhere', async () => {
     setUp()
-    status = syncStatus({ place: 'vaultwarden', loginsNotSynced: true })
+    status = syncStatus({ place: 'kemlock' })
     const root = await openSettings()
     expect(text(root)).not.toMatch(/premium|upgrade|paywall|subscribe|purchase/i)
   })
@@ -163,17 +163,14 @@ describe('the sync card', () => {
     expect(fake.tabsCreated.at(-1)).toBe('chrome-extension://kemlock/src/setup/index.html#again')
   })
 
-  it('shows where it syncs, the Vaultwarden logins line, and syncs now', async () => {
+  it('shows where it syncs, and syncs now', async () => {
     setUp()
     status = syncStatus({
-      place: 'vaultwarden',
+      place: 'kemlock',
       server: 'https://vault.example.com',
       account: 'sam@example.com',
-      storage: 'sealed',
-      home: 'Kemlock',
       deviceName: 'Kemlock · Chrome',
       lastSync: Date.parse('2026-11-20T10:00:00Z'),
-      loginsNotSynced: true,
     })
     background.set({
       syncNow: (() => ({ ...status!, lastSync: Date.parse('2026-11-21T10:00:00Z') })) as never,
@@ -181,12 +178,10 @@ describe('the sync card', () => {
     const root = await openSettings()
     const card = text(root)
     for (const value of [
-      'Vaultwarden',
+      'Kemlock Server',
       'https://vault.example.com',
       'sam@example.com',
-      'Sealed',
       'Kemlock · Chrome',
-      message('en', 'popup_loginsNotSynced'),
     ])
       expect(card).toContain(value)
 
@@ -196,22 +191,22 @@ describe('the sync card', () => {
 
   it('says why sync stopped in the app’s words, English and French', async () => {
     setUp()
-    status = syncStatus({ problem: 'homeMissing' })
+    status = syncStatus({ problem: 'kemlockOlder' })
     let root = await openSettings()
-    expect(text(root)).toContain(message('en', 'sync_problem_homeMissing'))
+    expect(text(root)).toContain(message('en', 'sync_problem_kemlockOlder'))
     unmountAll()
 
     fake = installChrome('fr')
     root = await openSettings('fr')
-    expect(text(root)).toContain(message('fr', 'sync_problem_homeMissing'))
-    expect(message('fr', 'sync_problem_homeMissing')).not.toBe(
-      message('en', 'sync_problem_homeMissing'),
+    expect(text(root)).toContain(message('fr', 'sync_problem_kemlockOlder'))
+    expect(message('fr', 'sync_problem_kemlockOlder')).not.toBe(
+      message('en', 'sync_problem_kemlockOlder'),
     )
   })
 
-  it('opens setup to sign in again after a signed-out session', async () => {
+  it('opens setup to sign in again after a session the server ended', async () => {
     setUp()
-    status = syncStatus({ place: 'vaultwarden', problem: 'signedOut' })
+    status = syncStatus({ place: 'kemlock', problem: 'sessionEnded' })
     const root = await openSettings()
     await click(button(root, 'Sign in again'))
     expect(fake.tabsCreated.at(-1)).toBe('chrome-extension://kemlock/src/setup/index.html#signin')

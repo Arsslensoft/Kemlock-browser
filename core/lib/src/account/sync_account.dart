@@ -1,5 +1,5 @@
 // The part of the sync service that needs its private state, for the account's own flows (docs/plans/add-browser-account.md): making an
-// account and signing in with it, opening the account with a Recovery Kit, and the move off Vaultwarden or WebDAV, which runs the app's
+// account and signing in with it, opening the account with a Recovery Kit, and the move off WebDAV, which runs the app's
 // own steps (`KmMoveRunner`) over this browser's vault. The rest of the account's calls only need a connection and live in this folder's
 // other files.
 part of '../sync_service.dart';
@@ -185,13 +185,13 @@ extension SyncAccount on SyncService {
     }
   }
 
-  // ─── Moving off Vaultwarden or WebDAV ───────────────────────────────
+  // ─── Moving off WebDAV ───────────────────────────────────────
 
   /// What the move would do, for the screen that asks: the old store it comes from, what moves by kind, how many attached files the
   /// notes name, and whether an earlier move stopped part way. Null when there is nothing to move, or the vault moved already.
   Future<Map<String, Object?>?> _moveSummaryOf(KemlockTarget target) async {
     final session = _vault.requireSession();
-    final source = kmMoveSourceOf(_settings, target);
+    final source = kmMoveSourceOf(_settings);
     if (source == null) return null;
     final record = await KmMoveStore(SealedValues(_store, session)).load();
     if (record != null && record.isDone) return null;
@@ -199,7 +199,7 @@ extension SyncAccount on SyncService {
     return {'source': source.name, 'counts': plan.byKind, 'files': plan.files.length, 'resumed': record != null};
   }
 
-  /// What a sign-in does when the vault syncs with Vaultwarden on this server, or with WebDAV: it holds its session, sealed, and asks the
+  /// What a sign-in does when the vault syncs with WebDAV: it holds its session, sealed, and asks the
   /// person before anything moves (the step `move`: what moves and what stays). Null when there is nothing to move, or the vault moved
   /// already: the sign-in then replaces the old place, as any sign-in does. The hold is written beside the session, so a core that is
   /// stopped meanwhile still knows it.
@@ -264,7 +264,7 @@ extension SyncAccount on SyncService {
     final record = await KmMoveStore(SealedValues(_store, session)).load();
     final held = await _heldTargetOf();
     final target = held ?? _settings.kemlock;
-    final source = target == null ? null : kmMoveSourceOf(_settings, target);
+    final source = target == null ? null : kmMoveSourceOf(_settings);
     final finished = record != null && record.isDone;
     state.moveUnfinished = state.moveRunning || (record != null && !record.isDone);
     final summary = held == null ? null : await _moveSummaryOf(held);
@@ -308,7 +308,7 @@ extension SyncAccount on SyncService {
       var record = await store.load();
       if (record != null && record.isDone) throw const CoreFailure('moveDone', 'the vault moved already');
       if (record == null) {
-        final source = kmMoveSourceOf(_settings, target);
+        final source = kmMoveSourceOf(_settings);
         if (source == null) throw const CoreFailure(CoreFailure.invalid, 'there is nothing to move');
         final plan = planKmMove(scopeLists(_vault.lists, null), Owner.user(target.accountId));
         // A browser keeps no attached file, and the move can't finish while a note or a File item names one it doesn't hold
@@ -441,44 +441,25 @@ extension SyncAccount on SyncService {
     final store = KmMoveStore(values);
     final record = await store.load();
     if (record == null) throw const CoreFailure('oldStoreGone', 'the move has no record');
-    final settings = _settings;
     final state = _accountState;
-    final scope = record.source == vaultwardenSource ? vaultwardenScope : personalScope;
-    final hadVaultwarden = settings.vaultwarden != null;
+    final personal = _settings.personal;
+    const scope = personalScope;
     http.Client? dav;
     final KmMoveSource source;
     final KmMoveOldStore oldStore;
-    final vaultwarden = settings.vaultwarden;
-    final personal = settings.personal;
-    if (record.source == vaultwardenSource && vaultwarden != null) {
-      final backend = _vwBackend();
-      source = VaultwardenMoveSource(
-        target: vaultwarden,
-        run: (local, state, {required now, choice}) => backend.sync(vaultwarden, local, state, now: now, choice: choice),
-      );
-      oldStore = VaultwardenOldStore(
-        mode: vaultwarden.mode,
-        close: (confirmed) => backend.closeHome(vaultwarden, confirmed: confirmed),
-      );
-    } else if (record.source == webdavSource && personal != null) {
+    if (record.source == webdavSource && personal != null) {
       final webDav = WebDav(dav = _vault.platform.clientFor(null));
       source = _RunSource(
         name: webdavSource,
         server: personal.dav.url,
         run: (local, state, now) => _runWebDavForMove(webDav, personal, local, state, now),
       );
-      oldStore = const WebDavOldStore();
     } else {
       // The old store was let go since the move began (a sign-out, a settings that were dropped): there is nothing to run it against.
       // The person abandons the move, which puts the vault back as it was, or signs in to the old store again.
       source = _GoneSource(record);
-      oldStore = record.source == webdavSource
-          ? const WebDavOldStore()
-          : VaultwardenOldStore(
-              mode: VaultwardenMode.plain,
-              close: (_) async => throw const CoreFailure('oldStoreGone', 'the old store is no longer set up'),
-            );
     }
+    oldStore = const WebDavOldStore();
     // The revision the run read the vault at: an edit made meanwhile would be lost by taking the run's answer in
     var readAt = _vault.revision;
     try {
@@ -546,15 +527,10 @@ extension SyncAccount on SyncService {
       dav?.close();
     }
     _removalChoice = null;
-    // The browser syncs one place: the old store, and a plain home's Bitwarden copy the phones go on syncing, are left as they are
-    if (hadVaultwarden) {
-      _vwBackend().forgetCredentials();
-      _store.removeEncryptedValue(keyVaultwardenCache);
-    }
-    _states.remove(vaultwardenScope);
+    // The browser syncs one place: the old store is left as it is
     _states.remove(personalScope);
     await _saveStates();
-    await _replacePlaces(_settings.copyWith(personal: null, vaultwarden: null));
+    await _replacePlaces(_settings.copyWith(personal: null));
   }
 }
 

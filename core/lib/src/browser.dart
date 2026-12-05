@@ -1,5 +1,5 @@
-// Which browser the extension runs in, as the Kemlock Server and Vaultwarden are told: a device named "Kemlock · Chrome"
-// (add-kemlock-server-sync, design 2) and Bitwarden's device type for it (2 Chrome, 3 Firefox, 5 Edge, 20 Safari).
+// Which browser the extension runs in, as Kemlock Server is told: a device named "Kemlock · Chrome" (add-kemlock-server-sync,
+// design 2) and a device type number for it (2 Chrome, 3 Firefox, 5 Edge, 20 Safari).
 
 /// The browsers the extension is built for.
 enum Browser {
@@ -13,7 +13,7 @@ enum Browser {
   /// "Chrome", for the device's name.
   final String label;
 
-  /// Bitwarden's device type for the browser's extension.
+  /// The device type number the server records for the browser's extension.
   final int deviceType;
 
   /// How the account's device list names this browser's extension: "Kemlock · Chrome".

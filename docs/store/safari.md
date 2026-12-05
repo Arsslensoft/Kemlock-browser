@@ -74,7 +74,7 @@ extension still works, and copies through the page, which Safari lets write the 
 - **Category**: Utilities; second, Productivity. **Price**: free, with no in-app purchase and no Premium.
 - **Age rating**: 4+. No user-generated content, no browsing of the web by the app itself.
 - **Promotional text** (170 characters): Your Kemlock one-time codes and logins in Safari, filled only on the sites
-  they belong to. Synced with your own Kemlock Server, Vaultwarden or WebDAV folder.
+  they belong to. Synced with your own Kemlock Server or WebDAV folder.
 - **Description**: [chrome.md](chrome.md)'s, with "Chrome and Edge" read as "Safari", and this paragraph
   after it (it must be said, since the person looks for it):
 
@@ -130,7 +130,7 @@ The same justifications as [chrome.md](chrome.md)'s, minus `offscreen`, `idle`, 
 ```
 Kemlock is a Safari extension that fills the person's one-time codes and logins from a vault kept in the
 extension's own storage, sealed (ML-KEM-1024 and AES-256-GCM, the key wrapped by scrypt of a password
-chosen for the browser). It syncs with a WebDAV folder, a Vaultwarden or a Kemlock Server the person chooses;
+chosen for the browser). It syncs with a WebDAV folder or a Kemlock Server the person chooses;
 there is no server of ours, and no account with us. The app's window only points to Safari's extension settings.
 
 To see it work: turn Kemlock on in Safari › Settings › Extensions, click its toolbar button and set it up:
@@ -156,5 +156,4 @@ folder is the same bytes on any machine) are at https://github.com/Arsslensoft/K
 Safari can't use Kemlock Server's single sign-on or passkey sign-in (it has no `identity.launchWebAuthFlow`, and
 the extension's address has a different random id for each person's install, so the server can't list it as it
 lists Chrome's and Firefox's). `KEMLOCK_BROWSER_EXTENSION_IDS` has nothing to add for Safari. The extension's
-device is named "Kemlock · Safari" in the account's device list, and Vaultwarden's, with Bitwarden's device
-type 20 (Safari extension).
+device is named "Kemlock · Safari" in the account's device list, with device type 20 (Safari extension).

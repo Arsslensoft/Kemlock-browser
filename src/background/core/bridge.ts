@@ -72,7 +72,6 @@ export const methods = [
   'signInKemlockSso',
   'signInKemlockPasskey',
   'signInWebdav',
-  'signInVaultwarden',
   'answerStep',
   'syncNow',
   'confirmRemovals',
@@ -87,7 +86,6 @@ export const methods = [
   'pickedHosts',
   'forgetPick',
   'checkServer',
-  'securityKeyChallenge',
   // Added by unlock
   'passkeyUnlockInfo',
   'passkeyUnlockPrepare',

@@ -10,9 +10,7 @@ keep the two the same.
 
 - **Name**: Kemlock
 - **Summary** (132 characters at most, from the manifest's description):
-  Your Kemlock codes and logins in the browser, synced with your own Kemlock Server, Vaultwarden or WebDAV folder.
-  (`locales/en.json`'s `extDescription` still names Vaultwarden and WebDAV only: change it to this
-  before the first release.)
+  Your Kemlock codes and logins in the browser, synced with your own Kemlock Server or WebDAV folder.
 - **Category**: Productivity.
 - **Languages**: English and French. The listing takes one text per language, the French below.
 - **Homepage URL**: https://github.com/Arsslensoft/Kemlock-browser
@@ -39,7 +37,7 @@ keep the two the same.
 Kemlock for browsers puts your Kemlock one-time codes and logins in Chrome and Edge, and fills them
 into the sites they belong to.
 
-It syncs with the place your phone's Kemlock already syncs with: your own Kemlock Server, a Vaultwarden,
+It syncs with the place your phone's Kemlock already syncs with: your own Kemlock Server
 or a WebDAV folder. There is no Kemlock cloud in between and no account with us.
 
 - One-time codes with live countdowns, copied or filled with one click. Codes kept on a security key are named, never filled.
@@ -67,7 +65,7 @@ Kemlock pour les navigateurs met vos codes à usage unique et vos identifiants K
 Edge, et les remplit sur les sites auxquels ils appartiennent.
 
 Il se synchronise avec le lieu où le Kemlock de votre téléphone se synchronise déjà : votre propre
-Kemlock Server, un Vaultwarden ou un dossier WebDAV. Aucun cloud Kemlock au milieu, aucun compte chez nous.
+Kemlock Server ou un dossier WebDAV. Aucun cloud Kemlock au milieu, aucun compte chez nous.
 
 - Codes à usage unique avec compte à rebours, copiés ou remplis en un clic.
 - Identifiants remplis sur leur propre site seulement. Rien ne se remplit avant que vous choisissiez, et une
