@@ -82,7 +82,15 @@ class CorePlatform {
 /// What the background gives the core at load, beside the platform: the files it read from the extension's own files,
 /// since the core holds no large data (design decision 1).
 class CoreData {
-  const CoreData({this.publicSuffixList, this.wordList, this.twoFactorDirectory, this.breachList});
+  const CoreData({
+    this.publicSuffixList,
+    this.wordList,
+    this.twoFactorDirectory,
+    this.breachList,
+    this.twoFactorList,
+    this.passkeyList,
+    this.strengthData,
+  });
 
   /// publicsuffix.org's list, as its `.dat` text.
   final String? publicSuffixList;
@@ -93,6 +101,15 @@ class CoreData {
   /// The 2FA directory's JSON, as 2fa.directory's copy the app bundles.
   final String? twoFactorDirectory;
 
-  /// The breach list's JSON, the copy of Have I Been Pwned's list the app bundles (`assets/data/breaches.json`).
+  /// The breach list's JSON, core's `data/reports/breaches.json` (Have I Been Pwned's list, trimmed).
   final String? breachList;
+
+  /// The sites that offer two-step sign-in, core's `data/reports/two_factor.json` (2fa.directory), for the inactive two-step report.
+  final String? twoFactorList;
+
+  /// The sites that offer passkeys, core's `data/reports/passkeys.json` (2fa.directory).
+  final String? passkeyList;
+
+  /// The password strength estimator's ranked lists and keyboard layouts, core's `data/reports/strength_data.json`.
+  final String? strengthData;
 }

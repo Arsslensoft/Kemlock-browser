@@ -315,22 +315,90 @@ export function twoFactorLicence(directory) {
   ].join('\n')
 }
 
+/** The licence notice a data file of core's `data/reports` carries: `licence` there, `license` in the older files. */
+const noticeOf = (data) => {
+  const notice = data.licence ?? data.license
+  return typeof notice === 'string' ? notice : ''
+}
+
 /**
- * The breach list's licence as the file licenses/hibp-breaches.txt: the notice its data file carries in `license` (the data is Have I
- * Been Pwned's, under Creative Commons Attribution 4.0), under a header that says what it is.
+ * The breach list's licence as the file licenses/hibp-breaches.txt: the notice its data file carries (the data is Have I Been
+ * Pwned's, under Creative Commons Attribution 4.0), under a header that says what it is.
  */
 export function breachLicence(list) {
-  if (typeof list.license !== 'string' || !list.license.includes('Creative Commons'))
-    throw new Error('core/data/breaches.json carries no licence notice in its "license"')
+  if (!noticeOf(list).includes('Creative Commons') && !noticeOf(list).includes('CC BY'))
+    throw new Error(
+      'core/data/reports/breaches.json carries no licence notice in its "licence" or "license"',
+    )
   return [
     "Have I Been Pwned's list of breaches",
     '====================================',
     '',
     "Kemlock ships a trimmed copy of Have I Been Pwned's list of data breaches (https://haveibeenpwned.com) in",
-    "core/data/breaches.json, and the extension reads it to tell which of the person's services were breached. The data's",
-    "notice is the data file's own `license`, as follows.",
+    "core/data/reports/breaches.json, and the extension reads it to tell which of the person's sites and services were",
+    "breached. The data's notice is the data file's own, as follows.",
     '',
-    list.license.trim(),
+    noticeOf(list).trim(),
+    '',
+  ].join('\n')
+}
+
+/**
+ * The 2FA directory's list of sites that offer two-step sign-in and passkeys, as the file licenses/2fa-directory-lists.txt: the
+ * notice each of the two data files in core/data/reports carries (2fa.directory, under the MIT licence for the first and Creative
+ * Commons Attribution 4.0 for the passkeys), under a header that says what they are.
+ */
+export function directoryListsLicence(twoFactor, passkeys) {
+  if (!noticeOf(twoFactor).includes('2FA Directory'))
+    throw new Error(
+      'core/data/reports/two_factor.json carries no 2FA Directory notice in its "licence"',
+    )
+  if (!noticeOf(passkeys).includes('CC BY'))
+    throw new Error('core/data/reports/passkeys.json carries no CC BY notice in its "licence"')
+  return [
+    "2FA Directory's lists of sites",
+    '=============================',
+    '',
+    "Kemlock ships copies of 2fa.directory's list of sites that offer two-step sign-in and its list of sites that offer",
+    'passkeys (https://2fa.directory) in core/data/reports/two_factor.json and core/data/reports/passkeys.json, and the',
+    "extension reads them for the security report. Each data file's notice is as follows.",
+    '',
+    `two_factor.json: ${noticeOf(twoFactor).trim()}`,
+    `passkeys.json: ${noticeOf(passkeys).trim()}`,
+    '',
+  ].join('\n')
+}
+
+/**
+ * The strength estimator's data licence as the file licenses/zxcvbn.txt: zxcvbn's (MIT, Dropbox), whose ranked lists and keyboard
+ * layouts core's `data/reports/strength_data.json` trims, with the licence's terms in full as the MIT licence asks.
+ */
+export function strengthLicence(data) {
+  const notice = noticeOf(data)
+  if (!notice.includes('MIT') || !notice.includes('Dan Wheeler'))
+    throw new Error(
+      'core/data/reports/strength_data.json carries no MIT notice of zxcvbn in its "licence"',
+    )
+  return [
+    "zxcvbn's data",
+    '=============',
+    '',
+    "Kemlock ships the ranked word lists and keyboard layouts of Dropbox's zxcvbn 4.4.2 (https://github.com/dropbox/zxcvbn),",
+    "trimmed, in core/data/reports/strength_data.json, and the extension estimates a password's strength from them.",
+    `The data's notice: ${notice.trim()}`,
+    '',
+    'Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated',
+    'documentation files (the "Software"), to deal in the Software without restriction, including without limitation the',
+    'rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit',
+    'persons to whom the Software is furnished to do so, subject to the following conditions:',
+    '',
+    'The above copyright notice and this permission notice shall be included in all copies or substantial portions of the',
+    'Software.',
+    '',
+    'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE',
+    'WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR',
+    'COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR',
+    'OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.',
     '',
   ].join('\n')
 }
@@ -338,7 +406,8 @@ export function breachLicence(list) {
 /**
  * The licences the zip carries beside the code and the data it ships, in [outDir]/licenses: Geist's, Lucide's, the Dart packages' (the
  * core is compiled from them), and the notices of the data files in core/data (core/licenses/ holds those of the Public
- * Suffix List and the EFF's word list; the 2FA directory's text is the one its own file carries).
+ * Suffix List and the EFF's word list; the 2FA directory's text is the one its own file carries, and the report lists' and the
+ * strength data's are the notices of the files in core/data/reports).
  */
 async function writeLicences(outDir) {
   const licenses = join(outDir, 'licenses')
@@ -360,8 +429,19 @@ async function writeLicences(outDir) {
     await copyFile(join(root, 'core', 'licenses', file), join(licenses, file))
   const directory = await readJson(join('core', 'data', 'two_factor_directory.json'))
   await writeFile(join(licenses, '2fa-directory.txt'), twoFactorLicence(directory))
-  const breaches = await readJson(join('core', 'data', 'breaches.json'))
-  await writeFile(join(licenses, 'hibp-breaches.txt'), breachLicence(breaches))
+  const reports = (name) => readJson(join('core', 'data', 'reports', name))
+  await writeFile(
+    join(licenses, 'hibp-breaches.txt'),
+    breachLicence(await reports('breaches.json')),
+  )
+  await writeFile(
+    join(licenses, '2fa-directory-lists.txt'),
+    directoryListsLicence(await reports('two_factor.json'), await reports('passkeys.json')),
+  )
+  await writeFile(
+    join(licenses, 'zxcvbn.txt'),
+    strengthLicence(await reports('strength_data.json')),
+  )
 }
 
 const shared = (browser) => ({
