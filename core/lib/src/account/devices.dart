@@ -22,7 +22,6 @@ Future<Object?> listDevices(AccountContext c) async {
           'createdAt': millis(device.createdAt),
           'lastSeen': millis(device.lastSeen),
           'lastKemlock': millis(device.lastKemlock),
-          'lastBitwarden': millis(device.lastBitwarden),
         },
     ],
   };

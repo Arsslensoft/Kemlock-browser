@@ -27,7 +27,7 @@ void main() {
     expect(Browser.fromUserAgent(chromeOnIphone), Browser.chrome);
   });
 
-  test('each has Bitwarden\'s device type and a device name', () {
+  test('each has a device type and a device name', () {
     expect(Browser.chrome.deviceType, 2);
     expect(Browser.firefox.deviceType, 3);
     expect(Browser.edge.deviceType, 5);

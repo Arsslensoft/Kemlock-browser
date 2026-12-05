@@ -216,9 +216,9 @@ void main() {
       server.requests.clear();
       expect(await result(core, 'sendsOpen', ['hello']), {'ok': false, 'problem': 'badLink'});
       expect(await result(core, 'sendsOpen', [link.replaceFirst('https', 'http')]), {'ok': false, 'problem': 'badLink'});
-      // A Bitwarden Send: its key is 16 bytes
-      final bitwarden = 'https://kem.example.com/#/send/${sendAccessId(newSendId())}/${b64urlEncode(Uint8List(16))}';
-      expect(await result(core, 'sendsOpen', [bitwarden]), {'ok': false, 'problem': 'bitwarden'});
+      // A link whose key is 16 bytes is no Kemlock Send's
+      final short = 'https://kem.example.com/#/send/${sendAccessId(newSendId())}/${b64urlEncode(Uint8List(16))}';
+      expect(await result(core, 'sendsOpen', [short]), {'ok': false, 'problem': 'badLink'});
       expect(server.requests, isEmpty);
     });
 

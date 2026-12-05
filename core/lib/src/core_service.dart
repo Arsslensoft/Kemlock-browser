@@ -113,7 +113,6 @@ class CoreService {
     'signInKemlockSso',
     'signInKemlockPasskey',
     'signInWebdav',
-    'signInVaultwarden',
     'answerStep',
     'syncNow',
     'confirmRemovals',
@@ -128,7 +127,6 @@ class CoreService {
     'pickedHosts',
     'forgetPick',
     'checkServer',
-    'securityKeyChallenge',
     'passkeyUnlockInfo',
     'passkeyUnlockPrepare',
     'addPasskeyUnlock',
@@ -442,8 +440,6 @@ class CoreService {
         return sync.signInKemlockPasskey(_object(args, 0));
       case 'signInWebdav':
         return sync.signInWebdav(_object(args, 0));
-      case 'signInVaultwarden':
-        return sync.signInVaultwarden(_object(args, 0));
       case 'answerStep':
         return sync.answer(_object(args, 0));
       case 'syncNow':
@@ -476,10 +472,7 @@ class CoreService {
         await vault.forgetPick(_string(args, 0), _string(args, 1));
         return null;
       case 'checkServer':
-        return sync.checkServer(_string(args, 0), _string(args, 1));
-      case 'securityKeyChallenge':
-        vault.requireSession();
-        return sync.securityKeyChallenge();
+        return sync.checkServer(_string(args, 0));
       case 'passkeyUnlockInfo':
         return vault.passkeyUnlock.info();
       case 'passkeyUnlockPrepare':

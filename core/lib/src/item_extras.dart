@@ -167,7 +167,7 @@ List<CustomField> applyFields(List<CustomField> current, Object? input) {
 
 const _ruleNames = ['domain', 'host', 'startsWith', 'exact', 'regex', 'never'];
 
-/// The word of Bitwarden's rule number [match]: `default` for none (and for a number a later version made).
+/// The word of the rule number [match]: `default` for none (and for a number a later version made).
 String ruleName(int? match) => match == null || match < 0 || match >= _ruleNames.length ? 'default' : _ruleNames[match];
 
 int? _ruleNumber(String name) {
@@ -227,7 +227,7 @@ String _ruleUri(String text, String name) {
 }
 
 /// The websites of [input] (`WebsiteRuleView`s) as rules, built on those [current] holds: a row that names a website and rule the item
-/// has is that rule as it is, and one that only changes a rule's match keeps what else the rule held (Bitwarden's checksum). A blank row
+/// has is that rule as it is, and one that only changes a rule's match keeps what else the rule held (its checksum). A blank row
 /// is left out. Refuses a scheme that isn't a web or app one, an expression that doesn't compile, and more than 50 websites.
 List<WebsiteRule> readRules(Object? input, List<WebsiteRule> current) {
   if (input is! List<Object?>) throw _invalid('the websites are not a list');
