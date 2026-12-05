@@ -1,13 +1,7 @@
 // The setup tab's steps as a pure reducer (design decision 3, specs browser-vault and
 // browser-sync). Screens hold what they show; secrets (passwords, passphrases, codes) never
 // enter this state, the forms keep them until they are sent.
-import type {
-  SecondMethod,
-  SignInStep,
-  SyncPlace,
-  SyncStatus,
-  VaultState,
-} from '../shared/api'
+import type { SecondMethod, SignInStep, SyncPlace, SyncStatus, VaultState } from '../shared/api'
 import { parseAddress, type AddressProblem } from './address'
 
 /** How the page was opened: first run, "Set up again" (#again), "Sign in again" (#signin), "Remove" (#remove). */

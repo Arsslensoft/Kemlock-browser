@@ -134,10 +134,7 @@ const pick = async (label: string) => {
 }
 
 /** From the place step to the sign-in form of `place`, at the address typed. */
-const toForm = async (
-  place: 'Kemlock Server' | 'WebDAV folder',
-  address: string,
-) => {
+const toForm = async (place: 'Kemlock Server' | 'WebDAV folder', address: string) => {
   handlers.checkServer = () => ({ ok: true })
   await click(place)
   await type(place === 'WebDAV folder' ? 'Folder address' : 'Server address', address)

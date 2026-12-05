@@ -42,9 +42,7 @@ export function formatClock(ms: number): string {
 }
 
 /** "Opens: 2" or "Opens: 2 of 5". */
-export function sendOpensText(
-  send: Pick<SendView, 'accessCount' | 'maxAccess'>,
-): string {
+export function sendOpensText(send: Pick<SendView, 'accessCount' | 'maxAccess'>): string {
   return send.maxAccess === undefined
     ? t('sends_opens', send.accessCount)
     : t('sends_opensOf', send.accessCount, send.maxAccess)

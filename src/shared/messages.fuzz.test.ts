@@ -229,12 +229,7 @@ const settingsPatch = rec(
 const stepAnswer = fc.oneof(
   rec({
     step: fc.constant('second'),
-    method: fc.constantFrom(
-      'authenticator',
-      'email',
-      'securityKey',
-      'recoveryCode',
-    ),
+    method: fc.constantFrom('authenticator', 'email', 'securityKey', 'recoveryCode'),
     code: free,
     remember: fc.boolean(),
   }),

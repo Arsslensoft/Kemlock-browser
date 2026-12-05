@@ -229,9 +229,10 @@ describe('parsePageMessage', () => {
   })
 
   it('reads the server check', () => {
-    expect(
-      parsePageMessage({ kind: 'checkServer', server: 'https://k.example', x: 1 }),
-    ).toEqual({ kind: 'checkServer', server: 'https://k.example' })
+    expect(parsePageMessage({ kind: 'checkServer', server: 'https://k.example', x: 1 })).toEqual({
+      kind: 'checkServer',
+      server: 'https://k.example',
+    })
     // Email's second step asks to send the email: the code is empty
     expect(
       parsePageMessage({

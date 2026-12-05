@@ -5,12 +5,7 @@ import type * as Send from './send'
 import type { SendDetail, SendResult, SendsListing } from '../shared/sends'
 import { ToastProvider } from '../shared/ui/components'
 import { App } from './app'
-import {
-  installSendsChrome,
-  sendDetail,
-  sendsMessage,
-  sendView,
-} from './sends-testing'
+import { installSendsChrome, sendDetail, sendsMessage, sendView } from './sends-testing'
 import {
   background,
   button,

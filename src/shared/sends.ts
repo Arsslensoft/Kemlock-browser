@@ -34,8 +34,7 @@ export interface SendView {
 
 /** Where Sends are: on Kemlock Server's list, or nowhere, and then where the vault syncs instead (or nowhere). */
 export type SendsListing =
-  | { available: false; place: SyncPlace | null }
-  | { available: true; sends: SendView[] }
+  { available: false; place: SyncPlace | null } | { available: true; sends: SendView[] }
 
 /** One Send with what only its owner reads: the notes, and a text Send's text. */
 export interface SendDetail extends SendView {

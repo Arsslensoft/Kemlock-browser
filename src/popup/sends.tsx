@@ -1,21 +1,10 @@
 // Sends in the popup (docs/plans/add-sends.md): the account's list, a way into the Sends tab to make one or open one, and a word where
 // Sends can't be (a vault that doesn't sync with Kemlock Server). Making and opening happen in a tab, since choosing a file closes the popup.
-import {
-  Button,
-  IconButton,
-  Notice,
-  PageHeader,
-  Tile,
-  useLoad,
-} from '../shared/ui/components'
+import { Button, IconButton, Notice, PageHeader, Tile, useLoad } from '../shared/ui/components'
 import { t } from '../shared/ui/i18n'
 import { Icon } from '../shared/ui/icons'
 import type { SendFailure, SendView } from '../shared/sends'
-import {
-  sendKindText,
-  sendProblemText,
-  sendSummary,
-} from '../shared/sends-text'
+import { sendKindText, sendProblemText, sendSummary } from '../shared/sends-text'
 import { openSetup } from './links'
 import type { Route } from './route'
 import { ask } from './send'

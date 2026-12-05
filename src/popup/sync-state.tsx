@@ -13,12 +13,7 @@ export const placeNames: Record<SyncPlace, string> = {
 }
 
 /** The problems a new sign-in answers; setup holds the sign-in steps, not the popup. */
-export const signInProblems = [
-  'auth',
-  'sessionEnded',
-  'sessionReused',
-  'kemlockAddress',
-]
+export const signInProblems = ['auth', 'sessionEnded', 'sessionReused', 'kemlockAddress']
 
 /** Problems a new run may clear by itself: Sync now is offered. */
 const retryProblems = ['network', 'older', 'kemlockOlder']

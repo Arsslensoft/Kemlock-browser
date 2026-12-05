@@ -117,11 +117,7 @@ export function SecondScreen({ state, dispatch }: Props) {
           </fieldset>
         ) : null}
         {method === 'securityKey' ? (
-          <SecurityKeyPanel
-            keyState={key}
-            busy={busy}
-            onUse={useKey}
-          />
+          <SecurityKeyPanel keyState={key} busy={busy} onUse={useKey} />
         ) : method !== null ? (
           <>
             {method === 'email' ? (

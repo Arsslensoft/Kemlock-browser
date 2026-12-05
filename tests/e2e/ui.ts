@@ -120,10 +120,7 @@ const placeNames = {
 }
 
 /** The place step ("Where does your phone sync?"): one click on the place's button goes to its address. */
-export async function pickPlace(
-  page: Page,
-  place: 'Kemlock Server' | 'WebDAV',
-): Promise<void> {
+export async function pickPlace(page: Page, place: 'Kemlock Server' | 'WebDAV'): Promise<void> {
   await page.getByRole('button', { name: placeNames[place] }).click()
 }
 

@@ -25,14 +25,9 @@ const dynamic = [
     `setup_form_lead_${p}`,
   ]),
   `setup_form_master_kemlock`,
-  ...['authenticator', 'email', 'securityKey'].map(
-    (m) => `setup_method_${m}`,
-  ),
+  ...['authenticator', 'email', 'securityKey'].map((m) => `setup_method_${m}`),
   ...['authenticator', 'email'].map((m) => `setup_method_${m}_hint`),
-  ...['setup_first_adds', 'setup_first_removes'].flatMap((n) => [
-    `${n}_one`,
-    `${n}_other`,
-  ]),
+  ...['setup_first_adds', 'setup_first_removes'].flatMap((n) => [`${n}_one`, `${n}_other`]),
 ]
 // Asked for by their base name, with _one or _other added by tCount
 const counted = ['setup_first_adds', 'setup_first_removes']

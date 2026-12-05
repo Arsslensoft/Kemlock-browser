@@ -7,16 +7,7 @@ import { t } from './i18n'
 import { Glyph } from './icons'
 import { ask } from './send'
 import { canMakeVault, checks, passwordScore, passwordStrength } from './strength'
-import {
-  Actions,
-  Alert,
-  Frame,
-  PasswordField,
-  Status,
-  Tile,
-  useBusy,
-  type Dispatch,
-} from './ui'
+import { Actions, Alert, Frame, PasswordField, Status, Tile, useBusy, type Dispatch } from './ui'
 
 interface Props {
   state: FlowState
