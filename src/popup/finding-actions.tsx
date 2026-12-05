@@ -1,0 +1,73 @@
+// The actions a finding offers, shared by the Security page and a login's page: switching a login's `http://` addresses to
+// `https://` after the person confirms, and a link to the site's two-step documentation.
+import { useState } from 'preact/hooks'
+import type { LoginView } from '../shared/api'
+import { Confirm, useToast } from '../shared/ui/components'
+import { errorMessage, t } from '../shared/ui/i18n'
+import { safeDocsUrl } from './format'
+import { ask } from './send'
+
+/** "Switch to https": asks first, since the site might not offer https, then rewrites only the login's `http://` addresses. */
+export function SwitchToHttps(props: {
+  login: LoginView
+  /** In a login's note, where the link looks like the note's others. */
+  note?: boolean
+  onDone: () => void | Promise<void>
+}) {
+  const say = useToast()
+  const [confirming, setConfirming] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const switchNow = async () => {
+    setBusy(true)
+    try {
+      await ask('switchToHttps', { loginId: props.login.id })
+      setConfirming(false)
+      say(t('reports_switchedDone', props.login.name))
+      await props.onDone()
+    } catch (error) {
+      say(errorMessage(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      <button
+        type="button"
+        class={props.note === true ? 'note-link' : 'link-btn hov health-ignore'}
+        aria-label={t('reports_switchToHttpsOf', props.login.name)}
+        onClick={() => setConfirming(true)}
+      >
+        {t('reports_switchToHttps')}
+      </button>
+      {confirming && (
+        <Confirm
+          title={t('reports_switchTitle', props.login.name)}
+          body={t('reports_switchBody')}
+          confirmLabel={t('reports_switchToHttps')}
+          cancelLabel={t('popup_cancel')}
+          busy={busy}
+          onConfirm={() => void switchNow()}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
+    </>
+  )
+}
+
+/** A link to a page that explains two-step sign-in at the site: only an `https://` address becomes one. */
+export function DocsLink(props: { address: string | null | undefined; site: string }) {
+  const href = safeDocsUrl(props.address)
+  if (href === undefined) return null
+  return (
+    <a
+      class="link-btn hov health-ignore"
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={t('reports_docsOf', props.site)}
+    >
+      {t('reports_docs')}
+    </a>
+  )
+}

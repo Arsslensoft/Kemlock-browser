@@ -46,28 +46,53 @@ export function allTags(
   return [...tags].sort((a, b) => a.localeCompare(b))
 }
 
-export type HealthTag = 'reused' | 'weak' | 'breached' | 'withoutItsCode'
+/** What a login's row can say about it, worst first (the order of the report's severities and kinds). */
+export type HealthTag =
+  'breached' | 'compromised' | 'reused' | 'weak' | 'unsecured' | 'withoutItsCode'
 
-/** The tags a login shows. A login set to "Don't warn" doesn't show the one it stopped. */
-export function healthTags(login: LoginView, breachedOn = true): HealthTag[] {
+/**
+ * The tags a login shows, from the findings the core made of it: a finding the person dismissed is not there, and the password
+ * check's only comes while it is on and confirmed on this device, so no switch is read here.
+ */
+export function healthTags(login: LoginView): HealthTag[] {
   const { health } = login
   const tags: HealthTag[] = []
-  if (breachedOn && health.breached === true) tags.push('breached')
+  if (health.breached === true) tags.push('breached')
+  if (health.compromised === true) tags.push('compromised')
   if (health.reused) tags.push('reused')
   if (health.weak) tags.push('weak')
-  if (health.withoutItsCode && !health.ignored) tags.push('withoutItsCode')
+  if (health.unsecured === true) tags.push('unsecured')
+  if (health.withoutItsCode) tags.push('withoutItsCode')
   return tags
 }
 
-export interface HealthCounts {
-  reused: number
-  weak: number
-  withoutItsCode: number
-  breached: number
+export type HealthCounts = Record<HealthTag, number>
+
+export function healthCounts(logins: LoginView[]): HealthCounts {
+  const counts: HealthCounts = {
+    breached: 0,
+    compromised: 0,
+    reused: 0,
+    weak: 0,
+    unsecured: 0,
+    withoutItsCode: 0,
+  }
+  for (const login of logins) for (const tag of healthTags(login)) counts[tag] += 1
+  return counts
 }
 
-export function healthCounts(logins: LoginView[], breachedOn = true): HealthCounts {
-  const counts: HealthCounts = { reused: 0, weak: 0, withoutItsCode: 0, breached: 0 }
-  for (const login of logins) for (const tag of healthTags(login, breachedOn)) counts[tag] += 1
-  return counts
+/**
+ * The address of a page of the 2FA directory's data that explains two-step sign-in, when it is one to open: an `https://` address
+ * with no user name or password. The data comes from outside, so nothing else (`javascript:`, `http:`, a relative address) is ever
+ * made a link.
+ */
+export function safeDocsUrl(address: string | null | undefined): string | undefined {
+  if (address === null || address === undefined) return undefined
+  try {
+    const url = new URL(address)
+    if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') return undefined
+    return url.href
+  } catch {
+    return undefined
+  }
 }
