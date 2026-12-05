@@ -130,9 +130,7 @@ extension VaultReports on VaultService {
     return {
       for (final MapEntry(:key, :value) in stored.entries)
         if (value is Map<String, Object?>)
-          key: {
-            for (final MapEntry(key: kind, value: entry) in value.entries) kind: ?HealthIgnoreEntry.fromJson(entry),
-          },
+          key: {for (final MapEntry(key: kind, value: entry) in value.entries) kind: ?HealthIgnoreEntry.fromJson(entry)},
     };
   }
 
