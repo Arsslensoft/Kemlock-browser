@@ -212,6 +212,7 @@
   "account_move_done": "Déplacé",
   "account_move_doneCount": "{count} éléments sont dans Kemlock Server.",
   "account_move_old_fileLeft": "Le fichier WebDAV reste tel quel pour les téléphones qui l'utilisent encore. Ce navigateur cesse de le synchroniser.",
+  "account_move_old_other": "L'ancien emplacement reste tel quel. Ce navigateur arrête de le synchroniser.",
   "account_move_held": "Vous êtes connecté à Kemlock Server, et le déplacement attend votre décision. Continuez dans la configuration, où ce qui est déplacé et ce qui reste est affiché.",
   "account_move_continue": "Continuer dans la configuration",
   "account_move_cancel": "Ne pas déplacer",

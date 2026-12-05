@@ -3,7 +3,7 @@
 // stopped, and is refused while another device's move is half done. A sign-in to Kemlock Server from a vault on the old store begins it
 // (setup shows what moves and what stays first); this panel follows it, and goes on with one that stopped.
 import { Button, Group, Notice, Section } from '../shared/ui/components'
-import { t } from '../shared/ui/i18n'
+import { hasMessage, t } from '../shared/ui/i18n'
 import { moveFraction, moveStepNumber, moveSteps } from './model'
 import { movedCount, problemName, useMove } from './move-run'
 
@@ -47,7 +47,13 @@ export function MovePanel() {
             <strong>{t('account_move_done')}</strong>
             <p>{t('account_move_doneCount', movedCount(status.result))}</p>
             {status.result?.oldStore !== undefined ? (
-              <p>{t(`account_move_old_${status.result.oldStore}`)}</p>
+              <p>
+                {t(
+                  hasMessage(`account_move_old_${status.result.oldStore}`)
+                    ? `account_move_old_${status.result.oldStore}`
+                    : 'account_move_old_other',
+                )}
+              </p>
             ) : null}
           </Notice>
         </Group>

@@ -186,7 +186,7 @@ export class FakeAccount {
           held: false,
           finished: true,
           step: 'done',
-          result: { moved: { login: 2, otp: 1 }, files: 0, oldStore: 'copyKept' },
+          result: { moved: { login: 2, otp: 1 }, files: 0, oldStore: 'fileLeft' },
         }
         return { ...state.move }
       case 'moveCancel':
