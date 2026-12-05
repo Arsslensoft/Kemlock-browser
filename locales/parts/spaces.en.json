@@ -90,7 +90,7 @@
   "spaces_keyMarked": "key to be replaced",
   "spaces_keyVersion": "Key version {version}",
   "spaces_keysNeed": "Keys need replacing after a removal. Writes to this space wait until an Owner or Admin does it on their phone.",
-  "spaces_kindBackupCodes": "Backup codes",
+  "spaces_kindBackupCodes": "Recovery codes",
   "spaces_kindCard": "Cards",
   "spaces_kindCode": "MFA codes",
   "spaces_kindIdentity": "Identities",

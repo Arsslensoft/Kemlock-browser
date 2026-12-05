@@ -90,7 +90,7 @@
   "spaces_keyMarked": "clé à remplacer",
   "spaces_keyVersion": "Clé en version {version}",
   "spaces_keysNeed": "Les clés doivent être remplacées après un retrait. Les écritures dans cet espace attendent qu’un propriétaire ou un administrateur le fasse sur son téléphone.",
-  "spaces_kindBackupCodes": "Codes de secours",
+  "spaces_kindBackupCodes": "Codes de récupération",
   "spaces_kindCard": "Cartes",
   "spaces_kindCode": "Codes MFA",
   "spaces_kindIdentity": "Identités",
