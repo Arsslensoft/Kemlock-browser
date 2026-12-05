@@ -221,10 +221,7 @@ const password = text(4096)
 const secondMethods: readonly SecondMethod[] = [
   'authenticator',
   'email',
-  'yubikey',
   'securityKey',
-  'duo',
-  'apiKey',
   'recoveryCode',
 ]
 
@@ -429,14 +426,10 @@ const stepAnswer: Parser<StepAnswer> = (value) => {
         code: req(text(2048)),
         remember: req(bool),
       })
-    case 'securityKey':
-      return spec('securityKey', { assertion: req(text(200_000)), remember: req(bool) })
     case 'approval':
       return spec('approval', { requestId: req(id) })
     case 'masterPassword':
       return spec('masterPassword', { password: req(password) })
-    case 'homes':
-      return spec('homes', { homeId: req(id) })
     case 'passphrase':
       return spec('passphrase', { passphrase: req(password) })
     case 'firstSync':
@@ -638,10 +631,8 @@ const pageSpecs: PageSpecs = {
   signInKemlockSso: { server: req(address), email: opt(text(320)) },
   signInKemlockPasskey: { server: req(address), email: opt(text(320)) },
   signInWebdav: { folder: req(address), username: req(text(1024)), password: req(password) },
-  signInVaultwarden: { server: req(address), email: req(text(320, 1)), password: req(password) },
   answerStep: { answer: req(stepAnswer) },
-  checkServer: { place: req(oneOf('kemlock', 'vaultwarden')), server: req(address) },
-  securityKeyChallenge: {},
+  checkServer: { server: req(address) },
   syncNow: {},
   confirmRemovals: {},
   keepRemovals: {},

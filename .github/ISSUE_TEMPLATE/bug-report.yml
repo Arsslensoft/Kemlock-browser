@@ -43,7 +43,7 @@ body:
     attributes:
       label: What the vault syncs with
       options:
-        - Vaultwarden
+        - Kemlock Server
         - WebDAV
         - Not set up yet
     validations:

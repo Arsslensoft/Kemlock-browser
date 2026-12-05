@@ -1,5 +1,5 @@
 // What the Kemlock Server account adds to the setup tab (docs/plans/add-browser-account.md): making an account, opening one that signed in
-// without opening with two pieces of its Recovery Kit, and the move of a vault off Vaultwarden or WebDAV into Kemlock Server.
+// without opening with two pieces of its Recovery Kit, and the move of a vault off WebDAV into Kemlock Server.
 import { useEffect, useState } from 'preact/hooks'
 import { useMove, problemName } from '../account/move-run'
 import { account } from '../account/send'
@@ -271,7 +271,7 @@ export async function heldMoveStep(): Promise<Extract<SignInStep, { step: 'move'
 const kindKey = (kind: string): string => `account_move_kind_${kind.replace(/[^a-z0-9]/gi, '')}`
 
 /**
- * The vault syncs with Vaultwarden on this server, or with WebDAV, and the sign-in is held: what moves and what stays, before anything is
+ * The vault syncs with WebDAV, and the sign-in is held: what moves and what stays, before anything is
  * written. Moving runs the app's steps and follows them here; a vault whose notes have attached files waits for the phone.
  */
 export function MoveScreen({ state, dispatch }: Props) {
@@ -315,11 +315,7 @@ export function MoveScreen({ state, dispatch }: Props) {
   return (
     <Frame
       title={t('account_move_screenTitle')}
-      lead={t(
-        step.source === 'webdav'
-          ? 'account_move_screenLeadWebdav'
-          : 'account_move_screenLeadVaultwarden',
-      )}
+      lead={t('account_move_screenLeadWebdav')}
       error={state.error}
     >
       {files > 0 ? <Alert>{t('account_move_screenFiles', files)}</Alert> : null}
@@ -340,13 +336,7 @@ export function MoveScreen({ state, dispatch }: Props) {
           ))}
         </ul>
         <h2>{t('account_move_screenStays')}</h2>
-        <p class="hint">
-          {t(
-            step.source === 'webdav'
-              ? 'account_move_screenStaysWebdav'
-              : 'account_move_screenStaysVaultwarden',
-          )}
-        </p>
+        <p class="hint">{t('account_move_screenStaysWebdav')}</p>
         {step.resumed ? <Note>{t('account_move_screenResumed')}</Note> : null}
       </div>
       {running ? (

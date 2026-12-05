@@ -2,7 +2,6 @@
 // browser-sync). Screens hold what they show; secrets (passwords, passphrases, codes) never
 // enter this state, the forms keep them until they are sent.
 import type {
-  HomeView,
   SecondMethod,
   SignInStep,
   SyncPlace,
@@ -27,16 +26,14 @@ export type Screen =
   | { name: 'masterPassword' }
   /** Kemlock Server: making an account (account/accountScreens.tsx). */
   | { name: 'register' }
-  /** Kemlock Server: the vault moves off Vaultwarden or WebDAV into it, once the person says so. */
+  /** Kemlock Server: the vault moves off WebDAV into it, once the person says so. */
   | {
       name: 'move'
-      source: 'vaultwarden' | 'webdav'
+      source: 'webdav'
       counts: Record<string, number>
       files: number
       resumed: boolean
     }
-  | { name: 'homes'; homes: HomeView[] }
-  | { name: 'noHome' }
   | { name: 'passphrase' }
   | { name: 'firstSync'; adds: number; removes: number }
   | { name: 'done'; status: SyncStatus | null }
@@ -82,8 +79,6 @@ export type FlowEvent =
   | { type: 'place'; place: SyncPlace }
   | { type: 'register' }
   | { type: 'address'; text: string }
-  /** The security key's page is on another address: start again at the address, with it typed. */
-  | { type: 'useAddress'; address: string }
   | { type: 'accessRefused' }
   | { type: 'accessGranted' }
   | { type: 'step'; step: SignInStep }
@@ -163,11 +158,6 @@ function stepped(state: FlowState, step: SignInStep): FlowState {
         files: step.files,
         resumed: step.resumed,
       })
-    case 'homes':
-      return withScreen(
-        state,
-        step.homes.length === 0 ? { name: 'noHome' } : { name: 'homes', homes: step.homes },
-      )
     case 'passphrase':
       return withScreen(state, { name: 'passphrase' })
     case 'firstSync':
@@ -189,8 +179,6 @@ function back(state: FlowState): FlowState {
     case 'second':
     case 'approval':
     case 'masterPassword':
-    case 'homes':
-    case 'noHome':
     case 'passphrase':
     case 'firstSync':
       return withScreen(state, { name: 'form' })
@@ -224,11 +212,6 @@ export function reduce(state: FlowState, event: FlowEvent): FlowState {
         { name: 'access', refused: false },
       )
     }
-    case 'useAddress':
-      return withScreen(
-        { ...state, address: event.address, addressError: null },
-        { name: 'address' },
-      )
     case 'accessRefused':
       return { ...state, screen: { name: 'access', refused: true }, error: null }
     case 'accessGranted':
@@ -267,8 +250,6 @@ export function progressOf(state: FlowState): { step: number; total: number } | 
       case 'approval':
       case 'masterPassword':
         return 3
-      case 'homes':
-      case 'noHome':
       case 'passphrase':
       case 'firstSync':
       case 'move':

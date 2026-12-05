@@ -6,7 +6,6 @@ import type { SendDetail, SendResult, SendsListing } from '../shared/sends'
 import { ToastProvider } from '../shared/ui/components'
 import { App } from './app'
 import {
-  foreignSend,
   installSendsChrome,
   sendDetail,
   sendsMessage,
@@ -46,7 +45,6 @@ const available = (
 ): SendsListing => ({
   available: true,
   sends: [sendView()],
-  foreign: [],
   ...over,
 })
 
@@ -138,18 +136,6 @@ describe('the Sends list', () => {
     await openSends(root)
     expect(text(root)).toContain(sendsMessage('en', 'sends_sessionEnded'))
     expect(button(root, 'Try again')).not.toBeNull()
-  })
-
-  it('lists a Send a Bitwarden app made apart, and deletes it after asking', async () => {
-    withSends(available({ sends: [], foreign: [foreignSend()] }))
-    const root = await openPopup()
-    await openSends(root)
-    expect(text(root)).toContain(sendsMessage('en', 'sends_foreignNote'))
-    expect(text(root)).toContain('Text Send')
-    await click(button(root, 'Delete Text Send'))
-    expect(background.of('sendDelete')).toHaveLength(0)
-    await click(button(root, 'Delete'))
-    expect(background.of('sendDelete')[0]?.args).toEqual({ id: 'f1' })
   })
 })
 

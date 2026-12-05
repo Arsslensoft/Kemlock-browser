@@ -1,5 +1,5 @@
 // What the sync card adds for the account (docs/plans/add-browser-account.md): the way to the account page, with the devices waiting to
-// be approved, and, on Vaultwarden or WebDAV, the way to move the vault into Kemlock Server. The page opens in a tab, since the popup
+// be approved, and, on WebDAV, the way to move the vault into Kemlock Server. The page opens in a tab, since the popup
 // closes when one does.
 import { useEffect, useState } from 'preact/hooks'
 import { account } from '../account/send'

@@ -90,7 +90,7 @@ describe('nothing in the popup asks for Premium', () => {
       generate: (() => 'abc') as never,
       recentPasswords: (() => []) as never,
       showPassword: (() => 'pw') as never,
-      syncStatus: (() => syncStatus({ place: 'vaultwarden', loginsNotSynced: true })) as never,
+      syncStatus: (() => syncStatus({ place: 'webdav' })) as never,
     })
     const root = await mount(h(ToastProvider, null, h(App, null)))
     const seen: string[] = [everything(root)]

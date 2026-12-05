@@ -32,22 +32,10 @@ export interface SendView {
   hideEmail: boolean
 }
 
-/** A Send a Bitwarden app made: listed and deleted here, never opened, edited or shared (the server keeps it in another format). */
-export interface ForeignSendView {
-  id: string
-  kind: SendKind
-  status: SendStatus
-  accessCount: number
-  maxAccess?: number
-  deletionAt: number
-  expiresAt?: number
-  disabled: boolean
-}
-
 /** Where Sends are: on Kemlock Server's list, or nowhere, and then where the vault syncs instead (or nowhere). */
 export type SendsListing =
   | { available: false; place: SyncPlace | null }
-  | { available: true; sends: SendView[]; foreign: ForeignSendView[] }
+  | { available: true; sends: SendView[] }
 
 /** One Send with what only its owner reads: the notes, and a text Send's text. */
 export interface SendDetail extends SendView {
@@ -87,8 +75,6 @@ export type SendProblem =
   | 'lost'
   /** The text holds no Send link. */
   | 'badLink'
-  /** A Bitwarden Send, which Kemlock doesn't open. */
-  | 'bitwarden'
   | 'insecure'
 
 /** Why the core refused an input (the app's own checks, `SendsInvalid`). */

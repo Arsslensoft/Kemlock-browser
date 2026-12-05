@@ -21,7 +21,6 @@ export interface DeviceView {
   createdAt?: number | null
   lastSeen?: number | null
   lastKemlock?: number | null
-  lastBitwarden?: number | null
 }
 
 /** A new device waiting to be approved. */
@@ -89,7 +88,7 @@ export interface TwoStepView {
   emailOffered: boolean
 }
 
-export type MoveSource = 'vaultwarden' | 'webdav'
+export type MoveSource = 'webdav'
 export type MoveStep = 'sync' | 'copy' | 'files' | 'check' | 'oldStore' | 'done'
 
 /** What a finished move did (the app's record's `result`). */
@@ -97,7 +96,7 @@ export interface MoveResult {
   /** The entries that moved, by kind. */
   moved?: Record<string, number>
   files?: number
-  /** What happened to the old store: `closed`, `gone`, `copyKept`, `fileLeft` or `blocked`. */
+  /** What happened to the old store: `fileLeft`. */
   oldStore?: string
   changed?: number
   unreadable?: number
@@ -107,7 +106,7 @@ export interface MoveResult {
 
 /** Where the move stands. */
 export interface MoveStatus {
-  /** A vault that syncs with Vaultwarden on the server's address, or with WebDAV, and hasn't moved. */
+  /** A vault that syncs with WebDAV and hasn't moved. */
   offered: boolean
   source?: MoveSource
   /** A sign-in is held, waiting for the person to say the vault moves. */

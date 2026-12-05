@@ -30,9 +30,9 @@ import { SiteServer } from './site-server'
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const builtExtension = process.env.KEMLOCK_E2E_EXTENSION ?? join(root, 'dist', 'chrome')
 
-/** The hosts of the real servers the run was pointed at: the browser reaches those for real. */
+/** The host of the real server the run was pointed at: the browser reaches those for real. */
 function realServers(): string[] {
-  return [process.env.KEMLOCK_SERVER_URL, process.env.VAULTWARDEN_URL].flatMap((url) => {
+  return [process.env.KEMLOCK_SERVER_URL].flatMap((url) => {
     try {
       return url ? [new URL(url).hostname] : []
     } catch {

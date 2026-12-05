@@ -10,12 +10,10 @@ import { ask } from './send'
 export const placeNames: Record<SyncPlace, string> = {
   kemlock: 'popup_placeKemlock',
   webdav: 'popup_placeWebdav',
-  vaultwarden: 'popup_placeVaultwarden',
 }
 
 /** The problems a new sign-in answers; setup holds the sign-in steps, not the popup. */
 export const signInProblems = [
-  'signedOut',
   'auth',
   'sessionEnded',
   'sessionReused',
@@ -31,9 +29,7 @@ const placeKey = 'kemlock_sync_place'
 export async function savedPlace(): Promise<SyncPlace | undefined> {
   try {
     const stored = (await chrome.storage.local.get(placeKey))[placeKey]
-    return stored === 'kemlock' || stored === 'webdav' || stored === 'vaultwarden'
-      ? stored
-      : undefined
+    return stored === 'kemlock' || stored === 'webdav' ? stored : undefined
   } catch {
     return undefined
   }

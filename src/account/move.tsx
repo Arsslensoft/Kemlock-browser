@@ -1,4 +1,4 @@
-// Moving a vault off Vaultwarden or WebDAV into Kemlock Server (move-off-vaultwarden-sync, as the phone runs it): the old store's last run,
+// Moving a vault off WebDAV into Kemlock Server (as the phone runs it): the old store's last run,
 // the copy that creates only what is absent, the check that reads everything back, and the old store. It runs once, resumes where it
 // stopped, and is refused while another device's move is half done. A sign-in to Kemlock Server from a vault on the old store begins it
 // (setup shows what moves and what stays first); this panel follows it, and goes on with one that stopped.
@@ -97,13 +97,7 @@ export function MovePanel() {
             </>
           ) : status.offered ? (
             <>
-              <p>
-                {t(
-                  status.source === 'webdav'
-                    ? 'account_move_offeredWebdav'
-                    : 'account_move_offeredVaultwarden',
-                )}
-              </p>
+              <p>{t('account_move_offeredWebdav')}</p>
               <div class="actions start">
                 <Button kind="primary" onClick={() => openSetup('again')}>
                   {t('account_move_signIn')}

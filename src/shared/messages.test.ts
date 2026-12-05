@@ -206,10 +206,8 @@ describe('parsePageMessage', () => {
   it("reads each sign-in step's answer", () => {
     for (const answer of [
       { step: 'second', method: 'authenticator', code: '123456', remember: true },
-      { step: 'securityKey', assertion: 'abc', remember: false },
       { step: 'approval', requestId: 'r1' },
       { step: 'masterPassword', password: 'pw' },
-      { step: 'homes', homeId: 'h1' },
       { step: 'passphrase', passphrase: 'pp' },
       { step: 'firstSync', go: true },
     ]) {
@@ -230,21 +228,10 @@ describe('parsePageMessage', () => {
     }
   })
 
-  it('reads the server check and the security key request', () => {
+  it('reads the server check', () => {
     expect(
-      parsePageMessage({
-        kind: 'checkServer',
-        place: 'kemlock',
-        server: 'https://k.example',
-        x: 1,
-      }),
-    ).toEqual({ kind: 'checkServer', place: 'kemlock', server: 'https://k.example' })
-    expect(
-      parsePageMessage({ kind: 'checkServer', place: 'webdav', server: 'https://k.example' }),
-    ).toBeNull()
-    expect(parsePageMessage({ kind: 'securityKeyChallenge', extra: 1 })).toEqual({
-      kind: 'securityKeyChallenge',
-    })
+      parsePageMessage({ kind: 'checkServer', server: 'https://k.example', x: 1 }),
+    ).toEqual({ kind: 'checkServer', server: 'https://k.example' })
     // Email's second step asks to send the email: the code is empty
     expect(
       parsePageMessage({
@@ -292,7 +279,6 @@ describe('parsePageMessage', () => {
         password: 'p',
       }),
     ).not.toBeNull()
-    expect(parsePageMessage({ kind: 'signInVaultwarden', server: 'https://vw.example' })).toBeNull()
   })
 
   it('takes http(s) addresses only, leaving http for the core to refuse, and no marking of a login as autofilled', () => {
@@ -305,12 +291,9 @@ describe('parsePageMessage', () => {
       }),
     ).not.toBeNull()
     for (const server of ['ftp://k.example', 'k.example', 'javascript:1']) {
-      expect(parsePageMessage({ kind: 'checkServer', place: 'kemlock', server })).toBeNull()
+      expect(parsePageMessage({ kind: 'checkServer', server })).toBeNull()
       expect(
         parsePageMessage({ kind: 'signInKemlock', server, email: 'a@b.c', password: 'p' }),
-      ).toBeNull()
-      expect(
-        parsePageMessage({ kind: 'signInVaultwarden', server, email: 'a@b.c', password: 'p' }),
       ).toBeNull()
       expect(
         parsePageMessage({ kind: 'signInWebdav', folder: server, username: 'u', password: 'p' }),

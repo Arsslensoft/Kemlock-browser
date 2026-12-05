@@ -43,7 +43,7 @@ vi.mock('./files', async (importActual) => ({
 }))
 
 const ok = <T,>(value: T): SendResult<T> => ({ ok: true, value })
-const available: SendsListing = { available: true, sends: [], foreign: [] }
+const available: SendsListing = { available: true, sends: [] }
 const link = `https://kem.example.com/#/send/${'A'.repeat(22)}/${'B'.repeat(43)}`
 
 let fake: FakeChrome
@@ -375,18 +375,17 @@ describe('Open a Send', () => {
     expect(text(root)).toContain(sendsMessage('en', 'sends_notAvailableHint'))
   })
 
-  it('says what is not a Send link before asking anyone, and sends a Bitwarden Send to a browser tab', async () => {
-    background.reset({ sendOpen: (() => ({ ok: false, problem: 'bitwarden' })) as never })
+  it('says what is not a Send link before asking anyone', async () => {
+    background.reset({ sendOpen: (() => ({ ok: false, problem: 'badLink' })) as never })
     const root = await mountTab(h(OpenSend, null))
     await paste(root, 'hello')
     expect(text(root)).toContain(sendsMessage('en', 'sends_notASend'))
     expect(fake.permissionRequests).toEqual([])
     expect(background.of('sendOpen')).toHaveLength(0)
-    const bitwarden = `https://vault.bitwarden.example/#/send/${'A'.repeat(22)}/${'B'.repeat(22)}`
-    await paste(root, bitwarden)
-    expect(text(root)).toContain(sendsMessage('en', 'sends_bitwarden'))
-    await click(button(root, 'Open in a browser tab'))
-    expect(fake.tabsCreated).toEqual([bitwarden])
+    // A key of 22 characters is not a Kemlock Send's
+    await paste(root, `https://kem.example/#/send/${'A'.repeat(22)}/${'B'.repeat(22)}`)
+    expect(text(root)).toContain(sendsMessage('en', 'sends_notASend'))
+    expect(background.of('sendOpen')).toHaveLength(0)
   })
 
   it('sends the core and the permission only the link it found, not the message around it', async () => {

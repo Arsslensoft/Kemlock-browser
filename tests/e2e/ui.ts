@@ -117,13 +117,12 @@ export async function setBrowserPassword(
 const placeNames = {
   'Kemlock Server': /^kemlock server/i,
   WebDAV: /^webdav folder/i,
-  Vaultwarden: /^vaultwarden/i,
 }
 
 /** The place step ("Where does your phone sync?"): one click on the place's button goes to its address. */
 export async function pickPlace(
   page: Page,
-  place: 'Kemlock Server' | 'WebDAV' | 'Vaultwarden',
+  place: 'Kemlock Server' | 'WebDAV',
 ): Promise<void> {
   await page.getByRole('button', { name: placeNames[place] }).click()
 }

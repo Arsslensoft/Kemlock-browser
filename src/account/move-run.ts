@@ -1,4 +1,4 @@
-// The move off Vaultwarden or WebDAV as a page follows it: the core runs the app's own steps and answers where they stand, and the page asks
+// The move off WebDAV as a page follows it: the core runs the app's own steps and answers where they stand, and the page asks
 // again while they run. A worker that stops mid-move leaves a record that says where the next run goes on, so "Try again" resumes.
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 import type { MoveResult, MoveStatus } from '../shared/account'
@@ -102,7 +102,6 @@ export function problemName(problem: string): string {
     'network',
     'auth',
     'server',
-    'signedOut',
     'sessionEnded',
     'older',
     'moveDone',

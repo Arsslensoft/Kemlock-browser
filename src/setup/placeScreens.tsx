@@ -28,21 +28,19 @@ interface Props {
 const placeNames: Record<SyncPlace, string> = {
   kemlock: 'setup_place_kemlock',
   webdav: 'setup_place_webdav',
-  vaultwarden: 'setup_place_vaultwarden',
 }
 
 const placeIcons: Record<SyncPlace, GlyphName> = {
   kemlock: 'server',
   webdav: 'folder',
-  vaultwarden: 'shield',
 }
 
 export const placeName = (place: SyncPlace | null): string =>
   t(placeNames[place ?? 'kemlock'] ?? placeNames.kemlock)
 
-/** Kemlock Server first, then WebDAV and Vaultwarden (docs/plans/add-kemlock-server-sync.md). */
+/** Kemlock Server first, then WebDAV (docs/plans/add-kemlock-server-sync.md). */
 export function PlaceScreen({ state, dispatch }: Props) {
-  const choices: SyncPlace[] = ['kemlock', 'webdav', 'vaultwarden']
+  const choices: SyncPlace[] = ['kemlock', 'webdav']
   return (
     <Frame title={t('setup_place_title')} lead={t('setup_place_lead')} error={state.error}>
       {state.current ? (
@@ -151,7 +149,7 @@ export function AccessScreen({ state, dispatch }: Props) {
         return
       }
       if (place !== 'webdav') {
-        const checked = await ask('checkServer', { place, server: state.address })
+        const checked = await ask('checkServer', { server: state.address })
         if (!checked.ok) {
           dispatch({ type: 'failed', problem: checked.problem })
           return
@@ -259,8 +257,6 @@ export function FormScreen({ state, dispatch }: Props) {
       let step: SignInStep
       if (place === 'kemlock')
         step = await ask('signInKemlock', { server: state.address, email, password })
-      else if (place === 'vaultwarden')
-        step = await ask('signInVaultwarden', { server: state.address, email, password })
       else {
         step = await ask('signInWebdav', { folder: state.address, username, password })
         // The folder's sync passphrase was typed with the rest: answer its step with it
@@ -347,7 +343,6 @@ export function FormScreen({ state, dispatch }: Props) {
             required
           />
         ) : null}
-        {place === 'vaultwarden' ? <Note status>{t('setup_logins_stay')}</Note> : null}
         {busy ? (
           <Status>
             {t(

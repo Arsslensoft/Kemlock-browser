@@ -1,6 +1,5 @@
 // The settings' sync card: where the vault syncs, when it last did, and what stopped it, in the
-// app's words. Logins sync through Kemlock Server and WebDAV, and Vaultwarden keeps them in this
-// browser: the card says so.
+// app's words.
 import { useState } from 'preact/hooks'
 import type { SyncStatus } from '../shared/api'
 import { Button, Confirm, Group, Notice, Section, useLoad, useToast } from '../shared/ui/components'
@@ -125,13 +124,6 @@ export function SyncCard() {
           {shown.account !== undefined && (
             <Row label={t('popup_syncAccount')} value={shown.account} />
           )}
-          {shown.storage !== undefined && (
-            <Row
-              label={t('popup_syncStorage')}
-              value={t(shown.storage === 'sealed' ? 'popup_storageSealed' : 'popup_storagePlain')}
-            />
-          )}
-          {shown.home !== undefined && <Row label={t('popup_syncHome')} value={shown.home} />}
           <Row
             label={t('popup_syncLast')}
             value={shown.lastSync === undefined ? t('popup_never') : formatDateTime(shown.lastSync)}
@@ -143,10 +135,6 @@ export function SyncCard() {
 
         <div class="sync-body">
           <AccountActions place={shown.place} problem={shown.problem} />
-
-          {(shown.loginsNotSynced === true || shown.place === 'vaultwarden') && (
-            <Notice>{t('popup_loginsNotSynced')}</Notice>
-          )}
 
           {showProblem && (
             <Notice kind="warn">

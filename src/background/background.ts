@@ -667,25 +667,15 @@ export class Background {
         await this.needOpen()
         return this.afterSignIn(await core.signInWebdav({ folder, username, password }))
       },
-      signInVaultwarden: async ({ server, email, password }, sender) => {
-        this.check(sender, pages)
-        await this.needOpen()
-        return this.afterSignIn(await core.signInVaultwarden({ server, email, password }))
-      },
       answerStep: async ({ answer }, sender) => {
         this.check(sender, pages)
         await this.needOpen()
         return this.afterSignIn(await core.answerStep(answer))
       },
-      checkServer: async ({ place, server }, sender) => {
+      checkServer: async ({ server }, sender) => {
         this.check(sender, pages)
         await this.needOpen()
-        return core.checkServer(place, server)
-      },
-      securityKeyChallenge: async (_message, sender) => {
-        this.check(sender, pages)
-        await this.needOpen()
-        return core.securityKeyChallenge()
+        return core.checkServer(server)
       },
       syncNow: async (_message, sender) => {
         this.check(sender, pages)
@@ -916,7 +906,7 @@ export class Background {
       ? allCodes.filter((code) => match.codes.includes(code.id))
       : allCodes
     const view: MenuView = { state, match, logins, codes, field: kind }
-    if (['signedOut', 'sessionEnded'].includes(state.sync?.problem ?? '')) view.signInAgain = true
+    if (state.sync?.problem === 'sessionEnded') view.signInAgain = true
     await this.passkeys.addTo(view, tabId, frameId, frame.documentId)
     if (field.kind === 'newPassword') {
       const siteRules = field.rules

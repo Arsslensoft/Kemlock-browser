@@ -1,12 +1,11 @@
 // Sends for `FakeCore` (src/background/core/fake.ts): the owner's list, making, editing and deleting, and opening a Send from its link, all in
 // memory. It follows `CoreApi`'s contract (src/shared/sends.ts), not the formats: the "link" is `https://fake.example/#/send/<id>/<key>`
-// with an id of 22 characters and a key of 43 (a Kemlock Send) or 22 (a Bitwarden one, which is refused as the core refuses it).
+// with an id of 22 characters and a key of 43.
 import type { SyncPlace } from '../../shared/api'
 import {
   sendChunkBytes,
   sendFileLimit,
   sendMaxDeleteDays,
-  type ForeignSendView,
   type NewSendInput,
   type ReceivedSendView,
   type SendDetail,
@@ -85,8 +84,6 @@ function toBase64(bytes: Uint8Array): string {
 export class FakeSends {
   /** The account's Sends, newest first. */
   readonly sends: StoredSend[] = []
-  /** Sends a Bitwarden app made, which are listed and deleted only. */
-  readonly foreign: ForeignSendView[] = []
   /** The files being staged, by the handle their tab was given: the pieces, and how many bytes they make. */
   private readonly staged = new Map<string, { pieces: Uint8Array[]; length: number }>()
   /** The Sends being received, by handle. */
@@ -174,7 +171,6 @@ export class FakeSends {
       value: {
         available: true,
         sends: this.sends.map((send) => this.view(send)),
-        foreign: structuredClone(this.foreign),
       },
     }
   }
@@ -315,8 +311,6 @@ export class FakeSends {
     if (refused) return refused
     const at = this.sends.findIndex((send) => send.id === id)
     if (at >= 0) this.sends.splice(at, 1)
-    const foreign = this.foreign.findIndex((send) => send.id === id)
-    if (foreign >= 0) this.foreign.splice(foreign, 1)
     return { ok: true, value: null }
   }
 
@@ -329,7 +323,6 @@ export class FakeSends {
     )
     if (found === null) return fail('badLink')
     const [, host, id, key] = found
-    if (key.length === 22) return fail('bitwarden')
     if (key.length !== 43) return fail('badLink')
     const send = this.find(id)
     if (

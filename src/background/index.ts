@@ -15,7 +15,7 @@ import {
   type ClipboardBackend,
 } from './clipboard'
 import { loadBackgroundCore } from './core/load'
-import { isForOtherPages, route } from './router'
+import { route } from './router'
 import { itemFilesKeepAlivePort } from '../shared/item-files'
 import { acceptItemFilesPort } from './item-files'
 import { acceptSendsPort } from './sends'
@@ -68,8 +68,6 @@ const whenReady = (work: (background: Background) => Promise<unknown> | void): v
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  // Not ours: returning false leaves the answer to the page it is for
-  if (isForOtherPages(message)) return false
   ready
     .then((background) => route(message, sender, self, background.handlers))
     .then(sendResponse, () => sendResponse({ ok: false, error: 'failed' }))

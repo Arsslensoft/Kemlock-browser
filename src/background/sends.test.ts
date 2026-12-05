@@ -133,10 +133,10 @@ describe('where Sends are', () => {
       ok: true,
       value: { available: false, place: 'webdav' },
     })
-    h.core.disk.sync = { place: 'vaultwarden', server: 'https://vw.example', running: false }
+    h.core.disk.sync = null
     expect(await h.ok({ kind: 'sends' }, popup)).toEqual({
       ok: true,
-      value: { available: false, place: 'vaultwarden' },
+      value: { available: false, place: null },
     })
   })
 
@@ -358,7 +358,7 @@ describe('opening a Send', () => {
         kind: 'sendOpen',
         link: `https://kem.example/#/send/${'a'.repeat(22)}/${'b'.repeat(22)}`,
       }),
-    ).toEqual({ ok: false, problem: 'bitwarden' })
+    ).toEqual({ ok: false, problem: 'badLink' })
   })
 
   it('downloads a file Send in pieces, once, and lets go on close', async () => {

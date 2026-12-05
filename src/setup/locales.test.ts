@@ -19,23 +19,23 @@ const sources = readdirSync(here)
 const dynamic = [
   ...['veryweak', 'weak', 'fair', 'strong', 'verystrong'].map((l) => `setup_strength_${l}`),
   ...['length', 'uppercase', 'lowercase', 'number', 'special'].map((c) => `setup_check_${c}`),
-  ...['kemlock', 'webdav', 'vaultwarden'].flatMap((p) => [
+  ...['kemlock', 'webdav'].flatMap((p) => [
     `setup_place_${p}_body`,
     `setup_form_title_${p}`,
     `setup_form_lead_${p}`,
   ]),
-  ...['kemlock', 'vaultwarden'].map((p) => `setup_form_master_${p}`),
-  ...['authenticator', 'email', 'yubikey', 'securityKey', 'apiKey', 'duo'].map(
+  `setup_form_master_kemlock`,
+  ...['authenticator', 'email', 'securityKey'].map(
     (m) => `setup_method_${m}`,
   ),
-  ...['authenticator', 'email', 'yubikey', 'apiKey'].map((m) => `setup_method_${m}_hint`),
-  ...['setup_items', 'setup_first_adds', 'setup_first_removes'].flatMap((n) => [
+  ...['authenticator', 'email'].map((m) => `setup_method_${m}_hint`),
+  ...['setup_first_adds', 'setup_first_removes'].flatMap((n) => [
     `${n}_one`,
     `${n}_other`,
   ]),
 ]
 // Asked for by their base name, with _one or _other added by tCount
-const counted = ['setup_items', 'setup_first_adds', 'setup_first_removes']
+const counted = ['setup_first_adds', 'setup_first_removes']
 
 describe('the setup strings', () => {
   it('are the same names in English and French', () => {

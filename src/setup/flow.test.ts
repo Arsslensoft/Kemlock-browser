@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { HomeView, SignInStep, SyncStatus, VaultState } from '../shared/api'
+import type { SignInStep, SyncStatus, VaultState } from '../shared/api'
 import { initialState, progressOf, reduce, type FlowEvent, type FlowState } from './flow'
 
 const run = (events: FlowEvent[], from: FlowState = initialState): FlowState =>
@@ -14,7 +14,7 @@ const vault = (over: Partial<VaultState> = {}): VaultState => ({
 })
 
 const status = (over: Partial<SyncStatus> = {}): SyncStatus => ({
-  place: 'vaultwarden',
+  place: 'kemlock',
   server: 'https://vault.example',
   running: false,
   ...over,
@@ -60,7 +60,7 @@ describe('where setup starts', () => {
       { type: 'loaded', mode: 'signin', vault: vault({ sync: status({ account: 'a@b.c' }) }) },
     ])
     expect(state.screen.name).toBe('address')
-    expect(state.place).toBe('vaultwarden')
+    expect(state.place).toBe('kemlock')
     expect(state.address).toBe('https://vault.example')
   })
 
@@ -77,7 +77,7 @@ describe('the place and its address', () => {
   it('refuses http and says only https is accepted', () => {
     const state = run(
       [
-        { type: 'place', place: 'vaultwarden' },
+        { type: 'place', place: 'kemlock' },
         { type: 'address', text: 'http://vault.example' },
       ],
       atPlace,
@@ -129,8 +129,8 @@ describe('the place and its address', () => {
   it('shows a failed server check at the address', () => {
     const state = run(
       [
-        { type: 'place', place: 'vaultwarden' },
-        { type: 'address', text: 'https://not-vw.example' },
+        { type: 'place', place: 'kemlock' },
+        { type: 'address', text: 'https://not-kemlock.example' },
         { type: 'failed', problem: 'address' },
       ],
       atPlace,
@@ -147,7 +147,7 @@ describe('the place and its address', () => {
 describe('sign-in steps', () => {
   const atForm = run([
     { type: 'loaded', mode: 'again', vault: vault() },
-    { type: 'place', place: 'vaultwarden' },
+    { type: 'place', place: 'kemlock' },
     { type: 'address', text: 'https://vault.example' },
     { type: 'accessGranted' },
   ])
@@ -200,12 +200,6 @@ describe('sign-in steps', () => {
     expect(run([step({ step: 'masterPassword' })], atForm).screen.name).toBe('masterPassword')
   })
 
-  it('lists the homes, or says there is none', () => {
-    const homes: HomeView[] = [{ id: 'h1', name: 'Kemlock', storage: 'sealed', items: 22 }]
-    expect(run([step({ step: 'homes', homes })], atForm).screen).toEqual({ name: 'homes', homes })
-    expect(run([step({ step: 'homes', homes: [] })], atForm).screen.name).toBe('noHome')
-  })
-
   it('asks a wrong passphrase again, wherever it was typed', () => {
     const state = run([step({ step: 'error', problem: 'key' })], atForm)
     expect(state.screen.name).toBe('passphrase')
@@ -220,12 +214,6 @@ describe('sign-in steps', () => {
     expect(done.screen.name).toBe('done')
     expect(progressOf(done)).toBeNull()
     expect(run([{ type: 'cancelled' }], first).screen.name).toBe('place')
-  })
-
-  it('starts again at another address when the key must be asked there', () => {
-    const state = run([{ type: 'useAddress', address: 'https://vault.own.example' }], atForm)
-    expect(state.screen.name).toBe('address')
-    expect(state.address).toBe('https://vault.own.example')
   })
 
   it('shows a failure of the background on the step it happened in', () => {

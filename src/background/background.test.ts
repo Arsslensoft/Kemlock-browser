@@ -1133,24 +1133,22 @@ describe('sync from the pages', () => {
 
   it('signs in, checks the server, and runs Sync now with its problem on the icon', async () => {
     // Plain http is refused by the core before any request, with the problem the setup tab shows
-    expect(
-      await h.send(
-        { kind: 'checkServer', place: 'vaultwarden', server: 'http://vw.example' },
-        setup,
-      ),
-    ).toEqual({ ok: true, value: { ok: false, problem: 'insecure' } })
-    expect(
-      await h.ok({ kind: 'checkServer', place: 'kemlock', server: 'https://k.example' }, setup),
-    ).toEqual({
+    expect(await h.send({ kind: 'checkServer', server: 'http://k.example' }, setup)).toEqual({
+      ok: true,
+      value: { ok: false, problem: 'insecure' },
+    })
+    expect(await h.ok({ kind: 'checkServer', server: 'https://k.example' }, setup)).toEqual({
       ok: true,
     })
     expect(await signIn()).toMatchObject({ step: 'done' })
     expect(await h.ok<SyncStatus>({ kind: 'syncNow' })).toMatchObject({ lastSync: start })
-    h.core.syncProblem = 'signedOut'
-    expect(await h.ok<SyncStatus>({ kind: 'syncNow' })).toMatchObject({ problem: 'signedOut' })
+    h.core.syncProblem = 'sessionEnded'
+    expect(await h.ok<SyncStatus>({ kind: 'syncNow' })).toMatchObject({
+      problem: 'sessionEnded',
+    })
     expect(h.mock.icons.at(-1)).toBe('icons/sync-stopped-16.png')
     expect((await h.ok<PopupView>({ kind: 'popup' })).state.sync).toMatchObject({
-      problem: 'signedOut',
+      problem: 'sessionEnded',
     })
     h.core.syncProblem = undefined
     await h.ok({ kind: 'syncNow' })
@@ -1161,16 +1159,11 @@ describe('sync from the pages', () => {
     expect(await h.send({ kind: 'syncNow' })).toEqual({ ok: false, error: 'failed' })
   })
 
-  it('walks the steps and gives the security key page of the second step', async () => {
-    expect(await h.ok({ kind: 'securityKeyChallenge' }, setup)).toBeNull()
+  it('walks the steps of a second step', async () => {
     await h.ok(
       { kind: 'signInKemlock', server: 'https://k.example', email: 'second@x.y', password: 'p' },
       setup,
     )
-    expect(await h.ok({ kind: 'securityKeyChallenge' }, setup)).toMatchObject({
-      domain: 'https://k.example',
-      path: '/kem/v1/webauthn',
-    })
     expect(
       await h.ok(
         {

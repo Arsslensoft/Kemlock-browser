@@ -1,14 +1,13 @@
-// The steps a sign-in asks after the form: a second step (with a security key on the server's own
-// address), an approval from another device, the master password, a Vaultwarden home, a sync
-// passphrase, and the first sync shown before it runs.
-import { useEffect, useRef, useState } from 'preact/hooks'
+// The steps a sign-in asks after the form: a second step (with a security key asked as a passkey is
+// address), an approval from another device, the master password, a sync passphrase, and the first
+// sync shown before it runs.
+import { useEffect, useState } from 'preact/hooks'
 import type { SecondMethod, SignInStep, StepAnswer } from '../shared/api'
 import { RecoveryKitOption } from './accountScreens'
 import type { FlowState } from './flow'
 import { t, tCount } from './i18n'
 import { placeName } from './placeScreens'
 import { ask } from './send'
-import { askSecurityKey, otherAddress } from './securityKey'
 import {
   Actions,
   Alert,
@@ -35,43 +34,23 @@ const answer = async (dispatch: Dispatch, reply: StepAnswer): Promise<SignInStep
   return step
 }
 
-const methodOrder: SecondMethod[] = [
-  'authenticator',
-  'email',
-  'yubikey',
-  'securityKey',
-  'apiKey',
-  'recoveryCode',
-]
+const methodOrder: SecondMethod[] = ['authenticator', 'email', 'securityKey', 'recoveryCode']
 
-type KeyState =
-  | { kind: 'idle' }
-  | { kind: 'asking' }
-  | { kind: 'unavailable' }
-  | { kind: 'other'; address: string }
-  | { kind: 'closed' }
+type KeyState = { kind: 'idle' } | { kind: 'asking' }
 
 /** A second step, among the methods the account has and the browser can answer. */
 export function SecondScreen({ state, dispatch }: Props) {
   const screen = state.screen
   const given = screen.name === 'second' ? screen.methods : []
   const unsupported = screen.name === 'second' ? screen.unsupported : []
-  const vaultwarden = state.place === 'vaultwarden'
   const [key, setKey] = useState<KeyState>({ kind: 'idle' })
-  const offered = methodOrder.filter(
-    (method) =>
-      (given.includes(method) || (method === 'apiKey' && vaultwarden)) &&
-      !(method === 'securityKey' && key.kind === 'unavailable'),
-  )
+  const offered = methodOrder.filter((method) => given.includes(method))
   const [picked, setPicked] = useState<SecondMethod | null>(null)
   const method = picked !== null && offered.includes(picked) ? picked : (offered[0] ?? null)
   const [code, setCode] = useState('')
   const [remember, setRemember] = useState(true)
   const [sent, setSent] = useState(false)
   const [busy, run] = useBusy(dispatch)
-  const abort = useRef<AbortController | null>(null)
-  useEffect(() => () => abort.current?.abort(), [])
-  const duoOnly = unsupported.includes('duo') && offered.every((m) => m === 'apiKey')
 
   const pick = (next: SecondMethod) => {
     setPicked(next)
@@ -95,48 +74,12 @@ export function SecondScreen({ state, dispatch }: Props) {
 
   const useKey = () =>
     void run(async () => {
-      // Kemlock Server: the core gets the server's options and asks the key on the server's own connector page, as a passkey is asked
-      if (state.place === 'kemlock') {
-        setKey({ kind: 'asking' })
-        try {
-          await answer(dispatch, { step: 'second', method: 'securityKey', code: '', remember })
-        } finally {
-          setKey({ kind: 'idle' })
-        }
-        return
-      }
-      const challenge = await ask('securityKeyChallenge')
-      if (challenge === null) {
-        setKey({ kind: 'unavailable' })
-        setPicked(null)
-        return
-      }
-      // Before any key is asked: the page is on the server's own address, which must be the one typed
-      const other = otherAddress(state.address, challenge)
-      if (other !== null) {
-        setKey({ kind: 'other', address: other })
-        return
-      }
-      const controller = new AbortController()
-      abort.current = controller
+      // The core gets the server's options and asks the key on the server's own connector page, as a passkey is asked
       setKey({ kind: 'asking' })
       try {
-        const result = await askSecurityKey(challenge, controller.signal)
-        setKey({ kind: 'idle' })
-        await answer(dispatch, {
-          step: 'securityKey',
-          assertion: result.assertion,
-          remember: result.remember,
-        })
-      } catch (error) {
-        if (error instanceof Error && error.message === 'closed') {
-          setKey({ kind: 'closed' })
-          return
-        }
-        setKey({ kind: 'idle' })
-        throw error
+        await answer(dispatch, { step: 'second', method: 'securityKey', code: '', remember })
       } finally {
-        abort.current = null
+        setKey({ kind: 'idle' })
       }
     })
 
@@ -144,11 +87,9 @@ export function SecondScreen({ state, dispatch }: Props) {
 
   return (
     <Frame title={t('setup_second_title')} lead={t('setup_second_lead')} error={state.error}>
-      {duoOnly ? <Alert>{t('setup_second_duo')}</Alert> : null}
-      {unsupported.length > 0 && !duoOnly ? (
+      {unsupported.length > 0 ? (
         <Note>{t('setup_second_unsupported', unsupported.map(methodName).join(', '))}</Note>
       ) : null}
-      {key.kind === 'unavailable' ? <Alert>{t('setup_key_unavailable')}</Alert> : null}
       <form onSubmit={submit} noValidate>
         {offered.length > 1 ? (
           <fieldset class="methods">
@@ -180,8 +121,6 @@ export function SecondScreen({ state, dispatch }: Props) {
             keyState={key}
             busy={busy}
             onUse={useKey}
-            onCancel={() => abort.current?.abort()}
-            onAddress={(address) => dispatch({ type: 'useAddress', address })}
           />
         ) : method !== null ? (
           <>
@@ -194,14 +133,12 @@ export function SecondScreen({ state, dispatch }: Props) {
               label={label}
               value={code}
               onInput={setCode}
-              type={method === 'apiKey' ? 'password' : 'text'}
               inputMode={method === 'authenticator' || method === 'email' ? 'numeric' : 'text'}
               placeholder={
                 method === 'authenticator' ? '000 000' : method === 'email' ? '000000' : undefined
               }
               code={method === 'authenticator' || method === 'email'}
-              mono={method === 'yubikey'}
-              autoComplete={method === 'apiKey' || method === 'yubikey' ? 'off' : 'one-time-code'}
+              autoComplete="one-time-code"
               hint={t(`setup_method_${method}_hint`)}
               disabled={busy}
               required
@@ -220,7 +157,7 @@ export function SecondScreen({ state, dispatch }: Props) {
             </button>
           </div>
         ) : null}
-        {method !== null && method !== 'apiKey' && method !== 'recoveryCode' ? (
+        {method !== null && method !== 'recoveryCode' ? (
           <Checkbox
             label={t('setup_second_remember')}
             hint={t('setup_second_remember_hint')}
@@ -239,10 +176,7 @@ export function SecondScreen({ state, dispatch }: Props) {
             type="button"
             class="secondary"
             disabled={busy && key.kind !== 'asking'}
-            onClick={() => {
-              abort.current?.abort()
-              dispatch({ type: 'back' })
-            }}
+            onClick={() => dispatch({ type: 'back' })}
           >
             {t('setup_back')}
           </button>
@@ -257,43 +191,13 @@ const methodName = (method: string): string => {
   return known === `setup_method_${method}` ? method : known
 }
 
-function SecurityKeyPanel(props: {
-  keyState: KeyState
-  busy: boolean
-  onUse: () => void
-  onCancel: () => void
-  onAddress: (address: string) => void
-}) {
-  const { keyState } = props
-  if (keyState.kind === 'other')
-    return (
-      <div class="panel" role="alert">
-        <Tile name="key" accent />
-        <div class="panel-body">
-          <span class="panel-text">{t('setup_key_other', keyState.address)}</span>
-          <div class="inline-actions">
-            <button
-              type="button"
-              class="primary small"
-              onClick={() => props.onAddress(keyState.address)}
-            >
-              {t('setup_key_use_address')}
-            </button>
-          </div>
-        </div>
-      </div>
-    )
-  if (keyState.kind === 'asking')
+function SecurityKeyPanel(props: { keyState: KeyState; busy: boolean; onUse: () => void }) {
+  if (props.keyState.kind === 'asking')
     return (
       <div class="panel">
         <Tile name="key" accent />
         <div class="panel-body">
           <Status>{t('setup_key_asking')}</Status>
-          <div class="inline-actions">
-            <button type="button" class="secondary small" onClick={props.onCancel}>
-              {t('setup_key_cancel')}
-            </button>
-          </div>
         </div>
       </div>
     )
@@ -302,7 +206,6 @@ function SecurityKeyPanel(props: {
       <Tile name="key" accent />
       <div class="panel-body">
         <span class="panel-text">{t('setup_key_lead')}</span>
-        {keyState.kind === 'closed' ? <Alert>{t('setup_key_closed')}</Alert> : null}
         <div class="inline-actions">
           <button type="button" class="secondary small" disabled={props.busy} onClick={props.onUse}>
             {t('setup_key_button')}
@@ -420,105 +323,10 @@ export function MasterPasswordScreen({ state, dispatch }: Props) {
   )
 }
 
-/** Vaultwarden: the account's Kemlock homes, to join one. Setup never makes a home. */
-export function HomesScreen({ state, dispatch }: Props) {
-  const homes = state.screen.name === 'homes' ? state.screen.homes : []
-  const [chosen, setChosen] = useState<string | null>(homes.length === 1 ? homes[0].id : null)
-  const [busy, run] = useBusy(dispatch)
-  const home = homes.find((candidate) => candidate.id === chosen)
-
-  const submit = (event: Event) => {
-    event.preventDefault()
-    if (busy || home === undefined) return
-    void run(async () => {
-      await answer(dispatch, { step: 'homes', homeId: home.id })
-    })
-  }
-
-  return (
-    <Frame title={t('setup_homes_title')} lead={t('setup_homes_lead')} error={state.error}>
-      <form onSubmit={submit} noValidate>
-        <fieldset class="methods">
-          <legend class="sr-only">{t('setup_homes_legend')}</legend>
-          {homes.map((candidate) => (
-            <label
-              key={candidate.id}
-              class={candidate.id === chosen ? 'radio home picked' : 'radio home'}
-            >
-              <input
-                type="radio"
-                name="home"
-                value={candidate.id}
-                checked={candidate.id === chosen}
-                disabled={busy}
-                onChange={() => setChosen(candidate.id)}
-              />
-              <Tile name="folder" size={36} />
-              <span class="radio-text">
-                <span class="radio-name">{candidate.name}</span>
-                <span class="radio-hint">
-                  {t(
-                    'setup_home_line',
-                    candidate.name,
-                    t(candidate.storage === 'sealed' ? 'setup_home_sealed' : 'setup_home_plain'),
-                    tCount('setup_items', candidate.items),
-                  )}
-                </span>
-              </span>
-              <span class={candidate.storage === 'sealed' ? 'chip' : 'chip warn'}>
-                {t(
-                  candidate.storage === 'sealed'
-                    ? 'setup_home_chip_sealed'
-                    : 'setup_home_chip_plain',
-                )}
-              </span>
-            </label>
-          ))}
-        </fieldset>
-        {home?.storage === 'sealed' ? <p class="hint">{t('setup_home_sealed_note')}</p> : null}
-        {home?.storage === 'plain' ? (
-          <Alert tone="warn">{t('setup_home_plain_warning')}</Alert>
-        ) : null}
-        {busy ? <Status>{t('setup_second_busy')}</Status> : null}
-        <Actions>
-          <button type="submit" class="primary" disabled={busy || home === undefined}>
-            {t('setup_continue')}
-          </button>
-          <button
-            type="button"
-            class="secondary"
-            disabled={busy}
-            onClick={() => dispatch({ type: 'back' })}
-          >
-            {t('setup_back')}
-          </button>
-        </Actions>
-      </form>
-    </Frame>
-  )
-}
-
-/** The account holds no Kemlock home: it has to be made on the phone first. */
-export function NoHomeScreen({ state, dispatch }: Props) {
-  return (
-    <Frame title={t('setup_nohome_title')} lead={t('setup_nohome_lead')} error={state.error}>
-      <Actions>
-        <button type="button" class="primary" onClick={() => dispatch({ type: 'back' })}>
-          {t('setup_nohome_again')}
-        </button>
-        <button type="button" class="secondary" onClick={() => dispatch({ type: 'cancelled' })}>
-          {t('setup_nohome_other')}
-        </button>
-      </Actions>
-    </Frame>
-  )
-}
-
-/** The sync passphrase: a WebDAV folder's, or a sealed home's (checked against its seal). */
+/** The sync passphrase of a WebDAV folder. */
 export function PassphraseScreen({ state, dispatch }: Props) {
   const [passphrase, setPassphrase] = useState('')
   const [busy, run] = useBusy(dispatch)
-  const webdav = state.place === 'webdav'
   const wrong = state.error?.problem === 'key'
   const submit = (event: Event) => {
     event.preventDefault()
@@ -530,8 +338,8 @@ export function PassphraseScreen({ state, dispatch }: Props) {
   }
   return (
     <Frame
-      title={t(webdav ? 'setup_passphrase_title_folder' : 'setup_passphrase_title_home')}
-      lead={t(webdav ? 'setup_passphrase_lead_folder' : 'setup_passphrase_lead_home')}
+      title={t('setup_passphrase_title_folder')}
+      lead={t('setup_passphrase_lead_folder')}
       error={state.error}
       hint={wrong ? t('setup_passphrase_nothing_stored') : null}
     >
@@ -602,7 +410,6 @@ export function FirstSyncScreen({ state, dispatch }: Props) {
         </li>
       </ul>
       {removes > 0 ? <Alert tone="warn">{t('setup_first_removes_warning')}</Alert> : null}
-      {state.place === 'vaultwarden' ? <Note status>{t('setup_logins_stay')}</Note> : null}
       {removes === 0 ? <p class="hint">{t('setup_first_nothing')}</p> : null}
       {busy ? <Status>{t('setup_first_busy')}</Status> : null}
       <Actions>

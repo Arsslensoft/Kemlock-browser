@@ -256,7 +256,7 @@ describe('moving the vault into Kemlock Server', () => {
     state({
       screen: {
         name: 'move',
-        source: 'vaultwarden',
+        source: 'webdav',
         counts: { login: 3, otp: 2, 'backup-codes': 1 },
         files: 0,
         resumed: false,
@@ -278,7 +278,7 @@ describe('moving the vault into Kemlock Server', () => {
     expect(text()).toContain('What moves: 6 entries')
     expect(text()).toContain('Logins')
     expect(text()).toContain('Backup codes')
-    expect(text()).toContain('Nothing is deleted from Vaultwarden until the check passes')
+    expect(text()).toContain('The WebDAV file stays as it is')
     expect(vi.mocked(account).mock.calls.some(([op]) => op === 'moveStart')).toBe(false)
   })
 
@@ -343,7 +343,6 @@ describe('a security key as the second step', () => {
     expect(ask).toHaveBeenCalledWith('answerStep', {
       answer: { step: 'second', method: 'securityKey', code: '', remember: true },
     })
-    expect(ask).not.toHaveBeenCalledWith('securityKeyChallenge')
     expect(dispatched).toEqual([{ type: 'step', step: { step: 'masterPassword' } }])
   })
 })

@@ -11,7 +11,6 @@ import {
   Actions,
   Alert,
   Frame,
-  Note,
   PasswordField,
   Status,
   Tile,
@@ -213,7 +212,6 @@ function Summary({ status }: { status: SyncStatus }) {
   const places = {
     kemlock: 'setup_place_kemlock',
     webdav: 'setup_place_webdav',
-    vaultwarden: 'setup_place_vaultwarden',
   } as const
   return (
     <dl class="summary">
@@ -241,7 +239,6 @@ function Summary({ status }: { status: SyncStatus }) {
 export function DoneScreen({ state }: Props) {
   const status = state.screen.name === 'done' ? state.screen.status : null
   const [hint, setHint] = useState(false)
-  const loginsStay = status?.place === 'vaultwarden' || status?.loginsNotSynced === true
 
   const open = () => {
     try {
@@ -263,7 +260,6 @@ export function DoneScreen({ state }: Props) {
       }
     >
       {status ? <Summary status={status} /> : null}
-      {loginsStay ? <Note status>{t('setup_logins_stay')}</Note> : null}
       <div class="next-block">
         <h2>{t('setup_next_title')}</h2>
         <ol class="next">

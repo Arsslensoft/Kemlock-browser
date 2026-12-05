@@ -103,19 +103,6 @@ describe('Home says where the vault syncs', () => {
     await click(button(root, 'Review'))
     expect(text(root)).toContain(message('en', 'popup_sectionLock'))
   })
-
-  it('says Vaultwarden keeps logins in this browser, on the Logins list', async () => {
-    background.reset({
-      ...unlockedHandlers({ codes: [code()], logins: [login()] }),
-      syncStatus: (() => syncStatus({ place: 'vaultwarden', loginsNotSynced: true })) as never,
-    })
-    const root = await openPopup()
-    await click(button(root, 'Logins 1'))
-    expect(root.querySelector('[role="note"]')?.textContent).toBe(
-      message('en', 'popup_loginsNotSynced'),
-    )
-    expect(message('en', 'popup_loginsNotSynced')).toMatch(/Kemlock Server and WebDAV/)
-  })
 })
 
 describe('an empty vault', () => {

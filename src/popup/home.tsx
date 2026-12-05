@@ -208,7 +208,6 @@ export function Home(props: {
         ? `${t('popup_backupCount', first.left, first.total)} · ${first.issuer}`
         : t('popup_backupServices', vault.backups.length)
   const newest = [...(recent.value ?? [])].sort((a, b) => b.at - a.at)[0]
-  const vaultwarden = sync !== undefined && sync !== null && sync.place === 'vaultwarden'
 
   const emptyState = (kind: 'codes' | 'logins') => {
     const sentence = t(kind === 'codes' ? 'popup_noCodes' : 'popup_noLogins')
@@ -454,11 +453,6 @@ export function Home(props: {
           >
             {searching && logins.length > 0 && (
               <h2 class="label-caps list-title">{t('popup_logins')}</h2>
-            )}
-            {!searching && vaultwarden && (
-              <div class="note" role="note">
-                {t('popup_loginsNotSynced')}
-              </div>
             )}
             {!searching && vault.logins.length > 0 && (
               <button

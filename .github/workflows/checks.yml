@@ -307,7 +307,7 @@ jobs:
   # (tests/e2e, playwright.config.ts): setup, the vault, sync, the popup and filling pages. The build
   # compiles the Dart core, so this job has the Dart SDK too. Chromium runs headed, under xvfb, as a
   # person would see it: extensions don't run in the old headless mode. The tests that need a real
-  # Kemlock Server or Vaultwarden skip themselves (KEMLOCK_SERVER_URL, VAULTWARDEN_URL)
+  # Kemlock Server skip themselves (KEMLOCK_SERVER_URL)
   #
   # The job runs in Playwright's own image, which has the Chromium its version drives (and xvfb and
   # the libraries), so nothing downloads a browser here. The image is pinned by its digest (the index
