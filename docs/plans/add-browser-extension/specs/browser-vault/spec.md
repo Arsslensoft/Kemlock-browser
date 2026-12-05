@@ -133,7 +133,7 @@ menu.
 
 Settings and the lock screen SHALL offer "Remove Kemlock from this
 browser", which, once confirmed, deletes the browser's vault and everything the extension stored,
-and forgets its Vaultwarden or WebDAV sign-in, leaving the phone and the
+and forgets its Kemlock Server or WebDAV sign-in, leaving the phone and the
 sync place untouched.
 
 #### Scenario: Removing

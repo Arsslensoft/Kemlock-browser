@@ -27,7 +27,7 @@ privacy answers and the permission justifications.
 
 ```
 This is the same package as the Chrome Web Store's. Edge 119 or later (Chromium 119).
-It needs a sync place to be useful: a WebDAV folder, a Vaultwarden or a Kemlock Server. For this
+It needs a sync place to be useful: a WebDAV folder or a Kemlock Server. For this
 review use the WebDAV folder below: <address, username, password, passphrase>.
 No account with us is needed. The menu in pages is an extension page in a frame (web_accessible_resources),
 at an address that changes each browser session.

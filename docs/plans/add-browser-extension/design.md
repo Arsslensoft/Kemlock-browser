@@ -5,26 +5,21 @@
 See proposal.md for why. What shapes the approach:
 
 - **Every format is the app's.** The vault in storage, sync files,
-  Vaultwarden items, sealed values, logins (`add-passwords`, decisions 1, 3
+  Kemlock items, sealed values, logins (`add-passwords`, decisions 1, 3
   and 7) and the generator's output must stay byte for byte what the app
   writes, or a phone and the browser stop understanding each other.
   `CLAUDE.md` holds that line for every format other versions read.
 - **The app's logic is Dart, and most of it has no Flutter in it.**
   - These import neither Flutter nor `dart:io`:
     - `mobile/lib/crypto` (ML-KEM-1024, ML-DSA, Keccak, scrypt, PBKDF2,
-      HKDF, AES-GCM through `package:cryptography`, Bitwarden's
-      encryption);
+      HKDF, AES-GCM through `package:cryptography`);
     - `mobile/lib/models`;
     - in `mobile/lib/features/sync`: `sync_merge.dart`, `sync_crypto.dart`
       and `webdav.dart` (over `package:http`);
-    - the Vaultwarden engine (`vw_sync`, `vw_items`, `vw_codec`,
-      `vw_formats`, `vw_backend`, `vw_key_step`, `vw_webauthn`);
     - `otp.dart` and `otpauth.dart`.
   - The exceptions are small:
-    - `kdf.dart` and `bitwarden.dart` derive keys in `Isolate.run`;
-    - `sync_kdf.dart` uses Flutter's `compute`;
-    - `vw_http.dart` pins certificates through `dart:io`'s `HttpClient`;
-    - `vw_api.dart` reads `Platform.isIOS` for Bitwarden's device type.
+    - `kdf.dart` derives keys in `Isolate.run`;
+    - `sync_kdf.dart` uses Flutter's `compute`.
 - **Keccak needs 64-bit integers.** `keccak.dart` keeps its lanes in an
   `Int64List` and says "needs a 64-bit platform (no web build)". ML-DSA's
   Montgomery steps also rely on native 64-bit products. Dart compiled to
@@ -97,8 +92,6 @@ platform-free code listed in Context, moved with `git mv`:
 
 - the crypto, the models and the vault store over a storage interface;
 - the sync merge, its crypto and the WebDAV client;
-- the Vaultwarden engine, its formats and its sign-in steps (not its
-  sheets);
 - codes and otpauth links (`otp.dart`, `otpauth.dart`);
 - from `add-passwords`: the generator and its rules parser,
   `core/websites.dart`, `autofill_copy.dart` and `login_sites.dart`, and a
@@ -131,7 +124,7 @@ unchanged, but for its three `Isolate.run` calls, and compiled with the
 Flutter SDK's Dart 3.13.5.
 
 - All 63 of the app's ML-KEM, ML-DSA (NIST's ACVP), Keccak, scrypt,
-  AES-GCM, PBKDF2, HKDF and Bitwarden vector tests pass with
+  AES-GCM, PBKDF2 and HKDF vector tests pass with
   `dart test -c dart2wasm`, in Chrome 158 and 119 and in Firefox 160 and
   131, as they do on the VM. In the test runner, Chrome 119 needs
   `--headless=new` and Edge doesn't start, so Edge ran through Playwright
@@ -172,12 +165,12 @@ unpacked Chrome extension back, so tasks 3.2 and 4.2 stop the worker the
 same way.
 
 - _Alternative: a TypeScript port._ Revive `src/utils/crypto.ts` and
-  `src/lib/sync.ts` from abcb758 and add Bitwarden's crypto, the
-  Vaultwarden engine, logins and the generator in TypeScript. Rejected:
+  `src/lib/sync.ts` from abcb758 and add the sync engines, logins and
+  the generator in TypeScript. Rejected:
   - a second copy of every format and engine, which must agree with the
     Dart one forever;
-  - the Vaultwarden engine and its formats alone are about 4,600 lines of
-    Dart, held by about 8,000 lines of tests.
+  - the engines and their formats are many thousands of lines of Dart,
+    held by as many of tests.
 - _Alternative: dart2js._ Rejected: `Int64List` is unsupported, and
   ML-DSA's arithmetic would need rewriting for 53-bit numbers, a second
   copy of the riskiest code.
@@ -206,7 +199,7 @@ The core takes from its host:
     `BrowserClient`, but servers differ in the cache headers they send.
 - **Key derivation**: a runner. The phone's runs in `Isolate.run`; the
   web's runs inline, already off any UI because the core lives in the
-  background. `kdf.dart`, `bitwarden.dart` and `sync_kdf.dart` take the
+  background. `kdf.dart` and `sync_kdf.dart` take the
   runner instead of calling `Isolate.run` or `compute`.
   - Under dart2wasm, `Isolate.run` compiles but throws
     `Unsupported operation: RawReceivePort` when called (spike 1.2).
@@ -217,10 +210,8 @@ The core takes from its host:
   - The vault's scrypt runs at unlock and when a sync passphrase is typed.
     Then nothing waits on the background but the screen that asked, so the
     runner stays inline.
-- **Device**: Bitwarden's device type and name, the client name and
-  version, and the `client_id`. `vw_api.dart` stops reading `Platform`,
-  and the `mobile` it sends as `client_id` in two places becomes the
-  host's: `browser` in the extension (spike 1.4).
+- **Device**: the device type and name, and the client version. The
+  engines stop reading `Platform`, and take them from the host.
 - **Randomness and time**: `Random.secure()` and `DateTime`, both of which
   work under dart2wasm; tests pass fixed ones, as now.
 
@@ -316,7 +307,7 @@ a fill, as the spec counts it, not the system's own idle state.
 
 `storage.local` holds the app's keys and values unchanged: `backmycodes_*`,
 the vault registry with one vault, the sealed lists, the sync settings and
-state, and the Vaultwarden session and cache. That is why the app's vault
+state, and the Kemlock Server session and cache. That is why the app's vault
 store reads it (the spec's scenario, and a test with the app's code).
 
 The extension adds a few keys of its own, all sealed except the
@@ -473,21 +464,10 @@ write can cost one more merge, on the phone too. Firefox wasn't run: its
 event page needs the test server's certificate trusted, which task 5.1
 sets up.
 
-**Vaultwarden.** The extension signs in with the browser extension's
-client id and device type for the browser at hand, and the device name
-"Kemlock · Chrome", "· Edge" or "· Firefox". It sends
-`Bitwarden-Client-Name` and `Bitwarden-Client-Version`, as the engine does
-today.
-
-Spike 1.4 confirmed the values against Vaultwarden 1.37.5, as
-`mobile/test/fixtures/vaultwarden/browser/README.md` records:
-
-- `client_id=browser`, with device type 2 (Chrome), 5 (Edge) or 3
-  (Firefox), signs in and renews from the extension's background.
-- The device list names each device once per device id.
-- The server only checks that the client id isn't blank.
-- It sends no CORS headers to an extension, so every request rests on the
-  host permission for the server.
+**Kemlock Server.** The extension signs in as a device named "Kemlock ·
+Chrome", "· Edge" or "· Firefox", with the device type of the browser at
+hand. The server sends no CORS headers to an extension, so every request
+rests on the host permission for the server.
 
 **When it runs.**
 
@@ -497,59 +477,22 @@ Spike 1.4 confirmed the values against Vaultwarden 1.37.5, as
 - Sync now.
 
 The revision check keeps idle runs cheap. Problems are the engine's
-(`signedOut`, `modeChanged`, `homeMissing`, `removals`, `unsupported`) and
+(`sessionEnded`, `removals`, `kemlockOlder`) and
 are shown in the popup with the app's messages. The badge carries the
 warning dot.
 
-**Items.** Logins are left out of Vaultwarden runs, as on the phone
-(`add-passwords`, decision 7). Attached files aren't fetched, and the
-engine's attachment step runs in the mode that never deletes.
-
-**Joining.** Setup reuses the engine's home listing and joining. Making a
-home isn't offered; Change storage and following a change are the
-engine's own flows.
+**Items.** Attached files aren't fetched, and the engine's attachment
+step runs in the mode that never deletes.
 
 ### 13. A security key on the server's own address
 
 A browser decides a WebAuthn request's origin by the page it runs in, and
-Vaultwarden compares that origin with its `DOMAIN` exactly. So the
-extension can't speak to the key itself the way the phone does over
-CTAP2:
-
-1. Setup opens a tab on the server's address, at the web vault's
-   `webauthn-fallback-connector.html`, the page Bitwarden's own extension
-   uses for the same reason. It passes:
-   - the challenge from `TwoFactorProviders2["7"]` as `data`, with `v=1`;
-   - its own address as `parent`;
-   - the browser's language as `locale`.
-2. It injects a small relay into that tab with `scripting.executeScript`,
-   under the host permission for the server. The page posts its answer to
-   its own window, `{command: "webAuthnResult", data, remember}`, and the
-   relay passes it to setup. Setup takes it only from that tab, on the
-   server's origin.
-3. Setup closes the tab and sends `data` as the token, with
-   `twoFactorRemember` from the page's "Don't ask again" box.
-
-Setup holds the step itself, not the background: the spike saw Chrome
-restart a service worker that was waiting for the key. For the same reason,
-"Sign in to Vaultwarden again" in the popup opens setup at the sign-in
-step, since the popup closes when a tab opens.
-
-When the server serves no web vault, the step isn't offered, and the API
-key is.
-
-Spike 1.5 recorded both connector pages' addresses, parameters and answers
-against Vaultwarden 1.37.5. It signed in with each, in Chrome 158 and 119
-and Edge 157, and kept the answers as fixtures in
-`mobile/test/fixtures/vaultwarden/browser/`.
-
-- The iframe connector, `webauthn-connector.html`, also works framed in an
-  extension page. Vaultwarden 1.37.5 sends that page without framing
-  limits, and the key is asked without a tab. It isn't relied on: the web
-  vault's other pages already limit framing to Bitwarden's extensions, and
-  the connectors could follow.
-- Firefox has no virtual authenticator for automation, so its key step is
-  on the checklist (8.3).
+the server checks that origin against its own address. So the extension
+can't speak to the key itself the way the phone does over CTAP2: the
+server's own `/kem/v1/webauthn` connector page asks the key, through the
+browser's sign-in flow, and its answer goes back as the second step. The
+popup's "Sign in again" opens setup at the sign-in step, since the popup
+closes when a tab opens.
 
 ### 14. The clipboard, cleared only if unchanged
 
@@ -579,7 +522,7 @@ No host permissions.
 
 Optional, asked for at setup (spec):
 
-- the sync server's origin, as soon as its address is typed. Vaultwarden
+- the sync server's origin, as soon as its address is typed. A server
   answers an extension with no CORS headers, so not even the server check
   can be sent without it (spike 1.4);
 - `<all_urls>`, for the button in fields. When granted, content scripts
@@ -651,7 +594,7 @@ the source archive it asks for.
 **Tests.**
 
 - The core's existing Dart tests run on the VM as now, and its crypto,
-  sync-merge, Vaultwarden-format, generator and fixture tests also run
+  sync-merge, generator and fixture tests also run
   with `dart test -p chrome -c dart2wasm`.
 - Vitest covers the TypeScript: field rules over the shared cases,
   messaging and sender checks, the menu's visibility gate, and the fill
@@ -667,7 +610,7 @@ the source archive it asks for.
   - a look-alike host through a hosts mapping;
   - sign-up and password change.
 - Sync and setup run against a WebDAV container, and against
-  `VAULTWARDEN_URL` when set, as the app's server tests do.
+  `KEMLOCK_SERVER_URL` when set.
 - Firefox gets `web-ext lint`, through `npm run lint:firefox`, which allows only Preact's own `innerHTML` assignment, and a written checklist.
 
 **Commits.** They use an `extension` scope, added to `CLAUDE.md` with the
@@ -709,9 +652,8 @@ owner's OK. Moving code into the core uses `refactor(mobile)`.
 - [Store review of a password manager with broad access] → No host
   permission at install, the reason given at setup, and the source archive
   and build steps for AMO.
-- [Vaultwarden may refuse the browser's client id or device type, or
-  serve no connector page] → Spikes 1.4 and 1.5 before the screens. The
-  API key path always remains.
+- [A server may refuse the browser's device type, or serve no
+  connector page] → Spikes 1.4 and 1.5 before the screens.
 - [Free sync in the browser while the phone's sync is Premium] → The
   owner's decision. A browser syncs with what a Premium (or free-build)
   phone keeps in sync, and on its own with another browser.

@@ -6,7 +6,7 @@ On a computer, Kemlock's codes and, with `add-passwords`, its logins are on
 the phone, so signing in means unlocking the phone, finding the account and
 typing the code across. A browser extension can fill them where they are
 asked for. It needs no server: the extension is one more device on the sync
-the person already runs, Vaultwarden or a WebDAV folder, as a second phone
+the person already runs, Kemlock Server or a WebDAV folder, as a second phone
 is. That avoids the relay to the phone that the password manager plan
 declined ("Not ported"). That plan, `docs/plans/password-manager-features.md`,
 is in the history; a337b39c removed it from the tree.
@@ -26,18 +26,16 @@ https://claude.ai/artifact/DBRz5HrXKCHC4zCsHPLz5Y.
   screen does, without erasing anything.
 - **Sync as another device.** Setup in a tab joins the vault's existing
   sync:
-  - Vaultwarden: server and email, master password, every second step the
-    app offers (an authenticator code, an email code, a YubiKey OTP or a
-    security key, with the personal API key otherwise), and the vault's
-    Kemlock home, sealed or plain.
+  - Kemlock Server: server and email, master password, and every second
+    step the app offers (an authenticator code, an email code or a
+    security key).
   - A WebDAV folder, with its sync passphrase.
 
-  Then it syncs as the phone does: item by item with Vaultwarden, through
-  the sync file with WebDAV, with the same merge, the same removal guard
-  and the same problems. It keeps every kind of item it receives, keys,
+  Then it syncs as the phone does: item by item with Kemlock Server,
+  through the sync file with WebDAV, with the same merge, the same removal
+  guard and the same problems. It keeps every kind of item it receives, keys,
   notes and passkeys included, though it shows only codes, backup codes
-  and logins, so a sync never reads them as deleted. Logins travel through
-  WebDAV only until Vaultwarden carries them, and the extension says so.
+  and logins, so a sync never reads them as deleted.
 
 - **The toolbar popup.**
   - The login and code of the site in front.
@@ -88,7 +86,7 @@ Not in this change:
 
 - `browser-vault`: the extension's own vault: creating it, how it is
   stored, unlocking, locking, wrong passwords, and removing it.
-- `browser-sync`: joining the vault's Vaultwarden or WebDAV sync from the
+- `browser-sync`: joining the vault's Kemlock Server or WebDAV sync from the
   browser, syncing as another device, which items it keeps and carries,
   what it says when sync stops, and the access it asks for.
 - `browser-popup`: the toolbar popup: the site's login and code, the code
@@ -106,9 +104,9 @@ Not in this change:
 
 None. `openspec/specs/` holds no archived specs. The rules this change
 shares with the app are those of `add-passwords` (logins, the generator,
-health, site matching), and those of the AutoFill and Vaultwarden plans,
-`docs/plans/autofill.md` and `docs/plans/vaultwarden.md`, in the history
-since a337b39c removed them from the tree. The extension follows them
+health, site matching), and those of the AutoFill plan,
+`docs/plans/autofill.md`, in the history since a337b39c removed it from the
+tree. The extension follows them
 without changing them.
 
 ## Impact
@@ -121,14 +119,14 @@ without changing them.
 - **New `packages/kemlock_core/`**: the app's platform-free Dart, moved out
   of `mobile/lib` and compiled to WebAssembly for the extension:
   - the crypto, the models and the vault store;
-  - sync: the merge, the WebDAV client and the Vaultwarden engine;
+  - sync: the merge, the WebDAV client and the Kemlock Server engine;
   - codes, the generator and site matching.
 
   The app depends on it by path, and the moved files leave one-line
   exports behind, so the app's imports don't change.
 
 - **No format changes.** The extension reads and writes the vault, sync
-  files and Vaultwarden items with the app's own code. A new fixture holds
+  files and Kemlock items with the app's own code. A new fixture holds
   the browser's storage.
 - **Dependencies**:
   - Node tooling: TypeScript, Vite, Preact, Vitest, Playwright and

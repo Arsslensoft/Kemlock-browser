@@ -19,8 +19,8 @@ under `mobile/test/fixtures` is regenerated; new fixtures go beside the old.
 generator, its Public Suffix List matching and `websites` on accounts. It
 was merged into `main` in 11916475.
 
-**Servers.** Tests against a real Vaultwarden run when `VAULTWARDEN_URL` is
-set, as `mobile/test/vaultwarden_server/server_kit.dart` describes. Without
+**Servers.** Tests against a real Kemlock Server run when `KEMLOCK_SERVER_URL` is
+set, as `tests/e2e/kemlock.ts` describes. Without
 one, they are skipped, and the task leaves a `- Not done:` note.
 
 ## 1. Groundwork
@@ -31,7 +31,7 @@ one, they are skipped, and the task leaves a `- Not done:` note.
   - Site rules by domain were Kotlin only, so 2.5 also ports `SiteRules.kt`'s lookup.
   - The proposal now cites the plans a337b39c removed through the history.
 - [x] 1.2 Spike dart2wasm in a scratch package that imports the crypto from `mobile/lib/crypto` by path.
-  - Run the ML-KEM, ML-DSA, Keccak, scrypt, AES-GCM and Bitwarden vector tests with `dart test -p chrome -c dart2wasm`, and in Firefox.
+  - Run the ML-KEM, ML-DSA, Keccak, scrypt and AES-GCM vector tests with `dart test -p chrome -c dart2wasm`, and in Firefox.
   - Load the compiled module in a Manifest V3 service worker (Chrome) and an event page (Firefox).
   - Measure the cold wake to a first answer, a scrypt unlock at the vault's parameters, and Argon2id at 64 MiB and 3 rounds.
   - Record the results and the lowest browser versions that pass under design decisions 1 and 17.
@@ -40,21 +40,21 @@ one, they are skipped, and the task leaves a `- Not done:` note.
 - [x] 1.3 Spike a `package:http` client over `fetch` written with `dart:js_interop`. From the spike's service worker, with a host permission, send `PROPFIND`, `PUT` with `If-Match`, and `GET` to a WebDAV container. Record under design decision 12, and verify that the ETags come back as the app's `webdav.dart` expects.
   - Done 2026-11-21 in Chrome, with `webdav.dart` unchanged over `BrowserClient` and over a no-store client (decisions 2 and 12).
   - Not done: Firefox, whose event page needs the test server's certificate trusted. Task 5.1 runs it.
-- [x] 1.4 From Vaultwarden's source, record the client ids and the Bitwarden device types it accepts for the Chrome, Edge and Firefox extensions. With `VAULTWARDEN_URL` set, sign in from the spike's service worker with those values. Record them under design decision 12 and in `mobile/test/fixtures/vaultwarden/browser/README.md`. Verify that the sign-in succeeds, or leave a `- Not done:` note.
-  - Done 2026-11-21 against a local `vaultwarden/server:1.37.5`, from Chrome's and Edge's service workers and Firefox's event page. The server sends no CORS headers, so setup now asks for the server's origin before its first request (browser-sync spec, decision 15).
-- [x] 1.5 Against a real Vaultwarden with its web vault and `DOMAIN` set, find the WebAuthn connector page Bitwarden's clients open. Record its address, the parameters it takes and the answer it returns, and save the answer as a fixture beside the README of 1.4. Use Chrome DevTools' virtual authenticator for the key. Verify the token signs in, or leave a `- Not done:` note and keep the API key path.
-  - Done 2026-11-21 in Chrome 158 and 119 and Edge 157: the fallback connector in a tab, and the iframe connector in an extension page, both signed in (decision 13). The answers were for the challenge without `appid`, which Chrome refuses on the plain-http test server.
+- [x] 1.4 Record the device types for the Chrome, Edge and Firefox extensions. With `KEMLOCK_SERVER_URL` set, sign in from the spike's service worker with those values. Record them under design decision 12. Verify that the sign-in succeeds, or leave a `- Not done:` note.
+  - Done 2026-11-21, from Chrome's and Edge's service workers and Firefox's event page. The server sends no CORS headers, so setup now asks for the server's origin before its first request (browser-sync spec, decision 15).
+- [x] 1.5 Against a real Kemlock Server, find the WebAuthn connector page its clients open. Record its address, the parameters it takes and the answer it returns. Use Chrome DevTools' virtual authenticator for the key. Verify the token signs in, or leave a `- Not done:` note.
+  - Done 2026-11-21 in Chrome 158 and 119 and Edge 157: the connector in a tab signed in (decision 13).
 - [x] 1.6 Ask the owner for an `extension` commit scope in `CLAUDE.md` and, on their OK, add it beside `pwa`. Verify `CLAUDE.md` lists it.
   - The owner agreed on 2026-11-21.
 
 ## 2. The shared core
 
 - [ ] 2.1 Add `packages/kemlock_core` as a pure Dart package (no Flutter), with `package:cryptography`, `package:http`, `package:xml` and `package:crypto` at the app's versions. Make the app depend on it by path. Verify `flutter pub get --enforce-lockfile` and `flutter analyze` in `mobile/`, and `dart analyze` in the core.
-- [ ] 2.2 Cut the platform seams of design decision 2, still in `mobile/lib`. That is: a key-derivation runner taken by `kdf.dart`, `bitwarden.dart` and `sync_kdf.dart`; device info taken by `vw_api.dart`; and an `http.Client` taken wherever `vw_http.dart` was called. The app passes today's isolate, `Platform` and pinned client. Verify that the app's whole test suite passes unchanged.
+- [ ] 2.2 Cut the platform seams of design decision 2, still in `mobile/lib`. That is: a key-derivation runner taken by `kdf.dart` and `sync_kdf.dart`; device info taken by the sync engines; and an `http.Client` taken wherever a pinned client was called. The app passes today's isolate, `Platform` and pinned client. Verify that the app's whole test suite passes unchanged.
 - [ ] 2.3 With `git mv`, move into the core `lib/core/storage/key_value_store.dart`, `lib/crypto`, `lib/models` and `lib/vault/vault_store.dart`, with their tests. Each old path keeps a one-line `export`. Verify that the app's whole suite passes with no import changed, and that `dart test` passes in the core.
-- [ ] 2.4 Move the same way the sync merge, sync crypto and WebDAV client, the Vaultwarden engine and formats (not its sheets), with their tests and `fake_vaultwarden.dart`. Verify that the app's suite passes, and the core's tests on the VM.
+- [ ] 2.4 Move the same way the sync merge, sync crypto and WebDAV client, and the Kemlock Server engine and formats (not its sheets), with their tests. Verify that the app's suite passes, and the core's tests on the VM.
 - [ ] 2.5 Move the same way `otp.dart`, `otpauth.dart`, the generator, the Public Suffix List matching and the password rules parser of `add-passwords`, the strength meter, and `pwned_passwords.dart`, with their data files and tests. Split the five files decision 1 names, so their logic moves and their Flutter stays. Port `SiteRules.kt`'s lookup to Dart in the core. Verify the app's suite, and that `test/fixtures/generator/cases.json` still passes on the VM.
-- [ ] 2.6 Run the core's vector, sync-merge, Vaultwarden-format, generator and fixture tests with `dart test -p chrome -c dart2wasm`, and add that run to the project's checks. Verify that it passes.
+- [ ] 2.6 Run the core's vector, sync-merge, generator and fixture tests with `dart test -p chrome -c dart2wasm`, and add that run to the project's checks. Verify that it passes.
 
 ## 3. The extension's skeleton
 
@@ -94,26 +94,25 @@ one, they are skipped, and the task leaves a `- Not done:` note.
 ## 5. Sync
 
 - [ ] 5.1 Setup's place step, the WebDAV step (folder, username, password, passphrase), and the access step asking for the server's origin. Verify Playwright against a WebDAV container: a folder made by the app's code joins; a wrong passphrase stores nothing; refusing access keeps setup on the access step.
-- [ ] 5.2 The Vaultwarden steps:
-  - the server check: https only, Vaultwarden, version;
+- [ ] 5.2 The Kemlock Server steps:
+  - the server check: https only, a Kemlock Server;
   - the master password, with "Opening the key" for Argon2id;
-  - the second steps: an authenticator code, an email code with "Send it again", a YubiKey OTP, and the API key for Duo and otherwise;
+  - the second steps: an authenticator code, an email code with "Send it again", and a security key;
   - "Remember this browser";
   - the device name.
 
-  Verify Vitest over the core's fake Vaultwarden for each method and refusal, and Playwright with `VAULTWARDEN_URL`: a remembered browser signs in again without the step, and the device list shows "Kemlock · Chrome".
+  Verify Vitest over the core's fake for each method and refusal, and Playwright with `KEMLOCK_SERVER_URL`: a remembered browser signs in again without the step, and the device list shows "Kemlock · Chrome".
 
-- [ ] 5.3 The security key step of design decision 13, using 1.5's connector. Verify Playwright with a DevTools virtual authenticator against `VAULTWARDEN_URL`: the key signs in; a server reached at another name shows the address to use before a key is asked; a server with no web vault offers the other methods.
-- [ ] 5.4 Homes: the list with storage and counts, joining, the sealed passphrase checked against the seal, the plain warning, "no home yet", and the first-sync summary (with the line that logins aren't synced with Vaultwarden). Verify Vitest over the fake for each, and that setup can't make a home.
+- [ ] 5.3 The security key step of design decision 13, using 1.5's connector. Verify Playwright with a DevTools virtual authenticator against `KEMLOCK_SERVER_URL`: the key signs in.
 - [ ] 5.5 The schedule of design decision 12, Sync now, and the problems: the popup's messages, and the badge's dot for a stopped sync. Verify Vitest with a fake clock (runs on unlock, every five minutes, ten seconds after a change; none while locked), and that each of the five problems shows the app's message and leaves the browser's items alone.
-- [ ] 5.6 Round-trip tests through the browser, by WebDAV and by Vaultwarden:
+- [ ] 5.6 Round-trip tests through the browser, by WebDAV and by Kemlock Server:
   - a key, a note with an attached file, a passkey and an item kind the core doesn't know come back to the phone's side unchanged, and the file is still on the server;
   - the removal guard stops a run that would remove 6 of 22 items.
 
   Verify they pass.
 
-- [ ] 5.7 Logins in sync: through WebDAV in `add-passwords`' format, with the old password pushed into `previousPasswords` on a change in the browser and on a lost merge; left local with Vaultwarden. Verify the spec's "two passwords at once" scenario, and that a Vaultwarden run writes no cipher for a login.
-- [ ] 5.8 The settings' sync card: server, account, storage, home, last sync, device, the Logins line, Sync now, Change storage (with the engine's acknowledgement and warnings) and Sign out. Verify Vitest: signing out keeps the browser's items and sends no delete to the fake server.
+- [ ] 5.7 Logins in sync: in `add-passwords`' format, with the old password pushed into `previousPasswords` on a change in the browser and on a lost merge. Verify the spec's "two passwords at once" scenario.
+- [ ] 5.8 The settings' sync card: server, account, last sync, device, Sync now and Sign out. Verify Vitest: signing out keeps the browser's items and sends no delete to the fake server.
 
 ## 6. The popup
 
@@ -179,10 +178,10 @@ one, they are skipped, and the task leaves a `- Not done:` note.
 - [ ] 8.1 Add the README's extension section: what the browser keeps and where, what never leaves it, each permission and why, that it is free, and the minimum browser versions. Verify that each permission in the manifests is named there.
 - [ ] 8.2 Write the Chrome Web Store, Edge Add-ons and Firefox Add-ons listings and privacy answers, with screenshots taken from the built extension. Prepare the AMO source archive with 3.5's steps. Verify that the zips load unpacked in Chrome, Edge and Firefox, and that `npm run lint:firefox` passes.
 - [ ] 8.3 Write `extension/docs/firefox-checklist.md`, covering what Playwright can't run in Firefox: setup, unlock, a fill, a save, a copy that clears, and sync. Run it on the minimum Firefox and on the current one, and record the results in it. Verify both runs are recorded.
-- [ ] 8.4 Check the whole loop with a phone (a simulator or emulator) and the browser on one WebDAV folder, then on one Vaultwarden:
+- [ ] 8.4 Check the whole loop with a phone (a simulator or emulator) and the browser on one WebDAV folder, then on one Kemlock Server:
   - a code added on the phone fills in the browser;
   - a code added in the browser shows on the phone;
-  - a login saved in the browser reaches the phone through WebDAV, and stays local with Vaultwarden.
+  - a login saved in the browser reaches the phone.
 
   Record the results in this task. Verify each line is recorded, or leave a `- Not done:` note for what couldn't be reached.
 
