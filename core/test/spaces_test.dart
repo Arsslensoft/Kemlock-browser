@@ -272,7 +272,9 @@ void main() {
         for (final finding in (await object(core, 'securityReport'))['findings']! as List<Object?>)
           if ((finding! as Map<String, Object?>)['kind'] == 'reused') (finding as Map<String, Object?>)['itemIds'],
       ];
-      expect(await reusedGroups(), [unorderedEquals([id, other])]);
+      expect(await reusedGroups(), [
+        unorderedEquals([id, other]),
+      ]);
       await core.vault.saveChanged(
         (lists) => Lists(logins: [for (final login in lists.logins) login.id == id ? login.inSpace(serverSpace) : login]),
       );

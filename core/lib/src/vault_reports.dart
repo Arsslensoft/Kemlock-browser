@@ -131,8 +131,7 @@ extension VaultReports on VaultService {
       for (final MapEntry(:key, :value) in stored.entries)
         if (value is Map<String, Object?>)
           key: {
-            for (final MapEntry(key: kind, value: entry) in value.entries)
-              if (HealthIgnoreEntry.fromJson(entry) case final ignore?) kind: ignore,
+            for (final MapEntry(key: kind, value: entry) in value.entries) kind: ?HealthIgnoreEntry.fromJson(entry),
           },
     };
   }
@@ -419,9 +418,7 @@ extension VaultReports on VaultService {
         }
         final stored = {
           for (final MapEntry(:key, :value) in _deviceIgnores.entries)
-            key: {
-              for (final MapEntry(key: kind, value: ignore) in value.entries) kind: ignore.toJson(),
-            },
+            key: {for (final MapEntry(key: kind, value: ignore) in value.entries) kind: ignore.toJson()},
         };
         await vault.saveEncryptedValue(keyExtensionReportIgnores, stored, session);
         _healthKey = '';
@@ -441,7 +438,10 @@ extension VaultReports on VaultService {
       hiddenPassword: true,
       uris: [for (final rule in login.rules) ReportUri(rule.uri, match: rule.match)],
     );
-    final found = report(ReportInput(now: nowMs, logins: [probe]), strength: strengthData);
+    final found = report(
+      ReportInput(now: nowMs, logins: [probe]),
+      strength: strengthData,
+    );
     final targets = <String>{
       for (final finding in found.findings)
         if (finding.kind == FindingKind.unsecured && finding.detail['uris'] is List<Object?>)

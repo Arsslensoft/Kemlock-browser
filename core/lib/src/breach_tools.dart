@@ -51,7 +51,6 @@ class BreachTools {
       'checkedAt': ?vault.listsCheckedAt,
     };
   }
-}
 
   static String _accountName(OtpAccount account) => account.label.isEmpty ? account.issuer : '${account.issuer} · ${account.label}';
 

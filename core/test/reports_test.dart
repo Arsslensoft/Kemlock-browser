@@ -10,9 +10,8 @@ import 'package:kemlock_core/models/report_settings.dart';
 import 'package:kemlock_core/models/website_rule.dart';
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
-import 'package:kemlock_extension_core/src/platform.dart';
 import 'package:kemlock_extension_core/src/storage_area.dart';
-import 'package:kemlock_extension_core/src/vault_service.dart' show keyExtensionSettings, keyExtensionTools;
+import 'package:kemlock_extension_core/src/vault_service.dart' show VaultReports, keyExtensionSettings, keyExtensionTools;
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -89,7 +88,15 @@ void main() {
       await core.vault.saveChanged(
         (lists) => Lists(
           logins: [
-            Login(id: 'u1', name: 'Example', username: 'sam', password: 'Correct-Horse-9!x', websites: sites.websites, uris: sites.uris, addedAt: 1),
+            Login(
+              id: 'u1',
+              name: 'Example',
+              username: 'sam',
+              password: 'Correct-Horse-9!x',
+              websites: sites.websites,
+              uris: sites.uris,
+              addedAt: 1,
+            ),
           ],
         ),
       );
@@ -103,7 +110,14 @@ void main() {
       await core.vault.saveChanged(
         (lists) => Lists(
           logins: [
-            const Login(id: 'c1', name: 'Webhost', username: 'sam', password: 'Correct-Horse-9!x', websites: ['000webhost.com'], addedAt: 1),
+            const Login(
+              id: 'c1',
+              name: 'Webhost',
+              username: 'sam',
+              password: 'Correct-Horse-9!x',
+              websites: ['000webhost.com'],
+              addedAt: 1,
+            ),
             const Login(
               id: 'c2',
               name: 'Webhost, changed since',
@@ -189,7 +203,12 @@ void main() {
       await down.call('createVault', [password]);
       await object(down, 'saveLogin', [
         null,
-        {'name': 'Orbit', 'username': 'sam', 'password': 'password', 'websites': ['orbit-cloud.com']},
+        {
+          'name': 'Orbit',
+          'username': 'sam',
+          'password': 'password',
+          'websites': ['orbit-cloud.com'],
+        },
       ]);
       await down.call('saveReportSettings', [
         <String, Object?>{'leakCheck': true},
@@ -363,12 +382,23 @@ void main() {
 
   group('Switch to https', () {
     test('changes only the http:// addresses the report names, keeps their rules and ends the finding', () async {
-      final rules = [const WebsiteRule('http://example.com/login', match: WebsiteMatch.startsWith), const WebsiteRule('http://localhost:3000')];
+      final rules = [
+        const WebsiteRule('http://example.com/login', match: WebsiteMatch.startsWith),
+        const WebsiteRule('http://localhost:3000'),
+      ];
       final sites = websitesOf(rules);
       await core.vault.saveChanged(
         (lists) => Lists(
           logins: [
-            Login(id: 'u1', name: 'Example', username: 'sam', password: 'Correct-Horse-9!x', websites: sites.websites, uris: sites.uris, addedAt: 1),
+            Login(
+              id: 'u1',
+              name: 'Example',
+              username: 'sam',
+              password: 'Correct-Horse-9!x',
+              websites: sites.websites,
+              uris: sites.uris,
+              addedAt: 1,
+            ),
           ],
         ),
       );

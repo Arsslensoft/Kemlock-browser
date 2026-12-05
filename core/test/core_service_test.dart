@@ -219,7 +219,12 @@ void main() {
       // The dismissal is in each login's own body, where sync and the other clients read it
       expect(core.vault.lists.logins.every((login) => login.extra['healthIgnore'] is Map<String, Object?>), isTrue);
       // A password that changes takes the dismissals about it with it
-      await save(a['id'] as String, {'name': 'A', 'username': 'a', 'password': 'another-p4ss-Word-3', 'websites': ['a.example.com']});
+      await save(a['id'] as String, {
+        'name': 'A',
+        'username': 'a',
+        'password': 'another-p4ss-Word-3',
+        'websites': ['a.example.com'],
+      });
       expect(core.vault.lists.logins.firstWhere((login) => login.id == a['id']).extra.containsKey('healthIgnore'), isFalse);
       await expectLater(core.call('dismissFinding', ['reused:gone']), failure(CoreFailure.notFound));
     });
