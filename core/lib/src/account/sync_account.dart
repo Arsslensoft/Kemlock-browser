@@ -191,7 +191,7 @@ extension SyncAccount on SyncService {
   /// notes name, and whether an earlier move stopped part way. Null when there is nothing to move, or the vault moved already.
   Future<Map<String, Object?>?> _moveSummaryOf(KemlockTarget target) async {
     final session = _vault.requireSession();
-    final source = kmMoveSourceOf(_settings, target);
+    final source = kmMoveSourceOf(_settings);
     if (source == null) return null;
     final record = await KmMoveStore(SealedValues(_store, session)).load();
     if (record != null && record.isDone) return null;
@@ -264,7 +264,7 @@ extension SyncAccount on SyncService {
     final record = await KmMoveStore(SealedValues(_store, session)).load();
     final held = await _heldTargetOf();
     final target = held ?? _settings.kemlock;
-    final source = target == null ? null : kmMoveSourceOf(_settings, target);
+    final source = target == null ? null : kmMoveSourceOf(_settings);
     final finished = record != null && record.isDone;
     state.moveUnfinished = state.moveRunning || (record != null && !record.isDone);
     final summary = held == null ? null : await _moveSummaryOf(held);
@@ -308,7 +308,7 @@ extension SyncAccount on SyncService {
       var record = await store.load();
       if (record != null && record.isDone) throw const CoreFailure('moveDone', 'the vault moved already');
       if (record == null) {
-        final source = kmMoveSourceOf(_settings, target);
+        final source = kmMoveSourceOf(_settings);
         if (source == null) throw const CoreFailure(CoreFailure.invalid, 'there is nothing to move');
         final plan = planKmMove(scopeLists(_vault.lists, null), Owner.user(target.accountId));
         // A browser keeps no attached file, and the move can't finish while a note or a File item names one it doesn't hold

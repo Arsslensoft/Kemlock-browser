@@ -7,7 +7,6 @@ import 'dart:math' show max;
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
-import 'package:kemlock_core/core/ids.dart';
 import 'package:kemlock_core/crypto/account/bundle.dart' show KeyBundle;
 import 'package:kemlock_core/crypto/account/encoding.dart';
 import 'package:kemlock_core/crypto/account/keys.dart';
@@ -63,9 +62,9 @@ import 'vault_service.dart';
 part 'account/sync_account.dart';
 
 /// Why [address] can't be signed in to before anything is sent, or null when it is an https address: the sync problem's name
-/// (`insecure` for http, [other] for anything else that isn't a URL with a host). The engines check again; this keeps a
-/// password from reaching a client at all.
-String? addressProblem(Object? address, {String other = 'address'}) {
+/// (`insecure` for http, [other] for anything else that isn't a URL with a host: `kemlockAddress` for a Kemlock Server's address).
+/// The engines check again; this keeps a password from reaching a client at all.
+String? addressProblem(Object? address, {String other = 'kemlockAddress'}) {
   if (address is! String) return other;
   final url = Uri.tryParse(address.trim());
   if (url == null || !url.hasScheme) return other;
@@ -78,6 +77,10 @@ Map<String, Object?> _refused(String problem) => {'step': 'error', 'problem': pr
 /// Where the vault's sync settings and state are kept, as the app keeps them: sealed in the vault.
 const keySyncSettings = 'backmycodes_sync';
 const keySyncState = 'backmycodes_sync_state';
+
+/// What an earlier version stored for a sync place that is gone, sealed in the vault.
+const _removedPlaceSession = 'backmycodes_vaultwarden';
+const _removedPlaceCache = 'backmycodes_vaultwarden_cache';
 
 /// The tag of the vault's device key. Keys are tagged by vault, as the phone does.
 String deviceKeyTag(String vaultId) => 'dpop.$vaultId';
@@ -263,6 +266,9 @@ class SyncService implements SpacesHost {
   Future<void> Function()? afterMerge;
   void Function()? afterRun;
 
+  /// What the popup says once about the place the vault synced with before (`syncRemoved`), until the vault locks or a place is set up.
+  String? notice;
+
   /// Whether a run of this loop merged what it read.
   var _merged = false;
 
@@ -294,6 +300,8 @@ class SyncService implements SpacesHost {
           if (value is Map<String, Object?>) key: ScopeState.fromJson(value),
     };
     _status.clear();
+    // A Vaultwarden the vault synced with before is let go once: the browser has nothing to do with it
+    if (_settings.vaultwarden != null) await _forgetRemovedPlace();
     // Whether a move that stopped is waiting, which the status says (it can't read the record itself)
     try {
       _accountState.moveUnfinished = kmMoveUnfinished(await KmMoveStore(SealedValues(_store, session)).load());
@@ -303,9 +311,21 @@ class SyncService implements SpacesHost {
     _loaded = true;
   }
 
+  /// Drops what an earlier version kept of a sync place this one doesn't have: its settings, the scope's state, its session and
+  /// its cache. Said to the person once, by [notice].
+  Future<void> _forgetRemovedPlace() async {
+    _store.removeEncryptedValue(_removedPlaceSession);
+    _store.removeEncryptedValue(_removedPlaceCache);
+    _states.remove(vaultwardenScope);
+    await _saveStates();
+    await _saveSettings(_settings.copyWith(vaultwarden: null));
+    notice = 'syncRemoved';
+  }
+
   /// Forgets everything when the vault locks: a sign-in under way is dropped, and so are the hosts.
   void unload() {
     _loaded = false;
+    notice = null;
     _settings = const SyncSettings();
     _states = {};
     _status.clear();
@@ -460,15 +480,12 @@ class SyncService implements SpacesHost {
     final key = await _vault.platform.deviceKeys.create(tag);
     final proofs = _dpops[tag] = KmDpop(key, clock: _clock);
     final client = _vault.platform.clientFor(null);
-    final values = SealedValues(_store, _vault.requireSession());
     final signIn = KmSignIn(
       api: KmApi(client, proofs: proofs, clock: _clock),
       server: server,
       device: _deviceInfo(),
       opaque: OpaqueKmOpaque(),
       deviceKey: {'protection': DeviceKeyProtection.browser, 'tag': tag},
-      opaqueSeen: await kmOpaqueSeen(values),
-      rememberOpaque: () => kmRememberOpaque(values),
       clock: _clock,
     );
     final pending = _PendingKemlock(signIn: signIn, client: client, server: server, email: email.trim(), tag: tag);
@@ -697,6 +714,7 @@ class SyncService implements SpacesHost {
 
   /// Saves [next] as the one place the browser syncs with: the other places it had are left, and the sessions with them.
   Future<void> _replacePlaces(SyncSettings next) async {
+    notice = null;
     _kemlock?.dispose();
     _kemlock = null;
     await _saveSettings(next);

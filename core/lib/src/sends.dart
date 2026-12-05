@@ -232,10 +232,10 @@ class SendsApi {
   Future<Object?> _list() async {
     final place = _sync.kemlockPlace;
     if (place == null) return {'available': false, 'place': _sync.syncPlace};
-    final listing = await _service().listing();
+    final owned = await _service().list();
     return {
       'available': true,
-      'sends': [for (final owned in listing.owned) _viewOf(owned)],
+      'sends': [for (final send in owned) _viewOf(send)],
     };
   }
 
@@ -392,7 +392,7 @@ class SendsApi {
   /// Opens the Send [text] holds a link to, with the [password] when it has one. Needs no account: the public routes take none.
   Future<Object?> _open(String text, String? password) async {
     final parsed = SendLink.parse(text.trim());
-    if (parsed is! SendLink) throw const _Refused('badLink');
+    if (parsed == null) throw const _Refused('badLink');
     final recipient = SendsRecipient(clientFor: _vault.platform.clientFor);
     final ReceivedSend received;
     try {
