@@ -1,6 +1,6 @@
-// The steps a sign-in asks after the form: a second step (with a security key asked as a passkey is
-// address), an approval from another device, the master password, a sync passphrase, and the first
-// sync shown before it runs.
+// The steps a sign-in asks after the form: a second step (with a security key, asked as a passkey on
+// the server's own address), an approval from another device, the master password, a sync
+// passphrase, and the first sync shown before it runs.
 import { useEffect, useState } from 'preact/hooks'
 import type { SecondMethod, SignInStep, StepAnswer } from '../shared/api'
 import { RecoveryKitOption } from './accountScreens'

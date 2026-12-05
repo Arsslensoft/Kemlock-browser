@@ -225,7 +225,7 @@ describe('the address and the access step', () => {
   })
 
   it('stops at the address when the server is not a Kemlock Server, before any password', async () => {
-    handlers.checkServer = () => ({ ok: false, problem: 'address' })
+    handlers.checkServer = () => ({ ok: false, problem: 'kemlockAddress' })
     await open()
     await click('Kemlock Server')
     await type('Server address', 'https://other.example')
@@ -485,14 +485,14 @@ describe('a second step', () => {
   it('offers an email code by sending it, and remembers the browser by default', async () => {
     await open()
     await toForm('Kemlock Server', 'https://km.example')
-    handlers.signInKemlock = () => second(['authenticator', 'email'], ['duo'])
+    handlers.signInKemlock = () => second(['authenticator', 'email'], ['smartcard'])
     await type('Email', 'me@km.example')
     await type('Master password', 'pw')
     await click('Sign in')
     expect(heading()).toBe('Second step')
-    expect(text()).toContain('Not available in the browser: Duo.')
+    expect(text()).toContain('Not available in the browser: smartcard.')
 
-    handlers.answerStep = () => second(['authenticator', 'email'], ['duo'])
+    handlers.answerStep = () => second(['authenticator', 'email'], ['smartcard'])
     await pick('Email code')
     expect(vi.mocked(ask)).toHaveBeenCalledWith('answerStep', {
       answer: { step: 'second', method: 'email', code: '', remember: true },

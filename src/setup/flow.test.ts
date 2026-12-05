@@ -131,12 +131,12 @@ describe('the place and its address', () => {
       [
         { type: 'place', place: 'kemlock' },
         { type: 'address', text: 'https://not-kemlock.example' },
-        { type: 'failed', problem: 'address' },
+        { type: 'failed', problem: 'kemlockAddress' },
       ],
       atPlace,
     )
     expect(state.screen.name).toBe('address')
-    expect(state.error).toEqual({ problem: 'address' })
+    expect(state.error).toEqual({ problem: 'kemlockAddress' })
   })
 
   it('offers not syncing for now', () => {
@@ -154,13 +154,13 @@ describe('sign-in steps', () => {
 
   it('goes to the second step with the methods the account has', () => {
     const state = run(
-      [step({ step: 'second', methods: ['authenticator', 'email'], unsupported: ['duo'] })],
+      [step({ step: 'second', methods: ['authenticator', 'email'], unsupported: ['smartcard'] })],
       atForm,
     )
     expect(state.screen).toEqual({
       name: 'second',
       methods: ['authenticator', 'email'],
-      unsupported: ['duo'],
+      unsupported: ['smartcard'],
     })
   })
 
