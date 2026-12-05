@@ -51,7 +51,13 @@ export function levelOf(bits: number): number {
   return bits < 50 ? 1 : bits < 70 ? 2 : bits < 90 ? 3 : 4
 }
 
-const levelNames = ['', 'popup_strength1', 'popup_strength2', 'popup_strength3', 'popup_strength4']
+const levelNames = [
+  'popup_strength0',
+  'popup_strength1',
+  'popup_strength2',
+  'popup_strength3',
+  'popup_strength4',
+]
 
 function Range(props: {
   label: string
@@ -99,6 +105,8 @@ export function Generator(props: { onBack: () => void; onRecent: () => void }) {
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | undefined>()
   const [round, setRound] = useState(0)
+  // The estimator's score of the password shown (the same the weak report and the master password's meter use)
+  const [score, setScore] = useState<{ value: string; score: number } | undefined>()
   const copy = useCopy()
   useToastBottom(76)
 
@@ -127,10 +135,23 @@ export function Generator(props: { onBack: () => void; onRecent: () => void }) {
     }
   }, [choices, round])
 
+  useEffect(() => {
+    if (value === '') return
+    let alive = true
+    ask('passwordStrength', { password: value }).then(
+      (answer) => alive && setScore({ value, score: answer.score }),
+      () => alive && setScore(undefined),
+    )
+    return () => {
+      alive = false
+    }
+  }, [value])
+
   const shown = choices ?? defaultChoices
   const change = (patch: Partial<Choices>) => setChoices({ ...shown, ...patch })
   const bits = bitsOf(shown)
-  const level = levelOf(bits)
+  // Until the estimator answers for this password, the choices' own measure stands in
+  const level = score?.value === value && value !== '' ? score.score : levelOf(bits)
 
   return (
     <div class="screen">

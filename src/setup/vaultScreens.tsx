@@ -1,4 +1,4 @@
-// The browser's own vault: its password (typed twice, with the app's strength meter), unlocking it
+// The browser's own vault: its password (typed twice, with the strength meter), unlocking it
 // to set up again, removing Kemlock from the browser, and the end of setup.
 import { useState } from 'preact/hooks'
 import type { SyncStatus } from '../shared/api'
@@ -6,7 +6,7 @@ import type { FlowState } from './flow'
 import { t } from './i18n'
 import { Glyph } from './icons'
 import { ask } from './send'
-import { canMakeVault, checks, passwordScore, passwordStrength } from './strength'
+import { bars, canMakeVault, longEnough, useStrength } from './strength'
 import { Actions, Alert, Frame, PasswordField, Status, Tile, useBusy, type Dispatch } from './ui'
 
 interface Props {
@@ -16,32 +16,31 @@ interface Props {
 
 const levels = ['veryweak', 'weak', 'fair', 'strong', 'verystrong']
 
-/** The app's meter: five bars, and the level in words read out as it changes. */
-export function Strength({ password }: { password: string }) {
-  const { level, bars } = passwordStrength(password)
-  const { passed } = passwordScore(password)
+/** The meter: five bars, and the level in words read out as it changes, from the estimator's score; and the length rule beside it. */
+export function Strength({ password, score }: { password: string; score: number | undefined }) {
+  const lit = bars(password, score)
+  const level = Math.max(0, Math.min(4, score ?? 0))
+  const met = longEnough(password)
   return (
     <div class="strength">
       <div class="meter">
         <div class="bars" aria-hidden="true">
           {[0, 1, 2, 3, 4].map((bar) => (
-            <span key={bar} class={bar < bars ? `bar on level-${level}` : 'bar'} />
+            <span key={bar} class={bar < lit ? `bar on level-${level}` : 'bar'} />
           ))}
         </div>
         <p class={`level-name level-${level}`} role="status" aria-live="polite">
-          {password === '' ? '' : t(`setup_strength_${levels[level]}`)}
+          {password === '' || score === undefined ? '' : t(`setup_strength_${levels[level]}`)}
         </p>
       </div>
       <ul class="checks">
-        {checks.map((check, i) => (
-          <li key={check} class={passed[i] ? 'met' : undefined}>
-            <span class="tick" aria-hidden="true">
-              <Glyph name="check" size={10} weight={3} />
-            </span>
-            <span>{t(`setup_check_${check}`)}</span>
-            <span class="sr-only">{passed[i] ? t('setup_check_met') : t('setup_check_unmet')}</span>
-          </li>
-        ))}
+        <li class={met ? 'met' : undefined}>
+          <span class="tick" aria-hidden="true">
+            <Glyph name="check" size={10} weight={3} />
+          </span>
+          <span>{t('setup_check_length')}</span>
+          <span class="sr-only">{met ? t('setup_check_met') : t('setup_check_unmet')}</span>
+        </li>
       </ul>
     </div>
   )
@@ -53,10 +52,11 @@ export function PasswordScreen({ state, dispatch }: Props) {
   const [confirm, setConfirm] = useState('')
   const [busy, run] = useBusy(dispatch)
   const mismatch = confirm !== '' && password !== confirm
+  const score = useStrength(password)
 
   const submit = (event: Event) => {
     event.preventDefault()
-    if (busy || !canMakeVault(password, confirm)) return
+    if (busy || !canMakeVault(password, confirm, score)) return
     void run(async () => {
       await ask('createVault', { password })
       setPassword('')
@@ -77,7 +77,7 @@ export function PasswordScreen({ state, dispatch }: Props) {
             disabled={busy}
             required
           />
-          <Strength password={password} />
+          <Strength password={password} score={score} />
           <PasswordField
             label={t('setup_password_confirm')}
             value={confirm}
@@ -97,7 +97,11 @@ export function PasswordScreen({ state, dispatch }: Props) {
         <p class="hint">{t('setup_password_footnote')}</p>
         {busy ? <Status>{t('setup_password_sealing')}</Status> : null}
         <Actions>
-          <button type="submit" class="primary" disabled={busy || !canMakeVault(password, confirm)}>
+          <button
+            type="submit"
+            class="primary"
+            disabled={busy || !canMakeVault(password, confirm, score)}
+          >
             {t('setup_password_button')}
           </button>
         </Actions>

@@ -7,7 +7,7 @@ import type { SignInStep } from '../shared/api'
 import type { FlowState } from './flow'
 import { t } from './i18n'
 import { ask } from './send'
-import { canMakeVault } from './strength'
+import { canMakeVault, useStrength } from './strength'
 import {
   Actions,
   Alert,
@@ -39,7 +39,8 @@ export function RegisterScreen({ state, dispatch }: Props) {
   const [token, setToken] = useState('')
   const [busy, run] = useBusy(dispatch)
   const mismatch = confirm !== '' && password !== confirm
-  const ready = email.trim() !== '' && canMakeVault(password, confirm)
+  const score = useStrength(password)
+  const ready = email.trim() !== '' && canMakeVault(password, confirm, score)
 
   const submit = (event: Event) => {
     event.preventDefault()
@@ -101,7 +102,7 @@ export function RegisterScreen({ state, dispatch }: Props) {
             disabled={busy}
             required
           />
-          <Strength password={password} />
+          <Strength password={password} score={score} />
           <PasswordField
             label={t('account_register_confirm')}
             value={confirm}
