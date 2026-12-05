@@ -156,12 +156,39 @@ describe('loadCore', () => {
     expect(host.wordList).toBe('11111\tabacus\n')
     // A file the extension lacks is left out, not an error
     expect(host.twoFactorDirectory).toBeUndefined()
+    expect(host.breachList).toBeUndefined()
+    expect(host.twoFactorList).toBeUndefined()
+    expect(host.passkeyList).toBeUndefined()
+    expect(host.strengthData).toBeUndefined()
     expect(host.redirectUrl).toBe('https://kemlockid.chromiumapp.org/')
     expect(atob(host.sessionKey as string)).toHaveLength(32)
     expect(session.get('kemlock.sessionKey')).toBe(host.sessionKey)
 
     expect(await core.exportSession()).toBe('locked')
     expect(calls).toEqual([{ method: 'exportSession', args: [] }])
+  })
+
+  it("hands the core the security reports' data files from core/data/reports", async () => {
+    browser({
+      'core/data/reports/breaches.json': '{"b":1}',
+      'core/data/reports/two_factor.json': '{"t":1}',
+      'core/data/reports/passkeys.json': '{"p":1}',
+      'core/data/reports/strength_data.json': '{"s":1}',
+    })
+    const { bridge } = bridgeWith(() => ok(null))
+    loader.compileStreaming.mockResolvedValue({
+      instantiate: async () => ({
+        invokeMain: () => {
+          ;(globalThis as { kemlockCore?: CoreBridge }).kemlockCore = bridge
+        },
+      }),
+    })
+    await loadCore()
+    const host = vi.mocked(bridge.init).mock.calls[0]?.[0] as Record<string, unknown>
+    expect(host.breachList).toBe('{"b":1}')
+    expect(host.twoFactorList).toBe('{"t":1}')
+    expect(host.passkeyList).toBe('{"p":1}')
+    expect(host.strengthData).toBe('{"s":1}')
   })
 
   it('keeps the session key the browser session already has', async () => {

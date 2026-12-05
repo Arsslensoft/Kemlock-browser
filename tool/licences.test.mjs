@@ -5,10 +5,13 @@ import { dirname, join } from 'node:path'
 import { pathToFileURL, fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  breachLicence,
   copyDartLicences,
+  directoryListsLicence,
   findDartSdk,
   licenceFilesIn,
   shippedPackages,
+  strengthLicence,
   twoFactorLicence,
 } from './build.mjs'
 
@@ -225,6 +228,37 @@ describe('twoFactorLicence', () => {
   })
 })
 
+describe("the security reports' data licences", () => {
+  const reports = async (name) =>
+    JSON.parse(await readFile(join(root, 'core', 'data', 'reports', name), 'utf8'))
+
+  it("says the breach list's notice, whichever way the file spells the key", async () => {
+    const list = await reports('breaches.json')
+    expect(breachLicence(list)).toContain('Have I Been Pwned')
+    expect(breachLicence({ licence: 'CC BY 4.0, Have I Been Pwned' })).toContain('CC BY 4.0')
+    expect(() => breachLicence({ license: 'MIT' })).toThrow(/no licence notice/)
+    expect(() => breachLicence({})).toThrow(/no licence notice/)
+  })
+
+  it("says the two 2FA Directory lists' notices, and refuses a file without its own", () => {
+    const twoFactor = { licence: 'MIT, 2FA Directory by 2factorauth' }
+    const passkeys = { licence: 'CC BY 4.0, 2FA Directory by 2factorauth' }
+    const text = directoryListsLicence(twoFactor, passkeys)
+    expect(text).toContain('MIT, 2FA Directory by 2factorauth')
+    expect(text).toContain('CC BY 4.0, 2FA Directory by 2factorauth')
+    expect(() => directoryListsLicence({}, passkeys)).toThrow(/two_factor.json/)
+    expect(() => directoryListsLicence(twoFactor, { licence: 'MIT' })).toThrow(/passkeys.json/)
+  })
+
+  it("is zxcvbn's notice with the MIT terms, and refuses a file without it", async () => {
+    const text = strengthLicence(await reports('strength_data.json'))
+    expect(text).toContain('Dan Wheeler')
+    expect(text).toContain('Permission is hereby granted')
+    expect(() => strengthLicence({ licence: 'MIT' })).toThrow(/zxcvbn/)
+    expect(() => strengthLicence({})).toThrow(/zxcvbn/)
+  })
+})
+
 // What the build wrote, when it has run (npm run build): the folders' licenses/ hold every shipped package's licence and the
 // three data files' notices
 describe.skipIf(!existsSync(join(root, 'dist', 'chrome', 'licenses')))('a built licenses/', () => {
@@ -255,6 +289,8 @@ describe.skipIf(!existsSync(join(root, 'dist', 'chrome', 'licenses')))('a built 
       expect(await readFile(join(base, '2fa-directory.txt'), 'utf8')).toContain(
         'Permission is hereby granted',
       )
+      expect(await readFile(join(base, '2fa-directory-lists.txt'), 'utf8')).toContain('CC BY')
+      expect(await readFile(join(base, 'zxcvbn.txt'), 'utf8')).toContain('Dan Wheeler')
     })
   }
 })
