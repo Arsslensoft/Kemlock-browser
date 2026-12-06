@@ -1,6 +1,7 @@
 // The browser's vault: the app's `VaultStore` over `storage.local`, opened with a password, and the changes the extension
 // makes to what it holds (browser-vault and browser-popup specs). Every format is Kemlock-core's; this only asks it to read and
 // write, and keeps the open vault's lists in memory.
+import 'dart:async' show unawaited;
 import 'dart:convert';
 import 'dart:math' show Random;
 import 'dart:typed_data';
@@ -1257,7 +1258,9 @@ class VaultService {
         if (!held.any((login) => login.id == id)) throw const CoreFailure(CoreFailure.notFound, 'no such login');
         return [for (final login in held) login.id == id ? edit(login) : login];
       });
-      if (passwordChanged) await loginEdited?.call(current, saved);
+      // The request is taken back in the background: the save does not wait for a server, and the hook never fails it
+      final hook = loginEdited;
+      if (passwordChanged && hook != null) unawaited(hook(current, saved).catchError((Object _) {}));
     }
     // A login that holds a generated password now holds it for good: it is no longer "recently generated"
     if (password.isNotEmpty && _generated.any((item) => item.password == password)) {

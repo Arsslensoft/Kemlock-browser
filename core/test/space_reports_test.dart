@@ -5,6 +5,8 @@
 // The spaces' chains are built with Kemlock-core's own helper (chain_kit.dart) and handed to the spaces service as a sync would. No
 // Kemlock Server is behind them: what the server answers (the sealed critical sites, the requests, the `DELETE`) is the fake core's
 // and Kemlock-core's tests', so a read of the critical sites here ends as "unavailable" and a write is refused before it is sent.
+import 'dart:async';
+
 import 'package:kemlock_core/features/reports/change_password_requests.dart' show requestItemId;
 import 'package:kemlock_core/features/spaces/space_state.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_space_reports_api.dart' show KmChangePasswordRequest;
@@ -321,6 +323,20 @@ void main() {
       // Read on the open session they are kept
       spaces.takePasswordRequests(space, [request('l-all')], session: core.vault.session);
       expect(spaces.passwordRequestOn(space, 'l-all'), isNotNull);
+    });
+
+    test('are taken back without the save waiting for the server', () async {
+      verifiedFor(dan);
+      final never = Completer<void>();
+      core.vault.loginEdited = (before, after) => never.future;
+      final input = {
+        'name': 'Docs',
+        'username': 'sam',
+        'password': 'Correct-Horse-9!x',
+        'websites': ['other.com'],
+      };
+      final saved = await object(core, 'saveLogin', ['l-all', input]).timeout(const Duration(seconds: 10));
+      expect(saved['id'], 'l-all');
     });
 
     test('are taken back by date after a sync when the login’s password changed since, and not otherwise', () async {
