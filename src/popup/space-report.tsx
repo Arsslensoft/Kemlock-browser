@@ -228,15 +228,15 @@ function SpaceReportView(props: {
             members
               .filter((id) => items[id]!.kind === 'login')
               .map((id) => (
-              <RequestChange
-                key={id}
-                spaceId={space.id}
-                loginId={id}
-                name={items[id]!.name}
-                requested={items[id]!.requested}
-                onDone={() => report.reload()}
-              />
-            ))}
+                <RequestChange
+                  key={id}
+                  spaceId={space.id}
+                  loginId={id}
+                  name={items[id]!.name}
+                  requested={items[id]!.requested}
+                  onDone={() => report.reload()}
+                />
+              ))}
         </div>
       </div>
     )
@@ -290,9 +290,7 @@ function SpaceReportView(props: {
               )}
             </Notice>
           )}
-          {data.criticalProblem === 'homeOnly' && (
-            <Notice>{homeOnlyText(data.homeServer)}</Notice>
-          )}
+          {data.criticalProblem === 'homeOnly' && <Notice>{homeOnlyText(data.homeServer)}</Notice>}
           {resetting !== undefined && (
             <Confirm
               title={t('reports_criticalResetTitle')}
@@ -308,7 +306,9 @@ function SpaceReportView(props: {
           {data.criticalProblem === 'unavailable' && (
             <Notice kind="warn">{t('reports_spaceProblemOffline')}</Notice>
           )}
-          {data.hiddenItems > 0 && <Notice>{tCount('reports_spaceHidden', data.hiddenItems)}</Notice>}
+          {data.hiddenItems > 0 && (
+            <Notice>{tCount('reports_spaceHidden', data.hiddenItems)}</Notice>
+          )}
           <p class="note-faint">{t('reports_spaceCriticalNote')}</p>
           {data.bySite.length === 0 ? (
             <div class="all-clear">

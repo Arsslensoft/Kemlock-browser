@@ -307,7 +307,11 @@ describe('a list sealed under a replaced key', () => {
 
   it('is the only list a reset replaces: one that opens, or a key still to fetch, is left alone', async () => {
     for (const blocked of [undefined, 'keyMissing', 'unreadable'] as const) {
-      const space = team({ role: 'owner', criticalSites: ['bank.com'], ...(blocked ? { blocked } : {}) })
+      const space = team({
+        role: 'owner',
+        criticalSites: ['bank.com'],
+        ...(blocked ? { blocked } : {}),
+      })
       expect(await reset(), String(blocked)).toEqual({ status: 'notResettable' })
       expect(space.criticalSites).toEqual(['bank.com'])
       expect(space.revision).toBe(0)
