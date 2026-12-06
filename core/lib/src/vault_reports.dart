@@ -14,6 +14,18 @@ const _reportHourMs = 3600000;
 /// The kinds of finding whose logins offer "Change on site" and "Open site".
 const _siteLinkKinds = {FindingKind.exposed, FindingKind.reused, FindingKind.weak, FindingKind.old, FindingKind.compromisedSite};
 
+/// Whether [kind] is about a card, an identity or a key (`expired`, `expiring`) rather than a login.
+bool _isDated(String kind) => kind == FindingKind.expired || kind == FindingKind.expiring;
+
+/// [held] with each card, identity and key of [done] in place of the one with its id.
+Lists _withDated(Lists held, dismissals.DatedItems done) {
+  var next = held;
+  for (final item in <VaultEntry<Object?>>[...done.cards, ...done.identities, ...done.keys]) {
+    next = listsWithEntry(next, item);
+  }
+  return next;
+}
+
 /// The day a list that is not there is said to be made.
 const _noDay = '1970-01-01';
 
@@ -513,6 +525,7 @@ extension VaultReports on VaultService {
     final finding = result.findings.where((found) => found.id == findingId).firstOrNull;
     if (finding == null) throw const CoreFailure(CoreFailure.notFound, 'no such finding');
     final now = nowMs;
+    if (_isDated(finding.kind)) return _dismissDated(session, finding, now);
     final editable = <Login>[];
     final readOnly = <String>[];
     for (final login in _lists.logins) {
@@ -537,6 +550,77 @@ extension VaultReports on VaultService {
         await _storeDeviceIgnores(session);
       });
     }
+  }
+
+  /// Whether this account may change the item [id] of [space]: a card, identity or key of a shared space it may only read can't.
+  bool _mayEdit(String? space, String id) {
+    try {
+      editGuard?.call(space, id);
+      return true;
+    } on CoreFailure {
+      return false;
+    }
+  }
+
+  /// The ids of the cards, identities and keys [finding] names that this account may edit, and of those it may only read.
+  ({Set<String> editable, Set<String> readOnly}) _datedAccess(Finding finding) {
+    final editable = <String>{};
+    final readOnly = <String>{};
+    void sort(String? space, String id) => (_mayEdit(space, id) ? editable : readOnly).add(id);
+    for (final card in _lists.cards) {
+      if (finding.itemIds.contains(card.id)) sort(card.spaceId, card.id);
+    }
+    for (final identity in _lists.identities) {
+      if (finding.itemIds.contains(identity.id)) sort(identity.spaceId, identity.id);
+    }
+    for (final key in _lists.keys) {
+      if (finding.itemIds.contains(key.id)) sort(key.spaceId, key.id);
+    }
+    return (editable: editable, readOnly: readOnly);
+  }
+
+  /// [dismissFinding] for an `expired` or `expiring` finding: the cards, identities and keys it names take the dismissal in their own
+  /// body (`healthIgnore`, with the expiry date as its context, so a renewed item alerts again), in one write; those of a shared space
+  /// this account may only read take it on this device alone.
+  Future<void> _dismissDated(VaultSession session, Finding finding, int now) async {
+    final (:editable, :readOnly) = _datedAccess(finding);
+    if (editable.isNotEmpty) {
+      await saveChanged((held) {
+        final done = dismissals.dismissDated(
+          finding,
+          cards: held.cards.where((card) => editable.contains(card.id)),
+          identities: held.identities.where((identity) => editable.contains(identity.id)),
+          keys: held.keys.where((key) => editable.contains(key.id)),
+          now: now,
+        );
+        return _withDated(held, done);
+      }, at: now);
+    }
+    if (readOnly.isNotEmpty) {
+      final entry = dismissals.dismissalOf(finding, now: now);
+      await _locked(() async {
+        for (final id in readOnly) {
+          _deviceIgnores[id] = {...?_deviceIgnores[id], finding.kind: entry};
+        }
+        await _storeDeviceIgnores(session);
+      });
+    }
+  }
+
+  /// [restoreFinding] for the cards, identities and keys [finding] names: the dismissal goes from each that holds one, in one write.
+  Future<void> _restoreDated(Finding finding, int now) async {
+    final (:editable, readOnly: _) = _datedAccess(finding);
+    if (editable.isEmpty) return;
+    await saveChanged((held) {
+      final done = dismissals.restoreDated(
+        finding,
+        cards: held.cards.where((card) => editable.contains(card.id)),
+        identities: held.identities.where((identity) => editable.contains(identity.id)),
+        keys: held.keys.where((key) => editable.contains(key.id)),
+        now: now,
+      );
+      return _withDated(held, done);
+    }, at: now);
   }
 
   /// Writes this device's dismissals, sealed with the vault.
@@ -569,6 +653,7 @@ extension VaultReports on VaultService {
     final session = requireSession();
     final finding = _findingNamed(findingId);
     final now = nowMs;
+    if (_isDated(finding.kind)) await _restoreDated(finding, now);
     final editable = <String>{};
     for (final login in _lists.logins) {
       if (!finding.itemIds.contains(login.id)) continue;
