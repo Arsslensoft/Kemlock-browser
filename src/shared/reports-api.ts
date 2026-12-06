@@ -107,6 +107,14 @@ export interface DatedItem {
   name: string
 }
 
+/** Where "Change on site" and "Open site" go for a login: `https://` addresses the core built from a public hostname of the login. */
+export interface SiteLinks {
+  /** `https://<host>/.well-known/change-password`: the site sends the person to its own page, or to its front page. */
+  change: string
+  /** `https://<host>/`. */
+  site: string
+}
+
 /** The lists the report matches the logins against. */
 export interface ReportLists {
   /** The day each list was made, `yyyy-mm-dd`; empty when the extension has none. */
@@ -127,6 +135,8 @@ export interface SecurityReport {
   score: number | null
   /** The cards, identities and keys the `expired` and `expiring` findings name, by id. */
   items: Record<string, DatedItem>
+  /** By login id, for the logins that the password findings name and that have a public website; none for the others. */
+  links: Record<string, SiteLinks>
   /** How many findings the person (or a sharing member) dismissed. */
   dismissed: number
   settings: ReportSettingsView

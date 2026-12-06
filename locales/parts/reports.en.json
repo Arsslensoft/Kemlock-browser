@@ -72,5 +72,9 @@
   "reports_scoreAria": "Security score: {score} out of 100",
   "reports_scoreNone": "No score yet",
   "reports_scoreOutOf": "Out of 100",
-  "reports_openItem": "Open {name}"
+  "reports_openItem": "Open {name}",
+  "reports_changeOnSite": "Change on site",
+  "reports_changeOnSiteOf": "Change the password of {name} on its site",
+  "reports_openSite": "Open site",
+  "reports_openSiteOf": "Open the site of {name}"
 }

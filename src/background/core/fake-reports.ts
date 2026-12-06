@@ -324,6 +324,36 @@ export function fakeFindings(
   return { findings: out, dismissed, dated }
 }
 
+/** The contract's `publicHostname` (docs/security-reports.md, "Change-password links"), for the fake's links. */
+export function fakePublicHostname(host: string): string | null {
+  const name = (host.endsWith('.') ? host.slice(0, -1) : host).replace(/[A-Z]/g, (c) => c.toLowerCase())
+  if (name === '' || name.length > 253) return null
+  const labels = name.split('.')
+  if (labels.length < 2 || !labels.every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)))
+    return null
+  const last = labels[labels.length - 1]!
+  if (/^(?:[0-9]+|0x[0-9a-f]*)$/.test(last)) return null
+  if (['local', 'localhost', 'internal', 'localdomain', 'lan', 'arpa', 'invalid'].includes(last)) return null
+  return name
+}
+
+/** "Change on site" and "Open site" for the logins that the password findings name. */
+function fakeLinks(disk: FakeDisk, findings: ReportFinding[]): SecurityReport['links'] {
+  const ids = new Set(findings.filter((f) => passwordKinds.includes(f.kind)).flatMap((f) => f.itemIds))
+  const links: SecurityReport['links'] = {}
+  for (const login of disk.logins) {
+    if (!ids.has(login.id)) continue
+    for (const website of login.websites) {
+      const host = hostOf(website)
+      const name = host === null ? null : fakePublicHostname(host)
+      if (name === null) continue
+      links[login.id] = { change: `https://${name}/.well-known/change-password`, site: `https://${name}/` }
+      break
+    }
+  }
+  return links
+}
+
 /** A login's row of findings, as its view and its page show them. */
 export function healthOf(disk: FakeDisk, login: StoredLogin, now?: number): LoginHealth {
   const { findings } = fakeFindings(disk, now)
@@ -356,6 +386,7 @@ export const fakeReportsMethods: ReportsCoreApi & ThisType<Internals> = {
       counts,
       score: fakeScore(disk, findings, dated),
       items,
+      links: fakeLinks(disk, findings),
       dismissed,
       settings: reportSettings(disk),
       leakFailed: 0,

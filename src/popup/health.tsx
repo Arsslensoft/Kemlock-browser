@@ -6,6 +6,7 @@ import { useState } from 'preact/hooks'
 import type { LoginView } from '../shared/api'
 import {
   findingKinds,
+  passwordKinds,
   type DatedItem,
   type FindingKind,
   type FindingSeverity,
@@ -28,7 +29,7 @@ import { Icon } from '../shared/ui/icons'
 import type { Vault } from './data'
 import { loadKeys } from './keys/data'
 import type { KeysRoute } from './keys/route'
-import { DocsLink, SwitchToHttps, useDismissFinding } from './finding-actions'
+import { DocsLink, SiteActions, SwitchToHttps, useDismissFinding } from './finding-actions'
 import { LeakBanner, leakCheckRuns, needsLeakAnswer } from './report-settings'
 import { ask } from './send'
 
@@ -306,6 +307,10 @@ export function HealthPage(props: {
       <div class="health-item" key={finding.id}>
         {members.map((member, i) => row(member, i === 0 ? detailLine(finding) : '', member.id))}
         <div class="health-actions">
+          {passwordKinds.includes(finding.kind) &&
+            members.map((member) => (
+              <SiteActions key={member.id} name={member.name} links={data?.links[member.id]} />
+            ))}
           {finding.kind === 'unsecured' && <SwitchToHttps login={first} onDone={reload} />}
           {finding.kind === 'noTwoStep' && (
             <DocsLink address={finding.detail.documentation} site={finding.detail.domain ?? ''} />

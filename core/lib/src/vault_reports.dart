@@ -11,6 +11,9 @@ const _leakGiveUpAfter = 3;
 /// An hour in ms: how long a report is kept while nothing in the vault changes, since it reads the clock.
 const _reportHourMs = 3600000;
 
+/// The kinds of finding whose logins offer "Change on site" and "Open site".
+const _siteLinkKinds = {FindingKind.exposed, FindingKind.reused, FindingKind.weak, FindingKind.old, FindingKind.compromisedSite};
+
 /// The day a list that is not there is said to be made.
 const _noDay = '1970-01-01';
 
@@ -415,6 +418,7 @@ extension VaultReports on VaultService {
       'counts': result.counts,
       'score': result.score,
       'items': _datedItems(result),
+      'links': _siteLinks(result),
       'dismissed': result.dismissed.length,
       'settings': reportSettingsView(),
       'leakFailed': leakCheckRuns ? leakFailures : 0,
@@ -444,6 +448,32 @@ extension VaultReports on VaultService {
       for (final key in _lists.keys)
         if (ids.contains(key.id)) key.id: {'kind': 'key', 'name': key.name},
     };
+  }
+
+  /// The addresses of "Change on site" (`/.well-known/change-password`) and "Open site" for each login that a password finding of
+  /// [result] names, `{loginId: {change, site}}`, from the first website of the login that is a public hostname (the contract's
+  /// `publicHostname`: no IP address, port, path, local name or non-ASCII host). A login with no such website has no entry, and the
+  /// page shows no action. The addresses are worked out here from the rules and are never asked: nothing is fetched to make them.
+  Map<String, Object?> _siteLinks(ReportResult result) {
+    final ids = <String>{
+      for (final finding in result.findings)
+        if (_siteLinkKinds.contains(finding.kind)) ...finding.itemIds,
+    };
+    final links = <String, Object?>{};
+    if (ids.isEmpty) return links;
+    for (final login in _lists.logins) {
+      if (!ids.contains(login.id)) continue;
+      for (final rule in login.rules) {
+        final host = rule.host;
+        if (host == null) continue;
+        final change = changePasswordUrl(host);
+        final site = siteUrl(host);
+        if (change == null || site == null) continue;
+        links[login.id] = {'change': change, 'site': site};
+        break;
+      }
+    }
+    return links;
   }
 
   /// "Check now": asks the lists for newer ones (while the refresh is on) and Pwned Passwords again for every password (while the

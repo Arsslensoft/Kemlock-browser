@@ -22,6 +22,7 @@ import 'package:kemlock_core/features/reports/leak_check_confirmation.dart';
 import 'package:kemlock_core/features/reports/report_dismiss.dart' as dismissals;
 import 'package:kemlock_core/features/reports/report_engine.dart' show report, reportUserInputs;
 import 'package:kemlock_core/features/reports/report_input_builder.dart' as reports show SiteMatcher, reportInputFromVault;
+import 'package:kemlock_core/features/reports/report_links.dart' show changePasswordUrl, siteUrl;
 import 'package:kemlock_core/features/reports/report_lists.dart';
 import 'package:kemlock_core/features/reports/report_lists_refresh.dart';
 import 'package:kemlock_core/features/reports/report_types.dart';

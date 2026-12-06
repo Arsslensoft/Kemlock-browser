@@ -1,7 +1,9 @@
 // The actions a finding offers, shared by the Security page and a login's page: switching a login's `http://` addresses to
-// `https://` after the person confirms, and a link to the site's two-step documentation.
+// `https://` after the person confirms, a link to the site's two-step documentation, and "Change on site" and "Open site" for a
+// password finding.
 import { useState } from 'preact/hooks'
 import type { LoginView } from '../shared/api'
+import type { SiteLinks } from '../shared/reports-api'
 import { Confirm, useToast } from '../shared/ui/components'
 import { errorMessage, t } from '../shared/ui/i18n'
 import { safeDocsUrl } from './format'
@@ -100,5 +102,42 @@ export function DocsLink(props: { address: string | null | undefined; site: stri
     >
       {t('reports_docs')}
     </a>
+  )
+}
+
+/**
+ * "Change on site" and "Open site" for a login with a password finding. The addresses are the core's, built from a public hostname of
+ * the login (none for an IP address, a local name or a host with a port or a path), so a login without one has no links. Nothing is
+ * asked of the site first: they are plain links, opened in a new tab without the opener or the referrer.
+ */
+export function SiteActions(props: { name: string; links: SiteLinks | undefined }) {
+  if (props.links === undefined) return null
+  const change = safeDocsUrl(props.links.change)
+  const site = safeDocsUrl(props.links.site)
+  return (
+    <>
+      {change !== undefined && (
+        <a
+          class="link-btn hov health-ignore"
+          href={change}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={t('reports_changeOnSiteOf', props.name)}
+        >
+          {t('reports_changeOnSite')}
+        </a>
+      )}
+      {site !== undefined && (
+        <a
+          class="link-btn hov health-ignore"
+          href={site}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={t('reports_openSiteOf', props.name)}
+        >
+          {t('reports_openSite')}
+        </a>
+      )}
+    </>
   )
 }
