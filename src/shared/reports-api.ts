@@ -1,4 +1,4 @@
-// The security reports (docs/security-reports.md in Kemlock-core; plan phases 1 and 2): what the core's report engine finds in the open
+// The security reports (docs/security-reports.md in Kemlock-core; plan phases 1 to 3): what the core's report engine finds in the open
 // vault's logins, the report settings that sync with the vault, and what the pages and the background ask of it. `ReportsCoreApi` is
 // what the background calls in the Dart core (core/lib/src/reports_service.dart answers each by name, with the arguments in order);
 // `ReportsPageApi` is what the extension's own pages may ask the background (each request is `{ kind, ...args }`).
@@ -171,6 +171,85 @@ export interface PasswordStrength {
   guessesLog10: number
 }
 
+/** A space whose report the person may run: a confirmed Owner or Admin of it, or a member with `manage` on a collection. */
+export interface SpaceReportSpace {
+  id: string
+  name: string
+  role: 'owner' | 'admin' | 'custom' | 'member'
+  /** Only an Owner or Admin writes the space's critical sites; a member who manages a collection sees them but can't change them. */
+  canMarkCritical: boolean
+}
+
+/** The findings on one site of a space. The group of `domain: ''` holds the items with no site (cards, identities, keys, a login with no website). */
+export interface SpaceSiteReport {
+  /** The registrable domain, or `''` for the group of items with no site. */
+  domain: string
+  /** A manager marked the site critical; critical sites come first. */
+  critical: boolean
+  /** In the engine's order; a finding about logins on several sites is in the group of each, whole. */
+  findings: ReportFinding[]
+  /** The items of this site that have a finding, sorted, each once. */
+  itemIds: string[]
+}
+
+/** What a finding's item is in a space report, by id. */
+export interface SpaceReportItem {
+  kind: 'login' | 'card' | 'identity' | 'key'
+  name: string
+  /** The password is hidden from this person by their grant: the password checks skipped it. */
+  passwordHidden?: boolean
+  /** A change-password request stands on this login: when the server took it (Unix seconds). */
+  requested?: number
+}
+
+/** Why the space's critical sites are not shown: this device can't open them (`keyMissing`, `unreadable`) or can't reach the server. */
+export type CriticalProblem = 'keyMissing' | 'unreadable' | 'unavailable'
+
+/** A space's report: the engine's score and the findings by site, over the items the person manages. */
+export interface SpaceReport {
+  id: string
+  name: string
+  /** 0 to 100, or null when the space has no logins in the report. */
+  score: number | null
+  counts: Partial<Record<FindingKind, number>>
+  /** Critical sites first, then the most serious finding, then how many findings, then the domain. */
+  bySite: SpaceSiteReport[]
+  items: Record<string, SpaceReportItem>
+  /** "Change on site" and "Open site", by login id. */
+  links: Record<string, SiteLinks>
+  /** Every site marked critical, including those with no finding now. */
+  criticalSites: string[]
+  criticalProblem?: CriticalProblem
+  canMarkCritical: boolean
+  /** How many items of the report have a password the person's grants hide. */
+  hiddenItems: number
+}
+
+/** How marking a site critical ended; only `saved` and `unchanged` leave it as asked. */
+export type CriticalSiteStatus =
+  | 'saved'
+  | 'unchanged'
+  | 'forbidden'
+  | 'keysMoved'
+  | 'keysPending'
+  | 'contended'
+  | 'homeOnly'
+  | 'keyMissing'
+  | 'unreadable'
+
+export interface CriticalSiteResult {
+  status: CriticalSiteStatus
+  /** The list as it stands, when the answer knows it (`saved`, `unchanged`). */
+  criticalSites?: string[]
+}
+
+/** The request to change a login's password that now stands. */
+export interface PasswordChangeRequest {
+  itemId: string
+  /** The server's clock, Unix seconds. */
+  requestedAt: number
+}
+
 /** What the background calls in the core. */
 export interface ReportsCoreApi {
   /** The report, with the passwords asked of Pwned Passwords first while the check is on and confirmed here. */
@@ -194,6 +273,14 @@ export interface ReportsCoreApi {
   checkNow(): Promise<CheckNowResult>
   /** The estimator's score; needs no open vault. */
   passwordStrength(password: string, userInputs: string[]): Promise<PasswordStrength>
+  /** The spaces whose report this person may run (none for one who manages nothing), as of the last sync. */
+  spaceReportSpaces(): Promise<SpaceReportSpace[]>
+  /** One space's report; `space_notManager` when the person manages none of it. */
+  spaceReport(spaceId: string): Promise<SpaceReport>
+  /** Marks (or unmarks) a site critical in the space's sealed report data. */
+  setCriticalSite(spaceId: string, domain: string, critical: boolean): Promise<CriticalSiteResult>
+  /** Asks the editors of a login to change its password (a manager of its collection). */
+  requestPasswordChange(spaceId: string, loginId: string): Promise<PasswordChangeRequest>
 }
 
 /** What the extension's own pages (the popup, setup) may ask the background. */
@@ -209,4 +296,12 @@ export interface ReportsPageApi {
   decideLeakCheck(args: { confirmed: boolean }): Promise<ReportSettingsView>
   checkNow(): Promise<CheckNowResult>
   passwordStrength(args: { password: string; userInputs?: string[] }): Promise<PasswordStrength>
+  spaceReportSpaces(): Promise<SpaceReportSpace[]>
+  spaceReport(args: { spaceId: string }): Promise<SpaceReport>
+  setCriticalSite(args: {
+    spaceId: string
+    domain: string
+    critical: boolean
+  }): Promise<CriticalSiteResult>
+  requestPasswordChange(args: { spaceId: string; loginId: string }): Promise<PasswordChangeRequest>
 }

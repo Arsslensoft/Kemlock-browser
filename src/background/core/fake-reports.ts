@@ -18,6 +18,7 @@ import {
   type SecurityReport,
 } from '../../shared/reports-api'
 import { endOfDay, storedKeysOf } from './fake-keys'
+import type { FakeSpace } from './fake-space-reports'
 import {
   breachedPasswords,
   hostOf,
@@ -40,6 +41,8 @@ export interface ReportsDisk {
   dismissed?: Record<string, Partial<Record<FindingKind, { at: number; context: string }>>>
   /** When "Check now" last asked for newer lists. */
   checkedAt?: number
+  /** The shared spaces of the fake and what this account may do in them (fake-space-reports.ts). */
+  spaces?: FakeSpace[]
 }
 
 interface Internals {
@@ -326,7 +329,7 @@ export function fakePublicHostname(host: string): string | null {
 }
 
 /** "Change on site" and "Open site" for the logins that the password findings name. */
-function fakeLinks(disk: FakeDisk, findings: ReportFinding[]): SecurityReport['links'] {
+export function fakeLinks(disk: FakeDisk, findings: ReportFinding[]): SecurityReport['links'] {
   const ids = new Set(findings.filter((f) => passwordKinds.includes(f.kind)).flatMap((f) => f.itemIds))
   const links: SecurityReport['links'] = {}
   for (const login of disk.logins) {

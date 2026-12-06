@@ -22,6 +22,10 @@ export interface SpaceNote {
   passwordHidden?: boolean
   /** The collection of a server space it is in. */
   collection?: string
+  /** A login only: this account manages its collection, so it may ask the editors to change the password. */
+  canRequestChange?: boolean
+  /** A login only: a request to change its password stands. `at` is when the server took it, in Unix seconds. */
+  passwordRequest?: { at: number }
 }
 
 /**

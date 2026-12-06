@@ -99,6 +99,23 @@ export function reportsHandlers(c: ReportsContext): ReportsImpl {
       await gate(sender)
       return core.checkNow()
     },
+    // The space reports: a read of the verified chains and the server, or a write to the server alone, so no sync follows
+    spaceReportSpaces: async (_message, sender) => {
+      await gate(sender)
+      return core.spaceReportSpaces()
+    },
+    spaceReport: async ({ spaceId }, sender) => {
+      await gate(sender)
+      return core.spaceReport(spaceId)
+    },
+    setCriticalSite: async ({ spaceId, domain, critical }, sender) => {
+      await gate(sender)
+      return core.setCriticalSite(spaceId, domain, critical)
+    },
+    requestPasswordChange: async ({ spaceId, loginId }, sender) => {
+      await gate(sender)
+      return core.requestPasswordChange(spaceId, loginId)
+    },
     // The master password's meter runs before a vault exists, so no open vault is needed
     passwordStrength: async ({ password, userInputs }, sender) => {
       c.check(sender, pages)

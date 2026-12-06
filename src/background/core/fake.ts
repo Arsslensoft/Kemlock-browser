@@ -72,6 +72,12 @@ import { KeysFake } from './fake-keys'
 import type { ToolsCoreApi } from '../../shared/tools-api'
 import type { ReportsCoreApi } from '../../shared/reports-api'
 import { fakeReportsMethods, healthOf, type ReportsDisk } from './fake-reports'
+import {
+  clearRequestOnEdit,
+  clearRequestsByDate,
+  fakeSpaceReportMethods,
+  spaceNoteOf,
+} from './fake-space-reports'
 import { fakeToolsMethods } from './fake-tools'
 import type {
   CreatedPasskey,
@@ -328,6 +334,9 @@ export interface StoredLogin {
   pinned?: boolean
   /** The rule of each website that has one other than the default (item format). */
   websiteRules?: WebsiteRuleView[]
+  /** The shared space the login is in, and its collection there (fake-space-reports.ts). */
+  space?: string
+  collection?: string
 }
 
 export interface StoredCode {
@@ -832,6 +841,7 @@ export class FakeCore implements CoreApi {
   }
 
   private loginView(login: StoredLogin, failures: string[] = []): LoginView {
+    const space = spaceNoteOf(this.disk, login)
     return {
       id: login.id,
       name: login.name,
@@ -855,6 +865,7 @@ export class FakeCore implements CoreApi {
       previousPasswords: login.previous.length,
       ...(login.codeId === undefined ? {} : { codeId: login.codeId }),
       health: this.health1(login),
+      ...(space === undefined ? {} : { space }),
     }
   }
 
@@ -925,6 +936,8 @@ export class FakeCore implements CoreApi {
     if (login.password !== input.password) {
       if (login.password !== '') login.previous.unshift(login.password)
       login.passwordChangedAt = this.now()
+      // A new password takes back the request to change it
+      clearRequestOnEdit(disk, login)
     }
     Object.assign(login, {
       name: input.name,
@@ -1355,6 +1368,8 @@ export class FakeCore implements CoreApi {
         ...rest
       } = disk.sync
       disk.sync = { ...rest, running: false, lastSync: this.now() }
+      // The requests the server holds are read after a sync, and a missed `DELETE` is made up by date
+      clearRequestsByDate(disk)
     }
     return structuredClone(disk.sync)
   }
@@ -1749,7 +1764,7 @@ export class FakeCore implements CoreApi {
 // Added by tools: the vault tools' methods (src/background/core/fake-tools.ts) join the class
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
 export interface FakeCore extends ToolsCoreApi, ReportsCoreApi {}
-Object.assign(FakeCore.prototype, fakeToolsMethods, fakeReportsMethods)
+Object.assign(FakeCore.prototype, fakeToolsMethods, fakeReportsMethods, fakeSpaceReportMethods)
 
 export const twoStepSites = new Set(['github.com', 'orbit-cloud.com'])
 export const breachedPasswords = new Set(['password', '123456', 'qwerty'])

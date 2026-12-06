@@ -188,6 +188,10 @@ export const methods = [
   'decideLeakCheck',
   'checkNow',
   'passwordStrength',
+  'spaceReportSpaces',
+  'spaceReport',
+  'setCriticalSite',
+  'requestPasswordChange',
   // End of added by reports
   // Added by passkeys
   'passkeys',
