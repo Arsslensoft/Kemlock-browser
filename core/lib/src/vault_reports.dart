@@ -249,9 +249,17 @@ extension VaultReports on VaultService {
 
   // ─── The report ───────────────────────────────────────────────────────
 
+  /// Whether lookups begun on [session] may go on: the vault is still open on it, and the password check still runs on this device.
+  bool _leakAllowed(VaultSession session) => identical(_session, session) && leakConfirmation.mayLookUp(reportSettings);
+
   /// Asks Pwned Passwords for the passwords not asked about yet: one request for each five-character prefix of a SHA-1, in a shuffled
   /// order, each padded. A hidden password is never asked, not even as the five characters of its hash.
-  Future<void> _askLeaks() async {
+  ///
+  /// The lookups are not in the write lock (they take the network's time, and a lock waits for the writes before it), so they ask
+  /// whether they may go on before each request and after each answer: a lock, or the check turned off, ends them and what they
+  /// were told is dropped, never written into what the lock or the switch just cleared.
+  Future<void> _askLeaks(VaultSession session) async {
+    if (!_leakAllowed(session)) return;
     leakFailures = 0;
     final byPrefix = <String, Set<String>>{};
     for (final login in _lists.logins) {
@@ -268,13 +276,16 @@ extension VaultReports on VaultService {
     try {
       final pwned = PwnedPasswords(client);
       for (final prefix in prefixes) {
+        if (!_leakAllowed(session)) return;
         final suffixes = byPrefix[prefix]!;
         try {
           final counts = await pwned.range(prefix);
+          if (!_leakAllowed(session)) return;
           for (final suffix in suffixes) {
             _leaked['$prefix$suffix'] = counts[suffix] ?? 0;
           }
         } on LeakCheckError {
+          if (!_leakAllowed(session)) return;
           // A prefix the service couldn't tell of is asked again next time
           leakFailures += suffixes.length;
         }
@@ -293,9 +304,14 @@ extension VaultReports on VaultService {
     final session = requireSession();
     final settings = reportSettings;
     leakConfirmation.clearWhenOff(settings);
-    final runs = leakConfirmation.mayLookUp(settings);
+    var runs = leakConfirmation.mayLookUp(settings);
     if (!runs || again) _leaked.clear();
-    if (runs && ask) await _askLeaks();
+    if (runs && ask) {
+      await _askLeaks(session);
+      // A lock during the lookups ends the report with them; the check turned off during them leaves nothing of what they learned
+      if (!identical(_session, session)) throw const CoreFailure(CoreFailure.locked);
+      runs = leakConfirmation.mayLookUp(reportSettings);
+    }
     final key = '$_revision:$runs:${identityHashCode(session)}';
     if (key == _healthKey) return _report;
     final sites = _reportSites;

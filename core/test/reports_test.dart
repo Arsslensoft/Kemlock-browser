@@ -2,6 +2,8 @@
 // the synced settings and this device's answer about the password check, the lookups of Pwned Passwords, the refresh of the lists, a
 // finding's dismissal and "Switch to https", and the strength estimator. The engine's own rules are Kemlock-core's, and its vectors hold
 // them; this holds what the extension does around it.
+import 'dart:async';
+
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
@@ -289,6 +291,75 @@ void main() {
       ]);
       expect(off['leakDevice'], 'unasked');
       expect(await findings(core, 'exposed'), isEmpty);
+    });
+
+    group('while lookups are in flight', () {
+      late Completer<void> gate;
+
+      /// A core whose first answer from the range service waits for [gate], with two logins that have different prefixes.
+      Future<CoreService> held() async {
+        final slow = await start(
+          MemoryArea(),
+          clientFor: (_) => MockClient((request) async {
+            asked.add(request.url);
+            await gate.future;
+            return http.Response('0000000000000000000000000000000000A:0', 200);
+          }),
+        );
+        await slow.call('createVault', [password]);
+        for (final (name, secret) in [('Orbit', 'password'), ('Docs', 'Fresh-and-unseen-4!')]) {
+          await object(slow, 'saveLogin', [
+            null,
+            {
+              'name': name,
+              'username': 'sam',
+              'password': secret,
+              'websites': ['$name.example.com'],
+            },
+          ]);
+        }
+        await slow.call('saveReportSettings', [
+          <String, Object?>{'leakCheck': true},
+        ]);
+        return slow;
+      }
+
+      Future<void> untilAsked() async {
+        while (asked.isEmpty) {
+          await Future<void>.delayed(Duration.zero);
+        }
+      }
+
+      setUp(() => gate = Completer<void>());
+
+      tearDown(() {
+        if (!gate.isCompleted) gate.complete();
+      });
+
+      test('a lock ends them: nothing more is sent and what they were told is dropped', () async {
+        final slow = await held();
+        final done = expectLater(slow.call('securityReport'), failure(CoreFailure.locked));
+        await untilAsked();
+        await slow.call('lock');
+        gate.complete();
+        await done;
+        // One of the two prefixes was asked, and the loop stopped there
+        expect(asked, hasLength(1));
+      });
+
+      test('the check turned off ends them too', () async {
+        final slow = await held();
+        final done = slow.call('securityReport');
+        await untilAsked();
+        await slow.call('saveReportSettings', [
+          <String, Object?>{'leakCheck': false},
+        ]);
+        gate.complete();
+        final report = (await done)! as Map<String, Object?>;
+        expect(asked, hasLength(1));
+        expect(report['settings'], containsPair('leakDevice', 'unasked'));
+        expect(report['leakFailed'], 0);
+      });
     });
 
     test('a hidden password is never asked, not even as the five characters of its hash', () async {
