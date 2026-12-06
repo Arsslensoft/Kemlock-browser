@@ -166,7 +166,7 @@ extension VaultReports on VaultService {
       'leakCheck': settings.leakCheck.value,
       'listRefresh': settings.listRefresh.value,
       'oldPasswordDays': settings.oldPasswordDays.value,
-      'leakDevice': settings.leakCheck.value ? (confirmation.choice?.name ?? 'unasked') : 'unasked',
+      'leakDevice': settings.leakCheck.value ? (confirmation.choiceFor(settings)?.name ?? 'unasked') : 'unasked',
     };
   }
 
@@ -188,7 +188,7 @@ extension VaultReports on VaultService {
       final session = requireSession();
       final next = reportSettings.copyWith(leakCheck: leakCheck, listRefresh: listRefresh, now: nowMs);
       if (next != reportSettings) await _storeSettings(next, session);
-      if (leakCheck == true) leakConfirmation.confirm();
+      if (leakCheck == true) leakConfirmation.confirm(next);
       if (leakCheck == false) {
         leakConfirmation.clear();
         _leaked.clear();
@@ -203,11 +203,12 @@ extension VaultReports on VaultService {
   /// This device's answer when the synced check is on and was not agreed to here. A refusal is for this device alone.
   Map<String, Object?> decideLeakCheck(bool confirmed) {
     requireSession();
-    if (!reportSettings.leakCheck.value) throw const CoreFailure(CoreFailure.invalid, 'the password check is off');
+    final settings = reportSettings;
+    if (!settings.leakCheck.value) throw const CoreFailure(CoreFailure.invalid, 'the password check is off');
     if (confirmed) {
-      leakConfirmation.confirm();
+      leakConfirmation.confirm(settings);
     } else {
-      leakConfirmation.decline();
+      leakConfirmation.decline(settings);
       _leaked.clear();
     }
     _healthKey = '';
@@ -233,7 +234,7 @@ extension VaultReports on VaultService {
         if (leakWas && settings.leakCheck.changedAt == 0) settings = settings.copyWith(leakCheck: true, now: nowMs);
         if (refreshWas && settings.listRefresh.changedAt == 0) settings = settings.copyWith(listRefresh: true, now: nowMs);
         if (settings != before) await _storeSettings(settings, session);
-        if (leakWas && settings.leakCheck.value) leakConfirmation.confirm();
+        if (leakWas && settings.leakCheck.value) leakConfirmation.confirm(settings);
         if (old is Map<String, Object?> && oldKey) {
           await vault.saveEncryptedValue(keyExtensionSettings, {...old}..remove('breachedPasswords'), session);
         }

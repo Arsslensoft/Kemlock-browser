@@ -256,6 +256,28 @@ void main() {
       await expectLater(core.call('decideLeakCheck', [true]), failure(CoreFailure.invalid));
     });
 
+    test('a confirmation given before the check was turned off and on elsewhere counts as not asked', () async {
+      await addLogin('Orbit', 'password');
+      await core.call('saveReportSettings', [
+        <String, Object?>{'leakCheck': true},
+      ]);
+      expect(await object(core, 'reportSettings'), containsPair('leakDevice', 'confirmed'));
+      asked.clear();
+      // Off and on again on another device: the synced value is on, with a later stamp than this device's answer
+      final id = localSettingsItemId(core.vault.registry.active);
+      await core.vault.applySynced(
+        Lists(
+          logins: core.vault.lists.logins,
+          settings: [ReportSettings(id: id, leakCheck: const SettingValue(true, 1700000000500))],
+        ),
+      );
+      expect(await object(core, 'reportSettings'), containsPair('leakDevice', 'unasked'));
+      expect(await findings(core, 'exposed'), isEmpty);
+      expect(asked, isEmpty);
+      expect(await object(core, 'decideLeakCheck', [true]), containsPair('leakDevice', 'confirmed'));
+      expect(await findings(core, 'exposed'), hasLength(1));
+    });
+
     test('turned off here, it forgets the confirmation and what it learned', () async {
       await addLogin('Orbit', 'password');
       await core.call('saveReportSettings', [
