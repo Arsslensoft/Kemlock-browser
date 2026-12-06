@@ -1,9 +1,10 @@
 // The space reports of a person who manages a space (docs/security-reports.md in Kemlock-core, section 12): which spaces they may run
-// the report for, the report of one, the sites its managers mark critical. A part of the spaces
+// the report for, the report of one, the sites its managers mark critical, and the requests to change a password. A part of the spaces
 // service, so it reads the chains this session verified (`_holds`) and uses the same connection to the server. Who manages what is the
 // verified chain's (`space_report_access.dart`), never the server's word or a page's; the server only checks the same rule again.
 //
-// Nothing here is stored but the sealed critical-sites blob on the server (under the space key); the report is worked out again at each call.
+// Nothing here is stored but the sealed critical-sites blob on the server (under the space key) and, in memory, the requests the last
+// sync read. A locked core forgets the requests, and the report is worked out again at each call.
 part of 'spaces_service.dart';
 
 /// The report data a space's other managers wrote with a format this version doesn't know, or that doesn't open: shown as a problem,
@@ -86,7 +87,8 @@ extension SpaceReports on SpacesService {
   }
 
   /// The report of [space] for this account: the engine over the items of the collections they manage (all of them for an Owner or
-  /// Admin), the findings grouped by site, the critical sites first. `items` names what each finding's item is; a login whose password the person's
+  /// Admin), the findings grouped by site, the critical sites first. `items` names what each finding's item is, and carries the
+  /// request to change its password when there is one (`requested`, the server's Unix seconds); a login whose password the person's
   /// grants hide says `passwordHidden`. `hiddenItems` counts the items in the report with a hidden password.
   Future<Map<String, Object?>> spaceReport(String space) async {
     _vault.requireSession();
@@ -104,13 +106,18 @@ extension SpaceReports on SpacesService {
       hiddenPasswordIds: scope.hiddenPasswordIds,
       criticalSites: critical.sites,
     );
+    final requests = requestsByEntryId(requests: _requests[space] ?? const [], entryIds: scope.itemIds, space: space);
+    final items = <String, Object?>{
+      for (final MapEntry(:key, :value) in run.items.entries)
+        key: {...(value! as Map<String, Object?>), if (requests[key] case final request?) 'requested': request.requestedAt},
+    };
     return {
       'id': space,
       'name': _spaceName(space),
       'score': run.report.score,
       'counts': run.report.counts,
       'bySite': [for (final site in run.report.bySite) site.toJson()],
-      'items': run.items,
+      'items': items,
       'links': run.links,
       'criticalSites': critical.sites,
       'criticalProblem': ?critical.problem,
@@ -173,6 +180,126 @@ extension SpaceReports on SpacesService {
       if (e.status == 403) return const {'status': 'forbidden'};
       if (e.status == 409 && e.slug == 'home-only') return const {'status': 'homeOnly'};
       rethrow;
+    }
+  }
+
+  // ─── Change-password requests ───────────────────────────────────────
+
+  /// Asks the editors of the login [loginId] of [space] to change its password. Needs `manage` on the login's collection (or an Owner
+  /// or Admin), as the chain says; the server checks it again. A second request keeps the first, so the answer is the one standing.
+  /// The request is kept for the banners, and the server pushes the editors a notice with no content in it.
+  Future<Map<String, Object?>> requestPasswordChange(String space, String loginId) async {
+    _vault.requireSession();
+    final hold = _verifiedHold(space);
+    if (!_vault.lists.logins.any((login) => login.id == loginId && login.spaceId == space)) {
+      throw const CoreFailure(CoreFailure.notFound, 'no such login in the space');
+    }
+    if (!canManageCollection(hold.chain, hold.account, hold.collections[loginId])) {
+      throw const CoreFailure('space_notManager', 'not a manager of the login');
+    }
+    final item = requestItemId(loginId, space);
+    final KmChangePasswordRequest request;
+    try {
+      request = await _run((connection, account) {
+        final api = KmSpaceReportsApi(connection.api);
+        return connection.call((token) => api.requestPasswordChange(connection.server, token, space, item));
+      });
+    } on KmError catch (e) {
+      if (e.status == 403) throw const CoreFailure('space_notManager', 'the server says not a manager');
+      rethrow;
+    }
+    _requests[space] = [
+      for (final held in _requests[space] ?? const <KmChangePasswordRequest>[])
+        if (held.itemId.toLowerCase() != item) held,
+      request,
+    ];
+    return {'itemId': loginId, 'requestedAt': request.requestedAt};
+  }
+
+  /// The request on the login [entryId] of [space] that the last sync read, or null.
+  KmChangePasswordRequest? passwordRequestOn(String space, String entryId) {
+    final held = _requests[space];
+    if (held == null || held.isEmpty) return null;
+    return requestsByEntryId(requests: held, entryIds: [entryId], space: space)[entryId];
+  }
+
+  /// Reads the requests the server holds for [space], after a sync of it, and keeps them in memory for the banners. A space the
+  /// account neither manages nor edits has none to show, and a server that can't be asked leaves what was known: a request is never
+  /// something to fail a sync for.
+  Future<void> _readPasswordRequests(String space, KmConnection connection) async {
+    try {
+      final api = KmSpaceReportsApi(connection.api);
+      final found = await connection.call((token) => api.changePasswordRequests(connection.server, token, space));
+      if (found.isEmpty) {
+        _requests.remove(space);
+      } else {
+        _requests[space] = found;
+      }
+    } catch (_) {
+      // The banners stay as they were
+    }
+  }
+
+  /// Takes [requests] back from the server, one `DELETE` each. A `403` (this account may not clear it) and a server that can't be
+  /// reached leave it: the date rule tries again after the next sync, and nothing here fails the save or the sync that asked.
+  Future<void> _sendClears(String space, List<KmChangePasswordRequest> requests) async {
+    if (requests.isEmpty) return;
+    try {
+      await _host.withAccount((connection, account) async {
+        final api = KmSpaceReportsApi(connection.api);
+        for (final request in requests) {
+          try {
+            await connection.call((token) => api.clearPasswordChangeRequest(connection.server, token, space, request.itemId));
+          } on KmError {
+            // Left standing
+          }
+        }
+      });
+    } catch (_) {
+      // Left standing
+    }
+  }
+
+  /// A login of [space] was edited: when the edit changed its password, its request is taken back (shown no more at once, and the
+  /// `DELETE` follows). Called by the vault after a save.
+  Future<void> afterLoginEdit(Login before, Login after) async {
+    final space = after.spaceId;
+    final held = space == null ? null : _requests[space];
+    if (space == null || held == null || held.isEmpty) return;
+    final cleared = requestsClearedByEdit(requests: held, before: before, after: after, space: space);
+    if (cleared.isEmpty) return;
+    _forgetRequests(space, cleared);
+    await _sendClears(space, cleared);
+  }
+
+  /// After a sync: the requests whose login's password was changed after they were made (`passwordChangedAt` against the server's
+  /// `requestedAt`) are taken back, which catches a `DELETE` this or another device missed. A request on a login this device doesn't
+  /// hold stays.
+  Future<void> _clearRequestsByDate() async {
+    for (final MapEntry(key: space, value: held) in _requests.entries.toList()) {
+      final cleared = requestsClearedByDate(
+        requests: held,
+        logins: [
+          for (final login in _vault.lists.logins)
+            if (login.spaceId == space) login,
+        ],
+        space: space,
+      );
+      if (cleared.isEmpty) continue;
+      _forgetRequests(space, cleared);
+      await _sendClears(space, cleared);
+    }
+  }
+
+  void _forgetRequests(String space, List<KmChangePasswordRequest> cleared) {
+    final rest = [
+      for (final request in _requests[space] ?? const <KmChangePasswordRequest>[])
+        if (!cleared.contains(request)) request,
+    ];
+    if (rest.isEmpty) {
+      _requests.remove(space);
+    } else {
+      _requests[space] = rest;
     }
   }
 }

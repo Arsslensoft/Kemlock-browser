@@ -191,6 +191,10 @@ class VaultService {
   /// breach check, as the app does.
   bool Function(String? space, String entryId)? passwordHides;
 
+  /// Tells the spaces that a login of theirs was edited, so the change-password request on it can be taken back when the edit changed
+  /// its password (set by the core service). It never fails the save: the spaces keep what goes wrong.
+  Future<void> Function(Login before, Login after)? loginEdited;
+
   /// The Kemlock Server account's owner, which a link needs to name an entry whose id isn't a UUID (set by the core service); null
   /// without one.
   Owner? Function()? accountOwner;
@@ -1253,6 +1257,7 @@ class VaultService {
         if (!held.any((login) => login.id == id)) throw const CoreFailure(CoreFailure.notFound, 'no such login');
         return [for (final login in held) login.id == id ? edit(login) : login];
       });
+      if (passwordChanged) await loginEdited?.call(current, saved);
     }
     // A login that holds a generated password now holds it for good: it is no longer "recently generated"
     if (password.isNotEmpty && _generated.any((item) => item.password == password)) {

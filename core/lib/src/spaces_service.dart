@@ -15,6 +15,7 @@ import 'package:kemlock_core/core/ids.dart';
 import 'package:kemlock_core/crypto/account/bundle.dart';
 import 'package:kemlock_core/crypto/account/encoding.dart' show CorruptedException, MalformedException, uuidBytes;
 import 'package:kemlock_core/crypto/bytes.dart' show b64;
+import 'package:kemlock_core/features/reports/change_password_requests.dart';
 import 'package:kemlock_core/features/reports/space_report_access.dart';
 import 'package:kemlock_core/features/spaces/server_spaces.dart';
 import 'package:kemlock_core/features/spaces/space_actions.dart';
@@ -34,6 +35,7 @@ import 'package:kemlock_core/features/sync/kemlock/km_cache.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_failover.dart' show KmHomeAway;
 import 'package:kemlock_core/features/sync/kemlock/km_files.dart' show KmFileStore, KmFiles, kmServerFileId;
 import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_space_reports_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_sync.dart' show KmAnchors;
 import 'package:kemlock_core/features/sync/removal_guard.dart' show RemovalChoice;
 import 'package:kemlock_core/features/sync/sync.dart';
@@ -145,6 +147,10 @@ class SpacesService {
   /// The names the chains' commitments opened, and the last problem of each space's run.
   final Map<String, String> _names = {};
   final Map<String, String> _problems = {};
+
+  /// The change-password requests the last sync of each space read, by space id (docs/security-reports.md, section 12.5). Memory only:
+  /// they are the server's rows, read again after every sync, and a locked core has none.
+  final Map<String, List<KmChangePasswordRequest>> _requests = {};
   List<Object?> _rows = const [];
   String? _listProblem;
 
@@ -153,6 +159,7 @@ class SpacesService {
     _holds.clear();
     _names.clear();
     _problems.clear();
+    _requests.clear();
     _rows = const [];
     _listProblem = null;
   }
@@ -429,12 +436,19 @@ class SpacesService {
     if (space == null || space.isEmpty) return null;
     final dav = _plainDav(space);
     final canEdit = dav || (_access(space, entryId)?.edit ?? false);
+    final hold = _holds[space];
+    final request = login && !dav ? passwordRequestOn(space, entryId) : null;
     return {
       'id': space,
       'name': _spaceName(space),
       'canEdit': canEdit,
       if (login) 'passwordHidden': hides(space, entryId),
-      if (!dav && _holds[space] != null) 'collection': ?_collectionOf(_holds[space]!, entryId),
+      if (!dav && hold != null) 'collection': ?_collectionOf(hold, entryId),
+      // A manager of the login's collection may ask its editors to change the password; while a request stands, the editors see a
+      // banner (the server's row, read after the last sync) and the manager sees the date
+      if (login && !dav && hold != null && hold.compared && canManageCollection(hold.chain, hold.account, hold.collections[entryId]))
+        'canRequestChange': true,
+      if (request != null) 'passwordRequest': {'at': request.requestedAt},
     };
   }
 
@@ -1206,6 +1220,8 @@ class SpacesService {
             final result = await _host.withAccount((connection, account) async {
               final syncer = _sync(space.id, connection, account);
               final run = await syncer.sync(local, state, now: now, choice: choice);
+              // The change-password requests of the space, for the banners: read once the space is confirmed, and never a reason to fail
+              if (run.confirmed) await _readPasswordRequests(space.id, connection);
               // The name the chain's commitment opens is kept with the space's state, for the badges of its items
               var name = _knownName(space.id);
               final sealed = space.sealedName;
@@ -1255,6 +1271,8 @@ class SpacesService {
       _host.scopeStates[key] = states[key]!;
     }
     await _host.saveScopeStates();
+    // A request whose login's password changed since is taken back (a `DELETE` an edit missed), now that the logins are the run's
+    await _clearRequestsByDate();
     return false;
   }
 }

@@ -22,10 +22,11 @@ class ReportsService {
     'decideLeakCheck',
     'checkNow',
     'passwordStrength',
-    // The space reports and the critical sites (space_reports.dart)
+    // The space reports and the change-password requests (space_reports.dart)
     'spaceReportSpaces',
     'spaceReport',
     'setCriticalSite',
+    'requestPasswordChange',
   };
 
   static String _string(List<Object?> args, int at) {
@@ -92,6 +93,8 @@ class ReportsService {
         return spaces.spaceReport(_string(args, 0));
       case 'setCriticalSite':
         return spaces.setCriticalSite(_string(args, 0), _string(args, 1), _bool(args, 2));
+      case 'requestPasswordChange':
+        return spaces.requestPasswordChange(_string(args, 0), _string(args, 1));
     }
     throw CoreFailure(CoreFailure.invalid, 'no such method: $method');
   }
