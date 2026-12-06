@@ -115,7 +115,10 @@ void main() {
   });
 
   test('the methods are listed for the bridge', () {
-    expect(CoreService.methods, containsAll(['spaceReportSpaces', 'spaceReport', 'setCriticalSite', 'resetCriticalSites', 'requestPasswordChange']));
+    expect(
+      CoreService.methods,
+      containsAll(['spaceReportSpaces', 'spaceReport', 'setCriticalSite', 'resetCriticalSites', 'requestPasswordChange']),
+    );
   });
 
   group('who may run a space report', () {
@@ -200,10 +203,12 @@ void main() {
       expect(kindsOf(bank), contains('unsecured'));
       expect(kindsOf(bank), isNot(contains('weak')));
       expect(kindsOf(bank), isNot(contains('reused')));
-      expect(report['hiddenItems'], 1);
+      // Grants decide, and the role never exempts (contract §13.1): this Admin holds no grant of `everyone`, so its login is
+      // hidden too, as finance's is
+      expect(report['hiddenItems'], 2);
       expect((report['items']! as Map<String, Object?>)['l-fin'], containsPair('passwordHidden', true));
-      // The other login is not hidden from this Admin
-      expect(kindsOf(siteOf(report, 'other.com')), contains('weak'));
+      final sites = (report['bySite']! as List<Object?>).cast<Map<String, Object?>>();
+      expect(sites.where((site) => site['domain'] == 'other.com').expand(kindsOf), isNot(contains('weak')));
     });
 
     test('counts only the logins of the report as hidden, not the notes of the space', () async {
@@ -215,8 +220,9 @@ void main() {
       );
       verifiedFor(carol);
       final report = await object(core, 'spaceReport', [space]);
-      // finance hides passwords from this Admin: its note is hidden too, but it is no part of the report
-      expect(report['hiddenItems'], 1);
+      // Both logins are hidden from this Admin (finance hides, and `everyone` grants nothing); finance's note is hidden too, but it
+      // is no part of the report
+      expect(report['hiddenItems'], 2);
     });
 
     test('goes on without the critical sites when the server can’t be asked, and says why', () async {
