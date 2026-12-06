@@ -223,18 +223,22 @@ extension SpaceReports on SpacesService {
     return requestsByEntryId(requests: held, entryIds: [entryId], space: space)[entryId];
   }
 
+  /// Keeps [found], the requests the server holds for [space], for the banners: what was known of the space is replaced.
+  void takePasswordRequests(String space, List<KmChangePasswordRequest> found) {
+    if (found.isEmpty) {
+      _requests.remove(space);
+    } else {
+      _requests[space] = List.unmodifiable(found);
+    }
+  }
+
   /// Reads the requests the server holds for [space], after a sync of it, and keeps them in memory for the banners. A space the
   /// account neither manages nor edits has none to show, and a server that can't be asked leaves what was known: a request is never
   /// something to fail a sync for.
   Future<void> _readPasswordRequests(String space, KmConnection connection) async {
     try {
       final api = KmSpaceReportsApi(connection.api);
-      final found = await connection.call((token) => api.changePasswordRequests(connection.server, token, space));
-      if (found.isEmpty) {
-        _requests.remove(space);
-      } else {
-        _requests[space] = found;
-      }
+      takePasswordRequests(space, await connection.call((token) => api.changePasswordRequests(connection.server, token, space)));
     } catch (_) {
       // The banners stay as they were
     }
@@ -275,7 +279,7 @@ extension SpaceReports on SpacesService {
   /// After a sync: the requests whose login's password was changed after they were made (`passwordChangedAt` against the server's
   /// `requestedAt`) are taken back, which catches a `DELETE` this or another device missed. A request on a login this device doesn't
   /// hold stays.
-  Future<void> _clearRequestsByDate() async {
+  Future<void> clearRequestsByDate() async {
     for (final MapEntry(key: space, value: held) in _requests.entries.toList()) {
       final cleared = requestsClearedByDate(
         requests: held,

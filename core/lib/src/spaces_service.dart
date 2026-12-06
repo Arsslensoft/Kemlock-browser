@@ -1272,7 +1272,7 @@ class SpacesService {
     }
     await _host.saveScopeStates();
     // A request whose login's password changed since is taken back (a `DELETE` an edit missed), now that the logins are the run's
-    await _clearRequestsByDate();
+    await clearRequestsByDate();
     return false;
   }
 }
