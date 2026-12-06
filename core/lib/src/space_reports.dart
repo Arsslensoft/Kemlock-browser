@@ -17,6 +17,12 @@ const _criticalKeyMissing = 'keyMissing';
 /// The blob could not be read for another reason (the server can't be reached): the report goes on without the critical sites.
 const _criticalUnavailable = 'unavailable';
 
+/// The blob is under a key that was replaced and that no device holds: only a reset can bring the list back.
+const _criticalReplaced = 'replaced';
+
+/// The space is a replica, and its report data is kept at its home server.
+const _criticalHomeOnly = 'homeOnly';
+
 extension SpaceReports on SpacesService {
   // ─── Who may run it ─────────────────────────────────────────────────
 
@@ -63,26 +69,38 @@ extension SpaceReports on SpacesService {
       (version) => version == keyring.spaceKeyVersion ? keyring.spaceKey : null;
 
   /// The critical sites of [space] as its sealed report data names them. A blob this device can't open, or can't read now, leaves the
-  /// list empty with the reason in `problem`: the report is still worth showing.
-  Future<({List<String> sites, String? problem})> _criticalSites(String space, SpaceHold hold) async {
+  /// list empty with the reason in `problem`: the report is still worth showing. `replaced` is a blob sealed under a key that has
+  /// since been replaced and that no device holds any more, which only a reset brings back (`resetCriticalSites`); `homeOnly` is a
+  /// replica, which keeps none of it ([homeServer] names the home when the server said).
+  Future<({List<String> sites, String? problem, String? homeServer})> _criticalSites(String space, SpaceHold hold) async {
+    const none = <String>[];
     try {
       return await _run((connection, account) async {
         final keyring = await _sync(space, connection, account).actions().openKeyring(hold.chain);
         try {
-          final read = await readSpaceReportMeta(connection: connection, space: space, spaceKeyAt: _keyAt(keyring));
-          return (sites: read.meta.criticalSites, problem: null);
+          final read = await readSpaceReportMeta(
+            connection: connection,
+            space: space,
+            spaceKeyAt: _keyAt(keyring),
+            currentKeyVersion: hold.chain.spaceKeyVersion,
+          );
+          return (sites: read.meta.criticalSites, problem: null, homeServer: null);
         } finally {
           keyring.dispose();
         }
       });
-    } on SpaceReportKeyMissing {
-      return (sites: const <String>[], problem: _criticalKeyMissing);
+    } on SpaceReportKeyMissing catch (e) {
+      return (sites: none, problem: e.canReset ? _criticalReplaced : _criticalKeyMissing, homeServer: null);
     } on MalformedException {
-      return (sites: const <String>[], problem: _criticalUnreadable);
+      return (sites: none, problem: _criticalUnreadable, homeServer: null);
     } on CorruptedException {
-      return (sites: const <String>[], problem: _criticalUnreadable);
+      return (sites: none, problem: _criticalUnreadable, homeServer: null);
+    } on KmError catch (e) {
+      final home = KmSpaceHomeOnly.of(e);
+      if (home != null) return (sites: none, problem: _criticalHomeOnly, homeServer: home.homeServer);
+      return (sites: none, problem: _criticalUnavailable, homeServer: null);
     } catch (_) {
-      return (sites: const <String>[], problem: _criticalUnavailable);
+      return (sites: none, problem: _criticalUnavailable, homeServer: null);
     }
   }
 
@@ -117,6 +135,8 @@ extension SpaceReports on SpacesService {
       'links': run.links,
       'criticalSites': critical.sites,
       'criticalProblem': ?critical.problem,
+      'homeServer': ?critical.homeServer,
+      'canResetCritical': critical.problem == _criticalReplaced && isSpaceAdmin(hold.chain, hold.account),
       'canMarkCritical': isSpaceAdmin(hold.chain, hold.account),
       'hiddenItems': run.hiddenLogins,
     };
@@ -126,8 +146,8 @@ extension SpaceReports on SpacesService {
 
   /// Marks the site [domain] critical in [space]'s report data, or takes the mark off, and says how it went: `saved`, `unchanged` (it
   /// was so already), `forbidden` (only an Owner or Admin writes it), `keysMoved` and `keysPending` (the space's keys are being
-  /// replaced: fetch them and try again), `contended` (other managers kept writing: try again), `homeOnly` (the space's home server
-  /// is away), `keyMissing` or `unreadable` (the blob can't be opened here, so nothing is written over it). It also gives the list as
+  /// replaced: fetch them and try again), `contended` (other managers kept writing: try again), `homeOnly` (the space is a replica, and
+  /// its report data is kept at its home server, named in `homeServer` when the server said), `keyMissing` or `unreadable` (the blob can't be opened here, so nothing is written over it). It also gives the list as
   /// it stands when it is known.
   ///
   /// The change is a function of the settings as they stand, so two managers' changes both land: on `stale-revision` the settings are
@@ -139,8 +159,8 @@ extension SpaceReports on SpacesService {
     final hold = _verifiedHold(space);
     if (!isSpaceAdmin(hold.chain, hold.account)) return const {'status': 'forbidden'};
     final now = _millis;
-    try {
-      final outcome = await _run((connection, account) async {
+    return _criticalWrite(
+      () => _run((connection, account) async {
         final keyring = await _sync(space, connection, account).actions().openKeyring(hold.chain);
         try {
           return await editSpaceReportMeta(
@@ -153,8 +173,44 @@ extension SpaceReports on SpacesService {
         } finally {
           keyring.dispose();
         }
-      });
-      switch (outcome) {
+      }),
+    );
+  }
+
+  /// Replaces the critical sites of [space] with an empty list, for a list sealed under a key that was replaced and that no device
+  /// holds (the report says `canResetCritical`): the managers mark the sites again afterwards. Only an Owner or Admin may. Ends as
+  /// [setCriticalSite] does, and `notResettable` when the list can still be opened or there is none: nothing is written then, so a
+  /// list that can be read is never wiped.
+  Future<Map<String, Object?>> resetCriticalSites(String space) async {
+    _vault.requireSession();
+    final hold = _verifiedHold(space);
+    if (!isSpaceAdmin(hold.chain, hold.account)) return const {'status': 'forbidden'};
+    final now = _millis;
+    return _criticalWrite(
+      () => _run((connection, account) async {
+        final keyring = await _sync(space, connection, account).actions().openKeyring(hold.chain);
+        try {
+          final key = keyring.spaceKey;
+          if (key == null) throw SpaceReportKeyMissing(hold.chain.spaceKeyVersion);
+          return await resetSpaceReportMeta(
+            connection: connection,
+            space: space,
+            key: key,
+            keyVersion: hold.chain.spaceKeyVersion,
+            spaceKeyAt: _keyAt(keyring),
+            now: now,
+          );
+        } finally {
+          keyring.dispose();
+        }
+      }),
+    );
+  }
+
+  /// Runs a write of the critical sites and says how it ended, in the words of [setCriticalSite].
+  Future<Map<String, Object?>> _criticalWrite(Future<SpaceReportMetaOutcome> Function() write) async {
+    try {
+      switch (await write()) {
         case SpaceReportMetaWritten(:final meta):
           return {'status': 'saved', 'criticalSites': meta.criticalSites};
         case SpaceReportMetaUnchanged(:final meta):
@@ -165,6 +221,8 @@ extension SpaceReports on SpacesService {
           return const {'status': 'keysPending'};
         case SpaceReportMetaContended():
           return const {'status': 'contended'};
+        case SpaceReportMetaNotResettable():
+          return const {'status': 'notResettable'};
       }
     } on SpaceReportKeyMissing {
       return const {'status': _criticalKeyMissing};
@@ -174,7 +232,8 @@ extension SpaceReports on SpacesService {
       return const {'status': _criticalUnreadable};
     } on KmError catch (e) {
       if (e.status == 403) return const {'status': 'forbidden'};
-      if (e.status == 409 && e.slug == 'home-only') return const {'status': 'homeOnly'};
+      final home = KmSpaceHomeOnly.of(e);
+      if (home != null) return {'status': _criticalHomeOnly, 'homeServer': ?home.homeServer};
       rethrow;
     }
   }
@@ -202,6 +261,9 @@ extension SpaceReports on SpacesService {
         return connection.call((token) => api.requestPasswordChange(connection.server, token, space, item));
       });
     } on KmError catch (e) {
+      // A replica keeps no requests: the page says where they are kept, and nothing failed
+      final home = KmSpaceHomeOnly.of(e);
+      if (home != null) return {'homeOnly': true, 'homeServer': ?home.homeServer};
       if (e.status == 403) throw const CoreFailure('space_notManager', 'the server says not a manager');
       rethrow;
     }

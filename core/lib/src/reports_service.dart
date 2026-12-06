@@ -26,6 +26,7 @@ class ReportsService {
     'spaceReportSpaces',
     'spaceReport',
     'setCriticalSite',
+    'resetCriticalSites',
     'requestPasswordChange',
   };
 
@@ -93,6 +94,8 @@ class ReportsService {
         return spaces.spaceReport(_string(args, 0));
       case 'setCriticalSite':
         return spaces.setCriticalSite(_string(args, 0), _string(args, 1), _bool(args, 2));
+      case 'resetCriticalSites':
+        return spaces.resetCriticalSites(_string(args, 0));
       case 'requestPasswordChange':
         return spaces.requestPasswordChange(_string(args, 0), _string(args, 1));
     }
