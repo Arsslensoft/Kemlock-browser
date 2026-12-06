@@ -51,7 +51,9 @@ function setUp(over: { granted?: boolean; reports?: ReportSettingsView } = {}) {
   background.reset({
     ...unlockedHandlers({ reports }),
     reportSettings: (() => reports) as never,
-    saveReportSettings: ((args: { settings: { leakCheck?: boolean; listRefresh?: boolean } }) => {
+    saveReportSettings: ((args: {
+      settings: { leakCheck?: boolean; listRefresh?: boolean; oldPasswordDays?: number }
+    }) => {
       reports = {
         ...reports,
         ...args.settings,
@@ -141,6 +143,38 @@ describe('the settings', () => {
     expect(background.of('saveReportSettings')[2]?.args).toEqual({
       settings: { leakCheck: false },
     })
+  })
+
+  it('saves how old a password may get before the report names it, and Off turns that report off', async () => {
+    setUp()
+    const root = await openSettings()
+    const label = message('en', 'reports_oldPasswords')
+    expect(selectOf(root, label)?.value).toBe('365')
+    expect([...(selectOf(root, label)?.options ?? [])].map((option) => option.value)).toEqual([
+      '90',
+      '180',
+      '365',
+      '730',
+      '0',
+    ])
+    await choose(selectOf(root, label), '730')
+    await choose(selectOf(root, label), '0')
+    expect(background.of('saveReportSettings').map((call) => call.args)).toEqual([
+      { settings: { oldPasswordDays: 730 } },
+      { settings: { oldPasswordDays: 0 } },
+    ])
+    expect(selectOf(root, label)?.value).toBe('0')
+    expect([...(selectOf(root, label)?.options ?? [])].find((o) => o.value === '0')?.text).toBe(
+      message('en', 'reports_oldOff'),
+    )
+  })
+
+  it('lists an age another device chose, so the choice always shows what the setting is', async () => {
+    setUp({ reports: reportSettings({ oldPasswordDays: 100 }) })
+    const root = await openSettings()
+    const select = selectOf(root, message('en', 'reports_oldPasswords'))
+    expect(select?.value).toBe('100')
+    expect([...(select?.options ?? [])].at(-1)?.text).toBe(message('en', 'reports_oldAfter', ['100']))
   })
 
   it("shows the banner for a check turned on elsewhere, and keeps this device's refusal", async () => {

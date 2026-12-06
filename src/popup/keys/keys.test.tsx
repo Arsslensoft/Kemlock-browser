@@ -22,6 +22,7 @@ import {
   click,
   input,
   installChrome,
+  message,
   mount,
   selectOf,
   submit,
@@ -329,6 +330,49 @@ describe('a key', () => {
       { id: 'k1', purpose: 'file', passphrase: 'blue heron lantern' },
     ])
     expect(text(root)).toContain(say('keys_saved', 'laptop'))
+  })
+
+  it('sets the day a key that is not PGP expires, sends it only once it changes, and clears it', async () => {
+    const state = vault({ keys: [sshKey()] })
+    background.set({
+      saveKey: ((args: { id: string; expiresOn?: string }) => {
+        state.keys = state.keys.map((item) => {
+          if (item.id !== args.id) return item
+          const next = { ...item }
+          if (args.expiresOn === undefined || args.expiresOn === '') delete next.expiresOn
+          else next.expiresOn = args.expiresOn
+          return next
+        })
+        return state.keys[0]
+      }) as never,
+    })
+    const root = await open()
+    await click(button(root, 'Open laptop'))
+    expect(input(root, 'Expires on')?.value).toBe('')
+    // A date that does not exist is not sent
+    await change(input(root, 'Expires on'), '2027-02-30')
+    expect(button(root, 'Save')?.disabled).toBe(true)
+    expect(text(root)).toContain(message('en', 'items_dateFormat'))
+    await change(input(root, 'Expires on'), ' 2027-02-28 ')
+    await submit(under(root, 'Details').querySelector('form'))
+    expect(background.of('saveKey')[0]?.args).toEqual({
+      id: 'k1',
+      name: 'laptop',
+      note: '',
+      tags: ['work'],
+      expiresOn: '2027-02-28',
+    })
+    expect(input(root, 'Expires on')?.value).toBe(' 2027-02-28 ')
+    await change(input(root, 'Expires on'), '')
+    await submit(under(root, 'Details').querySelector('form'))
+    expect(background.of('saveKey')[1]?.args).toMatchObject({ id: 'k1', expiresOn: '' })
+  })
+
+  it('has no expiry day for a PGP key, whose expiry is in the key', async () => {
+    vault({ keys: [pgpKey()] })
+    const root = await open()
+    await click(button(root, 'Open Sam <sam@example.org>'))
+    expect(input(root, 'Expires on')).toBeNull()
   })
 
   it('does not offer a file for a key of a space, nor a private half for one on a card', async () => {
