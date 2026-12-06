@@ -462,6 +462,7 @@ export const fakeReportsMethods: ReportsCoreApi & ThisType<Internals> = {
     const disk = this.need()
     const reports = (disk.reports ??= {})
     if (patch.listRefresh !== undefined) reports.listRefresh = patch.listRefresh
+    if (patch.oldPasswordDays !== undefined) reports.oldPasswordDays = Math.max(0, patch.oldPasswordDays)
     if (patch.leakCheck !== undefined) {
       reports.leakCheck = patch.leakCheck
       // Turning it on is the person's own say here; turning it off clears the confirmation

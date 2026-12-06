@@ -76,5 +76,8 @@
   "reports_changeOnSite": "Changer sur le site",
   "reports_changeOnSiteOf": "Changer le mot de passe de {name} sur son site",
   "reports_openSite": "Ouvrir le site",
-  "reports_openSiteOf": "Ouvrir le site de {name}"
+  "reports_openSiteOf": "Ouvrir le site de {name}",
+  "reports_oldPasswords": "Mots de passe anciens",
+  "reports_oldAfter": "{days} jours",
+  "reports_oldOff": "Désactivé"
 }

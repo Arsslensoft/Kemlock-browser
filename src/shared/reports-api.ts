@@ -181,6 +181,7 @@ export interface ReportsCoreApi {
   saveReportSettings(patch: {
     leakCheck?: boolean
     listRefresh?: boolean
+    oldPasswordDays?: number
   }): Promise<ReportSettingsView>
   /** This device's answer when the synced check is on and unconfirmed here: "Turn on here" or "Not on this device". */
   decideLeakCheck(confirmed: boolean): Promise<ReportSettingsView>
@@ -198,7 +199,7 @@ export interface ReportsPageApi {
   switchToHttps(args: { loginId: string }): Promise<HttpsSwitch>
   reportSettings(): Promise<ReportSettingsView>
   saveReportSettings(args: {
-    settings: { leakCheck?: boolean; listRefresh?: boolean }
+    settings: { leakCheck?: boolean; listRefresh?: boolean; oldPasswordDays?: number }
   }): Promise<ReportSettingsView>
   decideLeakCheck(args: { confirmed: boolean }): Promise<ReportSettingsView>
   checkNow(): Promise<CheckNowResult>

@@ -204,10 +204,11 @@ extension VaultReports on VaultService {
 
   /// Changes the synced settings (each one that differs is stamped now, so it wins a merge). Turning the password check on is the
   /// person's own word on this device, so it is confirmed here; turning it off forgets every confirmation here and what was learned.
-  Future<Map<String, Object?>> changeReportSettings({bool? leakCheck, bool? listRefresh}) async {
+  /// [oldPasswordDays] is the age in days at which a password is old; 0 turns the old-password check off.
+  Future<Map<String, Object?>> changeReportSettings({bool? leakCheck, bool? listRefresh, int? oldPasswordDays}) async {
     await _locked(() async {
       final session = requireSession();
-      final next = reportSettings.copyWith(leakCheck: leakCheck, listRefresh: listRefresh, now: nowMs);
+      final next = reportSettings.copyWith(leakCheck: leakCheck, listRefresh: listRefresh, oldPasswordDays: oldPasswordDays, now: nowMs);
       if (next != reportSettings) await _storeSettings(next, session);
       if (leakCheck == true) leakConfirmation.confirm(next);
       if (leakCheck == false) {

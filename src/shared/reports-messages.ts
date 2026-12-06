@@ -6,7 +6,7 @@ import type { ReportsPageApi } from './reports-api'
 export type ReportsPageSpecs = { [K in keyof ReportsPageApi]: Record<string, ToolsField> }
 
 export function reportsPageSpecs(p: Primitives): ReportsPageSpecs {
-  const { text, id, bool, list, obj, req, opt } = p
+  const { text, id, bool, int, list, obj, req, opt } = p
   return {
     securityReport: {},
     // A finding's id is its kind, the ids of its logins and its context (a day, or a login's group): short, but a group of logins
@@ -15,7 +15,12 @@ export function reportsPageSpecs(p: Primitives): ReportsPageSpecs {
     restoreFinding: { findingId: req(text(100_000, 1)) },
     switchToHttps: { loginId: req(id) },
     reportSettings: {},
-    saveReportSettings: { settings: req(obj({ leakCheck: opt(bool), listRefresh: opt(bool) })) },
+    // 0 turns the old-password check off; the page offers 90, 180, 365 and 730 days, and the core keeps any whole number
+    saveReportSettings: {
+      settings: req(
+        obj({ leakCheck: opt(bool), listRefresh: opt(bool), oldPasswordDays: opt(int(0, 36_500)) }),
+      ),
+    },
     decideLeakCheck: { confirmed: req(bool) },
     checkNow: {},
     // The estimator takes the first 100 characters; a longer password is cut by the core, so the bound is not the limit

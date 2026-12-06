@@ -76,5 +76,8 @@
   "reports_changeOnSite": "Change on site",
   "reports_changeOnSiteOf": "Change the password of {name} on its site",
   "reports_openSite": "Open site",
-  "reports_openSiteOf": "Open the site of {name}"
+  "reports_openSiteOf": "Open the site of {name}",
+  "reports_oldPasswords": "Old passwords",
+  "reports_oldAfter": "{days} days",
+  "reports_oldOff": "Off"
 }

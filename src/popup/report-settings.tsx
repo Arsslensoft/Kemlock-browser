@@ -1,12 +1,25 @@
 // The security reports' settings: the password check and the daily refresh of the lists, which sync with the vault, and this
 // device's own answer about the password check. A device that picks up a synced "on" sends nothing until the person says so here
-// once (`LeakBanner`), and turning the check on here shows what it sends first.
+// once (`LeakBanner`), and turning the check on here shows what it sends first. The age at which a password is old (90 days to 2 years,
+// or never) syncs too.
 import { useState } from 'preact/hooks'
 import type { ReportSettingsView } from '../shared/reports-api'
-import { Button, Confirm, Group, Notice, Section, Switch, useToast } from '../shared/ui/components'
+import {
+  Button,
+  Confirm,
+  Group,
+  Notice,
+  Section,
+  SelectField,
+  Switch,
+  useToast,
+} from '../shared/ui/components'
 import { errorMessage, t } from '../shared/ui/i18n'
 import type { Vault } from './data'
 import { ask } from './send'
+
+/** The ages, in days, at which a password is old that the setting offers; 0 turns the old-password report off. */
+export const oldPasswordChoices = [90, 180, 365, 730, 0] as const
 
 /** Whether the synced password check is on while this device has not agreed to it. */
 export const needsLeakAnswer = (settings: ReportSettingsView): boolean =>
@@ -57,7 +70,11 @@ export function ReportSettingsSection(props: { vault: Vault }) {
   const [settings, setSettings] = useState<ReportSettingsView>(props.vault.reports)
   const [asking, setAsking] = useState(false)
 
-  const save = async (patch: { leakCheck?: boolean; listRefresh?: boolean }) => {
+  const save = async (patch: {
+    leakCheck?: boolean
+    listRefresh?: boolean
+    oldPasswordDays?: number
+  }) => {
     try {
       setSettings(await ask('saveReportSettings', { settings: patch }))
       await props.vault.reload()
@@ -89,6 +106,21 @@ export function ReportSettingsSection(props: { vault: Vault }) {
           detail={t('tools_refreshDetail')}
           checked={settings.listRefresh}
           onChange={(listRefresh) => void save({ listRefresh })}
+        />
+        <SelectField
+          label={t('reports_oldPasswords')}
+          value={settings.oldPasswordDays}
+          options={[
+            ...oldPasswordChoices,
+            // An age another device chose is listed as it is, so the select never shows one that isn't the setting
+            ...(oldPasswordChoices.some((days) => days === settings.oldPasswordDays)
+              ? []
+              : [settings.oldPasswordDays]),
+          ].map((days) => ({
+            value: days,
+            label: days === 0 ? t('reports_oldOff') : t('reports_oldAfter', days),
+          }))}
+          onChange={(oldPasswordDays) => void save({ oldPasswordDays })}
         />
       </Group>
       {asking && (

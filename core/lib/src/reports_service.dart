@@ -70,9 +70,11 @@ class ReportsService {
         final patch = _object(args, 0);
         final leakCheck = patch['leakCheck'];
         final listRefresh = patch['listRefresh'];
+        final oldPasswordDays = patch['oldPasswordDays'];
         return vault.changeReportSettings(
           leakCheck: leakCheck is bool ? leakCheck : null,
           listRefresh: listRefresh is bool ? listRefresh : null,
+          oldPasswordDays: oldPasswordDays is num && oldPasswordDays == oldPasswordDays.toInt() ? oldPasswordDays.toInt() : null,
         );
       case 'decideLeakCheck':
         return vault.decideLeakCheck(_bool(args, 0));
