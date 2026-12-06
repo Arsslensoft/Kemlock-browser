@@ -172,7 +172,9 @@ describe('logins', () => {
     await core.dismissFinding(`weak:${weak.id}`)
     await core.dismissFinding(`noTwoStep:${weak.id}`)
     const hidden = await core.securityReport()
-    expect(hidden.findings.some((finding) => finding.itemIds.includes(weak.id))).toBe(false)
+    // Only the two dismissed kinds go; phase 2's passkeyAvailable for github.com stays
+    const dismissedKinds = ['weak', 'noTwoStep']
+    expect(hidden.findings.some((finding) => finding.itemIds.includes(weak.id) && dismissedKinds.includes(finding.kind))).toBe(false)
     await core.restoreFinding(`weak:${weak.id}`)
     await core.restoreFinding(`noTwoStep:${weak.id}`)
     const back = await core.securityReport()

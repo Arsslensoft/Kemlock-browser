@@ -70,7 +70,7 @@ describe('the list-hit notification', () => {
 
   it('is never made for a content script, which may not ask for the report', async () => {
     await withHits(2)
-    const answer = await h.send({ kind: 'securityReport' }, content)
+    const answer = await h.send({ kind: 'securityReport' }, content('https://example.com/'))
     expect(answer.ok).toBe(false)
     expect(h.mock.notifications.size).toBe(0)
   })
