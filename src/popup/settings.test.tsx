@@ -174,7 +174,9 @@ describe('the settings', () => {
     const root = await openSettings()
     const select = selectOf(root, message('en', 'reports_oldPasswords'))
     expect(select?.value).toBe('100')
-    expect([...(select?.options ?? [])].at(-1)?.text).toBe(message('en', 'reports_oldAfter', ['100']))
+    expect([...(select?.options ?? [])].at(-1)?.text).toBe(
+      message('en', 'reports_oldAfter', ['100']),
+    )
   })
 
   it("shows the banner for a check turned on elsewhere, and keeps this device's refusal", async () => {

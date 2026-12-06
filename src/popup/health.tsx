@@ -124,8 +124,10 @@ function detailLine(finding: ReportFinding): string {
       return t('reports_detailOld', detail.days ?? 0)
     case 'expired':
     case 'expiring': {
-      const type = datedType[detail.type ?? ''] === undefined ? '' : t(datedType[detail.type ?? '']!)
-      if (finding.kind === 'expired') return t('reports_detailExpired', type, formatUtcDay(finding.context))
+      const type =
+        datedType[detail.type ?? ''] === undefined ? '' : t(datedType[detail.type ?? '']!)
+      if (finding.kind === 'expired')
+        return t('reports_detailExpired', type, formatUtcDay(finding.context))
       return (detail.days ?? 0) === 0
         ? t('reports_detailExpiresToday', type)
         : t('reports_detailExpiring', type, formatUtcDay(finding.context))
@@ -180,7 +182,9 @@ export function ScoreRing(props: { score: number | null }) {
       </svg>
       <span class="grow lines">
         <span class="name">{t('reports_scoreTitle')}</span>
-        <span class="label">{score === null ? t('reports_scoreNone') : t('reports_scoreOutOf')}</span>
+        <span class="label">
+          {score === null ? t('reports_scoreNone') : t('reports_scoreOutOf')}
+        </span>
       </span>
     </div>
   )

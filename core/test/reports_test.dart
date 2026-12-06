@@ -695,15 +695,8 @@ void main() {
       'addedAt': 1,
     };
 
-    Login login(String id, {String password = 'Correct-Horse-9!x', List<String>? websites, int? changedAt}) => Login(
-      id: id,
-      name: 'Login $id',
-      username: 'sam',
-      password: password,
-      websites: websites,
-      passwordChangedAt: changedAt,
-      addedAt: 1,
-    );
+    Login login(String id, {String password = 'Correct-Horse-9!x', List<String>? websites, int? changedAt}) =>
+        Login(id: id, name: 'Login $id', username: 'sam', password: password, websites: websites, passwordChangedAt: changedAt, addedAt: 1);
 
     /// Puts exactly these items in the vault (an item the report names by its id, with the dates the test wants).
     Future<void> seed({
@@ -731,7 +724,10 @@ void main() {
 
     test('name an old password, a login with nothing to fill, and the cards and documents that are expired or about to be', () async {
       await seed(
-        logins: [login('o1', websites: ['old.example.net'], changedAt: 1600000000000), login('m1', password: '')],
+        logins: [
+          login('o1', websites: ['old.example.net'], changedAt: 1600000000000),
+          login('m1', password: ''),
+        ],
         cards: [card('k1', 10, 2023), card('k2', 11, 2023), card('k3', 12, 2026)],
         identities: [
           {
@@ -802,7 +798,11 @@ void main() {
     });
 
     test('write the age at which a password is old into the synced settings, and 0 turns the finding off', () async {
-      await seed(logins: [login('o1', websites: ['old.example.net'], changedAt: 1600000000000)]);
+      await seed(
+        logins: [
+          login('o1', websites: ['old.example.net'], changedAt: 1600000000000),
+        ],
+      );
       expect(await findings(core, 'old'), hasLength(1));
       final off = await object(core, 'saveReportSettings', [
         <String, Object?>{'oldPasswordDays': 0},
@@ -828,9 +828,7 @@ void main() {
         expect((await findings(core, 'expiring')).single['id'], id);
         await core.call('dismissFinding', [id]);
         expect(await findings(core, 'expiring'), isEmpty);
-        expect(core.vault.lists.cards.single.extra['healthIgnore'], {
-          'expiring': containsPair('context', '2023-11-30'),
-        });
+        expect(core.vault.lists.cards.single.extra['healthIgnore'], {'expiring': containsPair('context', '2023-11-30')});
         // Renewed to another month, the card alerts again
         await core.vault.saveChanged((lists) => Lists(cards: [lists.cards.single.copyWith(expMonth: 12)]));
         expect((await findings(core, 'expiring')).single['id'], 'expiring:k2@2023-12-31');

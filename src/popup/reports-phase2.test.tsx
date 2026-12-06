@@ -46,7 +46,12 @@ afterEach(() => {
 })
 
 const orbit = login({ id: 'l1', name: 'Orbit Cloud', websites: ['https://orbit-cloud.com'] })
-const docs = login({ id: 'l3', name: 'Docs', username: 'sam', websites: ['https://docs.example.org'] })
+const docs = login({
+  id: 'l3',
+  name: 'Docs',
+  username: 'sam',
+  websites: ['https://docs.example.org'],
+})
 const visa = card({ id: 'k1', name: 'Everyday Visa' })
 
 const vaultOf = (over: Partial<Vault> = {}): Vault => ({
@@ -63,7 +68,13 @@ const vaultOf = (over: Partial<Vault> = {}): Vault => ({
 })
 
 const kinds: Record<string, ReportFinding> = {
-  old: finding({ id: 'old:l1', kind: 'old', severity: 'medium', itemIds: ['l1'], detail: { days: 400 } }),
+  old: finding({
+    id: 'old:l1',
+    kind: 'old',
+    severity: 'medium',
+    itemIds: ['l1'],
+    detail: { days: 400 },
+  }),
   expired: finding({
     id: 'expired:k1@2026-10-31',
     kind: 'expired',
@@ -119,7 +130,11 @@ const showHub = async (
   report: SecurityReport,
   over: {
     vault?: Vault
-    opened?: { card?: (id: string) => void; identity?: (id: string) => void; key?: (route: unknown) => void }
+    opened?: {
+      card?: (id: string) => void
+      identity?: (id: string) => void
+      key?: (route: unknown) => void
+    }
   } = {},
 ) => {
   background.reset({ securityReport: (() => report) as never })
@@ -142,9 +157,7 @@ const showHub = async (
 
 describe('the security hub, phase 2', () => {
   it('lists every new kind with its severity and count', async () => {
-    const root = await showHub(
-      securityReport({ findings: Object.values(kinds), items, score: 70 }),
-    )
+    const root = await showHub(securityReport({ findings: Object.values(kinds), items, score: 70 }))
     for (const [title, count] of [
       ['reports_kindOld', 1],
       ['reports_kindExpired', 1],
@@ -156,14 +169,21 @@ describe('the security hub, phase 2', () => {
       expect(text(root)).toContain(`${message('en', title)} · ${count}`)
     // Medium for the old and expired ones, info for the others
     const badges = [...root.querySelectorAll('.badge')].map((badge) => badge.textContent)
-    expect(badges.filter((badge) => badge === message('en', 'reports_severityMedium'))).toHaveLength(2)
-    expect(badges.filter((badge) => badge === message('en', 'reports_severityInfo'))).toHaveLength(4)
+    expect(
+      badges.filter((badge) => badge === message('en', 'reports_severityMedium')),
+    ).toHaveLength(2)
+    expect(badges.filter((badge) => badge === message('en', 'reports_severityInfo'))).toHaveLength(
+      4,
+    )
     expect(text(root)).toContain(message('en', 'reports_detailOld', ['400']))
     expect(text(root)).toContain(message('en', 'reports_detailPasskey', ['orbit-cloud.com']))
     expect(text(root)).toContain(message('en', 'reports_detailMissingWebsite'))
     expect(text(root)).toContain(message('en', 'reports_detailHistoryReused'))
     expect(text(root)).toContain(
-      message('en', 'reports_detailExpired', [message('en', 'reports_typeCard'), day('2026-10-31')]),
+      message('en', 'reports_detailExpired', [
+        message('en', 'reports_typeCard'),
+        day('2026-10-31'),
+      ]),
     )
     expect(text(root)).toContain(
       message('en', 'reports_detailExpiring', [
