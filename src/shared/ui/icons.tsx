@@ -11,6 +11,8 @@ const gear =
 const triangle = 'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'
 const shield =
   'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z'
+const star =
+  'M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z'
 
 const shapes: Record<string, () => JSX.Element> = {
   back: () => (
@@ -186,6 +188,7 @@ const shapes: Record<string, () => JSX.Element> = {
       <path d="M20 21a8 8 0 0 0-16 0" />
     </>
   ),
+  star: () => <path d={star} />,
 }
 
 export type IconName =
@@ -218,6 +221,7 @@ export type IconName =
   | 'note'
   | 'card'
   | 'user'
+  | 'star'
 
 /** An icon at `size` px; `weight` is the stroke width (the mockups use 1.8, and 2 or more for small marks). */
 export function Icon({

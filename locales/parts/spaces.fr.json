@@ -52,6 +52,7 @@
   "spaces_err_mismatch": "L’empreinte n’est pas celle qui a été comparée. Rien n’a été fait.",
   "spaces_err_notChecked": "Cet espace n’a pas encore été vérifié dans cette session. Actualisez, puis réessayez.",
   "spaces_err_notCompared": "Comparez d’abord l’empreinte.",
+  "spaces_err_notManager": "Vous ne gérez pas les éléments de cet espace, vous ne pouvez donc pas faire cela.",
   "spaces_err_onlyOwner": "Vous en êtes l’unique propriétaire. Nommez d’abord un autre membre propriétaire.",
   "spaces_err_ownKey": "La chaîne enregistre une autre clé pour votre compte que celle de ce navigateur.",
   "spaces_err_readOnly": "Vous pouvez seulement consulter cela.",
