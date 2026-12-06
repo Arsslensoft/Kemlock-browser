@@ -2,12 +2,14 @@
 // `CoreService.call` has it. The work is in vault_reports.dart; this reads the arguments and checks the vault is open, except for the
 // strength estimator, which a master password's meter asks before a vault exists.
 import 'failure.dart';
+import 'spaces_service.dart';
 import 'vault_service.dart';
 
 class ReportsService {
-  ReportsService(this.vault);
+  ReportsService(this.vault, this.spaces);
 
   final VaultService vault;
+  final SpacesService spaces;
 
   /// The methods this answers, by name (each is a method of `ReportsCoreApi` in src/shared/reports-api.ts).
   static const methods = {
@@ -20,6 +22,10 @@ class ReportsService {
     'decideLeakCheck',
     'checkNow',
     'passwordStrength',
+    // The space reports and the critical sites (space_reports.dart)
+    'spaceReportSpaces',
+    'spaceReport',
+    'setCriticalSite',
   };
 
   static String _string(List<Object?> args, int at) {
@@ -80,6 +86,12 @@ class ReportsService {
         return vault.decideLeakCheck(_bool(args, 0));
       case 'checkNow':
         return vault.checkNow();
+      case 'spaceReportSpaces':
+        return spaces.reportSpaces();
+      case 'spaceReport':
+        return spaces.spaceReport(_string(args, 0));
+      case 'setCriticalSite':
+        return spaces.setCriticalSite(_string(args, 0), _string(args, 1), _bool(args, 2));
     }
     throw CoreFailure(CoreFailure.invalid, 'no such method: $method');
   }

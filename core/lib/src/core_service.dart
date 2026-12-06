@@ -47,7 +47,7 @@ class CoreService {
     };
     sends = SendsApi(vault, sync);
     tools = ToolsService(vault, sync);
-    reports = ReportsService(vault);
+    reports = ReportsService(vault, sync.spaces);
     itemFiles = ItemFiles(vault, sync);
     customFields = CustomFieldDefs(sync);
     // A file that never went up is taken out once a run has merged, and the admin's fields are read again after one

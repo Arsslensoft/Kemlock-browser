@@ -13,15 +13,18 @@
 import 'package:http/http.dart' as http;
 import 'package:kemlock_core/core/ids.dart';
 import 'package:kemlock_core/crypto/account/bundle.dart';
-import 'package:kemlock_core/crypto/account/encoding.dart' show uuidBytes;
+import 'package:kemlock_core/crypto/account/encoding.dart' show CorruptedException, MalformedException, uuidBytes;
 import 'package:kemlock_core/crypto/bytes.dart' show b64;
+import 'package:kemlock_core/features/reports/space_report_access.dart';
 import 'package:kemlock_core/features/spaces/server_spaces.dart';
 import 'package:kemlock_core/features/spaces/space_actions.dart';
 import 'package:kemlock_core/features/spaces/space_bridge.dart';
 import 'package:kemlock_core/features/spaces/space_chain.dart';
 import 'package:kemlock_core/features/spaces/space_chain_client.dart';
 import 'package:kemlock_core/features/spaces/space_head_store.dart';
+import 'package:kemlock_core/features/spaces/space_keys.dart' show SpaceKeyring;
 import 'package:kemlock_core/features/spaces/space_records.dart';
+import 'package:kemlock_core/features/spaces/space_report_store.dart';
 import 'package:kemlock_core/features/spaces/space_scope.dart';
 import 'package:kemlock_core/features/spaces/space_state.dart';
 import 'package:kemlock_core/features/spaces/space_verify.dart' show ChainAnchor;
@@ -56,6 +59,8 @@ import 'spaces/space_invites.dart';
 import 'spaces/space_listing.dart';
 import 'spaces/space_members.dart';
 import 'vault_service.dart';
+
+part 'space_reports.dart';
 
 /// The storage key of a server space's cache, under the vault's own suffix (the app's key, so one vault opens in either).
 String spaceCacheKey(String space) => 'backmycodes_kemlock_space_$space';
