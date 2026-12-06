@@ -18,7 +18,7 @@ import {
   type SecurityReport,
 } from '../../shared/reports-api'
 import { endOfDay, storedKeysOf } from './fake-keys'
-import type { FakeSpace } from './fake-space-reports'
+import type { FakeSpace, SpaceReportMethods } from './fake-space-reports'
 import {
   breachedPasswords,
   hostOf,
@@ -361,7 +361,7 @@ export function healthOf(disk: FakeDisk, login: StoredLogin, now?: number): Logi
 }
 
 /** The reports of the fake core, put on `FakeCore.prototype`; each runs with the core as `this`. */
-export const fakeReportsMethods: ReportsCoreApi & ThisType<Internals> = {
+export const fakeReportsMethods: Omit<ReportsCoreApi, keyof SpaceReportMethods> & ThisType<Internals> = {
   async securityReport(): Promise<SecurityReport> {
     const disk = this.need()
     const { findings, dismissed, dated } = fakeFindings(disk, this.now())
