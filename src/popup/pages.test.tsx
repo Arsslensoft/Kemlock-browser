@@ -535,6 +535,25 @@ describe('the security page', () => {
     expect(background.of('switchToHttps')[0]?.args).toEqual({ loginId: 'l1' })
   })
 
+  it('does not offer "Switch to https" for a login the person may only read', async () => {
+    const unsecured = finding({
+      id: 'unsecured:l1',
+      kind: 'unsecured',
+      itemIds: ['l1'],
+      detail: { uris: ['http://orbit-cloud.com/login'] },
+    })
+    const shared = login({ ...orbitLogin, space: { id: 's1', name: 'Team', canEdit: false } })
+    background.reset({
+      ...unlockedHandlers(world({ logins: [shared] })),
+      securityReport: (() => securityReport({ findings: [unsecured] })) as never,
+    })
+    const root = await openSecurity(1)
+    expect(text(root)).toContain('http://orbit-cloud.com/login')
+    expect(button(root, message('en', 'reports_switchToHttpsOf', ['Orbit Cloud']))).toBeNull()
+    // Dismissing stays possible: it is kept on this browser
+    expect(button(root, message('en', 'reports_dismissOf', ['Orbit Cloud']))).not.toBeNull()
+  })
+
   it('offers "Check now" only while a check is on, and shows the attributions', async () => {
     background.reset({
       ...unlockedHandlers(world({ logins: [orbitLogin] })),

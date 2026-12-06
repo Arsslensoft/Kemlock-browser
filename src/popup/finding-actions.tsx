@@ -59,6 +59,8 @@ export function SwitchToHttps(props: {
       setBusy(false)
     }
   }
+  // A login of a shared space the person may only read can't be rewritten: the core would refuse, so the link isn't offered
+  if (props.login.space?.canEdit === false) return null
   return (
     <>
       <button
