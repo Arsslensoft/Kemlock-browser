@@ -5,6 +5,9 @@
 // synced settings item and this device's dismissals of items it may only read: the report is worked out again after a change.
 part of 'vault_service.dart';
 
+/// After this many requests in a row that got no answer, the lookups stop (the app's `giveUpAfter`): the service is out of reach.
+const _leakGiveUpAfter = 3;
+
 /// The day a list that is not there is said to be made.
 const _noDay = '1970-01-01';
 
@@ -293,6 +296,7 @@ extension VaultReports on VaultService {
       (byPrefix[hash.substring(0, 5)] ??= {}).add(hash.substring(5));
     }
     var failed = 0;
+    var misses = 0;
     final prefixes = byPrefix.keys.toList()..shuffle(Random.secure());
     if (prefixes.isNotEmpty) {
       final client = platform.clientFor(null);
@@ -301,15 +305,22 @@ extension VaultReports on VaultService {
         for (final prefix in prefixes) {
           if (!_leakAllowed(session)) return;
           final suffixes = byPrefix[prefix]!;
+          if (misses >= _leakGiveUpAfter) {
+            // The service is probably out of reach: nothing more is asked, and the rest count as not answered
+            failed += suffixes.length;
+            continue;
+          }
           try {
             final counts = await pwned.range(prefix);
             if (!_leakAllowed(session)) return;
+            misses = 0;
             for (final suffix in suffixes) {
               answers['$prefix$suffix'] = counts[suffix] ?? 0;
             }
           } on LeakCheckError {
             if (!_leakAllowed(session)) return;
             // A prefix the service couldn't tell of is asked again next time
+            misses++;
             failed += suffixes.length;
           }
         }

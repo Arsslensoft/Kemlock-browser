@@ -222,6 +222,65 @@ void main() {
       expect(report['leakFailed'], 1);
     });
 
+    test('gives up after three misses in a row and counts the rest as not answered', () async {
+      final requests = <Uri>[];
+      final down = await start(
+        MemoryArea(),
+        clientFor: (_) => MockClient((request) async {
+          requests.add(request.url);
+          return http.Response('no', 503);
+        }),
+      );
+      await down.call('createVault', [password]);
+      for (var i = 0; i < 6; i++) {
+        await object(down, 'saveLogin', [
+          null,
+          {
+            'name': 'Login $i',
+            'username': 'sam',
+            'password': 'Unique-secret-number-$i!',
+            'websites': ['site$i.example.com'],
+          },
+        ]);
+      }
+      await down.call('saveReportSettings', [
+        <String, Object?>{'leakCheck': true},
+      ]);
+      final report = await object(down, 'securityReport');
+      expect(requests, hasLength(3));
+      expect(report['leakFailed'], 6);
+    });
+
+    test('a miss that is followed by an answer does not count towards giving up', () async {
+      var calls = 0;
+      final flaky = await start(
+        MemoryArea(),
+        clientFor: (_) => MockClient((request) async {
+          calls++;
+          // Every other request fails: never three in a row
+          return calls.isEven ? http.Response('no', 503) : http.Response('0000000000000000000000000000000000A:0', 200);
+        }),
+      );
+      await flaky.call('createVault', [password]);
+      for (var i = 0; i < 6; i++) {
+        await object(flaky, 'saveLogin', [
+          null,
+          {
+            'name': 'Login $i',
+            'username': 'sam',
+            'password': 'Unique-secret-number-$i!',
+            'websites': ['site$i.example.com'],
+          },
+        ]);
+      }
+      await flaky.call('saveReportSettings', [
+        <String, Object?>{'leakCheck': true},
+      ]);
+      final report = await object(flaky, 'securityReport');
+      expect(calls, 6);
+      expect(report['leakFailed'], 3);
+    });
+
     test('a synced "on" that this device has not agreed to sends nothing until the person says so, and a refusal stays here', () async {
       await addLogin('Orbit', 'password');
       final id = localSettingsItemId(core.vault.registry.active);
