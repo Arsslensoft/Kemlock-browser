@@ -148,7 +148,7 @@ class SpacesService {
   final Map<String, String> _names = {};
   final Map<String, String> _problems = {};
 
-  /// The change-password requests the last sync of each space read, by space id (docs/security-reports.md, section 12.5). Memory only:
+  /// The change-password requests the last sync of each space read, by space id (docs/security-reports.md, section 13.5). Memory only:
   /// they are the server's rows, read again after every sync, and a locked core has none.
   final Map<String, List<KmChangePasswordRequest>> _requests = {};
   List<Object?> _rows = const [];
