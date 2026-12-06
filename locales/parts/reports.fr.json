@@ -59,7 +59,7 @@
   "reports_typePgpKey": "Clé PGP",
   "reports_typeSshKey": "Clé",
   "reports_detailOld": "Défini il y a {days} jours",
-  "reports_detailExpired": "{type} : expiré le {date}",
+  "reports_detailExpired": "{type} : a expiré le {date}",
   "reports_detailExpiring": "{type} : expire le {date}",
   "reports_detailExpiresToday": "{type} : expire aujourd’hui",
   "reports_detailHistoryReused": "Identique à un ancien mot de passe d’un autre identifiant",

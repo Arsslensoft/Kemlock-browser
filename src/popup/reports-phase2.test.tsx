@@ -5,6 +5,7 @@
 import { h } from 'preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Send from './send'
+import reportsFr from '../../locales/parts/reports.fr.json'
 import type { ReportFinding, SecurityReport } from '../shared/reports-api'
 import { ToastProvider } from '../shared/ui/components'
 import type { Vault } from './data'
@@ -242,6 +243,13 @@ describe('the security hub, phase 2', () => {
 
     root = await showHub(securityReport({ score: 31 }))
     expect(root.querySelector('.score-poor')).not.toBeNull()
+  })
+})
+
+describe('the French words of an expiry', () => {
+  it('say that the item "a expiré", which agrees with a feminine type too', () => {
+    const expired = (reportsFr as Record<string, string>).reports_detailExpired
+    expect(expired).toBe('{type} : a expiré le {date}')
   })
 })
 
