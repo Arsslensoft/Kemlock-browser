@@ -339,6 +339,22 @@ void main() {
       expect(await findings(core, 'exposed'), hasLength(1));
     });
 
+    test('this device\'s answer is written at once, so it is still there after a restart', () async {
+      await addLogin('Orbit', 'password');
+      final id = localSettingsItemId(core.vault.registry.active);
+      await core.vault.applySynced(
+        Lists(
+          logins: core.vault.lists.logins,
+          settings: [ReportSettings(id: id, leakCheck: const SettingValue(true, 50))],
+        ),
+      );
+      await core.call('decideLeakCheck', [false]);
+      // What the browser holds now, as a worker that is stopped now and started again finds it
+      final again = await start(MemoryArea(area.values));
+      await again.call('unlock', [password]);
+      expect(await object(again, 'reportSettings'), containsPair('leakDevice', 'declined'));
+    });
+
     test('turned off here, it forgets the confirmation and what it learned', () async {
       await addLogin('Orbit', 'password');
       await core.call('saveReportSettings', [

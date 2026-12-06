@@ -203,18 +203,23 @@ extension VaultReports on VaultService {
     return reportSettingsView();
   }
 
-  /// This device's answer when the synced check is on and was not agreed to here. A refusal is for this device alone.
-  Map<String, Object?> decideLeakCheck(bool confirmed) {
+  /// This device's answer when the synced check is on and was not agreed to here. A refusal is for this device alone. The answer is
+  /// written before this returns, in the write lock like the other changes of the settings.
+  Future<Map<String, Object?>> decideLeakCheck(bool confirmed) async {
     requireSession();
-    final settings = reportSettings;
-    if (!settings.leakCheck.value) throw const CoreFailure(CoreFailure.invalid, 'the password check is off');
-    if (confirmed) {
-      leakConfirmation.confirm(settings);
-    } else {
-      leakConfirmation.decline(settings);
-      _leaked.clear();
-    }
-    _healthKey = '';
+    await _locked(() async {
+      requireSession();
+      final settings = reportSettings;
+      if (!settings.leakCheck.value) throw const CoreFailure(CoreFailure.invalid, 'the password check is off');
+      if (confirmed) {
+        leakConfirmation.confirm(settings);
+      } else {
+        leakConfirmation.decline(settings);
+        _leaked.clear();
+      }
+      _healthKey = '';
+      await store.flush();
+    });
     return reportSettingsView();
   }
 
