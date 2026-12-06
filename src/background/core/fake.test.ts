@@ -221,6 +221,110 @@ describe('logins', () => {
   })
 })
 
+describe('the phase 2 report', () => {
+  const day = Date.UTC(2026, 11, 5, 12)
+  const open = async () => {
+    const core = new FakeCore({ sample: false, now: () => day })
+    await core.createVault('correct horse')
+    return core
+  }
+
+  it('names old passwords, missing details, and the cards that are expired or about to be, and scores the vault', async () => {
+    const core = await open()
+    const old = await core.saveLogin(null, {
+      name: 'Old',
+      username: 'u',
+      password: 'Z8#kq!vN2m$Lp4xR',
+      websites: ['old.example.net'],
+    })
+    // The fake stamps a change of password with its clock: set it long ago
+    core.disk.logins.find((l) => l.id === old.id)!.passwordChangedAt = day - 400 * 86_400_000
+    const bare = await core.saveLogin(null, {
+      name: 'Bare',
+      username: 'u',
+      password: '',
+      websites: [],
+    })
+    const lapsed = await core.saveCard(null, { name: 'Lapsed', cardholder: 'Sam', expMonth: 10, expYear: 2026 })
+    const soon = await core.saveCard(null, { name: 'Soon', cardholder: 'Sam', expMonth: 12, expYear: 2026 })
+    await core.saveCard(null, { name: 'Later', cardholder: 'Sam', expMonth: 12, expYear: 2030 })
+    const report = await core.securityReport()
+    const of = (kind: string) => report.findings.filter((finding) => finding.kind === kind)
+    expect(of('old')).toMatchObject([{ itemIds: [old.id], severity: 'medium', detail: { days: 400 } }])
+    expect(of('missingFields')).toMatchObject([
+      { itemIds: [bare.id], severity: 'info', detail: { password: true, website: true } },
+    ])
+    expect(of('expired')).toMatchObject([{ itemIds: [lapsed.id], context: '2026-10-31' }])
+    expect(of('expiring')).toMatchObject([
+      { itemIds: [soon.id], context: '2026-12-31', detail: { type: 'card', days: 26 } },
+    ])
+    expect(report.items).toEqual({
+      [lapsed.id]: { kind: 'card', name: 'Lapsed' },
+      [soon.id]: { kind: 'card', name: 'Soon' },
+    })
+    expect(report.score).toBeGreaterThanOrEqual(0)
+    expect(report.score).toBeLessThan(100)
+    // The old-password setting turns the finding off
+    await core.saveReportSettings({ oldPasswordDays: 0 })
+    expect((await core.securityReport()).findings.some((f) => f.kind === 'old')).toBe(false)
+  })
+
+  it('has no score for a vault with no logins, and dismisses an expiry until the date changes', async () => {
+    const core = await open()
+    const card = await core.saveCard(null, { name: 'Lapsed', cardholder: 'Sam', expMonth: 10, expYear: 2026 })
+    expect((await core.securityReport()).score).toBeNull()
+    const id = `expired:${card.id}@2026-10-31`
+    await core.dismissFinding(id)
+    expect((await core.securityReport()).findings.some((f) => f.kind === 'expired')).toBe(false)
+    await core.restoreFinding(id)
+    expect((await core.securityReport()).findings.some((f) => f.kind === 'expired')).toBe(true)
+    await core.dismissFinding(id)
+    await core.saveCard(card.id, { name: 'Lapsed', cardholder: 'Sam', expMonth: 9, expYear: 2026 })
+    expect((await core.securityReport()).findings.map((f) => f.id)).toEqual([
+      `expired:${card.id}@2026-09-30`,
+    ])
+  })
+
+  it('names the sites of password findings and no private or non-public host', async () => {
+    const core = await open()
+    const site = await core.saveLogin(null, {
+      name: 'a',
+      username: 'u',
+      password: 'short',
+      websites: ['Shop.Example.COM'],
+    })
+    const local = await core.saveLogin(null, {
+      name: 'b',
+      username: 'u',
+      password: 'short2',
+      websites: ['192.168.0.9', 'localhost'],
+    })
+    const { links } = await core.securityReport()
+    expect(links[site.id]).toEqual({
+      change: 'https://shop.example.com/.well-known/change-password',
+      site: 'https://shop.example.com/',
+    })
+    expect(links[local.id]).toBeUndefined()
+  })
+
+  it('takes a key\'s expiry day, refuses one that is not a day, and reports the key', async () => {
+    const core = await open()
+    const key = await core.generateKey({ kind: 'ssh', algorithm: 'ed25519', name: 'deploy' })
+    expect((await core.securityReport()).findings.some((f) => f.itemIds.includes(key.id))).toBe(false)
+    expect(await core.saveKey({ id: key.id, expiresOn: '2026-12-20' })).toMatchObject({
+      expiresOn: '2026-12-20',
+    })
+    const report = await core.securityReport()
+    expect(report.findings.find((f) => f.itemIds.includes(key.id))).toMatchObject({
+      kind: 'expiring',
+      detail: { type: 'sshKey', days: 15 },
+    })
+    expect(report.items[key.id]).toEqual({ kind: 'key', name: 'deploy' })
+    await expect(core.saveKey({ id: key.id, expiresOn: '2026-02-30' })).rejects.toThrow('invalid')
+    expect(await core.saveKey({ id: key.id, expiresOn: '' })).not.toHaveProperty('expiresOn')
+  })
+})
+
 describe('matching', () => {
   const orbit = async () => {
     const core = new FakeCore({ sample: true })

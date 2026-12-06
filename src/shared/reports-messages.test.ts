@@ -31,7 +31,14 @@ describe('the security report requests', () => {
         kind: 'saveReportSettings',
         settings: { leakCheck: true, listRefresh: false, oldPasswordDays: 30 },
       }),
-    ).toEqual({ kind: 'saveReportSettings', settings: { leakCheck: true, listRefresh: false } })
+    ).toEqual({
+      kind: 'saveReportSettings',
+      settings: { leakCheck: true, listRefresh: false, oldPasswordDays: 30 },
+    })
+    // 0 turns the old-password report off
+    expect(
+      parsePageMessage({ kind: 'saveReportSettings', settings: { oldPasswordDays: 0, extra: 1 } }),
+    ).toEqual({ kind: 'saveReportSettings', settings: { oldPasswordDays: 0 } })
     expect(parsePageMessage({ kind: 'decideLeakCheck', confirmed: false })).toEqual({
       kind: 'decideLeakCheck',
       confirmed: false,
@@ -56,6 +63,10 @@ describe('the security report requests', () => {
       { kind: 'switchToHttps', loginId: 7 },
       { kind: 'saveReportSettings' },
       { kind: 'saveReportSettings', settings: { leakCheck: 'yes' } },
+      { kind: 'saveReportSettings', settings: { oldPasswordDays: -1 } },
+      { kind: 'saveReportSettings', settings: { oldPasswordDays: 1.5 } },
+      { kind: 'saveReportSettings', settings: { oldPasswordDays: '365' } },
+      { kind: 'saveReportSettings', settings: { oldPasswordDays: 40_000 } },
       { kind: 'decideLeakCheck' },
       { kind: 'passwordStrength' },
       { kind: 'passwordStrength', password: 'x'.repeat(1_001) },
