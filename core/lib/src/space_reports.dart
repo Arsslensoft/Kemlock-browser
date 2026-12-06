@@ -118,7 +118,7 @@ extension SpaceReports on SpacesService {
       'criticalSites': critical.sites,
       'criticalProblem': ?critical.problem,
       'canMarkCritical': isSpaceAdmin(hold.chain, hold.account),
-      'hiddenItems': scope.hiddenPasswordIds.length,
+      'hiddenItems': run.hiddenLogins,
     };
   }
 

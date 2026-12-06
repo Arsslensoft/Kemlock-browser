@@ -784,9 +784,9 @@ extension VaultReports on VaultService {
   ///
   /// It is the engine over the lists of the open vault, as the personal report is, with this person's own dismissals and the answers
   /// Pwned Passwords already gave (the lookups run while the check is on and confirmed here, as for the personal report, and never ask
-  /// for a hidden password). Nothing is stored. [items] says what each finding's item is, by id (a login, card, identity or key, with
+  /// for a hidden password). Nothing is stored. [hiddenLogins] counts the logins of the report whose password is hidden. [items] says what each finding's item is, by id (a login, card, identity or key, with
   /// its name), and [links] gives the logins whose password findings offer "Change on site" and "Open site".
-  Future<({space_report.SpaceReport report, Map<String, Object?> items, Map<String, Object?> links})> spaceReportOf({
+  Future<({space_report.SpaceReport report, Map<String, Object?> items, Map<String, Object?> links, int hiddenLogins})> spaceReportOf({
     required String space,
     required Set<String> itemIds,
     required Set<String> hiddenPasswordIds,
@@ -846,7 +846,8 @@ extension VaultReports on VaultService {
           login.id: {'kind': 'login', 'name': login.name, if (hiddenPasswordIds.contains(login.id)) 'passwordHidden': true},
       ..._datedItems(result),
     };
-    return (report: grouped, items: items, links: _siteLinks(result));
+    final hiddenLogins = logins.where((login) => hiddenPasswordIds.contains(login.id)).length;
+    return (report: grouped, items: items, links: _siteLinks(result), hiddenLogins: hiddenLogins);
   }
 
   // ─── Strength ─────────────────────────────────────────────────────────

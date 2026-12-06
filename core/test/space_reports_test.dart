@@ -12,6 +12,7 @@ import 'package:kemlock_core/features/spaces/space_state.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_space_reports_api.dart' show KmChangePasswordRequest;
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
 import 'package:kemlock_core/models/login.dart';
+import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_core/models/website_rule.dart';
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
@@ -79,7 +80,7 @@ void main() {
 
   /// The chain as [person]'s browser verified it in a sync, with the collection of each item known.
   void verifiedFor(Person person, {bool compared = true}) =>
-      spaces.report(space, person.id, chain, collections: compared ? {'l-fin': finance, 'l-all': everyone} : null);
+      spaces.report(space, person.id, chain, collections: compared ? {'l-fin': finance, 'l-all': everyone, 'n-fin': finance} : null);
 
   setUp(() async {
     chain =
@@ -205,6 +206,19 @@ void main() {
       expect(kindsOf(siteOf(report, 'other.com')), contains('weak'));
     });
 
+    test('counts only the logins of the report as hidden, not the notes of the space', () async {
+      await core.vault.applySynced(
+        Lists(
+          logins: [financeLogin(), everyoneLogin()],
+          notes: [SecureNote(id: 'n-fin', title: 'Wire codes', spaceId: space, addedAt: 1)],
+        ),
+      );
+      verifiedFor(carol);
+      final report = await object(core, 'spaceReport', [space]);
+      // finance hides passwords from this Admin: its note is hidden too, but it is no part of the report
+      expect(report['hiddenItems'], 1);
+    });
+
     test('goes on without the critical sites when the server can’t be asked, and says why', () async {
       verifiedFor(alice);
       final report = await object(core, 'spaceReport', [space]);
@@ -312,33 +326,6 @@ void main() {
       expect(spaces.passwordRequestOn(space, 'l-all'), isNull);
     });
 
-    test('read while the vault locks are not put back', () async {
-      verifiedFor(dan);
-      final session = core.vault.session;
-      await core.call('lock');
-      spaces.takePasswordRequests(space, [request('l-all')], session: session);
-      await core.call('unlock', [password]);
-      verifiedFor(dan);
-      expect(spaces.passwordRequestOn(space, 'l-all'), isNull);
-      // Read on the open session they are kept
-      spaces.takePasswordRequests(space, [request('l-all')], session: core.vault.session);
-      expect(spaces.passwordRequestOn(space, 'l-all'), isNotNull);
-    });
-
-    test('are taken back without the save waiting for the server', () async {
-      verifiedFor(dan);
-      final never = Completer<void>();
-      core.vault.loginEdited = (before, after) => never.future;
-      final input = {
-        'name': 'Docs',
-        'username': 'sam',
-        'password': 'Correct-Horse-9!x',
-        'websites': ['other.com'],
-      };
-      final saved = await object(core, 'saveLogin', ['l-all', input]).timeout(const Duration(seconds: 10));
-      expect(saved['id'], 'l-all');
-    });
-
     test('are taken back by date after a sync when the login’s password changed since, and not otherwise', () async {
       verifiedFor(alice);
       final sent = <String>[];
@@ -390,6 +377,33 @@ void main() {
       answer = {request('l-all')};
       await spaces.clearRequestsByDate();
       expect(spaces.passwordRequestOn(space, 'l-all'), isNull);
+    });
+
+    test('read while the vault locks are not put back', () async {
+      verifiedFor(dan);
+      final session = core.vault.session;
+      await core.call('lock');
+      spaces.takePasswordRequests(space, [request('l-all')], session: session);
+      await core.call('unlock', [password]);
+      verifiedFor(dan);
+      expect(spaces.passwordRequestOn(space, 'l-all'), isNull);
+      // Read on the open session they are kept
+      spaces.takePasswordRequests(space, [request('l-all')], session: core.vault.session);
+      expect(spaces.passwordRequestOn(space, 'l-all'), isNotNull);
+    });
+
+    test('are taken back without the save waiting for the server', () async {
+      verifiedFor(dan);
+      final never = Completer<void>();
+      core.vault.loginEdited = (before, after) => never.future;
+      final input = {
+        'name': 'Docs',
+        'username': 'sam',
+        'password': 'Correct-Horse-9!x',
+        'websites': ['other.com'],
+      };
+      final saved = await object(core, 'saveLogin', ['l-all', input]).timeout(const Duration(seconds: 10));
+      expect(saved['id'], 'l-all');
     });
   });
 }
