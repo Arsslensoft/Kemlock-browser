@@ -76,12 +76,8 @@ void main() {
   Future<void> hold(Login first, Login second) => core.vault.applySynced(Lists(logins: [first, second]));
 
   /// The chain as [person]'s browser verified it in a sync, with the collection of each item known.
-  void verifiedFor(Person person, {bool compared = true}) => spaces.report(
-    space,
-    person.id,
-    chain,
-    collections: compared ? {'l-fin': finance, 'l-all': everyone} : null,
-  );
+  void verifiedFor(Person person, {bool compared = true}) =>
+      spaces.report(space, person.id, chain, collections: compared ? {'l-fin': finance, 'l-all': everyone} : null);
 
   setUp(() async {
     chain =
@@ -157,7 +153,8 @@ void main() {
 
   group('the report of a space', () {
     Set<String> kindsOf(Object? site) => {
-      for (final finding in (site! as Map<String, Object?>)['findings']! as List<Object?>) (finding! as Map<String, Object?>)['kind']! as String,
+      for (final finding in (site! as Map<String, Object?>)['findings']! as List<Object?>)
+        (finding! as Map<String, Object?>)['kind']! as String,
     };
 
     Map<String, Object?> siteOf(Map<String, Object?> report, String domain) =>
@@ -251,7 +248,8 @@ void main() {
     KmChangePasswordRequest request(String entry, {int at = 1699999000}) =>
         KmChangePasswordRequest(itemId: requestItemId(entry, space), requestedAt: at, requestedBy: bob.id);
 
-    Future<Map<String, Object?>> noteOf(String id) async => (await list(core, 'logins')).singleWhere((login) => login['id'] == id)['space']! as Map<String, Object?>;
+    Future<Map<String, Object?>> noteOf(String id) async =>
+        (await list(core, 'logins')).singleWhere((login) => login['id'] == id)['space']! as Map<String, Object?>;
 
     test('can be asked for by a manager of the login’s collection only', () async {
       verifiedFor(bob);

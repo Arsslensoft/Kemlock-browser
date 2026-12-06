@@ -100,12 +100,8 @@ extension SpaceReports on SpacesService {
       itemIds: [for (final item in _itemsOf(space)) item.id],
     );
     final critical = await _criticalSites(space, hold);
-    final run = await VaultReports(_vault).spaceReportOf(
-      space: space,
-      itemIds: scope.itemIds,
-      hiddenPasswordIds: scope.hiddenPasswordIds,
-      criticalSites: critical.sites,
-    );
+    final run = await VaultReports(_vault)
+        .spaceReportOf(space: space, itemIds: scope.itemIds, hiddenPasswordIds: scope.hiddenPasswordIds, criticalSites: critical.sites);
     final requests = requestsByEntryId(requests: _requests[space] ?? const [], entryIds: scope.itemIds, space: space);
     final items = <String, Object?>{
       for (final MapEntry(:key, :value) in run.items.entries)
