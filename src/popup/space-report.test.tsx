@@ -280,8 +280,15 @@ describe('the space reports in the security hub', () => {
       ],
     )
     await openReport(root)
-    expect(text(root)).toContain(message('en', 'reports_spaceHidden', ['1']))
+    expect(text(root)).toContain(message('en', 'reports_spaceHidden_one'))
     expect(text(root)).toContain(message('en', 'reports_spacePasswordHidden'))
+  })
+
+  it('says how many items have a hidden password in the right number', async () => {
+    const root = await showHub([owner], [spaceReport({ hiddenItems: 3 })])
+    await openReport(root)
+    expect(text(root)).toContain(message('en', 'reports_spaceHidden_other', ['3']))
+    expect(text(root)).not.toContain(message('en', 'reports_spaceHidden_one'))
   })
 
   it('say why the critical sites are not shown', async () => {
@@ -412,6 +419,29 @@ describe('asking for a new password from the report', () => {
     // A second request would keep the first, so there is no button for it
     expect(button(root, ask('Bank'))).toBeNull()
     expect(button(root, ask('Docs'))).not.toBeNull()
+  })
+
+  it('is offered under a finding about the password, and not under one about the site', async () => {
+    const root = await showHub([owner], [spaceReport()])
+    await openReport(root)
+    // Bank has a weak password and an http:// address: one button, under the weak one
+    expect(
+      [...root.querySelectorAll('button')].filter(
+        (el) => el.getAttribute('aria-label') === ask('Bank'),
+      ),
+    ).toHaveLength(1)
+    unmountAll()
+    const siteOnly = await showHub(
+      [owner],
+      [
+        spaceReport({
+          bySite: [site('bank.com', false, { findings: [unsecuredBank], itemIds: ['sp-fin'] })],
+        }),
+      ],
+    )
+    await openReport(siteOnly)
+    expect(text(siteOnly)).toContain(message('en', 'reports_kindUnsecured'))
+    expect(button(siteOnly, ask('Bank'))).toBeNull()
   })
 
   it('says why when the core refuses', async () => {

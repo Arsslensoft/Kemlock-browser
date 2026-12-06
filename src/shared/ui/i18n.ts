@@ -6,6 +6,20 @@ export function t(name: string, ...substitutions: (string | number)[]): string {
   return text === '' || text === undefined ? name : text
 }
 
+/**
+ * `<name>_one` or `<name>_other` by the language's plural rule, with the count as the first substitution. The browser's messages have
+ * no plurals of their own (the build refuses ICU), so a count that needs one has the two.
+ */
+export function tCount(name: string, count: number): string {
+  let form = count === 1 ? 'one' : 'other'
+  try {
+    form = new Intl.PluralRules(language()).select(count) === 'one' ? 'one' : 'other'
+  } catch {
+    // An unknown language: English's rule above
+  }
+  return t(`${name}_${form}`, count)
+}
+
 /** True when the browser has a message of this name. */
 export function hasMessage(name: string): boolean {
   const text = chrome.i18n.getMessage(name)

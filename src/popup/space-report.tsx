@@ -21,7 +21,7 @@ import {
   useLoad,
   useToast,
 } from '../shared/ui/components'
-import { formatDate, t } from '../shared/ui/i18n'
+import { formatDate, t, tCount } from '../shared/ui/i18n'
 import { Icon } from '../shared/ui/icons'
 import { SiteActions } from './finding-actions'
 import { detailLine, kindTitle, ScoreRing, severityText } from './health'
@@ -181,9 +181,11 @@ function SpaceReportView(props: {
             members.map((id) => (
               <SiteActions key={id} name={items[id]!.name} links={data?.links[id]} />
             ))}
-          {members
-            .filter((id) => items[id]!.kind === 'login')
-            .map((id) => (
+          {/* Only a finding about the password asks for a new one, as the app's does */}
+          {passwordKinds.includes(finding.kind) &&
+            members
+              .filter((id) => items[id]!.kind === 'login')
+              .map((id) => (
               <RequestChange
                 key={id}
                 spaceId={space.id}
@@ -239,7 +241,7 @@ function SpaceReportView(props: {
           {data.criticalProblem === 'unavailable' && (
             <Notice kind="warn">{t('reports_spaceProblemOffline')}</Notice>
           )}
-          {data.hiddenItems > 0 && <Notice>{t('reports_spaceHidden', data.hiddenItems)}</Notice>}
+          {data.hiddenItems > 0 && <Notice>{tCount('reports_spaceHidden', data.hiddenItems)}</Notice>}
           <p class="note-faint">{t('reports_spaceCriticalNote')}</p>
           {data.bySite.length === 0 ? (
             <div class="all-clear">
