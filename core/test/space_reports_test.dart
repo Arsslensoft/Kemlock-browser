@@ -310,6 +310,19 @@ void main() {
       expect(spaces.passwordRequestOn(space, 'l-all'), isNull);
     });
 
+    test('read while the vault locks are not put back', () async {
+      verifiedFor(dan);
+      final session = core.vault.session;
+      await core.call('lock');
+      spaces.takePasswordRequests(space, [request('l-all')], session: session);
+      await core.call('unlock', [password]);
+      verifiedFor(dan);
+      expect(spaces.passwordRequestOn(space, 'l-all'), isNull);
+      // Read on the open session they are kept
+      spaces.takePasswordRequests(space, [request('l-all')], session: core.vault.session);
+      expect(spaces.passwordRequestOn(space, 'l-all'), isNotNull);
+    });
+
     test('are taken back by date after a sync when the login’s password changed since, and not otherwise', () async {
       verifiedFor(alice);
       // 1699999000 s is 1699999000000 ms: a password set after it clears the request, one set before it, or never, doesn't

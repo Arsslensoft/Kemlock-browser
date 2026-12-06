@@ -194,6 +194,7 @@ extension SpaceReports on SpacesService {
       throw const CoreFailure('space_notManager', 'not a manager of the login');
     }
     final item = requestItemId(loginId, space);
+    final session = _vault.session;
     final KmChangePasswordRequest request;
     try {
       request = await _run((connection, account) {
@@ -204,11 +205,14 @@ extension SpaceReports on SpacesService {
       if (e.status == 403) throw const CoreFailure('space_notManager', 'the server says not a manager');
       rethrow;
     }
-    _requests[space] = [
-      for (final held in _requests[space] ?? const <KmChangePasswordRequest>[])
-        if (held.itemId.toLowerCase() != item) held,
-      request,
-    ];
+    // A lock while the server answered: the vault forgot its requests, and this one is not put back
+    if (identical(session, _vault.session)) {
+      _requests[space] = [
+        for (final held in _requests[space] ?? const <KmChangePasswordRequest>[])
+          if (held.itemId.toLowerCase() != item) held,
+        request,
+      ];
+    }
     return {'itemId': loginId, 'requestedAt': request.requestedAt};
   }
 
@@ -219,8 +223,10 @@ extension SpaceReports on SpacesService {
     return requestsByEntryId(requests: held, entryIds: [entryId], space: space)[entryId];
   }
 
-  /// Keeps [found], the requests the server holds for [space], for the banners: what was known of the space is replaced.
-  void takePasswordRequests(String space, List<KmChangePasswordRequest> found) {
+  /// Keeps [found], the requests the server holds for [space], for the banners: what was known of the space is replaced. With
+  /// [session], the requests are dropped when the vault is no longer open on it (a lock while they were being read).
+  void takePasswordRequests(String space, List<KmChangePasswordRequest> found, {VaultSession? session}) {
+    if (session != null && !identical(session, _vault.session)) return;
     if (found.isEmpty) {
       _requests.remove(space);
     } else {
@@ -228,15 +234,15 @@ extension SpaceReports on SpacesService {
     }
   }
 
-  /// Reads the requests the server holds for [space], after a sync of it, and keeps them in memory for the banners. A space the
-  /// account neither manages nor edits has none to show, and a server that can't be asked leaves what was known: a request is never
-  /// something to fail a sync for.
-  Future<void> _readPasswordRequests(String space, KmConnection connection) async {
+  /// Reads the requests the server holds for [space], after a sync of it. The sync keeps them once its run is known to be current
+  /// (`takePasswordRequests`). A server that can't be asked gives null and leaves what was known: a request is never something to
+  /// fail a sync for.
+  Future<List<KmChangePasswordRequest>?> _readPasswordRequests(String space, KmConnection connection) async {
     try {
       final api = KmSpaceReportsApi(connection.api);
-      takePasswordRequests(space, await connection.call((token) => api.changePasswordRequests(connection.server, token, space)));
+      return await connection.call((token) => api.changePasswordRequests(connection.server, token, space));
     } catch (_) {
-      // The banners stay as they were
+      return null;
     }
   }
 

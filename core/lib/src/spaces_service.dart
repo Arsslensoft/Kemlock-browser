@@ -1177,6 +1177,8 @@ class SpacesService {
     final learned = <String>{};
     final now = _millis;
     final problems = <String, String?>{};
+    // The change-password requests each space's run read: kept only once the run is known to be current, like the scope states
+    final fetchedRequests = <String, List<KmChangePasswordRequest>>{};
 
     Future<void> scope(
       String key,
@@ -1221,7 +1223,10 @@ class SpacesService {
               final syncer = _sync(space.id, connection, account);
               final run = await syncer.sync(local, state, now: now, choice: choice);
               // The change-password requests of the space, for the banners: read once the space is confirmed, and never a reason to fail
-              if (run.confirmed) await _readPasswordRequests(space.id, connection);
+              if (run.confirmed) {
+                final found = await _readPasswordRequests(space.id, connection);
+                if (found != null) fetchedRequests[space.id] = found;
+              }
               // The name the chain's commitment opens is kept with the space's state, for the badges of its items
               var name = _knownName(space.id);
               final sealed = space.sealedName;
@@ -1260,6 +1265,9 @@ class SpacesService {
     if (_vault.revision != revision) return true;
     // The vault's write lock checks the revision again once this has its turn: a save ahead of it makes the run out of date too
     if (!sameLists(lists, _vault.lists) && !await _vault.applySynced(lists, ifRevision: revision)) return true;
+    for (final MapEntry(:key, :value) in fetchedRequests.entries) {
+      takePasswordRequests(key, value, session: session);
+    }
     for (final MapEntry(:key, :value) in problems.entries) {
       if (value == null) {
         _problems.remove(key);
