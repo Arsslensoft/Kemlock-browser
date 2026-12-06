@@ -13,6 +13,7 @@ import {
 import {
   Badge,
   Button,
+  Confirm,
   Group,
   IconButton,
   Notice,
@@ -28,8 +29,20 @@ import { detailLine, kindTitle, ScoreRing, severityText } from './health'
 import { ask } from './send'
 import { spaceError, statusText } from './spaces-ui'
 
+/** Where a replica keeps a space's report data, in words: its home server, by name when the server gave it. */
+export function homeOnlyText(server?: string): string {
+  return server === undefined || server === ''
+    ? t('reports_homeOnly')
+    : t('reports_homeOnlyAt', server)
+}
+
 /** What marking (or unmarking) [site] critical did, in words: the plain line for each way it can end. */
-export function criticalMessage(status: CriticalSiteStatus, marked: boolean, site: string): string {
+export function criticalMessage(
+  status: CriticalSiteStatus,
+  marked: boolean,
+  site: string,
+  server?: string,
+): string {
   switch (status) {
     case 'saved':
       return t(marked ? 'reports_criticalSaved' : 'reports_criticalRemoved', site)
@@ -44,7 +57,9 @@ export function criticalMessage(status: CriticalSiteStatus, marked: boolean, sit
     case 'contended':
       return t('reports_criticalContended')
     case 'homeOnly':
-      return t('reports_criticalHomeOnly')
+      return homeOnlyText(server)
+    case 'notResettable':
+      return t('reports_criticalNotResettable')
     case 'keyMissing':
       return t('reports_criticalKeyMissing')
     case 'unreadable':
@@ -72,7 +87,15 @@ export function RequestChange(props: {
   const send = async () => {
     setBusy(true)
     try {
-      await ask('requestPasswordChange', { spaceId: props.spaceId, loginId: props.loginId })
+      const result = await ask('requestPasswordChange', {
+        spaceId: props.spaceId,
+        loginId: props.loginId,
+      })
+      // A replica keeps no requests: nothing failed, and the person is told where they are kept
+      if ('homeOnly' in result) {
+        say(homeOnlyText(result.homeServer))
+        return
+      }
       say(t('reports_requestSent', props.name))
       await props.onDone()
     } catch (error) {
@@ -103,13 +126,32 @@ function SpaceReportView(props: {
   const { space } = props
   const report = useLoad(() => ask('spaceReport', { spaceId: space.id }), [space.id])
   const [busy, setBusy] = useState('')
+  const [resetting, setResetting] = useState<'asking' | 'busy'>()
   const data = report.value
+
+  // The list was sealed under a key that was replaced and nobody holds: an owner or admin may start it again
+  const reset = async () => {
+    setResetting('busy')
+    try {
+      const result = await ask('resetCriticalSites', { spaceId: space.id })
+      say(
+        result.status === 'saved'
+          ? t('reports_criticalResetDone')
+          : criticalMessage(result.status, false, '', result.homeServer),
+      )
+      setResetting(undefined)
+      await report.reload()
+    } catch (error) {
+      say(spaceError(error))
+      setResetting('asking')
+    }
+  }
 
   const toggle = async (domain: string, mark: boolean) => {
     setBusy(domain)
     try {
       const result = await ask('setCriticalSite', { spaceId: space.id, domain, critical: mark })
-      say(criticalMessage(result.status, mark, domain))
+      say(criticalMessage(result.status, mark, domain, result.homeServer))
       // A saved list may hold other managers' changes too: read the report again
       if (result.status === 'saved' || result.status === 'unchanged') await report.reload()
     } catch (error) {
@@ -237,6 +279,31 @@ function SpaceReportView(props: {
           )}
           {data.criticalProblem === 'unreadable' && (
             <Notice kind="warn">{t('reports_spaceProblemUnreadable')}</Notice>
+          )}
+          {data.criticalProblem === 'replaced' && (
+            <Notice kind="warn">
+              <p>{t('reports_spaceProblemReplaced')}</p>
+              {data.canResetCritical === true && (
+                <button type="button" class="note-link" onClick={() => setResetting('asking')}>
+                  {t('reports_criticalReset')}
+                </button>
+              )}
+            </Notice>
+          )}
+          {data.criticalProblem === 'homeOnly' && (
+            <Notice>{homeOnlyText(data.homeServer)}</Notice>
+          )}
+          {resetting !== undefined && (
+            <Confirm
+              title={t('reports_criticalResetTitle')}
+              body={t('reports_criticalResetBody')}
+              confirmLabel={t('reports_criticalReset')}
+              cancelLabel={t('popup_cancel')}
+              danger
+              busy={resetting === 'busy'}
+              onConfirm={() => void reset()}
+              onCancel={() => setResetting(undefined)}
+            />
           )}
           {data.criticalProblem === 'unavailable' && (
             <Notice kind="warn">{t('reports_spaceProblemOffline')}</Notice>

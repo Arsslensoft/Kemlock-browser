@@ -109,7 +109,6 @@
   "reports_criticalKeysMoved": "Les clés de l’espace ont été remplacées. Synchronisez, puis réessayez.",
   "reports_criticalKeysPending": "L’espace attend de nouvelles clés. Réessayez quand un administrateur les aura remplacées.",
   "reports_criticalContended": "D’autres gestionnaires ont modifié la liste en même temps, rien n’a donc été enregistré. Réessayez.",
-  "reports_criticalHomeOnly": "Le serveur d’origine de l’espace est absent, cela ne peut donc pas être enregistré maintenant.",
   "reports_criticalKeyMissing": "Cet appareil n’a pas la clé qui ouvre les sites critiques. Synchronisez, puis réessayez.",
   "reports_criticalUnreadable": "Cette version ne peut pas lire les sites critiques, rien n’a donc été écrit par-dessus.",
   "reports_requestChange": "Demander un nouveau mot de passe",
@@ -119,5 +118,13 @@
   "reports_spaceCleanSites": "Sites critiques sans constat",
   "reports_spaceCleanSite": "Aucun constat",
   "reports_requestBannerTitle": "Un gestionnaire demande un nouveau mot de passe",
-  "reports_requestBannerBody": "Demandé le {date}. La demande prend fin quand vous enregistrez un nouveau mot de passe pour cet identifiant."
+  "reports_requestBannerBody": "Demandé le {date}. La demande prend fin quand vous enregistrez un nouveau mot de passe pour cet identifiant.",
+  "reports_homeOnly": "Les données de rapport de cet espace sont conservées sur son serveur d’origine.",
+  "reports_homeOnlyAt": "Les données de rapport de cet espace sont conservées sur son serveur d’origine, {server}.",
+  "reports_spaceProblemReplaced": "Les sites critiques ont été scellés avec une clé qui a été remplacée depuis, ils ne peuvent donc plus être ouverts. Un propriétaire ou un administrateur peut réinitialiser la liste, puis les gestionnaires marquent de nouveau les sites.",
+  "reports_criticalReset": "Réinitialiser les sites critiques",
+  "reports_criticalResetTitle": "Réinitialiser les sites critiques ?",
+  "reports_criticalResetBody": "La liste ne peut plus être ouverte, elle est donc remplacée par une liste vide. Les gestionnaires de l’espace marquent ensuite de nouveau ses sites critiques.",
+  "reports_criticalResetDone": "Les sites critiques sont réinitialisés. Marquez-les de nouveau.",
+  "reports_criticalNotResettable": "Rien n’a été réinitialisé : la liste peut être ouverte, ou il n’y en a pas."
 }
