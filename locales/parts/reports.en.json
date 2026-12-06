@@ -116,5 +116,7 @@
   "reports_requestSent": "Request sent. The editors of {name} are asked to change the password.",
   "reports_requested": "New password requested on {date}",
   "reports_spaceCleanSites": "Critical sites with no findings",
-  "reports_spaceCleanSite": "No findings"
+  "reports_spaceCleanSite": "No findings",
+  "reports_requestBannerTitle": "A manager asked for a new password",
+  "reports_requestBannerBody": "Requested on {date}. The request ends when you save a new password for this login."
 }

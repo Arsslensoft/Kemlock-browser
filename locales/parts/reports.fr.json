@@ -116,5 +116,7 @@
   "reports_requestSent": "Demande envoyée. Les éditeurs de {name} doivent changer le mot de passe.",
   "reports_requested": "Nouveau mot de passe demandé le {date}",
   "reports_spaceCleanSites": "Sites critiques sans constat",
-  "reports_spaceCleanSite": "Aucun constat"
+  "reports_spaceCleanSite": "Aucun constat",
+  "reports_requestBannerTitle": "Un gestionnaire demande un nouveau mot de passe",
+  "reports_requestBannerBody": "Demandé le {date}. La demande prend fin quand vous enregistrez un nouveau mot de passe pour cet identifiant."
 }
