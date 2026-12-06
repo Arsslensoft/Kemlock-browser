@@ -19,6 +19,7 @@ import 'passkey_service.dart';
 import 'platform.dart';
 import 'reports_service.dart';
 import 'sends.dart';
+import 'spaces_service.dart';
 import 'sync_service.dart';
 import 'tools_service.dart';
 import 'transfer_service.dart';
@@ -35,6 +36,8 @@ class CoreService {
     vault.editGuard = sync.spaces.requireEdit;
     vault.spaceNote = (space, id, {login = false}) => sync.spaces.note(space, id, login: login);
     vault.passwordHides = sync.spaces.hides;
+    // An edit that changes a shared login's password takes back the request to change it
+    vault.loginEdited = sync.spaces.afterLoginEdit;
     // A link names an entry whose id isn't a UUID by the Kemlock Server account's own
     vault.accountOwner = () {
       final target = sync.kemlockTarget;
@@ -47,7 +50,7 @@ class CoreService {
     };
     sends = SendsApi(vault, sync);
     tools = ToolsService(vault, sync);
-    reports = ReportsService(vault);
+    reports = ReportsService(vault, sync.spaces);
     itemFiles = ItemFiles(vault, sync);
     customFields = CustomFieldDefs(sync);
     // A file that never went up is taken out once a run has merged, and the admin's fields are read again after one

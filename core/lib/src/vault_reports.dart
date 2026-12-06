@@ -776,6 +776,80 @@ extension VaultReports on VaultService {
   /// [uri] with its `http://` scheme (whatever its case) made `https://`.
   String _https(String uri) => 'https://${uri.trim().substring('http://'.length)}';
 
+  // ─── The space report ─────────────────────────────────────────────────
+
+  /// The report of the items of [space] that [itemIds] name, for a person who manages them (`spaceReportScope`), with the findings
+  /// grouped by site and the sites of [criticalSites] put first (docs/security-reports.md in Kemlock-core, section 12). The items of
+  /// [hiddenPasswordIds] go in with their password hidden: the password checks skip them and the site checks still apply.
+  ///
+  /// It is the engine over the lists of the open vault, as the personal report is, with this person's own dismissals and the answers
+  /// Pwned Passwords already gave (the lookups run while the check is on and confirmed here, as for the personal report, and never ask
+  /// for a hidden password). Nothing is stored. [hiddenLogins] counts the logins of the report whose password is hidden. [items] says what each finding's item is, by id (a login, card, identity or key, with
+  /// its name), and [links] gives the logins whose password findings offer "Change on site" and "Open site".
+  Future<({space_report.SpaceReport report, Map<String, Object?> items, Map<String, Object?> links, int hiddenLogins})> spaceReportOf({
+    required String space,
+    required Set<String> itemIds,
+    required Set<String> hiddenPasswordIds,
+    required Iterable<String> criticalSites,
+  }) async {
+    requireSession();
+    final settings = reportSettings;
+    // The personal report asks Pwned Passwords for what it has no answer for, so the answers are here to be read
+    await securityReportResult(ask: true);
+    final runs = leakConfirmation.mayLookUp(settings);
+    bool covered(String? entrySpace, String id) => entrySpace == space && itemIds.contains(id);
+    final logins = [
+      for (final login in _lists.logins)
+        if (covered(login.spaceId, login.id)) login,
+    ];
+    final sites = _reportSites;
+    final pwned = <String, int>{
+      if (runs)
+        for (final login in logins)
+          if (!hiddenPasswordIds.contains(login.id))
+            if (login.password case final password? when password.isNotEmpty)
+              if ((_leaked[PwnedPasswords.hashOf(password)] ?? 0) > 0) password: _leaked[PwnedPasswords.hashOf(password)]!,
+    };
+    final input = reports.reportInputFromVault(
+      logins: logins,
+      accounts: [
+        for (final account in _lists.accounts)
+          if (covered(account.spaceId, account.id)) account,
+      ],
+      cards: [
+        for (final card in _lists.cards)
+          if (covered(card.spaceId, card.id)) card,
+      ],
+      identities: [
+        for (final identity in _lists.identities)
+          if (covered(identity.spaceId, identity.id)) identity,
+      ],
+      keys: [
+        for (final key in _lists.keys)
+          if (covered(key.spaceId, key.id)) key,
+      ],
+      sites: sites,
+      now: nowMs,
+      oldPasswordDays: settings.oldPasswordDays.value,
+      hiddenPasswordIds: hiddenPasswordIds,
+      pwned: pwned,
+      data: listsInUse.toData(sites),
+      deviceIgnores: _deviceIgnores,
+      account: accountOwner?.call(),
+    );
+    final result = report(input, strength: strengthData);
+    final grouped = space_report.groupSpaceReport(input: input, result: result, criticalSites: criticalSites);
+    final named = <String>{for (final finding in result.findings) ...finding.itemIds};
+    final items = <String, Object?>{
+      for (final login in logins)
+        if (named.contains(login.id))
+          login.id: {'kind': 'login', 'name': login.name, if (hiddenPasswordIds.contains(login.id)) 'passwordHidden': true},
+      ..._datedItems(result),
+    };
+    final hiddenLogins = logins.where((login) => hiddenPasswordIds.contains(login.id)).length;
+    return (report: grouped, items: items, links: _siteLinks(result), hiddenLogins: hiddenLogins);
+  }
+
   // ─── Strength ─────────────────────────────────────────────────────────
 
   /// The estimator's score of [login]'s password, 0 to 4, with what the report knows of the login as its user inputs (its name,

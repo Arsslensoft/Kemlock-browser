@@ -1383,6 +1383,37 @@ input[type='range'] {
   align-items: center;
 }
 
+/* The space reports in the Security page */
+
+.space-report {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.space-report-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.space-site-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 12px;
+}
+
+.space-finding {
+  margin: 0;
+  padding: 4px 12px 0;
+}
+
+.space-site-head .icon-btn[aria-pressed='true'] .icon {
+  fill: currentColor;
+}
+
 /* The Security page's score */
 
 .score-card {

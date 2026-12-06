@@ -32,6 +32,7 @@ import type { KeysRoute } from './keys/route'
 import { DocsLink, SiteActions, SwitchToHttps, useDismissFinding } from './finding-actions'
 import { LeakBanner, leakCheckRuns, needsLeakAnswer } from './report-settings'
 import { ask } from './send'
+import { SpaceReports } from './space-report'
 
 interface FlaggedKeyItem {
   id: string
@@ -66,7 +67,7 @@ function flaggedKeys(keys: KeyView[], contacts: ContactView[]): FlaggedKeyItem[]
   return out
 }
 
-const kindTitle: Record<FindingKind, string> = {
+export const kindTitle: Record<FindingKind, string> = {
   exposed: 'reports_kindExposed',
   compromisedSite: 'reports_kindCompromised',
   reused: 'reports_kindReused',
@@ -90,7 +91,7 @@ const datedType: Record<string, string> = {
   sshKey: 'reports_typeSshKey',
 }
 
-const severityText: Record<FindingSeverity, string> = {
+export const severityText: Record<FindingSeverity, string> = {
   critical: 'reports_severityCritical',
   high: 'reports_severityHigh',
   medium: 'reports_severityMedium',
@@ -98,7 +99,7 @@ const severityText: Record<FindingSeverity, string> = {
 }
 
 /** One line about a finding, from what the engine says of it: plain text only, whatever the data held. */
-function detailLine(finding: ReportFinding): string {
+export function detailLine(finding: ReportFinding): string {
   const { detail } = finding
   switch (finding.kind) {
     case 'exposed':
@@ -463,6 +464,7 @@ export function HealthPage(props: {
                 <p class="muted">{t('popup_healthNone')}</p>
               </div>
             )}
+            <SpaceReports onOpenLogin={props.onOpenLogin} />
             {data.dismissed > 0 && (
               <p class="note-faint">{t('reports_dismissedCount', data.dismissed)}</p>
             )}

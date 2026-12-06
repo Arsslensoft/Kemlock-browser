@@ -1,6 +1,7 @@
 // The browser's vault: the app's `VaultStore` over `storage.local`, opened with a password, and the changes the extension
 // makes to what it holds (browser-vault and browser-popup specs). Every format is Kemlock-core's; this only asks it to read and
 // write, and keeps the open vault's lists in memory.
+import 'dart:async' show unawaited;
 import 'dart:convert';
 import 'dart:math' show Random;
 import 'dart:typed_data';
@@ -26,6 +27,7 @@ import 'package:kemlock_core/features/reports/report_links.dart' show changePass
 import 'package:kemlock_core/features/reports/report_lists.dart';
 import 'package:kemlock_core/features/reports/report_lists_refresh.dart';
 import 'package:kemlock_core/features/reports/report_types.dart';
+import 'package:kemlock_core/features/reports/space_report.dart' as space_report show SpaceReport, groupSpaceReport;
 import 'package:kemlock_core/features/reports/strength/strength.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_kinds.dart' show itemKindOf;
 import 'package:kemlock_core/features/sync/sync_merge.dart';
@@ -189,6 +191,10 @@ class VaultService {
   /// Whether the password of the login in [space] is hidden from this account: it takes no part in health, and is never sent to a
   /// breach check, as the app does.
   bool Function(String? space, String entryId)? passwordHides;
+
+  /// Tells the spaces that a login of theirs was edited, so the change-password request on it can be taken back when the edit changed
+  /// its password (set by the core service). It never fails the save: the spaces keep what goes wrong.
+  Future<void> Function(Login before, Login after)? loginEdited;
 
   /// The Kemlock Server account's owner, which a link needs to name an entry whose id isn't a UUID (set by the core service); null
   /// without one.
@@ -1252,6 +1258,9 @@ class VaultService {
         if (!held.any((login) => login.id == id)) throw const CoreFailure(CoreFailure.notFound, 'no such login');
         return [for (final login in held) login.id == id ? edit(login) : login];
       });
+      // The request is taken back in the background: the save does not wait for a server, and the hook never fails it
+      final hook = loginEdited;
+      if (passwordChanged && hook != null) unawaited(hook(current, saved).catchError((Object _) {}));
     }
     // A login that holds a generated password now holds it for good: it is no longer "recently generated"
     if (password.isNotEmpty && _generated.any((item) => item.password == password)) {

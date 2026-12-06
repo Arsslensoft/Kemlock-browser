@@ -52,6 +52,7 @@
   "spaces_err_mismatch": "The fingerprint isn’t the one that was compared. Nothing was done.",
   "spaces_err_notChecked": "This space hasn’t been checked in this session yet. Refresh, then try again.",
   "spaces_err_notCompared": "Compare the fingerprint first.",
+  "spaces_err_notManager": "You don’t manage the items of this space, so you can’t do that.",
   "spaces_err_onlyOwner": "You are its only Owner. Make another member an Owner first.",
   "spaces_err_ownKey": "The chain records another key for your account than the one this browser holds.",
   "spaces_err_readOnly": "You can only view this.",
