@@ -73,6 +73,7 @@ function team(over: Partial<FakeSpace> = {}, logins: StoredLogin[] = []): FakeSp
 
 const spaces = () => h.ok<SpaceReportSpace[]>({ kind: 'spaceReportSpaces' })
 const report = () => h.ok<SpaceReport>({ kind: 'spaceReport', spaceId: 'space-1' })
+const reset = () => h.ok<CriticalSiteResult>({ kind: 'resetCriticalSites', spaceId: 'space-1' })
 const critical = (domain: string, on: boolean) =>
   h.ok<CriticalSiteResult>({ kind: 'setCriticalSite', spaceId: 'space-1', domain, critical: on })
 const kindsOf = (site: SpaceReport['bySite'][number]) => site.findings.map((f) => f.kind)
@@ -268,6 +269,88 @@ describe('the critical sites', () => {
   })
 })
 
+describe('a list sealed under a replaced key', () => {
+  it('is said to be replaced, and an owner or admin may reset it', async () => {
+    team({ role: 'owner', criticalSites: ['bank.com'], blocked: 'replaced' })
+    expect(await report()).toMatchObject({
+      criticalSites: [],
+      criticalProblem: 'replaced',
+      canResetCritical: true,
+    })
+  })
+
+  it('is told to a member who manages a collection, who may not reset it', async () => {
+    team({ role: 'member', grants: { finance: 'manage' }, blocked: 'replaced' })
+    const data = await report()
+    expect(data.criticalProblem).toBe('replaced')
+    expect(data.canResetCritical).toBeUndefined()
+    expect(await reset()).toEqual({ status: 'forbidden' })
+  })
+
+  it('is reset to an empty list, which opens again and takes new marks', async () => {
+    const space = team({ role: 'admin', criticalSites: ['bank.com'], blocked: 'replaced' })
+    expect(await reset()).toEqual({ status: 'saved', criticalSites: [] })
+    expect(space.criticalSites).toEqual([])
+    expect(space.blocked).toBeUndefined()
+    expect(space.revision).toBe(1)
+    const data = await report()
+    expect(data.criticalProblem).toBeUndefined()
+    expect(data.canResetCritical).toBeUndefined()
+    expect(await critical('bank.com', true)).toMatchObject({ status: 'saved' })
+  })
+
+  it('is not written over by a mark, which says the key is missing', async () => {
+    const space = team({ role: 'owner', criticalSites: ['bank.com'], blocked: 'replaced' })
+    expect(await critical('other.com', true)).toEqual({ status: 'keyMissing' })
+    expect(space.criticalSites).toEqual(['bank.com'])
+  })
+
+  it('is the only list a reset replaces: one that opens, or a key still to fetch, is left alone', async () => {
+    for (const blocked of [undefined, 'keyMissing', 'unreadable'] as const) {
+      const space = team({ role: 'owner', criticalSites: ['bank.com'], ...(blocked ? { blocked } : {}) })
+      expect(await reset(), String(blocked)).toEqual({ status: 'notResettable' })
+      expect(space.criticalSites).toEqual(['bank.com'])
+      expect(space.revision).toBe(0)
+      h.core.disk.logins = h.core.disk.logins.filter((login) => login.space === undefined)
+    }
+  })
+
+  it('waits for the space’s keys to settle', async () => {
+    team({ role: 'owner', blocked: 'keysPending' })
+    expect(await reset()).toEqual({ status: 'keysPending' })
+  })
+})
+
+describe('a space that is a replica', () => {
+  it('says its report data is kept at its home server, by name when it has one', async () => {
+    team({ role: 'owner', blocked: 'homeOnly', homeServer: 'home.kemlock.example' })
+    expect(await report()).toMatchObject({
+      criticalSites: [],
+      criticalProblem: 'homeOnly',
+      homeServer: 'home.kemlock.example',
+    })
+    expect(await critical('bank.com', true)).toEqual({
+      status: 'homeOnly',
+      homeServer: 'home.kemlock.example',
+    })
+    expect(await reset()).toEqual({ status: 'homeOnly', homeServer: 'home.kemlock.example' })
+  })
+
+  it('leaves the name out when the server gave none', async () => {
+    team({ role: 'owner', blocked: 'homeOnly' })
+    expect((await report()).homeServer).toBeUndefined()
+    expect(await critical('bank.com', true)).toEqual({ status: 'homeOnly' })
+  })
+
+  it('answers a request to change a password instead of failing', async () => {
+    team({ role: 'owner', blocked: 'homeOnly', homeServer: 'home.kemlock.example' })
+    expect(
+      await h.ok({ kind: 'requestPasswordChange', spaceId: 'space-1', loginId: 'sp-fin' }),
+    ).toEqual({ homeOnly: true, homeServer: 'home.kemlock.example' })
+    expect(h.core.disk.reports?.spaces?.[0]?.requests).toEqual([])
+  })
+})
+
 describe('change-password requests', () => {
   const logins = () => h.ok<LoginView[]>({ kind: 'logins' })
   const noteOf = async (id: string) => (await logins()).find((login) => login.id === id)?.space
@@ -385,6 +468,7 @@ describe('the requests only a page of the extension may make', () => {
     { kind: 'spaceReportSpaces' },
     { kind: 'spaceReport', spaceId: 'space-1' },
     { kind: 'setCriticalSite', spaceId: 'space-1', domain: 'bank.com', critical: true },
+    { kind: 'resetCriticalSites', spaceId: 'space-1' },
     { kind: 'requestPasswordChange', spaceId: 'space-1', loginId: 'sp-fin' },
   ]
 
@@ -394,6 +478,7 @@ describe('the requests only a page of the extension may make', () => {
       vi.spyOn(h.core, 'spaceReportSpaces'),
       vi.spyOn(h.core, 'spaceReport'),
       vi.spyOn(h.core, 'setCriticalSite'),
+      vi.spyOn(h.core, 'resetCriticalSites'),
       vi.spyOn(h.core, 'requestPasswordChange'),
     ]
     for (const message of messages)

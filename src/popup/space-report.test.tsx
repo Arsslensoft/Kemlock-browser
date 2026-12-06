@@ -372,7 +372,8 @@ describe('marking a site critical', () => {
       ['keysMoved', 'reports_criticalKeysMoved', 1],
       ['keysPending', 'reports_criticalKeysPending', 1],
       ['contended', 'reports_criticalContended', 1],
-      ['homeOnly', 'reports_criticalHomeOnly', 1],
+      ['homeOnly', 'reports_homeOnly', 1],
+      ['notResettable', 'reports_criticalNotResettable', 1],
       ['keyMissing', 'reports_criticalKeyMissing', 1],
       ['unreadable', 'reports_criticalUnreadable', 1],
     ] as const) {
@@ -396,6 +397,119 @@ describe('marking a site critical', () => {
     await openReport(root)
     await click(button(root, message('en', 'reports_spaceCriticalMark', ['bank.com'])))
     expect(text(root)).toContain(message('en', 'spaces_err_notChecked'))
+  })
+})
+
+describe('a list sealed under a replaced key', () => {
+  const replaced = (over: Partial<SpaceReport> = {}) =>
+    spaceReport({
+      criticalSites: [],
+      criticalProblem: 'replaced',
+      canResetCritical: true,
+      ...over,
+    })
+  const resetButton = (root: HTMLElement) => button(root, message('en', 'reports_criticalReset'))
+
+  it('is said to be replaced, with a reset an owner or admin confirms', async () => {
+    const reset = vi.fn(() => ({ status: 'saved' as const, criticalSites: [] }))
+    const root = await showHub([owner], [replaced(), spaceReport({ criticalSites: [] })], {
+      resetCriticalSites: reset,
+    })
+    await openReport(root)
+    expect(text(root)).toContain(message('en', 'reports_spaceProblemReplaced'))
+    // Nothing is sent until the person confirms
+    await click(resetButton(root))
+    expect(reset).not.toHaveBeenCalled()
+    expect(text(root)).toContain(message('en', 'reports_criticalResetTitle'))
+    await click(root.querySelector('.confirm .btn.danger'))
+    expect(reset).toHaveBeenCalledWith({ spaceId: 'space-1' })
+    expect(text(root)).toContain(message('en', 'reports_criticalResetDone'))
+    // The report is read again, and no longer says it
+    expect(background.of('spaceReport')).toHaveLength(2)
+    expect(text(root)).not.toContain(message('en', 'reports_spaceProblemReplaced'))
+  })
+
+  it('is not reset when the person cancels', async () => {
+    const reset = vi.fn(() => ({ status: 'saved' as const }))
+    const root = await showHub([owner], [replaced()], { resetCriticalSites: reset })
+    await openReport(root)
+    await click(resetButton(root))
+    await click(button(root, message('en', 'popup_cancel')))
+    expect(reset).not.toHaveBeenCalled()
+    expect(text(root)).not.toContain(message('en', 'reports_criticalResetTitle'))
+  })
+
+  it('is told to a member who may not reset it, with no button', async () => {
+    const root = await showHub(
+      [manager],
+      [spaceReport({ canMarkCritical: false, criticalSites: [], criticalProblem: 'replaced' })],
+    )
+    await openReport(root)
+    expect(text(root)).toContain(message('en', 'reports_spaceProblemReplaced'))
+    expect(resetButton(root)).toBeNull()
+  })
+
+  it('says what a reset that wrote nothing found', async () => {
+    const root = await showHub([owner], [replaced()], {
+      resetCriticalSites: () => ({ status: 'notResettable' }),
+    })
+    await openReport(root)
+    await click(resetButton(root))
+    await click(root.querySelector('.confirm .btn.danger'))
+    expect(text(root)).toContain(message('en', 'reports_criticalNotResettable'))
+  })
+
+  it('keeps the question open and says why when the core fails', async () => {
+    const root = await showHub([owner], [replaced()], {
+      resetCriticalSites: () => {
+        throw new Error('space_notChecked')
+      },
+    })
+    await openReport(root)
+    await click(resetButton(root))
+    await click(root.querySelector('.confirm .btn.danger'))
+    expect(text(root)).toContain(message('en', 'spaces_err_notChecked'))
+    expect(text(root)).toContain(message('en', 'reports_criticalResetTitle'))
+  })
+})
+
+describe('a space that is a replica', () => {
+  it('says its report data is kept on its home server, by name when it has one', async () => {
+    const root = await showHub(
+      [owner],
+      [spaceReport({ criticalSites: [], criticalProblem: 'homeOnly', homeServer: 'home.example' })],
+    )
+    await openReport(root)
+    expect(text(root)).toContain(message('en', 'reports_homeOnlyAt', ['home.example']))
+    unmountAll()
+    const unnamed = await showHub(
+      [owner],
+      [spaceReport({ criticalSites: [], criticalProblem: 'homeOnly' })],
+    )
+    await openReport(unnamed)
+    expect(text(unnamed)).toContain(message('en', 'reports_homeOnly'))
+    expect(text(unnamed)).not.toContain(message('en', 'reports_homeOnlyAt', ['']))
+  })
+
+  it('says it too, instead of failing, when a mark is set', async () => {
+    const root = await showHub([owner], [spaceReport()], {
+      setCriticalSite: () => ({ status: 'homeOnly', homeServer: 'home.example' }),
+    })
+    await openReport(root)
+    await click(button(root, message('en', 'reports_spaceCriticalMark', ['bank.com'])))
+    expect(text(root)).toContain(message('en', 'reports_homeOnlyAt', ['home.example']))
+  })
+
+  it('says it for the ask button, and does not say a request was sent', async () => {
+    const root = await showHub([owner], [spaceReport()], {
+      requestPasswordChange: () => ({ homeOnly: true, homeServer: 'home.example' }),
+    })
+    await openReport(root)
+    await click(button(root, message('en', 'reports_requestChangeOf', ['Bank'])))
+    expect(text(root)).toContain(message('en', 'reports_homeOnlyAt', ['home.example']))
+    expect(text(root)).not.toContain(message('en', 'reports_requestSent', ['Bank']))
+    // Nothing stands, so the button is still there
+    expect(button(root, message('en', 'reports_requestChangeOf', ['Bank']))).not.toBeNull()
   })
 })
 

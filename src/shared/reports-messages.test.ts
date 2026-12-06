@@ -15,6 +15,7 @@ const kinds = [
   'spaceReportSpaces',
   'spaceReport',
   'setCriticalSite',
+  'resetCriticalSites',
   'requestPasswordChange',
 ]
 
@@ -72,6 +73,10 @@ describe('the security report requests', () => {
         extra: 1,
       }),
     ).toEqual({ kind: 'setCriticalSite', spaceId: 's1', domain: 'bank.com', critical: false })
+    expect(parsePageMessage({ kind: 'resetCriticalSites', spaceId: 's1', x: 1 })).toEqual({
+      kind: 'resetCriticalSites',
+      spaceId: 's1',
+    })
     expect(
       parsePageMessage({ kind: 'requestPasswordChange', spaceId: 's1', loginId: 'l1', x: 1 }),
     ).toEqual({ kind: 'requestPasswordChange', spaceId: 's1', loginId: 'l1' })
@@ -100,6 +105,9 @@ describe('the security report requests', () => {
       { kind: 'setCriticalSite', spaceId: 's1', domain: '', critical: true },
       { kind: 'setCriticalSite', spaceId: 's1', domain: 'x'.repeat(254), critical: true },
       { kind: 'setCriticalSite', spaceId: 's1', domain: 'bank.com', critical: 'yes' },
+      { kind: 'resetCriticalSites' },
+      { kind: 'resetCriticalSites', spaceId: '' },
+      { kind: 'resetCriticalSites', spaceId: 7 },
       { kind: 'requestPasswordChange', spaceId: 's1' },
       { kind: 'requestPasswordChange', loginId: 'l1' },
       { kind: 'requestPasswordChange', spaceId: 's1', loginId: '' },
