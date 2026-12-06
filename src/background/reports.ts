@@ -25,6 +25,30 @@ export type ReportsImpl = {
 
 const pages: readonly ExtensionPage[] = ['popup', 'setup']
 
+/** The id of the notification about logins a refreshed list put on breached sites: one at a time, a new one replaces the last. */
+export const hitsNotification = 'kemlock-report-hits'
+
+/**
+ * Tells the person that [count] logins are on a breached site after a list refresh. The notification holds no name, only the count
+ * (the lists and the vault never leave in a notification). A browser without notifications (Safari) has none: the Security page's own
+ * banner says it. The extension already asks for the `notifications` permission (for sign-in requests), so nothing new is needed.
+ */
+async function notifyHits(count: number): Promise<void> {
+  const text = (name: string, ...subs: string[]): string => {
+    const found = chrome.i18n.getMessage(name, subs)
+    return found === '' || found === undefined ? name : found
+  }
+  await chrome.notifications
+    ?.create(hitsNotification, {
+      type: 'basic',
+      iconUrl: chrome.runtime.getURL('icons/kemlock-128.png'),
+      title: text('reports_hitsTitle'),
+      message: text('reports_hitsBody', String(count)),
+      priority: 1,
+    })
+    .catch(() => undefined)
+}
+
 export function reportsHandlers(c: ReportsContext): ReportsImpl {
   const { core } = c.d
   /** The sender must be a page of the extension, and the vault open; the idle time starts over. */
@@ -36,7 +60,9 @@ export function reportsHandlers(c: ReportsContext): ReportsImpl {
   return {
     securityReport: async (_message, sender) => {
       await gate(sender)
-      return core.securityReport()
+      const report = await core.securityReport()
+      if (report.newHits > 0) await notifyHits(report.newHits)
+      return report
     },
     dismissFinding: async ({ findingId }, sender) => {
       await gate(sender)

@@ -79,5 +79,8 @@
   "reports_openSiteOf": "Ouvrir le site de {name}",
   "reports_oldPasswords": "Mots de passe anciens",
   "reports_oldAfter": "{days} jours",
-  "reports_oldOff": "Désactivé"
+  "reports_oldOff": "Désactivé",
+  "reports_newHits": "Une actualisation des listes a trouvé des identifiants sur des sites récemment piratés : {count}. Changez ces mots de passe sur les sites.",
+  "reports_hitsTitle": "Rapport de sécurité",
+  "reports_hitsBody": "Identifiants sur des sites récemment piratés : {count}. Ouvrez Kemlock pour les examiner."
 }

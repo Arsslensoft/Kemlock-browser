@@ -2,7 +2,7 @@
 // inactive two-step, old, expired and expiring cards, documents and keys, reused old passwords, passkeys on offer, missing details),
 // with the score, the severity and count of each kind, the lists, "Check now", dismissals that sync with the item (a read-only shared
 // one is dismissed on this device only), and the data's attributions. Worked out in the browser from the vault.
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import type { LoginView } from '../shared/api'
 import {
   findingKinds,
@@ -203,6 +203,12 @@ export function HealthPage(props: {
   const report = useLoad(() => ask('securityReport'))
   const keyItems = useLoad(() => loadKeys().catch(() => ({ keys: [], contacts: [] })))
   const [checking, setChecking] = useState(false)
+  // A refresh that put logins on breached sites says so once: the banner stays while the page is open, through its reloads
+  const [newHits, setNewHits] = useState(0)
+  const hitsSeen = report.value?.newHits ?? 0
+  useEffect(() => {
+    if (hitsSeen > 0) setNewHits(hitsSeen)
+  }, [hitsSeen])
 
   const reload = async () => {
     await Promise.all([vault.reload(), report.reload()])
@@ -413,6 +419,7 @@ export function HealthPage(props: {
                 </button>
               </Notice>
             )}
+            {newHits > 0 && <Notice kind="warn">{t('reports_newHits', newHits)}</Notice>}
             {data.leakFailed > 0 && (
               <Notice kind="warn">{t('reports_leakFailed', data.leakFailed)}</Notice>
             )}

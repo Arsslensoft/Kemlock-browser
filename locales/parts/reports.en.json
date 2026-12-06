@@ -79,5 +79,8 @@
   "reports_openSiteOf": "Open the site of {name}",
   "reports_oldPasswords": "Old passwords",
   "reports_oldAfter": "{days} days",
-  "reports_oldOff": "Off"
+  "reports_oldOff": "Off",
+  "reports_newHits": "A list refresh found logins on newly breached sites: {count}. Change those passwords on the sites.",
+  "reports_hitsTitle": "Security report",
+  "reports_hitsBody": "Logins on newly breached sites: {count}. Open Kemlock to review them."
 }

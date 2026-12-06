@@ -22,7 +22,7 @@ import 'package:kemlock_core/features/reports/leak_check_confirmation.dart';
 import 'package:kemlock_core/features/reports/report_dismiss.dart' as dismissals;
 import 'package:kemlock_core/features/reports/report_engine.dart' show report, reportUserInputs;
 import 'package:kemlock_core/features/reports/report_input_builder.dart' as reports show SiteMatcher, reportInputFromVault;
-import 'package:kemlock_core/features/reports/report_links.dart' show changePasswordUrl, siteUrl;
+import 'package:kemlock_core/features/reports/report_links.dart' show changePasswordUrl, newCompromisedSites, siteUrl;
 import 'package:kemlock_core/features/reports/report_lists.dart';
 import 'package:kemlock_core/features/reports/report_lists_refresh.dart';
 import 'package:kemlock_core/features/reports/report_types.dart';
@@ -87,6 +87,10 @@ const keyExtensionReportSettings = 'backmycodes_extension_report_settings';
 /// This device's dismissals of findings about items it may only read (a shared space's), `{loginId: {kind: {at, context}}}`, sealed in
 /// the vault and never synced.
 const keyExtensionReportIgnores = 'backmycodes_extension_report_ignores';
+
+/// The ids of the `compromisedSite` findings the last security report held (and those the person dismissed), `{"ids": [...]}`, sealed
+/// in the vault and never synced: what a refreshed breach list is compared with, to tell the person of logins it newly hits.
+const keyExtensionReportHits = 'backmycodes_extension_report_hits';
 
 /// "Always suggest here": the items the person picked on each host, `{host: [itemId]}`, sealed in the vault, never synced, and
 /// deleted with it. Only the open vault can read or change them.

@@ -137,6 +137,11 @@ export interface SecurityReport {
   items: Record<string, DatedItem>
   /** By login id, for the logins that the password findings name and that have a public website; none for the others. */
   links: Record<string, SiteLinks>
+  /**
+   * How many logins a refreshed breach list newly put on a breached site since the last report (only while the list refresh is on;
+   * 0 for the first report). Only the count crosses: the notification says no names.
+   */
+  newHits: number
   /** How many findings the person (or a sharing member) dismissed. */
   dismissed: number
   settings: ReportSettingsView

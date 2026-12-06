@@ -419,12 +419,13 @@ extension VaultReports on VaultService {
   /// The report as the Security page shows it: with the lists asked for newer ones first (at most once a day, while the refresh is on),
   /// and the passwords asked of Pwned Passwords while the check runs on this device.
   Future<Map<String, Object?>> securityReportView() async {
-    requireSession();
+    final session = requireSession();
     if (reportSettings.listRefresh.value) {
       final stored = await withListsRefresh((refresh) => refresh.run(listsInUse, listRefresh: true, offline: false));
       if (stored.isNotEmpty) listsChanged();
     }
     final result = await securityReportResult(ask: true);
+    final hits = await _trackHits(session, result);
     final lists = listsInUse;
     return {
       'findings': [for (final finding in result.findings) finding.toJson()],
@@ -432,6 +433,7 @@ extension VaultReports on VaultService {
       'score': result.score,
       'items': _datedItems(result),
       'links': _siteLinks(result),
+      'newHits': hits,
       'dismissed': result.dismissed.length,
       'settings': reportSettingsView(),
       'leakFailed': leakCheckRuns ? leakFailures : 0,
@@ -443,6 +445,44 @@ extension VaultReports on VaultService {
         'checkedAt': ?listsCheckedAt,
       },
     };
+  }
+
+  /// A finding named by its id (`compromisedSite:l1@2026-02-01`), or null for text that names none.
+  Finding? _findingOrNull(String findingId) {
+    try {
+      return _findingNamed(findingId);
+    } on CoreFailure {
+      return null;
+    }
+  }
+
+  /// How many logins [result] puts on a breached site that the report before it did not, for the notification after a list refresh
+  /// (core's `newCompromisedSites`). The ids of the report before are kept sealed in the vault, so the answer survives the worker
+  /// stopping; they are those of [result] now, and of the findings the person dismissed, so Undo is not news. The first report only
+  /// stores them and says 0. Nothing is counted while the list refresh is off, and no name leaves this: a count is all anyone is told.
+  Future<int> _trackHits(VaultSession session, ReportResult result) async {
+    const kind = FindingKind.compromisedSite;
+    final known = <String>{
+      for (final finding in result.findings)
+        if (finding.kind == kind) finding.id,
+      for (final id in result.dismissed)
+        if (id.startsWith('$kind:')) id,
+    };
+    final stored = await vault.loadEncryptedValue(keyExtensionReportHits, session);
+    final ids = stored is Map<String, Object?> ? stored['ids'] : null;
+    final before = ids is List<Object?> ? <String>{...ids.whereType<String>()} : null;
+    var count = 0;
+    if (before != null && reportSettings.listRefresh.value) {
+      final earlier = [for (final id in before) ?_findingOrNull(id)];
+      count = newCompromisedSites(earlier, result.findings).length;
+    }
+    if ((before == null || before.length != known.length || !before.containsAll(known)) && identical(_session, session)) {
+      await _locked(() async {
+        await vault.saveEncryptedValue(keyExtensionReportHits, {'ids': known.toList()..sort()}, session);
+        await store.flush();
+      });
+    }
+    return count;
   }
 
   /// The cards, identities and keys that the `expired` and `expiring` findings of [result] name, by id: `{kind: card | identity | key,

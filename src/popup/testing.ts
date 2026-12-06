@@ -149,6 +149,7 @@ export const securityReport = (over: Partial<SecurityReport> = {}): SecurityRepo
     score: null,
     items: {},
     links: {},
+    newHits: 0,
     dismissed: 0,
     settings: reportSettings(),
     leakFailed: 0,

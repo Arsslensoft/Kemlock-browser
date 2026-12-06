@@ -387,6 +387,7 @@ export const fakeReportsMethods: ReportsCoreApi & ThisType<Internals> = {
       score: fakeScore(disk, findings, dated),
       items,
       links: fakeLinks(disk, findings),
+      newHits: 0,
       dismissed,
       settings: reportSettings(disk),
       leakFailed: 0,
