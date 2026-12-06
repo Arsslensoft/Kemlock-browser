@@ -115,7 +115,7 @@ void main() {
   });
 
   test('the methods are listed for the bridge', () {
-    expect(CoreService.methods, containsAll(['spaceReportSpaces', 'spaceReport', 'setCriticalSite', 'requestPasswordChange']));
+    expect(CoreService.methods, containsAll(['spaceReportSpaces', 'spaceReport', 'setCriticalSite', 'resetCriticalSites', 'requestPasswordChange']));
   });
 
   group('who may run a space report', () {
@@ -257,6 +257,17 @@ void main() {
 
     test('refuse a space that was not verified', () async {
       await expectLater(core.call('setCriticalSite', [space, 'bank.com', true]), failure('space_notChecked'));
+    });
+
+    test('are reset only by an Owner or Admin, for a space this session verified, and need the server', () async {
+      await expectLater(core.call('resetCriticalSites', [space]), failure('space_notChecked'));
+      verifiedFor(bob);
+      expect(await object(core, 'resetCriticalSites', [space]), {'status': 'forbidden'});
+      verifiedFor(erin);
+      expect(await object(core, 'resetCriticalSites', [space]), {'status': 'forbidden'});
+      // No Kemlock Server account behind this vault: nothing is sent
+      verifiedFor(alice);
+      await expectLater(core.call('resetCriticalSites', [space]), failure(CoreFailure.invalid));
     });
   });
 
