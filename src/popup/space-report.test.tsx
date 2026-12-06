@@ -72,7 +72,12 @@ const vaultOf = (): Vault => ({
   reload: async () => undefined,
 })
 
-const owner: SpaceReportSpace = { id: 'space-1', name: 'Team', role: 'owner', canMarkCritical: true }
+const owner: SpaceReportSpace = {
+  id: 'space-1',
+  name: 'Team',
+  role: 'owner',
+  canMarkCritical: true,
+}
 const manager: SpaceReportSpace = {
   id: 'space-1',
   name: 'Team',
@@ -102,7 +107,11 @@ const weakDocs = finding({
   detail: { score: 0 },
 })
 
-const site = (domain: string, critical: boolean, ...rest: Partial<SpaceSiteReport>[]): SpaceSiteReport => ({
+const site = (
+  domain: string,
+  critical: boolean,
+  ...rest: Partial<SpaceSiteReport>[]
+): SpaceSiteReport => ({
   domain,
   critical,
   findings: [],
@@ -123,7 +132,9 @@ const spaceReport = (over: Partial<SpaceReport> = {}): SpaceReport => ({
     'sp-fin': { kind: 'login', name: 'Bank' },
     'sp-all': { kind: 'login', name: 'Docs' },
   },
-  links: { 'sp-fin': { change: 'https://bank.com/.well-known/change-password', site: 'https://bank.com/' } },
+  links: {
+    'sp-fin': { change: 'https://bank.com/.well-known/change-password', site: 'https://bank.com/' },
+  },
   criticalSites: ['other.com'],
   canMarkCritical: true,
   hiddenItems: 0,
@@ -210,7 +221,9 @@ describe('the space reports in the security hub', () => {
     expect(text(root)).toContain(message('en', 'reports_kindUnsecured'))
     expect(text(root)).toContain('Bank')
     // "Change on site" is offered for a password finding of a login with a public site
-    expect(root.querySelector('a[href="https://bank.com/.well-known/change-password"]')).not.toBeNull()
+    expect(
+      root.querySelector('a[href="https://bank.com/.well-known/change-password"]'),
+    ).not.toBeNull()
   })
 
   it('say what a group of items with no site is, and when there is nothing to report', async () => {
@@ -221,7 +234,10 @@ describe('the space reports in the security hub', () => {
     await openReport(root)
     expect(text(root)).toContain(message('en', 'reports_spaceNoSite'))
     unmountAll()
-    const clear = await showHub([owner], [spaceReport({ bySite: [], criticalSites: [], score: 100 })])
+    const clear = await showHub(
+      [owner],
+      [spaceReport({ bySite: [], criticalSites: [], score: 100 })],
+    )
     await openReport(clear)
     expect(text(clear)).toContain(message('en', 'reports_spaceNoFindings'))
   })
@@ -291,7 +307,9 @@ describe('marking a site critical', () => {
     expect(button(root, message('en', 'reports_spaceCriticalMark', ['bank.com']))).not.toBeNull()
     expect(button(root, message('en', 'reports_spaceCriticalUnmark', ['other.com']))).not.toBeNull()
     expect(
-      button(root, message('en', 'reports_spaceCriticalUnmark', ['other.com']))?.getAttribute('aria-pressed'),
+      button(root, message('en', 'reports_spaceCriticalUnmark', ['other.com']))?.getAttribute(
+        'aria-pressed',
+      ),
     ).toBe('true')
     unmountAll()
     const member = await showHub([manager], [spaceReport({ canMarkCritical: false })])
@@ -316,10 +334,9 @@ describe('marking a site critical', () => {
     expect(save).toHaveBeenCalledWith({ spaceId: 'space-1', domain: 'bank.com', critical: true })
     expect(text(root)).toContain(message('en', 'reports_criticalSaved', ['bank.com']))
     expect(background.of('spaceReport')).toHaveLength(2)
-    expect([...root.querySelectorAll('.space-site-head .name')].map((el) => el.textContent)).toEqual([
-      'bank.com',
-      'other.com',
-    ])
+    expect(
+      [...root.querySelectorAll('.space-site-head .name')].map((el) => el.textContent),
+    ).toEqual(['bank.com', 'other.com'])
   })
 
   it('takes the mark off a site, and says so', async () => {
@@ -436,7 +453,9 @@ describe('change-password requests on a login', () => {
     const none = await openLogin(inSpace({}))
     expect(text(none)).not.toContain(message('en', 'reports_requestBannerTitle'))
     unmountAll()
-    const viewer = await openLogin(inSpace({ canEdit: false, passwordRequest: { at: requestedAt } }))
+    const viewer = await openLogin(
+      inSpace({ canEdit: false, passwordRequest: { at: requestedAt } }),
+    )
     expect(text(viewer)).not.toContain(message('en', 'reports_requestBannerTitle'))
   })
 

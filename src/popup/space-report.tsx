@@ -133,12 +133,22 @@ function SpaceReportView(props: {
 
   const findingBlock = (site: SpaceSiteReport, finding: ReportFinding) => {
     const items = data?.items ?? {}
-    const members = finding.itemIds.filter((id) => site.itemIds.includes(id) && items[id] !== undefined)
+    const members = finding.itemIds.filter(
+      (id) => site.itemIds.includes(id) && items[id] !== undefined,
+    )
     if (members.length === 0) return null
     return (
       <div class="health-item" key={finding.id}>
         <p class="muted small space-finding">
-          <Badge kind={finding.severity === 'critical' ? 'danger' : finding.severity === 'info' ? 'neutral' : 'warn'}>
+          <Badge
+            kind={
+              finding.severity === 'critical'
+                ? 'danger'
+                : finding.severity === 'info'
+                  ? 'neutral'
+                  : 'warn'
+            }
+          >
             {t(severityText[finding.severity])}
           </Badge>{' '}
           {t(kindTitle[finding.kind])}

@@ -191,10 +191,7 @@ export function LoginPage(props: {
             <div class="grow">
               <p class="note-title">{t('reports_requestBannerTitle')}</p>
               <p class="note-body">
-                {t(
-                  'reports_requestBannerBody',
-                  formatDate(login.space.passwordRequest.at * 1000),
-                )}
+                {t('reports_requestBannerBody', formatDate(login.space.passwordRequest.at * 1000))}
               </p>
               <button type="button" class="note-link" onClick={toGenerator}>
                 {t('popup_generateAPassword')}
