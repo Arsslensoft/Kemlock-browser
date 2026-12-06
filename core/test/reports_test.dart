@@ -7,7 +7,9 @@ import 'dart:async';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
+import 'package:kemlock_core/models/identity.dart';
 import 'package:kemlock_core/models/login.dart';
+import 'package:kemlock_core/models/payment_card.dart';
 import 'package:kemlock_core/models/report_settings.dart';
 import 'package:kemlock_core/models/website_rule.dart';
 import 'package:kemlock_extension_core/src/core_service.dart';
@@ -680,6 +682,260 @@ void main() {
         ['orbitcloud'],
       ]);
       expect(known['guessesLog10'] as num, lessThan(plain['guessesLog10']! as num));
+    });
+  });
+
+  group('phase 2', () {
+    // The clock of these tests is 2023-11-14T22:13:20Z
+    Map<String, Object?> card(String id, int month, int year) => {
+      'id': id,
+      'name': 'Card $id',
+      'expMonth': month,
+      'expYear': year,
+      'addedAt': 1,
+    };
+
+    Login login(String id, {String password = 'Correct-Horse-9!x', List<String>? websites, int? changedAt}) => Login(
+      id: id,
+      name: 'Login $id',
+      username: 'sam',
+      password: password,
+      websites: websites,
+      passwordChangedAt: changedAt,
+      addedAt: 1,
+    );
+
+    /// Puts exactly these items in the vault (an item the report names by its id, with the dates the test wants).
+    Future<void> seed({
+      List<Login> logins = const [],
+      List<Map<String, Object?>> cards = const [],
+      List<Map<String, Object?>> identities = const [],
+    }) => core.vault.saveChanged(
+      (lists) => Lists(
+        logins: logins,
+        cards: [for (final json in cards) PaymentCard.fromJson(json)],
+        identities: [for (final json in identities) Identity.fromJson(json)],
+      ),
+    );
+
+    Future<Map<String, Object?>> view() => object(core, 'securityReport');
+
+    /// A second core over a copy of the first one's storage, with a clock the test moves.
+    Future<(CoreService, void Function(DateTime))> clocked() async {
+      var now = DateTime.fromMillisecondsSinceEpoch(1700000000000, isUtc: true);
+      final platform = fakePlatform(MemoryArea(area.values), clientFor: pwnedClient, clock: () => now);
+      final other = await CoreService.start(platform, reportData());
+      await other.call('unlock', [password]);
+      return (other, (DateTime next) => now = next);
+    }
+
+    test('name an old password, a login with nothing to fill, and the cards and documents that are expired or about to be', () async {
+      await seed(
+        logins: [login('o1', websites: ['old.example.net'], changedAt: 1600000000000), login('m1', password: '')],
+        cards: [card('k1', 10, 2023), card('k2', 11, 2023), card('k3', 12, 2026)],
+        identities: [
+          {
+            'id': 'i1',
+            'name': 'Sam',
+            'addedAt': 1,
+            'documents': [
+              {'id': 'd1', 'type': 'passport', 'number': 'X1', 'expiresOn': '2024-03-01'},
+            ],
+          },
+        ],
+      );
+      final report = await view();
+      final all = (report['findings']! as List<Object?>).cast<Map<String, Object?>>();
+      Map<String, Object?> one(String kind) => all.singleWhere((f) => f['kind'] == kind);
+      expect(one('old')['itemIds'], ['o1']);
+      expect((one('old')['detail']! as Map<String, Object?>)['days'], 1157);
+      expect(one('missingFields')['detail'], {'password': true, 'website': true});
+      expect(one('expired')['itemIds'], ['k1']);
+      expect(one('expired')['context'], '2023-10-31');
+      final expiring = all.where((f) => f['kind'] == 'expiring').toList();
+      expect(expiring.map((f) => f['id']), unorderedEquals(['expiring:k2@2023-11-30', 'expiring:i1@2024-03-01']));
+      expect(expiring.firstWhere((f) => f['itemIds'].toString() == '[i1]')['detail'], {'type': 'passport', 'days': 108});
+      // k3 is far off, so it has no finding; the page is given the names of what the dated findings name
+      expect(report['items'], {
+        'k1': {'kind': 'card', 'name': 'Card k1'},
+        'k2': {'kind': 'card', 'name': 'Card k2'},
+        'i1': {'kind': 'identity', 'name': 'Sam'},
+      });
+      expect((report['counts']! as Map<String, Object?>)['expiring'], 2);
+    });
+
+    test('score the vault, or say there is no score yet', () async {
+      expect((await view())['score'], isNull);
+      await addLogin('Quiet', 'X7#qL!z9vB2\$mQ4w', websites: ['quiet.example.net']);
+      expect((await view())['score'], 100);
+      await addLogin('Weak', 'password', websites: ['weak.example.net']);
+      final lower = (await view())['score']! as int;
+      expect(lower, inInclusiveRange(0, 99));
+      // A dismissed finding is not counted against the vault
+      await core.call('dismissFinding', [(await findings(core, 'weak')).single['id']]);
+      expect((await view())['score']! as int, greaterThan(lower));
+    });
+
+    test('are worked out again as the day goes by: a card that was expiring is expired once its month is over', () async {
+      final (other, setNow) = await clocked();
+      await other.vault.saveChanged((lists) => Lists(cards: [PaymentCard.fromJson(card('k2', 11, 2023))]));
+      Future<List<Object?>> kinds() async => [
+        for (final finding in (await object(other, 'securityReport'))['findings']! as List<Object?>)
+          (finding! as Map<String, Object?>)['kind'],
+      ];
+      expect(await kinds(), ['expiring']);
+      setNow(DateTime.utc(2023, 12, 1, 0, 30));
+      expect(await kinds(), ['expired']);
+    });
+
+    test('offer the site of a password finding, built from a public hostname, and nothing for an address that is not one', () async {
+      final public = await addLogin('Public', 'password', websites: ['Weak.Example.COM']);
+      final local = await addLogin('Local', 'password2', websites: ['192.168.1.20']);
+      final single = await addLogin('Single', 'password3', websites: ['intranet']);
+      final quiet = await addLogin('Quiet', 'X7#qL!z9vB2\$mQ4w', websites: ['quiet.example.net']);
+      final links = (await view())['links']! as Map<String, Object?>;
+      expect(links[public], {'change': 'https://weak.example.com/.well-known/change-password', 'site': 'https://weak.example.com/'});
+      expect(links.containsKey(local), isFalse);
+      expect(links.containsKey(single), isFalse);
+      // A login that no password finding names has none
+      expect(links.containsKey(quiet), isFalse);
+    });
+
+    test('write the age at which a password is old into the synced settings, and 0 turns the finding off', () async {
+      await seed(logins: [login('o1', websites: ['old.example.net'], changedAt: 1600000000000)]);
+      expect(await findings(core, 'old'), hasLength(1));
+      final off = await object(core, 'saveReportSettings', [
+        <String, Object?>{'oldPasswordDays': 0},
+      ]);
+      expect(off['oldPasswordDays'], 0);
+      final stored = core.vault.lists.settings.single.oldPasswordDays;
+      expect((stored.value, stored.changedAt), (0, 1700000000000));
+      expect(await findings(core, 'old'), isEmpty);
+      await core.call('saveReportSettings', [
+        <String, Object?>{'oldPasswordDays': 3000},
+      ]);
+      expect(await findings(core, 'old'), isEmpty);
+      await core.call('saveReportSettings', [
+        <String, Object?>{'oldPasswordDays': 90},
+      ]);
+      expect(await findings(core, 'old'), hasLength(1));
+    });
+
+    group('a dismissal of a card, an identity or a key', () {
+      test('goes in the item, is not read again for a renewed date, and is undone by restoring it', () async {
+        await seed(cards: [card('k2', 11, 2023)]);
+        const id = 'expiring:k2@2023-11-30';
+        expect((await findings(core, 'expiring')).single['id'], id);
+        await core.call('dismissFinding', [id]);
+        expect(await findings(core, 'expiring'), isEmpty);
+        expect(core.vault.lists.cards.single.extra['healthIgnore'], {
+          'expiring': containsPair('context', '2023-11-30'),
+        });
+        // Renewed to another month, the card alerts again
+        await core.vault.saveChanged((lists) => Lists(cards: [lists.cards.single.copyWith(expMonth: 12)]));
+        expect((await findings(core, 'expiring')).single['id'], 'expiring:k2@2023-12-31');
+        await core.vault.saveChanged((lists) => Lists(cards: [lists.cards.single.copyWith(expMonth: 11)]));
+        expect(await findings(core, 'expiring'), isEmpty);
+        await core.call('restoreFinding', [id]);
+        expect((await findings(core, 'expiring')).single['id'], id);
+        expect(core.vault.lists.cards.single.extra, isNot(contains('healthIgnore')));
+        // Nothing left to restore is not a failure
+        await core.call('restoreFinding', [id]);
+      });
+
+      test('of an item that cannot be edited stays on this device, and is never synced', () async {
+        await seed(cards: [card('k1', 10, 2023)]);
+        void readOnly(String? space, String id) {
+          if (id == 'k1') throw const CoreFailure('space_notChecked');
+        }
+
+        core.vault.editGuard = readOnly;
+        final before = core.vault.lists.cards.single.toJson();
+        const id = 'expired:k1@2023-10-31';
+        await core.call('dismissFinding', [id]);
+        expect(await findings(core, 'expired'), isEmpty);
+        expect(core.vault.lists.cards.single.toJson(), before);
+        await core.call('lock');
+        await core.call('unlock', [password]);
+        core.vault.editGuard = readOnly;
+        expect(await findings(core, 'expired'), isEmpty);
+        await core.call('restoreFinding', [id]);
+        expect((await findings(core, 'expired')).single['id'], id);
+      });
+
+      test('of what is expiring leaves the finding that follows when it has expired', () async {
+        final (other, setNow) = await clocked();
+        await other.vault.saveChanged((lists) => Lists(cards: [PaymentCard.fromJson(card('k2', 11, 2023))]));
+        await other.call('dismissFinding', ['expiring:k2@2023-11-30']);
+        setNow(DateTime.utc(2023, 12, 1, 0, 30));
+        final found = ((await object(other, 'securityReport'))['findings']! as List<Object?>).cast<Map<String, Object?>>();
+        expect([for (final finding in found) finding['id']], ['expired:k2@2023-11-30']);
+      });
+    });
+
+    test('a key\'s expiry day makes its finding, and the key takes the dismissal', () async {
+      final made = await object(core, 'generateKey', [
+        {'kind': 'ssh', 'algorithm': 'ed25519', 'name': 'deploy'},
+      ]);
+      await core.call('saveKey', [
+        {'id': made['id'], 'expiresOn': '2023-12-01'},
+      ]);
+      final found = (await findings(core, 'expiring')).single;
+      expect(found['itemIds'], [made['id']]);
+      expect(found['detail'], {'type': 'sshKey', 'days': 17});
+      expect(((await view())['items']! as Map<String, Object?>)[made['id']], {'kind': 'key', 'name': 'deploy'});
+      await core.call('dismissFinding', [found['id']]);
+      expect(await findings(core, 'expiring'), isEmpty);
+      expect(core.vault.lists.keys.single.extra, contains('healthIgnore'));
+    });
+
+    group('a list refresh that hits logins', () {
+      // The webhost breach is of 2015, and these logins were added before it
+      Login hit(String id) => login(id, password: 'Correct-Horse-$id!x', websites: ['000webhost.com']);
+
+      Future<int> hits() async => (await view())['newHits']! as int;
+
+      Future<void> refreshOn() async {
+        await core.call('saveReportSettings', [
+          <String, Object?>{'listRefresh': true},
+        ]);
+      }
+
+      test('is told once the first report has been kept, and only as a count', () async {
+        await refreshOn();
+        await seed(logins: [hit('c1')]);
+        // The first report only keeps what it found
+        expect(await hits(), 0);
+        expect(await hits(), 0);
+        await seed(logins: [hit('c1'), hit('c2')]);
+        expect(await hits(), 1);
+        expect(await hits(), 0);
+      });
+
+      test('is not told while the refresh is off, nor again for a dismissal that is undone', () async {
+        await seed(logins: [hit('c1')]);
+        expect(await hits(), 0);
+        await seed(logins: [hit('c1'), hit('c2')]);
+        // The refresh is off: what is new is kept without a word
+        expect(await hits(), 0);
+        await refreshOn();
+        final id = (await findings(core, 'compromisedSite')).first['id'];
+        await core.call('dismissFinding', [id]);
+        expect(await hits(), 0);
+        await core.call('restoreFinding', [id]);
+        expect(await hits(), 0);
+      });
+
+      test('keeps the ids across a lock, so the worker stopping does not make them new or lose a hit', () async {
+        await refreshOn();
+        await seed(logins: [hit('c1')]);
+        expect(await hits(), 0);
+        await core.call('lock');
+        await core.call('unlock', [password]);
+        expect(await hits(), 0);
+        await seed(logins: [hit('c1'), hit('c2')]);
+        expect(await hits(), 1);
+      });
     });
   });
 }
