@@ -441,7 +441,7 @@ export function KeyPage(props: {
               <TextField
                 label={t('items_fieldExpiresOn')}
                 value={expiresOn}
-                placeholder="yyyy-mm-dd"
+                placeholder={t('keys_fieldExpiresPlaceholder')}
                 invalid={expiryBad}
                 hint={expiryBad ? t('items_dateFormat') : t('keys_fieldExpiresHint')}
                 onInput={setExpiresOn}

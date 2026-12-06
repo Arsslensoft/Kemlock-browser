@@ -349,6 +349,7 @@ describe('a key', () => {
     const root = await open()
     await click(button(root, 'Open laptop'))
     expect(input(root, 'Expires on')?.value).toBe('')
+    expect(input(root, 'Expires on')?.placeholder).toBe(say('keys_fieldExpiresPlaceholder'))
     // A date that does not exist is not sent
     await change(input(root, 'Expires on'), '2027-02-30')
     expect(button(root, 'Save')?.disabled).toBe(true)
