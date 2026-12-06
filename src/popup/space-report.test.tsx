@@ -193,7 +193,7 @@ describe('the space reports in the security hub', () => {
     await openReport(root)
     expect(background.of('spaceReport')[0]!.args).toEqual({ spaceId: 'space-1' })
     expect(text(root)).toContain(message('en', 'reports_spaceHeading', ['Team']))
-    expect(root.querySelector('.score-ring')?.getAttribute('aria-label')).toBe(
+    expect(root.querySelector('.space-report .score-ring')?.getAttribute('aria-label')).toBe(
       message('en', 'reports_scoreAria', ['62']),
     )
   })
