@@ -12,6 +12,10 @@ const kinds = [
   'decideLeakCheck',
   'checkNow',
   'passwordStrength',
+  'spaceReportSpaces',
+  'spaceReport',
+  'setCriticalSite',
+  'requestPasswordChange',
 ]
 
 describe('the security report requests', () => {
@@ -50,8 +54,27 @@ describe('the security report requests', () => {
       kind: 'passwordStrength',
       password: '',
     })
-    for (const kind of ['securityReport', 'reportSettings', 'checkNow'])
+    for (const kind of ['securityReport', 'reportSettings', 'checkNow', 'spaceReportSpaces'])
       expect(parsePageMessage({ kind })).toEqual({ kind })
+  })
+
+  it('keep the known fields of a space report’s requests, and drop what a sender adds', () => {
+    expect(parsePageMessage({ kind: 'spaceReport', spaceId: 's1', host: 'x' })).toEqual({
+      kind: 'spaceReport',
+      spaceId: 's1',
+    })
+    expect(
+      parsePageMessage({
+        kind: 'setCriticalSite',
+        spaceId: 's1',
+        domain: 'bank.com',
+        critical: false,
+        extra: 1,
+      }),
+    ).toEqual({ kind: 'setCriticalSite', spaceId: 's1', domain: 'bank.com', critical: false })
+    expect(
+      parsePageMessage({ kind: 'requestPasswordChange', spaceId: 's1', loginId: 'l1', x: 1 }),
+    ).toEqual({ kind: 'requestPasswordChange', spaceId: 's1', loginId: 'l1' })
   })
 
   it('refuse what is missing, of the wrong kind, or too long', () => {
@@ -69,6 +92,17 @@ describe('the security report requests', () => {
       { kind: 'saveReportSettings', settings: { oldPasswordDays: 40_000 } },
       { kind: 'decideLeakCheck' },
       { kind: 'passwordStrength' },
+      { kind: 'spaceReport' },
+      { kind: 'spaceReport', spaceId: '' },
+      { kind: 'spaceReport', spaceId: 7 },
+      { kind: 'spaceReport', spaceId: 'x'.repeat(129) },
+      { kind: 'setCriticalSite', spaceId: 's1', domain: 'bank.com' },
+      { kind: 'setCriticalSite', spaceId: 's1', domain: '', critical: true },
+      { kind: 'setCriticalSite', spaceId: 's1', domain: 'x'.repeat(254), critical: true },
+      { kind: 'setCriticalSite', spaceId: 's1', domain: 'bank.com', critical: 'yes' },
+      { kind: 'requestPasswordChange', spaceId: 's1' },
+      { kind: 'requestPasswordChange', loginId: 'l1' },
+      { kind: 'requestPasswordChange', spaceId: 's1', loginId: '' },
       { kind: 'passwordStrength', password: 'x'.repeat(1_001) },
       {
         kind: 'passwordStrength',
