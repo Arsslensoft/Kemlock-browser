@@ -72,6 +72,8 @@ export interface KeyView {
   /** The line under the name: `ada@example.org · Ed25519`, or the algorithm. */
   line: string
   note?: string
+  /** The last UTC day a key that isn't PGP is valid, `yyyy-mm-dd` (a PGP key's expiry is in the key: `expires`). The security reports read it. */
+  expiresOn?: string
   tags: string[]
   pinned: boolean
   addedAt: number
@@ -343,7 +345,14 @@ export interface KeysCoreApi {
     purpose: 'show' | 'copy' | 'file'
     passphrase?: string
   }): Promise<KeyExport>
-  saveKey(args: { id: string; name?: string; note?: string; tags?: string[] }): Promise<KeyView>
+  saveKey(args: {
+    id: string
+    name?: string
+    note?: string
+    tags?: string[]
+    /** `yyyy-mm-dd`, or empty to take the expiry away; not for a PGP key. */
+    expiresOn?: string
+  }): Promise<KeyView>
   deleteKey(id: string): Promise<void>
   generateKey(args: GenerateKeyInput): Promise<KeyView>
   previewKey(args: ReadKeyInput): Promise<KeyPreview>
@@ -382,7 +391,14 @@ export interface KeysPageApi {
   exportKey(args: { id: string; purpose: 'show' | 'file'; passphrase?: string }): Promise<KeyExport>
   /** Copies the private half through the background's clipboard, which clears itself. */
   copyKey(args: { id: string }): Promise<void>
-  saveKey(args: { id: string; name?: string; note?: string; tags?: string[] }): Promise<KeyView>
+  saveKey(args: {
+    id: string
+    name?: string
+    note?: string
+    tags?: string[]
+    /** `yyyy-mm-dd`, or empty to take the expiry away; not for a PGP key. */
+    expiresOn?: string
+  }): Promise<KeyView>
   deleteKey(args: { id: string }): Promise<void>
   generateKey(args: { input: GenerateKeyInput }): Promise<KeyView>
   previewKey(args: ReadKeyInput): Promise<KeyPreview>

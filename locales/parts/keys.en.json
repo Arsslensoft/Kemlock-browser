@@ -321,5 +321,6 @@
   "keys_error_sshGitUnsigned": "This commit or tag is not signed.",
   "keys_error_sshGitPgp": "This commit is signed with PGP, not SSH. Check it with the PGP tools.",
   "keys_error_sshNotGit": "This is not a git commit or tag. Paste what git cat-file prints.",
-  "keys_error_sshBadSigner": "That is not a public key line."
+  "keys_error_sshBadSigner": "That is not a public key line.",
+  "keys_fieldExpiresHint": "The last day the key is valid. The Security page warns before it. Leave it empty for none."
 }

@@ -17,7 +17,7 @@ import {
   type ReportsCoreApi,
   type SecurityReport,
 } from '../../shared/reports-api'
-import { storedKeysOf } from './fake-keys'
+import { endOfDay, storedKeysOf } from './fake-keys'
 import {
   breachedPasswords,
   hostOf,
@@ -91,18 +91,6 @@ const dayMs = 86_400_000
 const leads: Record<string, number> = { card: 61, identity: 183, passport: 274, pgpKey: 60, sshKey: 60 }
 /** What a finding of each severity weighs in the score. */
 const weights: Record<FindingSeverity, number> = { critical: 8, high: 4, medium: 2, info: 0 }
-
-/** The last millisecond of the UTC day `yyyy-mm-dd` names, or undefined for text that is not a real day. */
-export function endOfDay(text: string | undefined): number | undefined {
-  const found = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text ?? '')
-  if (found === null) return undefined
-  const [year, month, day] = [Number(found[1]), Number(found[2]), Number(found[3])]
-  const start = Date.UTC(year, month - 1, day)
-  const check = new Date(start)
-  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day)
-    return undefined
-  return start + dayMs - 1
-}
 
 const utcDate = (ms: number): string => new Date(ms).toISOString().slice(0, 10)
 
