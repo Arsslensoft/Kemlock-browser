@@ -30,10 +30,6 @@
   "setup_strength_strong": "Fort",
   "setup_strength_verystrong": "Très fort",
   "setup_check_length": "12 caractères ou plus",
-  "setup_check_uppercase": "Majuscule",
-  "setup_check_lowercase": "Minuscule",
-  "setup_check_number": "Chiffre",
-  "setup_check_special": "Symbole",
   "setup_check_met": "(rempli)",
   "setup_check_unmet": "(non rempli)",
 

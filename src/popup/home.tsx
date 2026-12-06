@@ -22,6 +22,7 @@ import { fileMatches } from './items-data'
 import { findItems, ItemPanels } from './items-rows'
 import { useLiveCodes, secondsLeft, warnSeconds } from './live'
 import { LoginRow } from './logins'
+import { LeakBanner } from './report-settings'
 import { byOrder as passkeysByOrder, passkeyMatches } from './passkey-format'
 import { PasskeysEmpty, PasskeysList } from './passkeys'
 import type { Route } from './route'
@@ -60,12 +61,14 @@ export const homeStart: HomeUi = { query: '', list: 'codes', tag: null }
 const byOrder = <T extends { id: string; order: number; pinned?: boolean }>(items: T[]): T[] =>
   byPinnedThenOrder(items)
 
-function healthLine(logins: LoginView[], breachedOn: boolean): string {
-  const counts = healthCounts(logins, breachedOn)
+function healthLine(logins: LoginView[]): string {
+  const counts = healthCounts(logins)
   const parts = [
     counts.breached > 0 ? t('popup_countBreached', counts.breached) : '',
+    counts.compromised > 0 ? t('reports_countCompromised', counts.compromised) : '',
     counts.reused > 0 ? t('popup_countReused', counts.reused) : '',
     counts.weak > 0 ? t('popup_countWeak', counts.weak) : '',
+    counts.unsecured > 0 ? t('reports_countUnsecured', counts.unsecured) : '',
     counts.withoutItsCode > 0 ? t('popup_countWithoutCode', counts.withoutItsCode) : '',
   ].filter((part) => part !== '')
   return parts.length > 0 ? parts.join(' · ') : t('popup_healthNoWarnings')
@@ -183,7 +186,6 @@ export function Home(props: {
     ...(showCodes ? computable(codes).map((code) => code.id) : []),
   ]
   const live = useLiveCodes(tickIds)
-  const breachedOn = vault.settings.breachedPasswords
   const open = (id: string) => props.onRoute({ name: 'login', id })
 
   // The small timer by the tabs follows the first code on show that counts down.
@@ -454,6 +456,9 @@ export function Home(props: {
             {searching && logins.length > 0 && (
               <h2 class="label-caps list-title">{t('popup_logins')}</h2>
             )}
+            {!searching && (
+              <LeakBanner settings={vault.reports} onChanged={() => void vault.reload()} />
+            )}
             {!searching && vault.logins.length > 0 && (
               <button
                 type="button"
@@ -465,7 +470,7 @@ export function Home(props: {
                 </span>
                 <span class="grow lines">
                   <span class="name">{t('popup_healthTitle')}</span>
-                  <span class="label warn-text">{healthLine(vault.logins, breachedOn)}</span>
+                  <span class="label warn-text">{healthLine(vault.logins)}</span>
                 </span>
                 <Icon name="chevron" size={16} weight={2} />
               </button>
@@ -476,7 +481,7 @@ export function Home(props: {
             {logins.length > 0 ? (
               <ul class="list">
                 {logins.map((login) => (
-                  <LoginRow key={login.id} login={login} breachedOn={breachedOn} onOpen={open} />
+                  <LoginRow key={login.id} login={login} onOpen={open} />
                 ))}
               </ul>
             ) : (

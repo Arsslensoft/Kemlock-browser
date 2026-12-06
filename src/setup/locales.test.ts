@@ -18,7 +18,7 @@ const sources = readdirSync(here)
 // Names built in code, like `setup_method_${method}`
 const dynamic = [
   ...['veryweak', 'weak', 'fair', 'strong', 'verystrong'].map((l) => `setup_strength_${l}`),
-  ...['length', 'uppercase', 'lowercase', 'number', 'special'].map((c) => `setup_check_${c}`),
+  'setup_check_length',
   ...['kemlock', 'webdav'].flatMap((p) => [
     `setup_place_${p}_body`,
     `setup_form_title_${p}`,

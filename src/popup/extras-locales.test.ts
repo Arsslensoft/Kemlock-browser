@@ -105,10 +105,10 @@ describe('the strings of custom fields, links and match rules', () => {
 })
 
 describe('MFA codes', () => {
-  // What a code is called besides an MFA code: a QR code, a backup code, a card's security code, a postal code
-  const named = /(QR codes?|[Bb]ackup codes?|[Ss]ecurity codes?|[Pp]ostal codes?|MFA codes?)/g
+  // What a code is called besides an MFA code: a QR code, a recovery code, a card's security code, a postal code
+  const named = /(QR codes?|[Rr]ecovery codes?|[Ss]ecurity codes?|[Pp]ostal codes?|MFA codes?)/g
   const frenchNamed =
-    /(QR codes?|codes? de secours|codes? de sécurité|codes? postal|codes? PIN|codes? MFA|code QR)/gi
+    /(QR codes?|codes? de récupération|codes? de sécurité|codes? postal|codes? PIN|codes? MFA|code QR)/gi
 
   it('are never called a plain code in English', () => {
     const plain = Object.entries({ ...popupEn, ...itemsEn, ...extrasEn })

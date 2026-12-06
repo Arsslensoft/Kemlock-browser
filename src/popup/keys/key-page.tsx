@@ -1,5 +1,5 @@
-// A key's page: what it is, its public half to copy or save, its private half behind a warning, its name, note and tags,
-// and Delete.
+// A key's page: what it is, its public half to copy or save, its private half behind a warning, its name, note, tags and (for a key
+// that is not PGP) the day it expires, and Delete.
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { KeyView } from '../../shared/keys-api'
@@ -18,6 +18,7 @@ import {
   useToast,
 } from '../../shared/ui/components'
 import { formatDate, t } from '../../shared/ui/i18n'
+import { dateOk } from '../items-data'
 import { ask } from '../send'
 import type { KeysData } from './data'
 import { keysError } from './data'
@@ -176,6 +177,7 @@ export function KeyPage(props: {
   const [name, setName] = useState(item?.name ?? '')
   const [note, setNote] = useState(item?.note ?? '')
   const [tags, setTags] = useState(item?.tags.join(', ') ?? '')
+  const [expiresOn, setExpiresOn] = useState(item?.expiresOn ?? '')
 
   // A key on show hides again after a minute, and when the page goes
   useEffect(() => {
@@ -232,10 +234,15 @@ export function KeyPage(props: {
     }
   }
 
+  // A PGP key's expiry is in the key itself; any other key may carry the last day it is valid, for the security report
+  const hasExpiryField = item.kind !== 'pgp'
+  const expiryChanged = hasExpiryField && expiresOn.trim() !== (item.expiresOn ?? '')
+  const expiryBad = hasExpiryField && !dateOk(expiresOn)
   const changed =
     name.trim() !== item.name ||
     note.trim() !== (item.note ?? '') ||
-    parseTags(tags).join(',') !== item.tags.join(',')
+    parseTags(tags).join(',') !== item.tags.join(',') ||
+    expiryChanged
   const hasPrivate = !item.onCard
   const first = publicHalf.value
   const standing = item.standing !== undefined && item.standing !== 'ok' ? item.standing : null
@@ -408,7 +415,7 @@ export function KeyPage(props: {
             class="stack-12 keys-form"
             onSubmit={(event) => {
               event.preventDefault()
-              if (!changed) return
+              if (!changed || expiryBad) return
               void run(
                 () =>
                   ask('saveKey', {
@@ -416,6 +423,7 @@ export function KeyPage(props: {
                     name: name.trim() === '' ? item.name : name.trim(),
                     note: note.trim(),
                     tags: parseTags(tags),
+                    ...(expiryChanged ? { expiresOn: expiresOn.trim() } : {}),
                   }),
                 t('keys_saveDone'),
               )
@@ -429,8 +437,18 @@ export function KeyPage(props: {
               onInput={setTags}
             />
             <TextField label={t('keys_fieldNote')} value={note} multiline onInput={setNote} />
+            {hasExpiryField && (
+              <TextField
+                label={t('items_fieldExpiresOn')}
+                value={expiresOn}
+                placeholder={t('keys_fieldExpiresPlaceholder')}
+                invalid={expiryBad}
+                hint={expiryBad ? t('items_dateFormat') : t('keys_fieldExpiresHint')}
+                onInput={setExpiresOn}
+              />
+            )}
             <div class="actions">
-              <Button kind="primary" type="submit" busy={busy} disabled={!changed}>
+              <Button kind="primary" type="submit" busy={busy} disabled={!changed || expiryBad}>
                 {t('popup_save')}
               </Button>
             </div>

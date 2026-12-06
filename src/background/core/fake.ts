@@ -22,7 +22,6 @@ import type {
   FileView,
   GeneratedPassword,
   GeneratorOptions,
-  HealthReport,
   IdentityFull,
   IdentityInput,
   IdentityView,
@@ -71,6 +70,14 @@ import type {
 import { forgetPasskeys, passkeysOf } from './fake-passkey'
 import { KeysFake } from './fake-keys'
 import type { ToolsCoreApi } from '../../shared/tools-api'
+import type { ReportsCoreApi } from '../../shared/reports-api'
+import { fakeReportsMethods, healthOf, type ReportsDisk } from './fake-reports'
+import {
+  clearRequestOnEdit,
+  clearRequestsByDate,
+  fakeSpaceReportMethods,
+  spaceNoteOf,
+} from './fake-space-reports'
 import { fakeToolsMethods } from './fake-tools'
 import type {
   CreatedPasskey,
@@ -176,7 +183,7 @@ const sharedSuffixes = ['github.io', 'herokuapp.com', 'blogspot.com', 'pages.dev
 /** Tenant hosts: the registrable domain says nothing, so they match only exactly. */
 const tenants = new Set(['okta.com', 'slack.com'])
 
-const hostOf = (address: string): string | null => {
+export const hostOf = (address: string): string | null => {
   try {
     const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(address) ? address : `https://${address}`)
     return url.protocol === 'https:' || url.protocol === 'http:' ? url.hostname.toLowerCase() : null
@@ -327,6 +334,9 @@ export interface StoredLogin {
   pinned?: boolean
   /** The rule of each website that has one other than the default (item format). */
   websiteRules?: WebsiteRuleView[]
+  /** The shared space the login is in, and its collection there (fake-space-reports.ts). */
+  space?: string
+  collection?: string
 }
 
 export interface StoredCode {
@@ -388,12 +398,12 @@ export interface FakeDisk {
   nextId: number
   /** What the vault tools keep (src/background/core/fake-tools.ts). */
   tools?: {
-    refreshOn?: boolean
     dismissed?: string[]
     merges?: { id: string; at: number; label: string; kept: unknown; removed: unknown[] }[]
     matching?: boolean
-    listCheckedAt?: number
   }
+  /** The security reports' settings and dismissals (fake-reports.ts). */
+  reports?: ReportsDisk
   /** Notes, cards and identities (fake-items.ts). */
   items: ItemsDisk
 }
@@ -403,7 +413,6 @@ export const defaultSettings: Settings = {
   lockOnSleep: true,
   codeAfterPassword: true,
   buttonsOnPages: true,
-  breachedPasswords: false,
   offerToSave: true,
   clipboardSeconds: 30,
 }
@@ -828,23 +837,11 @@ export class FakeCore implements CoreApi {
   }
 
   private health1(login: StoredLogin): LoginHealth {
-    const all = this.disk.logins
-    return {
-      reused:
-        login.password !== '' &&
-        all.some((o) => o.id !== login.id && o.password === login.password),
-      weak: login.password !== '' && strengthOf(login.password) < 2,
-      withoutItsCode:
-        login.codeId === undefined &&
-        login.websites.some((w) => twoStepSites.has(registrableOf(w))),
-      ...(this.disk.settings.breachedPasswords
-        ? { breached: breachedPasswords.has(login.password) }
-        : {}),
-      ignored: login.ignored,
-    }
+    return healthOf(this.disk, login, this.now())
   }
 
   private loginView(login: StoredLogin, failures: string[] = []): LoginView {
+    const space = spaceNoteOf(this.disk, login)
     return {
       id: login.id,
       name: login.name,
@@ -868,6 +865,7 @@ export class FakeCore implements CoreApi {
       previousPasswords: login.previous.length,
       ...(login.codeId === undefined ? {} : { codeId: login.codeId }),
       health: this.health1(login),
+      ...(space === undefined ? {} : { space }),
     }
   }
 
@@ -938,6 +936,8 @@ export class FakeCore implements CoreApi {
     if (login.password !== input.password) {
       if (login.password !== '') login.previous.unshift(login.password)
       login.passwordChangedAt = this.now()
+      // A new password takes back the request to change it
+      clearRequestOnEdit(disk, login)
     }
     Object.assign(login, {
       name: input.name,
@@ -958,10 +958,6 @@ export class FakeCore implements CoreApi {
     this.extras.forget({ kind: 'login', id })
     disk.logins = disk.logins.filter((l) => l !== login)
     for (const code of disk.codes) if (code.loginId === id) code.loginId = undefined
-  }
-
-  async ignoreHealth(id: string, ignored: boolean): Promise<void> {
-    this.findLogin(id).ignored = ignored
   }
 
   /** A service's backup codes as a view shows them (the tools' calls answer with it too). */
@@ -1268,18 +1264,6 @@ export class FakeCore implements CoreApi {
     return out.slice(0, length).join('')
   }
 
-  async health(): Promise<HealthReport> {
-    const logins = this.need().logins
-    const flagged = (flag: (health: LoginHealth) => boolean | undefined) =>
-      logins.filter((l) => !l.ignored && flag(this.health1(l))).map((l) => l.id)
-    return {
-      reused: flagged((h) => h.reused),
-      weak: flagged((h) => h.weak),
-      withoutItsCode: flagged((h) => h.withoutItsCode),
-      breached: flagged((h) => h.breached),
-    }
-  }
-
   /* Sync ------------------------------------------------------------------------------------ */
 
   async syncStatus(): Promise<SyncStatus | null> {
@@ -1384,6 +1368,8 @@ export class FakeCore implements CoreApi {
         ...rest
       } = disk.sync
       disk.sync = { ...rest, running: false, lastSync: this.now() }
+      // The requests the server holds are read after a sync, and a missed `DELETE` is made up by date
+      clearRequestsByDate(disk)
     }
     return structuredClone(disk.sync)
   }
@@ -1776,15 +1762,11 @@ export class FakeCore implements CoreApi {
 }
 
 // Added by tools: the vault tools' methods (src/background/core/fake-tools.ts) join the class
-// eslint-disable-next-line @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unsafe-declaration-merging
-export interface FakeCore extends ToolsCoreApi {}
-Object.assign(FakeCore.prototype, fakeToolsMethods)
+// eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
+export interface FakeCore extends ToolsCoreApi, ReportsCoreApi {}
+Object.assign(FakeCore.prototype, fakeToolsMethods, fakeReportsMethods, fakeSpaceReportMethods)
 
-const twoStepSites = new Set(['github.com', 'orbit-cloud.com'])
-const breachedPasswords = new Set(['password', '123456', 'qwerty'])
-const registrableOf = (website: string) => {
-  const host = hostOf(website)
-  return host === null ? website : registrable(host)
-}
+export const twoStepSites = new Set(['github.com', 'orbit-cloud.com'])
+export const breachedPasswords = new Set(['password', '123456', 'qwerty'])
 const bytesEqual = (a: Uint8Array, b: Uint8Array) =>
   a.length === b.length && a.every((byte, i) => byte === b[i])

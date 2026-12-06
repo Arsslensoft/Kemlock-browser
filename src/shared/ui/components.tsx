@@ -502,23 +502,36 @@ export function Tabs(props: {
 
 /* A short line at the foot of the page, read out by screen readers. */
 
-/** Says a title, and under it a smaller line when there is one. */
-type Say = (title: string, sub?: string) => void
+/** An action the toast offers, such as Undo: it stays a little longer, so there is time to take it. */
+export interface ToastAction {
+  label: string
+  run: () => void
+}
+
+/** Says a title, and under it a smaller line when there is one, and a button when there is an [action]. */
+type Say = (title: string, sub?: string, action?: ToastAction) => void
 const ToastContext = createContext<Say>(() => undefined)
 
 export function ToastProvider(props: { children?: ComponentChildren }) {
-  const [toast, setToast] = useState<{ title: string; sub?: string } | undefined>()
+  const [toast, setToast] = useState<
+    { title: string; sub?: string; action?: ToastAction } | undefined
+  >()
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const say = useCallback<Say>((title, sub) => {
-    setToast({ title, sub })
+  const say = useCallback<Say>((title, sub, action) => {
+    setToast({ title, sub, action })
     clearTimeout(timer.current)
-    timer.current = setTimeout(() => setToast(undefined), 3500)
+    timer.current = setTimeout(() => setToast(undefined), action === undefined ? 3500 : 8000)
   }, [])
   useEffect(() => () => clearTimeout(timer.current), [])
+  const act = toast?.action
   return (
     <ToastContext.Provider value={say}>
       {props.children}
-      <div class={toast ? 'toast on' : 'toast'} role="status" aria-live="polite">
+      <div
+        class={toast ? (act ? 'toast on acts' : 'toast on') : 'toast'}
+        role="status"
+        aria-live="polite"
+      >
         <span class="tick" aria-hidden="true">
           <Icon name="check" size={14} weight={2.6} />
         </span>
@@ -526,6 +539,19 @@ export function ToastProvider(props: { children?: ComponentChildren }) {
           <span class="title">{toast?.title ?? ''}</span>
           {toast?.sub ? <span class="sub">{toast.sub}</span> : null}
         </span>
+        {act !== undefined && (
+          <button
+            type="button"
+            class="act"
+            onClick={() => {
+              clearTimeout(timer.current)
+              setToast(undefined)
+              act.run()
+            }}
+          >
+            {act.label}
+          </button>
+        )}
       </div>
     </ToastContext.Provider>
   )

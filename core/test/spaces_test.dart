@@ -268,12 +268,18 @@ void main() {
           {'name': login == id ? 'orbit' : 'docs', 'username': 'sam', 'password': 'shared-p4ss-Word-9', 'websites': <String>[]},
         ]);
       }
-      expect((await object(core, 'health'))['reused'], unorderedEquals([id, other]));
+      Future<List<Object?>> reusedGroups() async => [
+        for (final finding in (await object(core, 'securityReport'))['findings']! as List<Object?>)
+          if ((finding! as Map<String, Object?>)['kind'] == 'reused') (finding as Map<String, Object?>)['itemIds'],
+      ];
+      expect(await reusedGroups(), [
+        unorderedEquals([id, other]),
+      ]);
       await core.vault.saveChanged(
         (lists) => Lists(logins: [for (final login in lists.logins) login.id == id ? login.inSpace(serverSpace) : login]),
       );
       // The one it hides no longer says that another login shares its password
-      expect((await object(core, 'health'))['reused'], isEmpty);
+      expect(await reusedGroups(), isEmpty);
     });
 
     test('takes no unlinking of a code from a login it holds', () async {

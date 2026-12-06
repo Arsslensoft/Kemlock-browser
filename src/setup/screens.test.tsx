@@ -28,8 +28,23 @@ let createTab: ReturnType<typeof vi.fn>
 
 const existing = { exists: true, unlocked: true, wrongPasswords: 0 }
 
+/** The estimator's answer, by length alone: enough for the screens to tell a weak password from a strong one. */
+const scoreOf = (password: string): number =>
+  password === ''
+    ? 0
+    : password.length < 6
+      ? 1
+      : password.length < 10
+        ? 2
+        : password.length < 12
+          ? 3
+          : 4
+
 beforeEach(() => {
-  handlers = { popup: () => ({ state: existing }) }
+  handlers = {
+    popup: () => ({ state: existing }),
+    passwordStrength: (args) => ({ score: scoreOf(String(args.password)), guessesLog10: 3 }),
+  }
   vi.mocked(ask).mockReset()
   vi.mocked(ask).mockImplementation(((kind: string, args?: Record<string, unknown>) => {
     const handler = handlers[kind]
@@ -115,6 +130,8 @@ const type = async (label: string, value: string) => {
     input.value = value
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
+  // The score of what was typed comes from the core, through the background
+  await settle()
 }
 
 const click = async (label: string) => {

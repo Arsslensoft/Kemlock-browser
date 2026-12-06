@@ -11,8 +11,10 @@ import { SpaceBadge } from './spaces'
 
 const tagText: Record<HealthTag, string> = {
   breached: 'popup_tagBreached',
+  compromised: 'popup_tagCompromised',
   reused: 'popup_tagReused',
   weak: 'popup_tagWeak',
+  unsecured: 'popup_tagUnsecured',
   withoutItsCode: 'popup_tagWithoutCode',
 }
 
@@ -20,17 +22,13 @@ const tagText: Record<HealthTag, string> = {
  * A login's row. A tap copies its password; its arrow opens its page. The password never reaches
  * this list: the background copies it.
  */
-export function LoginRow(props: {
-  login: LoginView
-  breachedOn: boolean
-  onOpen: (id: string) => void
-}) {
+export function LoginRow(props: { login: LoginView; onOpen: (id: string) => void }) {
   const { login } = props
   const copy = useCopy()
   const [copied, flash] = useFlash()
   const site = login.websites[0] === undefined ? '' : hostOf(login.websites[0])
   const detail = [login.username, site].filter((part) => part !== '').join(' · ')
-  const tags = healthTags(login, props.breachedOn)
+  const tags = healthTags(login)
   const first = tags[0]
   return (
     <li class={copied ? 'item copied' : 'item'}>

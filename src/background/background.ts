@@ -61,6 +61,7 @@ import { SyncScheduler } from './sync'
 import { keepMs, TabStore, type PendingLogin } from './tabs'
 import { Toolbar } from './toolbar'
 import { toolsHandlers } from './tools'
+import { reportsHandlers } from './reports'
 import { transferHandlers } from './transfer'
 import { VaultSession } from './vault'
 
@@ -458,12 +459,6 @@ export class Background {
         await core.deleteLogin(id)
         await this.changed()
       },
-      ignoreHealth: async ({ id, ignored }, sender) => {
-        this.check(sender, pages)
-        await this.needOpen()
-        await core.ignoreHealth(id, ignored)
-        await this.changed()
-      },
       showPassword: async ({ id }, sender) => {
         this.check(sender, pages)
         await this.needOpen()
@@ -475,11 +470,6 @@ export class Background {
         this.check(sender, pages)
         await this.needOpen()
         return core.backupCodes()
-      },
-      health: async (_message, sender) => {
-        this.check(sender, pages)
-        await this.needOpen()
-        return core.health()
       },
       generate: async ({ options, token }, sender) => {
         this.check(sender, pagesAndMenu)
@@ -802,6 +792,14 @@ export class Background {
       }),
       // Added by tools: docs/plans/add-vault-tools.md
       ...toolsHandlers({
+        d: this.d,
+        check: (sender, allowed) => this.check(sender, allowed),
+        needOpen: () => this.needOpen(),
+        touch: () => this.touch(),
+        changed: () => this.changed(),
+      }),
+      // The security reports (src/background/reports.ts)
+      ...reportsHandlers({
         d: this.d,
         check: (sender, allowed) => this.check(sender, allowed),
         needOpen: () => this.needOpen(),

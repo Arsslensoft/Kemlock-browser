@@ -18,7 +18,8 @@ import {
   login,
   message,
   mount,
-  settings,
+  reportSettings,
+  securityReport,
   settle,
   text,
   unlockedHandlers,
@@ -640,8 +641,14 @@ describe('breaches', () => {
     ],
   }
   const handlers = (over = {}) => ({
-    ...unlockedHandlers(world({ settings: settings({ breachedPasswords: true }) })),
-    health: (() => ({ reused: [], weak: [], withoutItsCode: [], breached: [] })) as never,
+    ...unlockedHandlers(
+      world({ reports: reportSettings({ leakCheck: true, leakDevice: 'confirmed' }) }),
+    ),
+    securityReport: (() =>
+      securityReport({
+        settings: reportSettings({ leakCheck: true, leakDevice: 'confirmed' }),
+        serviceBreaches: 1,
+      })) as never,
     breaches: (() => ({
       alerts: [alert],
       serviceCount: 1,
@@ -651,12 +658,12 @@ describe('breaches', () => {
       refreshOn: false,
     })) as never,
     dismissBreach: (() => undefined) as never,
-    checkBreaches: (() => ({
+    checkNow: (() => ({
       at: 1,
       passwords: { on: true, breached: 2, failed: 1 },
-      list: { on: false, checked: false, updated: false },
+      lists: { on: false, checked: false, updated: false },
     })) as never,
-    saveToolsSettings: (() => ({ breachRefresh: true })) as never,
+    saveReportSettings: (() => reportSettings({ listRefresh: true })) as never,
     ...over,
   })
   const openHealth = async (root: HTMLElement) => {
@@ -673,23 +680,28 @@ describe('breaches', () => {
     const root = await openPopup()
     await openHealth(root)
     await click(button(root, t('tools_checkNow')))
-    expect(background.of('checkBreaches')).toHaveLength(1)
+    expect(background.of('checkNow')).toHaveLength(1)
     expect(text(root)).toContain(t('tools_checkedPasswords', '2', '1'))
   })
 
   it('have no "Check now" in Health while the breached-passwords check is off', async () => {
-    background.reset(handlers({ settings: (() => settings()) as never }))
+    background.reset(
+      handlers({
+        reportSettings: (() => reportSettings()) as never,
+        securityReport: (() => securityReport({ serviceBreaches: 1 })) as never,
+      }),
+    )
     const root = await openPopup()
     await openHealth(root)
     expect(button(root, t('tools_checkNow'))).toBeNull()
-    expect(button(root, t('tools_serviceBreaches'))).not.toBeNull()
+    expect(button(root, t('reports_serviceBreachesCount', '1'))).not.toBeNull()
   })
 
   it('list the services with a new breach and "Dealt with" marks them for every entry', async () => {
     background.reset(handlers())
     const root = await openPopup()
     await openHealth(root)
-    await click(button(root, t('tools_serviceBreaches')))
+    await click(button(root, t('reports_serviceBreachesCount', '1')))
     expect(text(root)).toContain('Orbit Cloud')
     expect(text(root)).toContain(t('tools_breachPasswords'))
     expect(text(root)).toContain(t('tools_breachEntryCode', 'Orbit Cloud · sam@example.com'))
@@ -708,7 +720,7 @@ describe('breaches', () => {
     background.reset(handlers())
     const root = await openPopup()
     await openHealth(root)
-    await click(button(root, t('tools_serviceBreaches')))
+    await click(button(root, t('reports_serviceBreachesCount', '1')))
     const row = [...root.querySelectorAll('label.switch')].find((label) =>
       label.textContent?.includes(t('tools_refreshSwitch')),
     )
@@ -719,8 +731,8 @@ describe('breaches', () => {
       box.dispatchEvent(new Event('change', { bubbles: true }))
     })
     await settle()
-    expect(background.of('saveToolsSettings')[0]?.args).toEqual({
-      settings: { breachRefresh: true },
+    expect(background.of('saveReportSettings')[0]?.args).toEqual({
+      settings: { listRefresh: true },
     })
   })
 
@@ -739,7 +751,7 @@ describe('breaches', () => {
     )
     const root = await openPopup()
     await openHealth(root)
-    await click(button(root, t('tools_serviceBreaches')))
+    await click(button(root, t('reports_serviceBreachesCount', '1')))
     expect(text(root)).toContain(t('tools_noBreaches'))
   })
 })

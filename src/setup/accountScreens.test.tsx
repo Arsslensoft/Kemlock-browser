@@ -42,6 +42,13 @@ beforeEach(() => {
   dispatched = []
   accountReply = () => ({})
   vi.mocked(ask).mockReset()
+  // The estimator's answer, by length alone: enough for the screens to tell a weak password from a strong one
+  vi.mocked(ask).mockImplementation(((kind: string, args?: { password?: string }) =>
+    Promise.resolve(
+      kind === 'passwordStrength'
+        ? { score: (args?.password ?? '').length < 12 ? 1 : 4, guessesLog10: 3 }
+        : undefined,
+    )) as never)
   vi.mocked(account).mockReset()
   vi.mocked(account).mockImplementation(((op: string, args?: object) =>
     Promise.resolve(accountReply({ op, ...(args ?? {}) }))) as never)
@@ -94,6 +101,7 @@ const type = async (label: string, value: string) => {
     ;(input as HTMLInputElement).value = value
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
+  await settle()
 }
 
 const show = async (node: ComponentChild) => {
@@ -277,7 +285,7 @@ describe('moving the vault into Kemlock Server', () => {
     await show(<MoveScreen state={step()} dispatch={dispatch} />)
     expect(text()).toContain('What moves: 6 entries')
     expect(text()).toContain('Logins')
-    expect(text()).toContain('Backup codes')
+    expect(text()).toContain('Recovery codes')
     expect(text()).toContain('The WebDAV file stays as it is')
     expect(vi.mocked(account).mock.calls.some(([op]) => op === 'moveStart')).toBe(false)
   })

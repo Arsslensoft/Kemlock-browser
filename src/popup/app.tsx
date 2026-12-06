@@ -97,6 +97,8 @@ function Unlocked(props: {
           onBack={back}
           onOpenLogin={(id) => go({ name: 'login', id })}
           onOpenKey={(start) => go({ name: 'keys', start })}
+          onOpenCard={(id) => go({ name: 'card', id })}
+          onOpenIdentity={(id) => go({ name: 'identity', id })}
           onSettings={() => go({ name: 'settings' })}
           onBreaches={() => go({ name: 'breaches' })}
         />

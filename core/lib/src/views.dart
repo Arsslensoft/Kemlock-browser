@@ -2,7 +2,9 @@
 // secret. A code's secret never leaves the core, and a password leaves only through `revealLogin`.
 import 'package:kemlock_core/features/accounts/otp.dart';
 import 'package:kemlock_core/features/backup/backup_codes.dart' show isLow;
+import 'package:kemlock_core/features/reports/report_types.dart' show FindingKind;
 import 'package:kemlock_core/models/backup_service.dart';
+import 'package:kemlock_core/models/health_ignore.dart' show readHealthIgnore;
 import 'package:kemlock_core/models/key_account.dart';
 import 'package:kemlock_core/models/login.dart';
 import 'package:kemlock_core/models/otp_account.dart';
@@ -73,12 +75,14 @@ Map<String, Object?> liveCode(OtpAccount account, int nowMs) {
   return {'id': account.id, 'code': code, 'expiresAt': windowEnd * 1000};
 }
 
-/// [login] as a `LoginView`, with no password. When [hidden] (its password is hidden from this account in a shared space) the view has
-/// no `strength` either: how strong a password is would tell what it is. [fields] and [links] are as in `noteView`.
+/// [login] as a `LoginView`, with no password. [strength] is the estimator's score, 0 to 4 (the one the weak report and the meters use);
+/// when [hidden] (its password is hidden from this account in a shared space) the view has no `strength`: how strong a password is would
+/// tell what it is. [fields] and [links] are as in `noteView`.
 Map<String, Object?> loginView(
   Login login, {
   required int order,
   required LoginHealth health,
+  int? strength,
   Map<String, Object?>? space,
   bool hidden = false,
   List<Map<String, Object?>> fields = const [],
@@ -99,17 +103,19 @@ Map<String, Object?> loginView(
     'pinned': ?(login.isPinned ? true : null),
     'note': ?login.note,
     'hasPassword': password.isNotEmpty,
-    'strength': ?(hidden ? null : (password.isEmpty ? 0 : strengthLevel(password))),
+    'strength': ?(hidden ? null : (password.isEmpty ? 0 : strength)),
     'passwordChangedAt': ?login.passwordChangedAt,
     'previousPasswords': login.previousPasswords?.length ?? 0,
     'codeId': ?login.accountId,
     'space': ?space,
     'health': {
-      'reused': warnings.contains(LoginWarning.reused),
-      'weak': warnings.contains(LoginWarning.weak),
-      'withoutItsCode': warnings.contains(LoginWarning.noCode),
-      'breached': ?(warnings.contains(LoginWarning.breached) ? true : null),
-      'ignored': login.codeWarning == false,
+      'reused': warnings.contains(FindingKind.reused),
+      'weak': warnings.contains(FindingKind.weak),
+      'withoutItsCode': warnings.contains(FindingKind.noTwoStep),
+      'breached': ?(warnings.contains(FindingKind.exposed) ? true : null),
+      'compromised': ?(warnings.contains(FindingKind.compromisedSite) ? true : null),
+      'unsecured': ?(warnings.contains(FindingKind.unsecured) ? true : null),
+      'ignored': login.codeWarning == false || readHealthIgnore(login.extra).containsKey(FindingKind.noTwoStep),
     },
   };
 }

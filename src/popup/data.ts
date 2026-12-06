@@ -8,6 +8,7 @@ import type {
   NoteView,
   Settings,
 } from '../shared/api'
+import type { ReportSettingsView } from '../shared/reports-api'
 import { ask } from './send'
 
 export interface VaultData {
@@ -15,6 +16,8 @@ export interface VaultData {
   logins: LoginView[]
   backups: BackupCodeView[]
   settings: Settings
+  /** The report settings (synced) and this device's answer about the password check. */
+  reports: ReportSettingsView
   notes: NoteView[]
   cards: CardView[]
   identities: IdentityView[]
@@ -26,16 +29,17 @@ export interface Vault extends VaultData {
 }
 
 export async function loadVault(): Promise<VaultData> {
-  const [codes, logins, backups, settings, notes, cards, identities] = await Promise.all([
+  const [codes, logins, backups, settings, reports, notes, cards, identities] = await Promise.all([
     ask('codes'),
     ask('logins'),
     ask('backupCodes'),
     ask('settings'),
+    ask('reportSettings'),
     ask('notes'),
     ask('cards'),
     ask('identities'),
   ])
-  return { codes, logins, backups, settings, notes, cards, identities }
+  return { codes, logins, backups, settings, reports, notes, cards, identities }
 }
 
 /** The codes that are computed here: a code kept on a security key is named, never computed. */

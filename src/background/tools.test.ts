@@ -2,12 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BackupCodeView, CodeView, LoginView } from '../shared/api'
 import type {
   BackupDetail,
-  BreachCheck,
   BreachesView,
   DuplicatesView,
   MergePlan,
   TagCount,
-  ToolsSettings,
 } from '../shared/tools-api'
 import { content, harness, menuFrame, popup, setup, useClock, type Harness } from './test/harness'
 
@@ -39,8 +37,6 @@ describe('who may ask for the vault tools', () => {
     { kind: 'addBackupService', name: 'A', text: 'abcd' },
     { kind: 'duplicates' },
     { kind: 'breaches' },
-    { kind: 'checkBreaches' },
-    { kind: 'saveToolsSettings', settings: { breachRefresh: true } },
   ]
 
   it('is the popup and the setup tab, and not the menu frame, a content script or a locked vault', async () => {
@@ -308,7 +304,7 @@ describe('the duplicate cleaner', () => {
   })
 })
 
-describe('the breach checks', () => {
+describe('the breach alerts', () => {
   it('alert for a service whose breach was listed, until "Dealt with"', async () => {
     const view = await h.ok<BreachesView>({ kind: 'breaches' })
     expect(view.alerts).toHaveLength(1)
@@ -321,21 +317,5 @@ describe('the breach checks', () => {
       serviceIds: alert.entries.filter((e) => e.kind === 'backup').map((e) => e.id),
     })
     expect((await h.ok<BreachesView>({ kind: 'breaches' })).alerts).toEqual([])
-  })
-
-  it('"Check now" asks again for the passwords when the check is on, and says what it did', async () => {
-    await h.ok({ kind: 'saveSettings', settings: { breachedPasswords: true } })
-    await login('Weak', 'password', 'kim')
-    const check = await h.ok<BreachCheck>({ kind: 'checkBreaches' })
-    expect(check.passwords).toEqual({ on: true, breached: 1, failed: 0 })
-    expect(check.list.on).toBe(false)
-  })
-
-  it('keep the daily refresh of the list off until it is turned on', async () => {
-    expect(await h.ok<ToolsSettings>({ kind: 'toolsSettings' })).toEqual({ breachRefresh: false })
-    expect(
-      await h.ok<ToolsSettings>({ kind: 'saveToolsSettings', settings: { breachRefresh: true } }),
-    ).toEqual({ breachRefresh: true })
-    expect((await h.ok<BreachCheck>({ kind: 'checkBreaches' })).list).toMatchObject({ on: true })
   })
 })

@@ -117,6 +117,7 @@ Map<String, Object?> keyView(VaultKey key, KeyFacts facts, DateTime now) {
     'fingerprint': facts.fingerprint,
     'line': facts.line,
     'note': ?key.note,
+    'expiresOn': ?key.expiresOn,
     'tags': key.tags ?? const <String>[],
     'pinned': key.isPinned,
     'addedAt': key.addedAt,

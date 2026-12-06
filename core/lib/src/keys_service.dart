@@ -9,6 +9,7 @@ import 'package:kemlock_core/core/ids.dart';
 import 'package:kemlock_core/crypto/bytes.dart';
 import 'package:kemlock_core/crypto/keys/keys.dart' as crypto;
 import 'package:kemlock_core/features/keys/key_bridge.dart';
+import 'package:kemlock_core/features/reports/report_expiry.dart' show expiresAtOfDate;
 import 'package:kemlock_core/models/contact.dart';
 import 'package:kemlock_core/models/json.dart';
 import 'package:kemlock_core/models/vault_key.dart';
@@ -218,7 +219,9 @@ class KeysService {
     }
   }
 
-  /// Changes a key's name, note and tags: the only things about it that change.
+  /// Changes a key's name, note, tags and expiry date: the only things about it that change. `expiresOn` is the last UTC day the key is
+  /// valid (`yyyy-mm-dd`, a real day) for a key that is not a PGP key, whose expiry is in its material; empty takes it away. The
+  /// security reports read it (docs/security-reports.md in Kemlock-core, section 11).
   Future<Map<String, Object?>> saveKey(Map<String, Object?> args) async {
     vault.requireSession();
     final key = _key(needString(args, 'id'));
@@ -226,10 +229,16 @@ class KeysService {
     final name = fieldString(args, 'name')?.trim();
     final note = fieldString(args, 'note')?.trim();
     final tags = args.containsKey('tags') ? asStrings(args['tags']) : null;
+    final expiresOn = fieldString(args, 'expiresOn')?.trim();
+    if (expiresOn != null && expiresOn.isNotEmpty) {
+      if (key.kind == 'pgp') throw const CoreFailure(CoreFailure.invalid, 'a PGP key has its expiry in its key');
+      if (expiresAtOfDate(expiresOn) == null) throw const CoreFailure(CoreFailure.invalid, 'expiresOn is not a date');
+    }
     final next = key.copyWith(
       name: name == null || name.isEmpty ? key.name : name,
       note: !args.containsKey('note') ? keep : (note == null || note.isEmpty ? unset : note),
       tags: tags == null ? keep : (tags.isEmpty ? unset : tags),
+      expiresOn: !args.containsKey('expiresOn') ? keep : (expiresOn == null || expiresOn.isEmpty ? unset : expiresOn),
     );
     await _saveKeys((held) => [for (final other in held) other.id == key.id ? next : other]);
     return keyView(_key(key.id), _factsFor(_key(key.id)), _now);

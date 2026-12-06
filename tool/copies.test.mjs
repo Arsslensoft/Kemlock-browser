@@ -13,7 +13,8 @@ const copies = [
   { ours: join('test', 'fixtures', 'autofill'), app: join('test', 'fixtures', 'autofill') },
   // The website rules' cases, which the core's Dart tests run through the matcher (add-browser-extension task 7.6)
   { ours: join('test', 'fixtures', 'websites'), app: join('test', 'fixtures', 'websites') },
-  // The files the core reads: the Public Suffix List, EFF's word list and the 2FA directory
+  // The files the core reads: the Public Suffix List, EFF's word list and the 2FA directory. core/data/reports holds core's own
+  // data (copied from the pinned Kemlock-core's data/reports, not from the app), so only the files at the top are compared
   { ours: join('core', 'data'), app: join('assets', 'data') },
   // The marks the pages show (src/shared/brand/brand.tsx beside them is the extension's own)
   { ours: join('src', 'shared', 'brand'), app: join('assets', 'brand'), only: '.svg' },
@@ -22,9 +23,11 @@ const copies = [
 describe.skipIf(!hasApp)("the copies of the app's files", () => {
   for (const { ours, app, only } of copies) {
     it(`${ours} holds the app's mobile/${app.replace(/\\/g, '/')}, byte for byte`, async () => {
-      for (const file of (await readdir(join(root, ours))).filter(
-        (name) => !only || name.endsWith(only),
-      )) {
+      const entries = await readdir(join(root, ours), { withFileTypes: true })
+      for (const file of entries
+        .filter((entry) => entry.isFile())
+        .map((entry) => entry.name)
+        .filter((name) => !only || name.endsWith(only))) {
         // An SVG is text, which a checkout may give either line ending: compare it with LF
         const read = async (path) => {
           const bytes = await readFile(path)

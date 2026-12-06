@@ -321,5 +321,7 @@
   "keys_error_sshGitUnsigned": "Ce commit ou cette étiquette n’est pas signé.",
   "keys_error_sshGitPgp": "Ce commit est signé avec PGP, pas avec SSH. Vérifiez-le avec les outils PGP.",
   "keys_error_sshNotGit": "Ceci n’est pas un commit ni une étiquette git. Collez ce que git cat-file affiche.",
-  "keys_error_sshBadSigner": "Ce n’est pas une ligne de clé publique."
+  "keys_error_sshBadSigner": "Ce n’est pas une ligne de clé publique.",
+  "keys_fieldExpiresHint": "Le dernier jour de validité de la clé. La page Sécurité prévient avant. Laissez vide s’il n’y en a pas.",
+  "keys_fieldExpiresPlaceholder": "aaaa-mm-jj"
 }

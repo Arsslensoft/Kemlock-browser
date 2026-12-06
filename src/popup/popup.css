@@ -1046,6 +1046,7 @@ button.item-main:disabled {
   white-space: nowrap;
 }
 
+.strength-name.level-0,
 .strength-name.level-1,
 .strength-name.level-2 {
   color: var(--warn);
@@ -1372,4 +1373,84 @@ input[type='range'] {
 .group .confirm {
   border: 0;
   border-radius: 0;
+}
+
+/* The Security page's finding actions and summary */
+
+.health-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* The space reports in the Security page */
+
+.space-report {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.space-report-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.space-site-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 12px;
+}
+
+.space-finding {
+  margin: 0;
+  padding: 4px 12px 0;
+}
+
+.space-site-head .icon-btn[aria-pressed='true'] .icon {
+  fill: currentColor;
+}
+
+/* The Security page's score */
+
+.score-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 4px 4px 0;
+}
+
+.score-ring {
+  flex: none;
+}
+
+.score-track {
+  stroke: var(--line);
+}
+
+.score-arc {
+  stroke: var(--accent);
+}
+
+.score-fair .score-arc {
+  stroke: var(--warn);
+}
+
+.score-poor .score-arc {
+  stroke: var(--danger);
+}
+
+.score-number {
+  fill: currentColor;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.summary-line {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
 }

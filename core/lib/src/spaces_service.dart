@@ -13,15 +13,19 @@
 import 'package:http/http.dart' as http;
 import 'package:kemlock_core/core/ids.dart';
 import 'package:kemlock_core/crypto/account/bundle.dart';
-import 'package:kemlock_core/crypto/account/encoding.dart' show uuidBytes;
+import 'package:kemlock_core/crypto/account/encoding.dart' show CorruptedException, MalformedException, uuidBytes;
 import 'package:kemlock_core/crypto/bytes.dart' show b64;
+import 'package:kemlock_core/features/reports/change_password_requests.dart';
+import 'package:kemlock_core/features/reports/space_report_access.dart';
 import 'package:kemlock_core/features/spaces/server_spaces.dart';
 import 'package:kemlock_core/features/spaces/space_actions.dart';
 import 'package:kemlock_core/features/spaces/space_bridge.dart';
 import 'package:kemlock_core/features/spaces/space_chain.dart';
 import 'package:kemlock_core/features/spaces/space_chain_client.dart';
 import 'package:kemlock_core/features/spaces/space_head_store.dart';
+import 'package:kemlock_core/features/spaces/space_keys.dart' show SpaceKeyring;
 import 'package:kemlock_core/features/spaces/space_records.dart';
+import 'package:kemlock_core/features/spaces/space_report_store.dart';
 import 'package:kemlock_core/features/spaces/space_scope.dart';
 import 'package:kemlock_core/features/spaces/space_state.dart';
 import 'package:kemlock_core/features/spaces/space_verify.dart' show ChainAnchor;
@@ -31,6 +35,7 @@ import 'package:kemlock_core/features/sync/kemlock/km_cache.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_failover.dart' show KmHomeAway;
 import 'package:kemlock_core/features/sync/kemlock/km_files.dart' show KmFileStore, KmFiles, kmServerFileId;
 import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_space_reports_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_sync.dart' show KmAnchors;
 import 'package:kemlock_core/features/sync/removal_guard.dart' show RemovalChoice;
 import 'package:kemlock_core/features/sync/sync.dart';
@@ -56,6 +61,8 @@ import 'spaces/space_invites.dart';
 import 'spaces/space_listing.dart';
 import 'spaces/space_members.dart';
 import 'vault_service.dart';
+
+part 'space_reports.dart';
 
 /// The storage key of a server space's cache, under the vault's own suffix (the app's key, so one vault opens in either).
 String spaceCacheKey(String space) => 'backmycodes_kemlock_space_$space';
@@ -140,6 +147,14 @@ class SpacesService {
   /// The names the chains' commitments opened, and the last problem of each space's run.
   final Map<String, String> _names = {};
   final Map<String, String> _problems = {};
+
+  /// The change-password requests the last sync of each space read, by space id (docs/security-reports.md, section 13.5). Memory only:
+  /// they are the server's rows, read again after every sync, and a locked core has none.
+  final Map<String, List<KmChangePasswordRequest>> _requests = {};
+
+  /// Sends the `DELETE` of each of [requests] of a space and says which of them are settled (taken back, or refused with a `403`: this
+  /// account may not clear them). When set, it stands in for the server: the tests give it, and the answer is theirs.
+  Future<Set<KmChangePasswordRequest>> Function(String space, List<KmChangePasswordRequest> requests)? requestClearer;
   List<Object?> _rows = const [];
   String? _listProblem;
 
@@ -148,6 +163,7 @@ class SpacesService {
     _holds.clear();
     _names.clear();
     _problems.clear();
+    _requests.clear();
     _rows = const [];
     _listProblem = null;
   }
@@ -424,12 +440,19 @@ class SpacesService {
     if (space == null || space.isEmpty) return null;
     final dav = _plainDav(space);
     final canEdit = dav || (_access(space, entryId)?.edit ?? false);
+    final hold = _holds[space];
+    final request = login && !dav ? passwordRequestOn(space, entryId) : null;
     return {
       'id': space,
       'name': _spaceName(space),
       'canEdit': canEdit,
       if (login) 'passwordHidden': hides(space, entryId),
-      if (!dav && _holds[space] != null) 'collection': ?_collectionOf(_holds[space]!, entryId),
+      if (!dav && hold != null) 'collection': ?_collectionOf(hold, entryId),
+      // A manager of the login's collection may ask its editors to change the password; while a request stands, the editors see a
+      // banner (the server's row, read after the last sync) and the manager sees the date
+      if (login && !dav && hold != null && hold.compared && canManageCollection(hold.chain, hold.account, hold.collections[entryId]))
+        'canRequestChange': true,
+      if (request != null) 'passwordRequest': {'at': request.requestedAt},
     };
   }
 
@@ -1158,6 +1181,8 @@ class SpacesService {
     final learned = <String>{};
     final now = _millis;
     final problems = <String, String?>{};
+    // The change-password requests each space's run read: kept only once the run is known to be current, like the scope states
+    final fetchedRequests = <String, List<KmChangePasswordRequest>>{};
 
     Future<void> scope(
       String key,
@@ -1201,6 +1226,11 @@ class SpacesService {
             final result = await _host.withAccount((connection, account) async {
               final syncer = _sync(space.id, connection, account);
               final run = await syncer.sync(local, state, now: now, choice: choice);
+              // The change-password requests of the space, for the banners: read once the space is confirmed, and never a reason to fail
+              if (run.confirmed) {
+                final found = await _readPasswordRequests(space.id, connection);
+                if (found != null) fetchedRequests[space.id] = found;
+              }
               // The name the chain's commitment opens is kept with the space's state, for the badges of its items
               var name = _knownName(space.id);
               final sealed = space.sealedName;
@@ -1239,6 +1269,9 @@ class SpacesService {
     if (_vault.revision != revision) return true;
     // The vault's write lock checks the revision again once this has its turn: a save ahead of it makes the run out of date too
     if (!sameLists(lists, _vault.lists) && !await _vault.applySynced(lists, ifRevision: revision)) return true;
+    for (final MapEntry(:key, :value) in fetchedRequests.entries) {
+      takePasswordRequests(key, value, session: session);
+    }
     for (final MapEntry(:key, :value) in problems.entries) {
       if (value == null) {
         _problems.remove(key);
@@ -1250,6 +1283,8 @@ class SpacesService {
       _host.scopeStates[key] = states[key]!;
     }
     await _host.saveScopeStates();
+    // A request whose login's password changed since is taken back (a `DELETE` an edit missed), now that the logins are the run's
+    await clearRequestsByDate();
     return false;
   }
 }

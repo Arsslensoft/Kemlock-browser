@@ -46,7 +46,7 @@ describe('the fake’s tags', () => {
 describe('the fake core with the tools', () => {
   it('has every method of the tools, so the background can run on it', () => {
     const core = new FakeCore()
-    for (const method of ['tags', 'setTags', 'duplicates', 'breaches', 'checkBreaches'] as const)
+    for (const method of ['tags', 'setTags', 'duplicates', 'breaches'] as const)
       expect(typeof core[method]).toBe('function')
   })
 

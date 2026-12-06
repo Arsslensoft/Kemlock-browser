@@ -1,4 +1,4 @@
-// Settings: locking, the clipboard, pages, breached passwords, sync, site access and removal.
+// Settings: locking, the clipboard, pages, the security reports, sync, site access and removal.
 import { useState } from 'preact/hooks'
 import type { Settings as SettingsValue, TabView } from '../shared/api'
 import {
@@ -16,6 +16,7 @@ import { errorMessage, t } from '../shared/ui/i18n'
 import type { Vault } from './data'
 import { openSetup } from './links'
 import { PasskeySettings } from './passkeys'
+import { ReportSettingsSection } from './report-settings'
 import { RemoveKemlock } from './lock'
 import { ask } from './send'
 import { SyncCard } from './sync-card'
@@ -133,14 +134,10 @@ export function SettingsPage(props: {
               checked={settings.offerToSave}
               onChange={(offerToSave) => void save({ offerToSave })}
             />
-            <Switch
-              label={t('popup_breachCheck')}
-              detail={t('popup_breachCheckDetail')}
-              checked={settings.breachedPasswords}
-              onChange={(breachedPasswords) => void save({ breachedPasswords })}
-            />
           </Group>
         </Section>
+
+        <ReportSettingsSection vault={props.vault} />
 
         <PasskeySettings
           settings={settings}

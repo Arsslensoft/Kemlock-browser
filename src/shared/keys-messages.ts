@@ -45,7 +45,13 @@ export function keysPageSpecs(
     keyPublic: { id: req(id) },
     exportKey: { id: req(id), purpose: req(oneOf('show', 'file')), passphrase: opt(secret) },
     copyKey: { id: req(id) },
-    saveKey: { id: req(id), ...edits, tags: opt(list(text(100, 1), 50)) },
+    saveKey: {
+      id: req(id),
+      ...edits,
+      // A day as yyyy-mm-dd, or empty to clear it: the core checks it is a real day
+      expiresOn: opt(text(10)),
+      tags: opt(list(text(100, 1), 50)),
+    },
     deleteKey: { id: req(id) },
     generateKey: {
       input: req(

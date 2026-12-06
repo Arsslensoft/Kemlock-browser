@@ -22,6 +22,7 @@ import { Icon } from '../shared/ui/icons'
 import { CodeLine, codeName } from './codes'
 import { useCopy } from './copy'
 import { backupsFor, type Vault } from './data'
+import { SwitchToHttps, useDismissFinding } from './finding-actions'
 import { allTags, healthTags, hostOf } from './format'
 import { FieldsSection, LinksSection } from './item-extras'
 import { useLiveCodes } from './live'
@@ -32,6 +33,7 @@ import type { Route } from './route'
 import { ask } from './send'
 import { useFill } from './site'
 import { SiteRuleLine } from './site-rules'
+import { RequestChange } from './space-report'
 import { SpaceDetail } from './spaces'
 import { TagEditor } from './tools/tag-editor'
 
@@ -51,6 +53,7 @@ export function LoginPage(props: {
   const live = useLiveCodes(code !== undefined && !code.onSecurityKey ? [code.id] : [])
   const copy = useCopy()
   const say = useToast()
+  const dismissFinding = useDismissFinding(() => vault.reload())
   const fill = useFill(tab)
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -82,7 +85,7 @@ export function LoginPage(props: {
     }
   }
 
-  const tags = healthTags(login, vault.settings.breachedPasswords)
+  const tags = healthTags(login)
   const unlinked = vault.codes.filter((candidate) => candidate.loginId === undefined)
   const backups = code === undefined ? [] : backupsFor(vault.backups, code)
   // A password the space hides has no strength to show: nothing of it, not even the line
@@ -182,6 +185,32 @@ export function LoginPage(props: {
             onMoved={() => void vault.reload()}
           />
         </Group>
+        {login.space?.canEdit === true && login.space.passwordRequest !== undefined && (
+          <div class="login-note" role="note">
+            <Icon name="warning" size={15} weight={2} />
+            <div class="grow">
+              <p class="note-title">{t('reports_requestBannerTitle')}</p>
+              <p class="note-body">
+                {t('reports_requestBannerBody', formatDate(login.space.passwordRequest.at * 1000))}
+              </p>
+              <button type="button" class="note-link" onClick={toGenerator}>
+                {t('popup_generateAPassword')}
+              </button>
+            </div>
+          </div>
+        )}
+        {login.space?.canRequestChange === true && (
+          <div class="note-actions">
+            <RequestChange
+              note
+              spaceId={login.space.id}
+              loginId={login.id}
+              name={login.name}
+              requested={login.space.passwordRequest?.at}
+              onDone={() => vault.reload()}
+            />
+          </div>
+        )}
         {strengthLabel !== undefined && (
           <p class="strength-line">
             {login.passwordChangedAt === undefined
@@ -199,6 +228,18 @@ export function LoginPage(props: {
             <div class="grow">
               <p class="note-title">{t('popup_tagBreached')}</p>
               <p class="note-body">{t('popup_warnBreached')}</p>
+              <button type="button" class="note-link" onClick={toGenerator}>
+                {t('popup_generateAPassword')}
+              </button>
+            </div>
+          </div>
+        )}
+        {tags.includes('compromised') && (
+          <div class="login-note danger" role="note">
+            <Icon name="warning" size={15} weight={2} />
+            <div class="grow">
+              <p class="note-title">{t('popup_tagCompromised')}</p>
+              <p class="note-body">{t('reports_warnCompromised')}</p>
               <button type="button" class="note-link" onClick={toGenerator}>
                 {t('popup_generateAPassword')}
               </button>
@@ -229,6 +270,18 @@ export function LoginPage(props: {
             </div>
           </div>
         )}
+        {tags.includes('unsecured') && (
+          <div class="login-note" role="note">
+            <Icon name="warning" size={15} weight={2} />
+            <div class="grow">
+              <p class="note-title">{t('popup_tagUnsecured')}</p>
+              <p class="note-body">{t('reports_warnUnsecured')}</p>
+              <div class="note-actions">
+                <SwitchToHttps login={login} note onDone={() => vault.reload()} />
+              </div>
+            </div>
+          </div>
+        )}
         {tags.includes('withoutItsCode') && (
           <div class="login-note" role="note">
             <Icon name="warning" size={15} weight={2} />
@@ -247,9 +300,13 @@ export function LoginPage(props: {
                   type="button"
                   class="note-link"
                   disabled={busy}
-                  onClick={() =>
-                    void run(() => ask('ignoreHealth', { id: login.id, ignored: true }))
-                  }
+                  onClick={() => {
+                    setBusy(true)
+                    void dismissFinding(
+                      `noTwoStep:${login.id}`,
+                      login.space?.canEdit === false,
+                    ).finally(() => setBusy(false))
+                  }}
                 >
                   {t('popup_dontWarn')}
                 </button>

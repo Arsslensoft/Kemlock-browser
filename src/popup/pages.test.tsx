@@ -3,6 +3,7 @@ import { h } from 'preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Send from './send'
 import type { CodeView, LoginView } from '../shared/api'
+import type { SecurityReport } from '../shared/reports-api'
 import { ToastProvider } from '../shared/ui/components'
 import { App } from './app'
 import {
@@ -13,11 +14,14 @@ import {
   choose,
   click,
   code,
+  finding,
   input,
   installChrome,
   login,
   message,
   mount,
+  reportSettings,
+  securityReport,
   selectOf,
   submit,
   text,
@@ -136,9 +140,9 @@ describe('a login’s page', () => {
     expect(text(root)).toContain('8 of 10 left')
     await click(root.querySelector('button.link-row'))
 
-    await click(button(root, 'Copy a backup code of Orbit Cloud'))
+    await click(button(root, 'Copy a recovery code of Orbit Cloud'))
     expect(background.of('copy')[0]?.args).toEqual({ what: 'backupCode', id: 'c1' })
-    await click(button(root, 'Mark a backup code of Orbit Cloud used'))
+    await click(button(root, 'Mark a recovery code of Orbit Cloud used'))
     expect(background.of('useBackupCode')[0]?.args).toEqual({ serviceId: 'c1' })
     expect(text(root)).toContain('7 of 10 left')
   })
@@ -146,13 +150,27 @@ describe('a login’s page', () => {
   it('stops the “without its code” warning for a login', async () => {
     background.reset({
       ...unlockedHandlers(world()),
-      ignoreHealth: (() => undefined) as never,
+      dismissFinding: (() => undefined) as never,
     })
     const root = await openPopup()
     await openLogin(root, 'Docs')
     expect(text(root)).toContain(message('en', 'popup_warnNoCode'))
     await click(button(root, 'Don’t warn for this login'))
-    expect(background.of('ignoreHealth')[0]?.args).toEqual({ id: 'l3', ignored: true })
+    expect(background.of('dismissFinding')[0]?.args).toEqual({ findingId: 'noTwoStep:l3' })
+  })
+
+  it('offers Undo after the “without its code” warning is stopped', async () => {
+    background.reset({
+      ...unlockedHandlers(world()),
+      dismissFinding: (() => undefined) as never,
+      restoreFinding: (() => undefined) as never,
+    })
+    const root = await openPopup()
+    await openLogin(root, 'Docs')
+    await click(button(root, 'Don’t warn for this login'))
+    expect(text(root)).toContain(message('en', 'reports_dismissedDone'))
+    await click(button(root, message('en', 'tools_undo')))
+    expect(background.of('restoreFinding')[0]?.args).toEqual({ findingId: 'noTwoStep:l3' })
   })
 
   it('links a code to a login without one', async () => {
@@ -387,34 +405,210 @@ describe('adding a code', () => {
   })
 })
 
-describe('password health', () => {
-  it('lists reused, weak and without-code logins, and stops a warning', async () => {
+describe('the security page', () => {
+  const reportOf =
+    (over: Partial<SecurityReport> = {}) =>
+    () =>
+      securityReport({
+        findings: [
+          finding({
+            id: 'reused:l1,l2',
+            kind: 'reused',
+            itemIds: ['l1', 'l2'],
+            detail: { size: 2 },
+          }),
+          finding({
+            id: 'noTwoStep:l3',
+            kind: 'noTwoStep',
+            severity: 'medium',
+            itemIds: ['l3'],
+            detail: { domain: 'docs.example', documentation: 'https://help.docs.example/two-step' },
+          }),
+        ],
+        ...over,
+      })
+
+  const openSecurity = async (logins = 3) => {
+    const root = await openPopup()
+    await click(button(root, `Logins ${logins}`))
+    await click(
+      [...root.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Security')) ??
+        null,
+    )
+    return root
+  }
+
+  it('lists each kind of finding with its count, and dismisses one', async () => {
     const linear = login({ id: 'l2', name: 'Linear' })
     background.reset({
       ...unlockedHandlers(world({ logins: [orbitLogin, linear, docs] })),
-      health: (() => ({
-        reused: ['l1', 'l2'],
-        weak: [],
-        withoutItsCode: ['l3'],
-        breached: ['l1'],
-      })) as never,
-      ignoreHealth: (() => undefined) as never,
+      securityReport: reportOf() as never,
+      dismissFinding: (() => undefined) as never,
     })
-    const root = await openPopup()
-    await click(button(root, 'Logins 3'))
-    await click(
-      [...root.querySelectorAll('button')].find((b) =>
-        b.textContent?.startsWith('Password health'),
-      ) ?? null,
-    )
-    expect(text(root)).toContain('Passwords used twice · 2')
-    expect(text(root)).toContain('Without their MFA code · 1')
+    const root = await openSecurity()
+    expect(text(root)).toContain('Reused passwords · 1')
+    expect(text(root)).toContain('Inactive two-step sign-in · 1')
     expect(text(root)).not.toContain('Weak passwords')
+    expect(text(root)).toContain(message('en', 'reports_detailReused', ['2']))
     expect(text(root)).toContain(message('en', 'popup_breachOff'))
-    expect(text(root)).not.toContain('Seen in data breaches')
 
-    await click(button(root, message('en', 'popup_dontWarnOf', ['Docs'])))
-    expect(background.of('ignoreHealth')[0]?.args).toEqual({ id: 'l3', ignored: true })
+    await click(button(root, message('en', 'reports_dismissOf', ['Docs'])))
+    expect(background.of('dismissFinding')[0]?.args).toEqual({ findingId: 'noTwoStep:l3' })
+  })
+
+  it('says a finding was dismissed, with an Undo that brings it back', async () => {
+    background.reset({
+      ...unlockedHandlers(world({ logins: [orbitLogin, docs] })),
+      securityReport: reportOf() as never,
+      dismissFinding: (() => undefined) as never,
+      restoreFinding: (() => undefined) as never,
+    })
+    const root = await openSecurity(2)
+    await click(button(root, message('en', 'reports_dismissOf', ['Docs'])))
+    expect(text(root)).toContain(message('en', 'reports_dismissedDone'))
+    expect(background.of('restoreFinding')).toHaveLength(0)
+    await click(button(root, message('en', 'tools_undo')))
+    expect(background.of('restoreFinding')[0]?.args).toEqual({ findingId: 'noTwoStep:l3' })
+    // The page asks for the report again after each
+    expect(background.of('securityReport').length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('says a dismissal of a read-only login stays on this browser', async () => {
+    const shared = login({ ...docs, space: { id: 's1', name: 'Team', canEdit: false } })
+    background.reset({
+      ...unlockedHandlers(world({ logins: [orbitLogin, shared] })),
+      securityReport: reportOf() as never,
+      dismissFinding: (() => undefined) as never,
+    })
+    const root = await openSecurity(2)
+    await click(button(root, message('en', 'reports_dismissOf', ['Docs'])))
+    expect(text(root)).toContain(message('en', 'reports_dismissedDevice'))
+    expect(button(root, message('en', 'tools_undo'))).not.toBeNull()
+  })
+
+  it('links the two-step documentation only when it is an https address', async () => {
+    const insecure = finding({
+      id: 'noTwoStep:l3',
+      kind: 'noTwoStep',
+      severity: 'medium',
+      itemIds: ['l3'],
+      detail: { domain: 'docs.example', documentation: 'javascript:alert(1)' },
+    })
+    background.reset({
+      ...unlockedHandlers(world({ logins: [orbitLogin, docs] })),
+      securityReport: (() => securityReport({ findings: [insecure] })) as never,
+    })
+    let root = await openSecurity(2)
+    expect(root.querySelector('a[href^="javascript"]')).toBeNull()
+    expect(root.querySelector('a[href^="https://help"]')).toBeNull()
+    unmountAll()
+
+    background.reset({
+      ...unlockedHandlers(world({ logins: [orbitLogin, docs] })),
+      securityReport: reportOf() as never,
+    })
+    root = await openSecurity(2)
+    const docsLink = root.querySelector<HTMLAnchorElement>('a[href^="https://help.docs.example"]')
+    expect(docsLink?.rel).toBe('noopener noreferrer')
+    expect(docsLink?.target).toBe('_blank')
+  })
+
+  it('asks before it switches a login to https', async () => {
+    const unsecured = finding({
+      id: 'unsecured:l1',
+      kind: 'unsecured',
+      itemIds: ['l1'],
+      detail: { uris: ['http://orbit-cloud.com/login'] },
+    })
+    background.reset({
+      ...unlockedHandlers(world({ logins: [orbitLogin] })),
+      securityReport: (() => securityReport({ findings: [unsecured] })) as never,
+      switchToHttps: (() => ({ changed: 1 })) as never,
+    })
+    const root = await openSecurity(1)
+    expect(text(root)).toContain('http://orbit-cloud.com/login')
+    await click(button(root, message('en', 'reports_switchToHttpsOf', ['Orbit Cloud'])))
+    expect(background.of('switchToHttps')).toHaveLength(0)
+    expect(text(root)).toContain(message('en', 'reports_switchBody'))
+    const confirm = root.querySelector<HTMLElement>('.confirm')!
+    await click(button(confirm, message('en', 'reports_switchToHttps')))
+    expect(background.of('switchToHttps')[0]?.args).toEqual({ loginId: 'l1' })
+  })
+
+  it('does not offer "Switch to https" for a login the person may only read', async () => {
+    const unsecured = finding({
+      id: 'unsecured:l1',
+      kind: 'unsecured',
+      itemIds: ['l1'],
+      detail: { uris: ['http://orbit-cloud.com/login'] },
+    })
+    const shared = login({ ...orbitLogin, space: { id: 's1', name: 'Team', canEdit: false } })
+    background.reset({
+      ...unlockedHandlers(world({ logins: [shared] })),
+      securityReport: (() => securityReport({ findings: [unsecured] })) as never,
+    })
+    const root = await openSecurity(1)
+    expect(text(root)).toContain('http://orbit-cloud.com/login')
+    expect(button(root, message('en', 'reports_switchToHttpsOf', ['Orbit Cloud']))).toBeNull()
+    // Dismissing stays possible: it is kept on this browser
+    expect(button(root, message('en', 'reports_dismissOf', ['Orbit Cloud']))).not.toBeNull()
+  })
+
+  it('offers "Check now" only while a check is on, and shows the attributions', async () => {
+    background.reset({
+      ...unlockedHandlers(world({ logins: [orbitLogin] })),
+      securityReport: (() => securityReport()) as never,
+    })
+    let root = await openSecurity(1)
+    expect(text(root)).not.toContain('Check now')
+    expect(text(root)).toContain(message('en', 'reports_creditHibp'))
+    expect(text(root)).toContain(message('en', 'reports_credit2fa'))
+    expect(text(root)).toContain(message('en', 'popup_healthNone'))
+    unmountAll()
+
+    const on = reportSettings({ leakCheck: true, leakDevice: 'confirmed' })
+    background.reset({
+      ...unlockedHandlers(world({ logins: [orbitLogin], reports: on })),
+      securityReport: (() => securityReport({ settings: on })) as never,
+      checkNow: (() => ({
+        at: 1,
+        passwords: { on: true, breached: 2, failed: 1 },
+        lists: { on: false, checked: false, updated: false },
+      })) as never,
+    })
+    root = await openSecurity(1)
+    expect(text(root)).not.toContain(message('en', 'popup_breachOff'))
+    await click(button(root, 'Check now'))
+    expect(background.of('checkNow')).toHaveLength(1)
+    expect(text(root)).toContain(message('en', 'tools_checkedPasswords', ['2', '1']))
+  })
+
+  it('asks this device once when the check was turned on elsewhere, and sends nothing until it says so', async () => {
+    const elsewhere = reportSettings({ leakCheck: true })
+    background.reset({
+      ...unlockedHandlers(world({ logins: [orbitLogin], reports: elsewhere })),
+      securityReport: (() => securityReport({ settings: elsewhere })) as never,
+      decideLeakCheck: (() =>
+        reportSettings({ leakCheck: true, leakDevice: 'confirmed' })) as never,
+    })
+    const root = await openSecurity(1)
+    expect(text(root)).toContain(message('en', 'reports_bannerTitle'))
+    expect(text(root)).toContain(message('en', 'reports_notCheckedHere'))
+    await click(button(root, message('en', 'reports_turnOnHere')))
+    expect(background.of('decideLeakCheck')[0]?.args).toEqual({ confirmed: true })
+  })
+
+  it('records "Not on this device" without turning the synced check off', async () => {
+    const elsewhere = reportSettings({ leakCheck: true })
+    background.reset({
+      ...unlockedHandlers(world({ logins: [orbitLogin], reports: elsewhere })),
+      securityReport: (() => securityReport({ settings: elsewhere })) as never,
+      decideLeakCheck: (() => reportSettings({ leakCheck: true, leakDevice: 'declined' })) as never,
+    })
+    const root = await openSecurity(1)
+    await click(button(root, message('en', 'reports_notOnThisDevice')))
+    expect(background.of('decideLeakCheck')[0]?.args).toEqual({ confirmed: false })
+    expect(background.of('saveReportSettings')).toHaveLength(0)
   })
 })
 

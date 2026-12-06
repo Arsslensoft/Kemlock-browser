@@ -11,6 +11,8 @@ import popupEn from '../../locales/parts/popup.en.json'
 import popupFr from '../../locales/parts/popup.fr.json'
 import spacesEn from '../../locales/parts/spaces.en.json'
 import spacesFr from '../../locales/parts/spaces.fr.json'
+import reportsEn from '../../locales/parts/reports.en.json'
+import reportsFr from '../../locales/parts/reports.fr.json'
 import toolsEn from '../../locales/parts/tools.en.json'
 import toolsFr from '../../locales/parts/tools.fr.json'
 import passkeysEn from '../../locales/parts/passkeys.en.json'
@@ -47,6 +49,7 @@ import type {
   SyncStatus,
   VaultState,
 } from '../shared/api'
+import type { ReportFinding, ReportSettingsView, SecurityReport } from '../shared/reports-api'
 import { lockChannel } from '../shared/vault-lock-testing'
 
 /* The test run */
@@ -112,11 +115,53 @@ export const settings = (over: Partial<Settings> = {}): Settings => ({
   lockOnSleep: true,
   codeAfterPassword: true,
   buttonsOnPages: false,
-  breachedPasswords: false,
   offerToSave: true,
   clipboardSeconds: 30,
   ...over,
 })
+
+export const reportSettings = (over: Partial<ReportSettingsView> = {}): ReportSettingsView => ({
+  leakCheck: false,
+  listRefresh: false,
+  oldPasswordDays: 365,
+  leakDevice: 'unasked',
+  ...over,
+})
+
+export const finding = (over: Partial<ReportFinding> = {}): ReportFinding => ({
+  id: 'weak:l1',
+  kind: 'weak',
+  severity: 'high',
+  itemIds: ['l1'],
+  context: '',
+  detail: { score: 1, guessesLog10: 4 },
+  ...over,
+})
+
+/** The report of the Security page; findings and settings as given. */
+export const securityReport = (over: Partial<SecurityReport> = {}): SecurityReport => {
+  const findings = over.findings ?? []
+  const counts: SecurityReport['counts'] = {}
+  for (const found of findings) counts[found.kind] = (counts[found.kind] ?? 0) + 1
+  return {
+    findings,
+    counts,
+    score: null,
+    items: {},
+    links: {},
+    newHits: 0,
+    dismissed: 0,
+    settings: reportSettings(),
+    leakFailed: 0,
+    serviceBreaches: 0,
+    lists: {
+      breachesUpdated: '2026-12-05',
+      twoFactorUpdated: '2026-12-05',
+      passkeysUpdated: '2026-12-05',
+    },
+    ...over,
+  }
+}
 
 export const vaultState = (over: Partial<VaultState> = {}): VaultState => ({
   exists: true,
@@ -242,6 +287,7 @@ export interface World {
   logins?: LoginView[]
   backups?: BackupCodeView[]
   settings?: Settings
+  reports?: ReportSettingsView
   notes?: NoteView[]
   cards?: CardView[]
   identities?: IdentityView[]
@@ -258,6 +304,7 @@ export function unlockedHandlers(world: World = {}): Partial<Record<keyof PageAp
     logins: () => world.logins ?? [],
     backupCodes: () => world.backups ?? [],
     settings: () => world.settings ?? settings(),
+    reportSettings: () => world.reports ?? reportSettings(),
     notes: () => world.notes ?? [],
     cards: () => world.cards ?? [],
     identities: () => world.identities ?? [],
@@ -287,6 +334,7 @@ const messageSets = {
     ...popupEn,
     ...spacesEn,
     ...toolsEn,
+    ...reportsEn,
     ...passkeysEn,
     ...itemsEn,
     ...extrasEn,
@@ -304,6 +352,7 @@ const messageSets = {
     ...popupFr,
     ...spacesFr,
     ...toolsFr,
+    ...reportsFr,
     ...passkeysFr,
     ...itemsFr,
     ...extrasFr,

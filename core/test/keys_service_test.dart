@@ -284,6 +284,52 @@ void main() {
       await expectLater(core.call('deleteKey', [made['id']]), failure(CoreFailure.notFound));
     });
 
+    test('an expiry day is kept for a key that is not PGP, checked, and taken away when it is emptied', () async {
+      final made = await object(core, 'generateKey', [
+        {'kind': 'ssh', 'algorithm': 'ed25519', 'name': 'laptop'},
+      ]);
+      expect(made.containsKey('expiresOn'), isFalse);
+      final saved = await object(core, 'saveKey', [
+        {'id': made['id'], 'expiresOn': ' 2027-02-28 '},
+      ]);
+      expect(saved['expiresOn'], '2027-02-28');
+      expect(core.vault.lists.keys.single.expiresOn, '2027-02-28');
+      // Saving something else leaves it
+      final renamed = await object(core, 'saveKey', [
+        {'id': made['id'], 'name': 'work laptop'},
+      ]);
+      expect(renamed['expiresOn'], '2027-02-28');
+      for (final bad in ['2027-02-30', '28/02/2027', '2027-2-28', 'soon']) {
+        await expectLater(
+          core.call('saveKey', [
+            {'id': made['id'], 'expiresOn': bad},
+          ]),
+          failure(CoreFailure.invalid),
+          reason: bad,
+        );
+      }
+      expect(core.vault.lists.keys.single.expiresOn, '2027-02-28');
+      final cleared = await object(core, 'saveKey', [
+        {'id': made['id'], 'expiresOn': ''},
+      ]);
+      expect(cleared.containsKey('expiresOn'), isFalse);
+      expect(core.vault.lists.keys.single.expiresOn, isNull);
+    });
+
+    test('a PGP key has its expiry in the key, so a day is refused for it', () async {
+      final made = await generatePgp(core);
+      await expectLater(
+        core.call('saveKey', [
+          {'id': made['id'], 'expiresOn': '2027-02-28'},
+        ]),
+        failure(CoreFailure.invalid),
+      );
+      // Emptying it, or leaving it out, is fine
+      await core.call('saveKey', [
+        {'id': made['id'], 'expiresOn': '', 'note': 'work'},
+      ]);
+    });
+
     test('a key of a space is not saved to a file, and a locked vault shows no key', () async {
       final made = await object(core, 'generateKey', [
         {'kind': 'ssh', 'algorithm': 'ed25519', 'name': 'laptop'},

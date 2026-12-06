@@ -41,7 +41,7 @@ export const itemKinds = [
 ] as const
 
 export function toolsPageSpecs(p: Primitives): ToolsPageSpecs {
-  const { bad, text, id, bool, int, oneOf, list, obj, req, opt } = p
+  const { bad, text, id, bool, int, oneOf, list, req, opt } = p
   const tag = text(100, 1)
   const codesText = text(100_000)
   const index = int(0, 10_000)
@@ -106,8 +106,5 @@ export function toolsPageSpecs(p: Primitives): ToolsPageSpecs {
       accountIds: req(list(id, 500)),
       serviceIds: req(list(id, 500)),
     },
-    checkBreaches: {},
-    toolsSettings: {},
-    saveToolsSettings: { settings: req(obj({ breachRefresh: opt(bool) })) },
   }
 }

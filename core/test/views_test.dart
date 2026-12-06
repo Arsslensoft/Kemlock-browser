@@ -1,3 +1,4 @@
+import 'package:kemlock_core/features/reports/report_types.dart';
 import 'package:kemlock_core/models/backup_service.dart';
 import 'package:kemlock_core/models/json.dart' show unset;
 import 'package:kemlock_core/models/key_account.dart';
@@ -65,9 +66,9 @@ void main() {
     expect(hotp.containsKey('expiresAt'), isFalse);
   });
 
-  test('a login view holds no password, and says how strong it is', () {
+  test('a login view holds no password, and says how strong the estimator found it', () {
     const login = Login(id: 'l', name: 'Orbit', username: 'sam', password: 'Correct-Horse-9!', websites: ['orbit-cloud.com'], addedAt: 1);
-    final view = loginView(login, order: 0, health: LoginHealth.empty);
+    final view = loginView(login, order: 0, health: LoginHealth.empty, strength: 4);
     expect(view['hasPassword'], isTrue);
     expect(view['strength'], 4);
     expect(view['username'], 'sam');
@@ -75,10 +76,33 @@ void main() {
     expect((view['health']! as Map<String, Object?>)['ignored'], isFalse);
   });
 
-  test('the meter holds a short password to fair', () {
-    expect(strengthLevel('Abc1!'), lessThanOrEqualTo(2));
-    expect(strengthLevel(''), 0);
-    expect(strengthLevel('abcdefghijkl'), lessThan(3));
-    expect(strengthLevel('Abcdefghij1!'), 4);
+  test('a login view names the findings it is in, and keeps a hidden password\'s strength out', () {
+    const login = Login(id: 'l', name: 'Orbit', username: 'sam', password: 'Correct-Horse-9!', websites: ['orbit-cloud.com'], addedAt: 1);
+    final health = LoginHealth.of(
+      ReportResult(
+        findings: [
+          Finding(kind: FindingKind.reused, itemIds: ['l', 'm']),
+          Finding(kind: FindingKind.unsecured, itemIds: ['l']),
+          Finding(kind: FindingKind.noTwoStep, itemIds: ['m']),
+        ],
+      ),
+    );
+    final shown = loginView(login, order: 0, health: health, strength: 1)['health']! as Map<String, Object?>;
+    expect(shown['reused'], isTrue);
+    expect(shown['unsecured'], isTrue);
+    expect(shown['withoutItsCode'], isFalse);
+    expect(shown.containsKey('breached'), isFalse);
+    expect(loginView(login, order: 0, health: health, strength: 1, hidden: true).containsKey('strength'), isFalse);
+  });
+
+  test('a dismissal of the two-step finding shows as ignored', () {
+    final login = const Login(id: 'l', name: 'Orbit', username: 'sam', password: 'x', websites: ['orbit-cloud.com'], addedAt: 1).copyWith(
+      extra: {
+        'healthIgnore': {
+          'noTwoStep': {'at': 5, 'context': ''},
+        },
+      },
+    );
+    expect((loginView(login, order: 0, health: LoginHealth.empty)['health']! as Map<String, Object?>)['ignored'], isTrue);
   });
 }

@@ -1,39 +1,60 @@
-// The app's strength meter (mobile/lib/features/lock/password_strength.dart): five checks, the
-// level is how many pass, and a password under twelve characters is never above "fair".
+// The master password's strength meter: the level is the estimator's score (zxcvbn's guess estimation, in the core: the same the
+// generator's meter and the logins' weak report use), and the app's rule of twelve characters stays a separate rule on top of it.
+import { useEffect, useState } from 'preact/hooks'
+import { ask } from './send'
 
 export const minLength = 12
 
-export const checks = ['length', 'uppercase', 'lowercase', 'number', 'special'] as const
+/** The score from which a password is not weak: below it the report names a login's password weak, and a new master password is refused. */
+export const minScore = 3
 
 export function longEnough(password: string): boolean {
   return [...password].length >= minLength
 }
 
-/** Which of the five checks pass, and how many. */
-export function passwordScore(password: string): { score: number; passed: boolean[] } {
-  const passed = [
-    longEnough(password),
-    /[A-Z]/.test(password),
-    /[a-z]/.test(password),
-    /\d/.test(password),
-    /[^A-Za-z0-9]/.test(password),
-  ]
-  return { score: passed.filter(Boolean).length, passed }
+/** The five bars lit for a score 0 to 4 (a typed password lights at least one; nothing typed lights none). */
+export function bars(password: string, score: number | undefined): number {
+  if (password === '' || score === undefined) return 0
+  return Math.max(0, Math.min(4, score)) + 1
 }
 
-/** The level 0 (very weak) to 4 (very strong) and how many of the five bars are lit. */
-export function passwordStrength(password: string): { level: number; bars: number } {
-  const { score } = passwordScore(password)
-  if (!longEnough(password)) return { level: Math.min(score, 2), bars: Math.min(score, 2) }
-  return { level: Math.min(score, 4), bars: score }
-}
-
-/** Twelve characters or more, three of the five checks, and the two typed alike. */
-export function canMakeVault(password: string, confirm: string): boolean {
+/** Twelve characters or more, a score that is not weak, and the two typed alike. */
+export function canMakeVault(
+  password: string,
+  confirm: string,
+  score: number | undefined,
+): boolean {
   return (
     longEnough(password) &&
-    passwordScore(password).score >= 3 &&
+    score !== undefined &&
+    score >= minScore &&
     confirm.length > 0 &&
     password === confirm
   )
+}
+
+/**
+ * The estimator's score for [password], asked of the core through the background as it is typed; undefined while it is being asked
+ * (and for a password the core could not score), 0 for nothing typed.
+ */
+export function useStrength(password: string): number | undefined {
+  const [held, setHeld] = useState<{ password: string; score: number } | undefined>()
+  useEffect(() => {
+    if (password === '') return
+    let current = true
+    ask('passwordStrength', { password }).then(
+      (answer) => {
+        if (current) setHeld({ password, score: answer.score })
+      },
+      () => {
+        if (current) setHeld(undefined)
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [password])
+  if (password === '') return 0
+  // An answer for an earlier password is not this one's
+  return held?.password === password ? held.score : undefined
 }

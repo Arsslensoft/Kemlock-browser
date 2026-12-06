@@ -3,6 +3,7 @@ import { h } from 'preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Send from './send'
 import type { Settings, SyncStatus } from '../shared/api'
+import type { ReportSettingsView } from '../shared/reports-api'
 import { ToastProvider } from '../shared/ui/components'
 import { App } from './app'
 import {
@@ -13,6 +14,7 @@ import {
   installChrome,
   message,
   mount,
+  reportSettings,
   selectOf,
   settings,
   switchOf,
@@ -39,13 +41,30 @@ const openPopup = () => mount(h(ToastProvider, null, h(App, null)))
 let fake: FakeChrome
 let current: Settings
 let status: SyncStatus | null
+let reports: ReportSettingsView
 
 /** The popup over a vault whose settings and sync status the test can change. */
-function setUp(over: { granted?: boolean } = {}) {
+function setUp(over: { granted?: boolean; reports?: ReportSettingsView } = {}) {
   current = settings()
   status = null
+  reports = over.reports ?? reportSettings()
   background.reset({
-    ...unlockedHandlers(),
+    ...unlockedHandlers({ reports }),
+    reportSettings: (() => reports) as never,
+    saveReportSettings: ((args: {
+      settings: { leakCheck?: boolean; listRefresh?: boolean; oldPasswordDays?: number }
+    }) => {
+      reports = {
+        ...reports,
+        ...args.settings,
+        ...(args.settings.leakCheck === true ? { leakDevice: 'confirmed' as const } : {}),
+      }
+      return reports
+    }) as never,
+    decideLeakCheck: ((args: { confirmed: boolean }) => {
+      reports = { ...reports, leakDevice: args.confirmed ? 'confirmed' : 'declined' }
+      return reports
+    }) as never,
     settings: (() => current) as never,
     saveSettings: ((args: { settings: Partial<Settings> }) => {
       current = { ...current, ...args.settings }
@@ -87,13 +106,88 @@ describe('the settings', () => {
     await toggle(switchOf(root, 'Lock when the computer sleeps'), false)
     await toggle(switchOf(root, 'Offer the MFA code after the password'), false)
     await toggle(switchOf(root, 'Offer to save logins'), false)
-    await toggle(switchOf(root, 'Check for breached passwords'), true)
     expect(background.of('saveSettings').map((call) => call.args.settings)).toEqual([
       { lockOnSleep: false },
       { codeAfterPassword: false },
       { offerToSave: false },
-      { breachedPasswords: true },
     ])
+  })
+
+  it('shows the privacy notice before the password check turns on, and sends nothing until it is confirmed', async () => {
+    setUp()
+    const root = await openSettings()
+    await toggle(switchOf(root, 'Check for breached passwords'), true)
+    expect(text(root)).toContain(message('en', 'reports_notice_body'))
+    expect(background.of('saveReportSettings')).toHaveLength(0)
+    await click(button(root, message('en', 'popup_cancel')))
+    expect(background.of('saveReportSettings')).toHaveLength(0)
+
+    await toggle(switchOf(root, 'Check for breached passwords'), true)
+    await click(button(root, message('en', 'reports_notice_turnOn')))
+    expect(background.of('saveReportSettings')[0]?.args).toEqual({
+      settings: { leakCheck: true },
+    })
+    expect(switchOf(root, 'Check for breached passwords')!.checked).toBe(true)
+  })
+
+  it('saves the daily refresh of the lists and turns the password check off without asking', async () => {
+    setUp()
+    const root = await openSettings()
+    await toggle(switchOf(root, message('en', 'tools_refreshSwitch')), true)
+    expect(background.of('saveReportSettings')[0]?.args).toEqual({
+      settings: { listRefresh: true },
+    })
+    await toggle(switchOf(root, 'Check for breached passwords'), true)
+    await click(button(root, message('en', 'reports_notice_turnOn')))
+    await toggle(switchOf(root, 'Check for breached passwords'), false)
+    expect(background.of('saveReportSettings')[2]?.args).toEqual({
+      settings: { leakCheck: false },
+    })
+  })
+
+  it('saves how old a password may get before the report names it, and Off turns that report off', async () => {
+    setUp()
+    const root = await openSettings()
+    const label = message('en', 'reports_oldPasswords')
+    expect(selectOf(root, label)?.value).toBe('365')
+    expect([...(selectOf(root, label)?.options ?? [])].map((option) => option.value)).toEqual([
+      '90',
+      '180',
+      '365',
+      '730',
+      '0',
+    ])
+    await choose(selectOf(root, label), '730')
+    await choose(selectOf(root, label), '0')
+    expect(background.of('saveReportSettings').map((call) => call.args)).toEqual([
+      { settings: { oldPasswordDays: 730 } },
+      { settings: { oldPasswordDays: 0 } },
+    ])
+    expect(selectOf(root, label)?.value).toBe('0')
+    expect([...(selectOf(root, label)?.options ?? [])].find((o) => o.value === '0')?.text).toBe(
+      message('en', 'reports_oldOff'),
+    )
+  })
+
+  it('lists an age another device chose, so the choice always shows what the setting is', async () => {
+    setUp({ reports: reportSettings({ oldPasswordDays: 100 }) })
+    const root = await openSettings()
+    const select = selectOf(root, message('en', 'reports_oldPasswords'))
+    expect(select?.value).toBe('100')
+    expect([...(select?.options ?? [])].at(-1)?.text).toBe(
+      message('en', 'reports_oldAfter', ['100']),
+    )
+  })
+
+  it("shows the banner for a check turned on elsewhere, and keeps this device's refusal", async () => {
+    setUp({ reports: reportSettings({ leakCheck: true }) })
+    const root = await openSettings()
+    expect(text(root)).toContain(message('en', 'reports_bannerTitle'))
+    await click(button(root, message('en', 'reports_notOnThisDevice')))
+    expect(background.of('decideLeakCheck')[0]?.args).toEqual({ confirmed: false })
+    expect(text(root)).toContain(message('en', 'reports_declinedHere'))
+    await click(button(root, message('en', 'reports_turnOnHere')))
+    expect(background.of('decideLeakCheck')[1]?.args).toEqual({ confirmed: true })
   })
 
   it('asks for all sites from the switch’s own click, then turns the buttons on', async () => {

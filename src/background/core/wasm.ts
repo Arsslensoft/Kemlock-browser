@@ -1,7 +1,7 @@
 // Loads the Dart core (core/, compiled to WebAssembly) and gives the background its `CoreApi` (design decisions 1 and 2).
 //
 // The module and its loader sit in core/ of the extension's own files; the data it doesn't hold (design decision 1: the Public
-// Suffix List, the word list, the 2FA directory) is read here and handed to it, with the callbacks it needs from the browser
+// Suffix List, the word list, the 2FA directory, the report lists and the strength data) is read here and handed to it, with the callbacks it needs from the browser
 // (the sign-in flow of SSO, the page that asks a passkey) and the key that seals the open vault's keys for `storage.session`.
 import { adaptCore, KemlockError, open, type CoreBridge } from './bridge'
 import { compile, compileStreaming, type CompiledApp } from './loader'
@@ -87,13 +87,27 @@ async function compileCore(): Promise<CompiledApp> {
 
 /** Loads the core. Call it once, at the background's start. */
 export async function loadCore(hooks: CoreHooks = {}): Promise<CoreApi> {
-  const [app, key, publicSuffixList, wordList, twoFactorDirectory, breachList] = await Promise.all([
+  const [
+    app,
+    key,
+    publicSuffixList,
+    wordList,
+    twoFactorDirectory,
+    breachList,
+    twoFactorList,
+    passkeyList,
+    strengthData,
+  ] = await Promise.all([
     compileCore(),
     sessionKey(),
     readText('core/data/public_suffix_list.dat'),
     readText('core/data/eff_large_wordlist.txt'),
     readText('core/data/two_factor_directory.json'),
-    readText('core/data/breaches.json'),
+    // The security reports' data (core's data/reports, copied byte for byte; docs/security-reports.md section 8)
+    readText('core/data/reports/breaches.json'),
+    readText('core/data/reports/two_factor.json'),
+    readText('core/data/reports/passkeys.json'),
+    readText('core/data/reports/strength_data.json'),
   ])
   const instance = await app.instantiate({})
   instance.invokeMain()
@@ -110,6 +124,9 @@ export async function loadCore(hooks: CoreHooks = {}): Promise<CoreApi> {
       wordList,
       twoFactorDirectory,
       breachList,
+      twoFactorList,
+      passkeyList,
+      strengthData,
     }),
   )
   return adaptCore(bridge)

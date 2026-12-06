@@ -250,7 +250,7 @@
   "account_move_kind_login": "Identifiants",
   "account_move_kind_otp": "Codes MFA",
   "account_move_kind_note": "Notes",
-  "account_move_kind_backupcodes": "Codes de secours",
+  "account_move_kind_backupcodes": "Codes de récupération",
   "account_move_kind_passkey": "Clés d'accès",
   "account_move_kind_pgpkey": "Clés PGP",
   "account_move_kind_sshkey": "Clés SSH",

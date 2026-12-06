@@ -1,7 +1,8 @@
 // Whether a password is among those known from data breaches, asked of Have I Been Pwned's Pwned Passwords without the password
-// leaving the browser, as the app does (`pwned_passwords.dart`, openspec: password-leak-check): the service is asked for every
-// leaked password whose SHA-1 starts with the same five characters, and the answer is searched here. It learns those five
-// characters, 20 of the hash's 160 bits, and nothing else. Only while the breached-passwords switch is on.
+// leaving the browser, as the app does (`pwned_passwords.dart`): the service is asked for every leaked password whose SHA-1 starts
+// with the same five characters (padded, so the size of the answer says nothing), and the answer is searched here. It learns those
+// five characters, 20 of the hash's 160 bits, and nothing else. Only while the synced password check is on and this device has
+// agreed to it.
 import 'dart:async';
 import 'dart:convert';
 
@@ -37,10 +38,15 @@ class PwnedPasswords {
   /// [LeakCheckError] when it can't tell.
   Future<int> timesLeaked(String password) async {
     final hash = hashOf(password);
-    final suffix = hash.substring(5);
+    return (await range(hash.substring(0, 5)))[hash.substring(5)] ?? 0;
+  }
+
+  /// What Pwned Passwords holds for the SHA-1 prefix [prefix] (five hexadecimal characters, upper case): each suffix with the number
+  /// of times its password was seen. The padding's lines (a count of 0) are left out. Throws a [LeakCheckError] when it can't tell.
+  Future<Map<String, int>> range(String prefix) async {
     final http.Response response;
     try {
-      final request = http.Request('GET', Uri.parse('$_range${hash.substring(0, 5)}'))
+      final request = http.Request('GET', Uri.parse('$_range$prefix'))
         // Pads the answer to 800-1,000 lines, so its size says nothing of the prefix
         ..headers['Add-Padding'] = 'true';
       final streamed = await client.send(request).timeout(timeout);
@@ -57,12 +63,13 @@ class PwnedPasswords {
     if (response.statusCode != 200) throw LeakCheckError('status ${response.statusCode}');
     if (response.bodyBytes.length > _maxBytes) throw const LeakCheckError('answer too large');
     // Lines of SUFFIX:COUNT; the padding's have a count of 0
+    final counts = <String, int>{};
     for (final line in const LineSplitter().convert(response.body)) {
       final colon = line.indexOf(':');
-      if (colon < 0 || line.substring(0, colon).trim().toUpperCase() != suffix) continue;
+      if (colon < 0) continue;
       final count = int.tryParse(line.substring(colon + 1).trim());
-      if (count != null) return count < 0 ? 0 : count;
+      if (count != null && count > 0) counts[line.substring(0, colon).trim().toUpperCase()] = count;
     }
-    return 0;
+    return counts;
   }
 }

@@ -857,6 +857,28 @@ fieldset.kind {
   transform: none;
 }
 
+.toast.acts {
+  pointer-events: auto;
+}
+
+.toast .act {
+  margin-left: auto;
+  flex: none;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--accentText);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.toast .act:hover {
+  background: var(--accentSoft);
+}
+
 .toast .tick {
   display: flex;
   align-items: center;

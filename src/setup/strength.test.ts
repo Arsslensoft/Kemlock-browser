@@ -1,28 +1,35 @@
 import { describe, expect, it } from 'vitest'
-import { canMakeVault, passwordScore, passwordStrength } from './strength'
+import { bars, canMakeVault, longEnough, minScore } from './strength'
 
-describe("the app's strength meter", () => {
-  it('counts the five checks', () => {
-    expect(passwordScore('').score).toBe(0)
-    expect(passwordScore('Abc1!').passed).toEqual([false, true, true, true, true])
-    expect(passwordScore('Abcdefghij1!').score).toBe(5)
+describe("the master password's strength meter", () => {
+  it('lights the bars from the estimator’s score, and none for nothing typed', () => {
+    expect(bars('', 0)).toBe(0)
+    expect(bars('a', undefined)).toBe(0)
+    expect(bars('a', 0)).toBe(1)
+    expect(bars('a', 2)).toBe(3)
+    expect(bars('a', 4)).toBe(5)
+    // Not a score the estimator gives: held to the bars there are
+    expect(bars('a', 9)).toBe(5)
   })
 
-  it('never calls a short password more than fair', () => {
-    expect(passwordStrength('Abc1!')).toEqual({ level: 2, bars: 2 })
-    expect(passwordStrength('abcdefghijkl')).toEqual({ level: 2, bars: 2 })
+  it('keeps the twelve-character rule apart from the score', () => {
+    expect(longEnough('Abcdefghijk1')).toBe(true)
+    expect(longEnough('Abcdefghij1')).toBe(false)
+    // Characters, not code units: twelve emoji are long enough
+    expect(longEnough('😀'.repeat(12))).toBe(true)
   })
 
-  it('lights every bar for a long password that passes every check', () => {
-    expect(passwordStrength('Abcdefghij1!')).toEqual({ level: 4, bars: 5 })
-    expect(passwordStrength('abcdefghijklmnop')).toEqual({ level: 2, bars: 2 })
-  })
-
-  it('wants twelve characters, three checks and the two typed alike', () => {
-    expect(canMakeVault('Abcdefghijk1', 'Abcdefghijk1')).toBe(true)
-    expect(canMakeVault('Abcdefghijk1', 'Abcdefghijk2')).toBe(false)
-    expect(canMakeVault('Abcdefghijk1', '')).toBe(false)
-    expect(canMakeVault('abcdefghijkl', 'abcdefghijkl')).toBe(false)
-    expect(canMakeVault('Abc1!', 'Abc1!')).toBe(false)
+  it('wants twelve characters, a score that is not weak and the two typed alike', () => {
+    expect(minScore).toBe(3)
+    expect(canMakeVault('Abcdefghijk1', 'Abcdefghijk1', 4)).toBe(true)
+    expect(canMakeVault('Abcdefghijk1', 'Abcdefghijk1', 3)).toBe(true)
+    expect(canMakeVault('Abcdefghijk1', 'Abcdefghijk2', 4)).toBe(false)
+    expect(canMakeVault('Abcdefghijk1', '', 4)).toBe(false)
+    // Twelve characters that are easy to guess
+    expect(canMakeVault('passwordpass', 'passwordpass', 1)).toBe(false)
+    // The score is not known yet
+    expect(canMakeVault('Abcdefghijk1', 'Abcdefghijk1', undefined)).toBe(false)
+    // Strong but short
+    expect(canMakeVault('X7#qL!z9', 'X7#qL!z9', 4)).toBe(false)
   })
 })

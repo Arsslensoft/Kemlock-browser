@@ -142,21 +142,188 @@ describe('logins', () => {
     expect((await core.revealLogin(login.id)).password).toBe('A-brand-new-pass-9')
   })
 
-  it('reports health', async () => {
+  it('reports findings, and a dismissal stops one', async () => {
     const core = new FakeCore({ sample: true })
     await core.unlock('correct horse')
     const input = { name: 'a', username: 'u', websites: ['github.com'] }
     const weak = await core.saveLogin(null, { ...input, password: 'short' })
     const same1 = await core.saveLogin(null, { ...input, password: 'Same-Strong-Pass-123' })
     const same2 = await core.saveLogin(null, { ...input, password: 'Same-Strong-Pass-123' })
-    const report = await core.health()
-    expect(report.weak).toEqual([weak.id])
-    expect(report.reused.sort()).toEqual([same1.id, same2.id].sort())
-    expect(report.withoutItsCode).toContain(weak.id)
-    await core.ignoreHealth(weak.id, true)
-    expect((await core.health()).weak).toEqual([])
+    const report = await core.securityReport()
+    const of = (kind: string) => report.findings.filter((finding) => finding.kind === kind)
+    expect(of('weak').map((finding) => finding.itemIds)).toEqual([[weak.id]])
+    expect(of('reused')[0]?.itemIds.sort()).toEqual([same1.id, same2.id].sort())
+    expect(of('noTwoStep').flatMap((finding) => finding.itemIds)).toContain(weak.id)
+    expect(report.counts.reused).toBe(1)
+    await core.dismissFinding(`weak:${weak.id}`)
+    const after = await core.securityReport()
+    expect(after.findings.some((finding) => finding.id === `weak:${weak.id}`)).toBe(false)
+    expect(after.dismissed).toBe(1)
+    expect((await core.logins()).find((login) => login.id === weak.id)?.health.weak).toBe(false)
     expect(strengthOf('short')).toBe(0)
     expect(strengthOf('Correct-Horse-Battery-9')).toBeGreaterThanOrEqual(3)
+  })
+
+  it('brings a dismissed finding back', async () => {
+    const core = new FakeCore({ sample: true })
+    await core.unlock('correct horse')
+    const input = { name: 'a', username: 'u', websites: ['github.com'] }
+    const weak = await core.saveLogin(null, { ...input, password: 'short' })
+    await core.dismissFinding(`weak:${weak.id}`)
+    await core.dismissFinding(`noTwoStep:${weak.id}`)
+    const hidden = await core.securityReport()
+    // Only the two dismissed kinds go; phase 2's passkeyAvailable for github.com stays
+    const dismissedKinds = ['weak', 'noTwoStep']
+    expect(hidden.findings.some((finding) => finding.itemIds.includes(weak.id) && dismissedKinds.includes(finding.kind))).toBe(false)
+    await core.restoreFinding(`weak:${weak.id}`)
+    await core.restoreFinding(`noTwoStep:${weak.id}`)
+    const back = await core.securityReport()
+    expect(back.findings.filter((finding) => finding.itemIds.includes(weak.id)).map((f) => f.kind)).toEqual(
+      expect.arrayContaining(['weak', 'noTwoStep']),
+    )
+    expect((await core.logins()).find((login) => login.id === weak.id)?.health.ignored).toBe(false)
+    await expect(core.restoreFinding('nope:x')).rejects.toThrow('notFound')
+  })
+
+  it('names unsecured logins, and switches them to https', async () => {
+    const core = new FakeCore({ sample: true })
+    await core.unlock('correct horse')
+    const saved = await core.saveLogin(null, {
+      name: 'Old',
+      username: 'u',
+      password: 'Z8#kq!vN2m$Lp4xR',
+      websites: ['http://old.example/login', 'http://localhost:3000'],
+    })
+    expect((await core.securityReport()).findings.find((f) => f.kind === 'unsecured')).toMatchObject({
+      itemIds: [saved.id],
+      detail: { uris: ['http://old.example/login'] },
+    })
+    expect(await core.switchToHttps(saved.id)).toEqual({ changed: 1 })
+    expect((await core.logins()).find((login) => login.id === saved.id)?.websites).toEqual([
+      'https://old.example/login',
+      'http://localhost:3000',
+    ])
+    expect((await core.securityReport()).findings.some((f) => f.kind === 'unsecured')).toBe(false)
+  })
+
+  it('checks passwords only once the synced check is on and this device has agreed to it', async () => {
+    const core = new FakeCore({ sample: true })
+    await core.unlock('correct horse')
+    await core.saveLogin(null, { name: 'b', username: 'u', password: 'password', websites: ['b.example'] })
+    expect((await core.securityReport()).findings.some((f) => f.kind === 'exposed')).toBe(false)
+    expect(await core.saveReportSettings({ leakCheck: true })).toMatchObject({
+      leakCheck: true,
+      leakDevice: 'confirmed',
+    })
+    expect((await core.securityReport()).findings.some((f) => f.kind === 'exposed')).toBe(true)
+    expect(await core.saveReportSettings({ leakCheck: false })).toMatchObject({
+      leakDevice: 'unasked',
+    })
+    expect((await core.securityReport()).findings.some((f) => f.kind === 'exposed')).toBe(false)
+  })
+})
+
+describe('the phase 2 report', () => {
+  const day = Date.UTC(2026, 11, 5, 12)
+  const open = async () => {
+    const core = new FakeCore({ sample: false, now: () => day })
+    await core.createVault('correct horse')
+    return core
+  }
+
+  it('names old passwords, missing details, and the cards that are expired or about to be, and scores the vault', async () => {
+    const core = await open()
+    const old = await core.saveLogin(null, {
+      name: 'Old',
+      username: 'u',
+      password: 'Z8#kq!vN2m$Lp4xR',
+      websites: ['old.example.net'],
+    })
+    // The fake stamps a change of password with its clock: set it long ago
+    core.disk.logins.find((l) => l.id === old.id)!.passwordChangedAt = day - 400 * 86_400_000
+    const bare = await core.saveLogin(null, {
+      name: 'Bare',
+      username: 'u',
+      password: '',
+      websites: [],
+    })
+    const lapsed = await core.saveCard(null, { name: 'Lapsed', cardholder: 'Sam', expMonth: 10, expYear: 2026 })
+    const soon = await core.saveCard(null, { name: 'Soon', cardholder: 'Sam', expMonth: 12, expYear: 2026 })
+    await core.saveCard(null, { name: 'Later', cardholder: 'Sam', expMonth: 12, expYear: 2030 })
+    const report = await core.securityReport()
+    const of = (kind: string) => report.findings.filter((finding) => finding.kind === kind)
+    expect(of('old')).toMatchObject([{ itemIds: [old.id], severity: 'medium', detail: { days: 400 } }])
+    expect(of('missingFields')).toMatchObject([
+      { itemIds: [bare.id], severity: 'info', detail: { password: true, website: true } },
+    ])
+    expect(of('expired')).toMatchObject([{ itemIds: [lapsed.id], context: '2026-10-31' }])
+    expect(of('expiring')).toMatchObject([
+      { itemIds: [soon.id], context: '2026-12-31', detail: { type: 'card', days: 26 } },
+    ])
+    expect(report.items).toEqual({
+      [lapsed.id]: { kind: 'card', name: 'Lapsed' },
+      [soon.id]: { kind: 'card', name: 'Soon' },
+    })
+    expect(report.score).toBeGreaterThanOrEqual(0)
+    expect(report.score).toBeLessThan(100)
+    // The old-password setting turns the finding off
+    await core.saveReportSettings({ oldPasswordDays: 0 })
+    expect((await core.securityReport()).findings.some((f) => f.kind === 'old')).toBe(false)
+  })
+
+  it('has no score for a vault with no logins, and dismisses an expiry until the date changes', async () => {
+    const core = await open()
+    const card = await core.saveCard(null, { name: 'Lapsed', cardholder: 'Sam', expMonth: 10, expYear: 2026 })
+    expect((await core.securityReport()).score).toBeNull()
+    const id = `expired:${card.id}@2026-10-31`
+    await core.dismissFinding(id)
+    expect((await core.securityReport()).findings.some((f) => f.kind === 'expired')).toBe(false)
+    await core.restoreFinding(id)
+    expect((await core.securityReport()).findings.some((f) => f.kind === 'expired')).toBe(true)
+    await core.dismissFinding(id)
+    await core.saveCard(card.id, { name: 'Lapsed', cardholder: 'Sam', expMonth: 9, expYear: 2026 })
+    expect((await core.securityReport()).findings.map((f) => f.id)).toEqual([
+      `expired:${card.id}@2026-09-30`,
+    ])
+  })
+
+  it('names the sites of password findings and no private or non-public host', async () => {
+    const core = await open()
+    const site = await core.saveLogin(null, {
+      name: 'a',
+      username: 'u',
+      password: 'short',
+      websites: ['Shop.Example.COM'],
+    })
+    const local = await core.saveLogin(null, {
+      name: 'b',
+      username: 'u',
+      password: 'short2',
+      websites: ['192.168.0.9', 'localhost'],
+    })
+    const { links } = await core.securityReport()
+    expect(links[site.id]).toEqual({
+      change: 'https://shop.example.com/.well-known/change-password',
+      site: 'https://shop.example.com/',
+    })
+    expect(links[local.id]).toBeUndefined()
+  })
+
+  it('takes a key\'s expiry day, refuses one that is not a day, and reports the key', async () => {
+    const core = await open()
+    const key = await core.generateKey({ kind: 'ssh', algorithm: 'ed25519', name: 'deploy' })
+    expect((await core.securityReport()).findings.some((f) => f.itemIds.includes(key.id))).toBe(false)
+    expect(await core.saveKey({ id: key.id, expiresOn: '2026-12-20' })).toMatchObject({
+      expiresOn: '2026-12-20',
+    })
+    const report = await core.securityReport()
+    expect(report.findings.find((f) => f.itemIds.includes(key.id))).toMatchObject({
+      kind: 'expiring',
+      detail: { type: 'sshKey', days: 15 },
+    })
+    expect(report.items[key.id]).toEqual({ kind: 'key', name: 'deploy' })
+    await expect(core.saveKey({ id: key.id, expiresOn: '2026-02-30' })).rejects.toThrow('invalid')
+    expect(await core.saveKey({ id: key.id, expiresOn: '' })).not.toHaveProperty('expiresOn')
   })
 })
 

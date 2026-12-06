@@ -50,6 +50,14 @@ describe('the keys requests', () => {
       parsePageMessage({ kind: 'saveKey', id: 'k1', name: 'work', note: '', tags: ['a', 'b'] }),
     ).toEqual({ kind: 'saveKey', id: 'k1', name: 'work', note: '', tags: ['a', 'b'] })
     expect(
+      parsePageMessage({ kind: 'saveKey', id: 'k1', expiresOn: '2027-02-28', extra: 1 }),
+    ).toEqual({ kind: 'saveKey', id: 'k1', expiresOn: '2027-02-28' })
+    expect(parsePageMessage({ kind: 'saveKey', id: 'k1', expiresOn: '' })).toEqual({
+      kind: 'saveKey',
+      id: 'k1',
+      expiresOn: '',
+    })
+    expect(
       parsePageMessage({
         kind: 'generateKey',
         input: {
@@ -108,6 +116,8 @@ describe('the keys requests', () => {
       { kind: 'exportKey', id: 'k' },
       { kind: 'exportKey', id: 'k', purpose: 'file', file: true, passphrase: '' },
       { kind: 'saveKey', id: 'k', tags: ['ok', ''] },
+      { kind: 'saveKey', id: 'k', expiresOn: 20270228 },
+      { kind: 'saveKey', id: 'k', expiresOn: '2027-02-28T00:00:00' },
       { kind: 'saveKey', id: 'k', tags: Array.from({ length: 51 }, () => 'tag') },
       { kind: 'generateKey', input: { kind: 'dsa', name: 'x' } },
       { kind: 'generateKey', input: { kind: 'ssh' } },

@@ -10,9 +10,11 @@ import {
   button,
   click,
   code,
+  finding,
   installChrome,
   login,
   mount,
+  securityReport,
   syncStatus,
   text,
   unlockedHandlers,
@@ -81,12 +83,14 @@ describe('nothing in the popup asks for Premium', () => {
           match: { site: 'orbit-cloud.com', logins: ['l1'], codes: ['c1'] },
         },
       }),
-      health: (() => ({
-        reused: ['l1'],
-        weak: ['l1'],
-        withoutItsCode: ['l2'],
-        breached: ['l1'],
-      })) as never,
+      securityReport: (() =>
+        securityReport({
+          findings: [
+            finding({ id: 'reused:l1', kind: 'reused', itemIds: ['l1'], detail: { size: 2 } }),
+            finding({ id: 'weak:l1', kind: 'weak', itemIds: ['l1'] }),
+            finding({ id: 'noTwoStep:l2', kind: 'noTwoStep', severity: 'medium', itemIds: ['l2'] }),
+          ],
+        })) as never,
       generate: (() => 'abc') as never,
       recentPasswords: (() => []) as never,
       showPassword: (() => 'pw') as never,
@@ -106,9 +110,8 @@ describe('nothing in the popup asks for Premium', () => {
     await click(button(root, 'Logins 2'))
     seen.push(everything(root))
     await click(
-      [...root.querySelectorAll('button')].find((b) =>
-        b.textContent?.startsWith('Password health'),
-      ) ?? null,
+      [...root.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Security')) ??
+        null,
     )
     seen.push(everything(root))
     await click(button(root, 'Back'))

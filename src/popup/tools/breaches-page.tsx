@@ -1,7 +1,7 @@
 // Breach alerts, as the app has them: the services of the vault's codes and backup-code lists that have a breach listed since the
 // entry was added, what is known of each, what to do, and "Dealt with". The list is the one the extension ships; while the person
-// has the daily refresh on, it asks Have I Been Pwned for a newer one, which sends nothing about the vault. "Check now" asks again
-// for the list and for the passwords (the breached-passwords switch).
+// has the daily refresh on (a synced report setting), it asks Have I Been Pwned for a newer one, which sends nothing about the
+// vault. "Check now" asks again for the lists and for the passwords (the password check).
 import { useState } from 'preact/hooks'
 import type { BreachAlert } from '../../shared/tools-api'
 import {
@@ -58,10 +58,10 @@ export function BreachesPage(props: { vault: Vault; onBack: () => void }) {
   const checkNow = async () => {
     setBusy(true)
     try {
-      const check = await ask('checkBreaches')
+      const check = await ask('checkNow')
       await reload()
       say(
-        check.list.on || check.passwords.on
+        check.lists.on || check.passwords.on
           ? t(
               'tools_checkedNow',
               check.passwords.on ? check.passwords.breached : 0,
@@ -78,7 +78,7 @@ export function BreachesPage(props: { vault: Vault; onBack: () => void }) {
 
   const setRefresh = async (on: boolean) => {
     try {
-      await ask('saveToolsSettings', { settings: { breachRefresh: on } })
+      await ask('saveReportSettings', { settings: { listRefresh: on } })
       await view.reload()
     } catch (error) {
       say(errorMessage(error))
