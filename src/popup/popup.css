@@ -1383,6 +1383,41 @@ input[type='range'] {
   align-items: center;
 }
 
+/* The Security page's score */
+
+.score-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 4px 4px 0;
+}
+
+.score-ring {
+  flex: none;
+}
+
+.score-track {
+  stroke: var(--line);
+}
+
+.score-arc {
+  stroke: var(--accent);
+}
+
+.score-fair .score-arc {
+  stroke: var(--warn);
+}
+
+.score-poor .score-arc {
+  stroke: var(--danger);
+}
+
+.score-number {
+  fill: currentColor;
+  font-size: 18px;
+  font-weight: 700;
+}
+
 .summary-line {
   margin: 0;
   color: var(--muted);

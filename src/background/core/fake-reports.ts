@@ -3,17 +3,21 @@
 // there), and the Dart tests hold them. It is small on purpose: the fake knows one breached site, a few two-step sites, a handful of
 // leaked passwords, and counts a score under 2 as weak.
 import type { LoginHealth } from '../../shared/api'
-import type {
-  CheckNowResult,
-  FindingKind,
-  FindingSeverity,
-  HttpsSwitch,
-  PasswordStrength,
-  ReportFinding,
-  ReportSettingsView,
-  ReportsCoreApi,
-  SecurityReport,
+import { cardYear } from '../../shared/card'
+import {
+  passwordKinds,
+  type CheckNowResult,
+  type DatedItem,
+  type FindingKind,
+  type FindingSeverity,
+  type HttpsSwitch,
+  type PasswordStrength,
+  type ReportFinding,
+  type ReportSettingsView,
+  type ReportsCoreApi,
+  type SecurityReport,
 } from '../../shared/reports-api'
+import { storedKeysOf } from './fake-keys'
 import {
   breachedPasswords,
   hostOf,
@@ -49,6 +53,9 @@ const failure = (word: string): Error => Object.assign(new Error(word), { name: 
 /** The fake's one breach with passwords, as `fake-tools.ts` lists it. */
 const breach = { name: 'OrbitCloud', domain: 'orbit-cloud.com', breachDate: '2026-02-01' }
 
+/** The fake's few sites that offer passkeys. */
+export const passkeySites = new Set(['github.com', 'orbit-cloud.com'])
+
 const severities: Record<FindingKind, FindingSeverity> = {
   exposed: 'critical',
   compromisedSite: 'critical',
@@ -56,6 +63,12 @@ const severities: Record<FindingKind, FindingSeverity> = {
   weak: 'high',
   unsecured: 'high',
   noTwoStep: 'medium',
+  old: 'medium',
+  expired: 'medium',
+  historyReused: 'info',
+  passkeyAvailable: 'info',
+  expiring: 'info',
+  missingFields: 'info',
 }
 const order: FindingKind[] = [
   'exposed',
@@ -64,8 +77,102 @@ const order: FindingKind[] = [
   'weak',
   'unsecured',
   'noTwoStep',
+  'old',
+  'expired',
+  'historyReused',
+  'passkeyAvailable',
+  'expiring',
+  'missingFields',
 ]
 const rank: FindingSeverity[] = ['critical', 'high', 'medium', 'info']
+
+const dayMs = 86_400_000
+/** How many whole days before the expiry an item starts to be "expiring" (the contract's table). */
+const leads: Record<string, number> = { card: 61, identity: 183, passport: 274, pgpKey: 60, sshKey: 60 }
+/** What a finding of each severity weighs in the score. */
+const weights: Record<FindingSeverity, number> = { critical: 8, high: 4, medium: 2, info: 0 }
+
+/** The last millisecond of the UTC day `yyyy-mm-dd` names, or undefined for text that is not a real day. */
+export function endOfDay(text: string | undefined): number | undefined {
+  const found = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text ?? '')
+  if (found === null) return undefined
+  const [year, month, day] = [Number(found[1]), Number(found[2]), Number(found[3])]
+  const start = Date.UTC(year, month - 1, day)
+  const check = new Date(start)
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day)
+    return undefined
+  return start + dayMs - 1
+}
+
+const utcDate = (ms: number): string => new Date(ms).toISOString().slice(0, 10)
+
+/** A card, identity or key with an expiry, as the report takes it. */
+export interface Dated {
+  id: string
+  type: string
+  expiresAt: number
+  name: string
+  kind: DatedItem['kind']
+  pinned: boolean
+}
+
+/** The fake's cards, identity documents and keys that expire (the contract's section 2, in short). */
+export function datedOf(disk: FakeDisk): Dated[] {
+  const out: Dated[] = []
+  for (const card of disk.items.cards) {
+    const year = cardYear(card.expYear)
+    const month = card.expMonth ?? 12
+    if (year === null || !Number.isInteger(month) || month < 1 || month > 12) continue
+    out.push({
+      id: card.id,
+      type: 'card',
+      expiresAt: Date.UTC(year, month, 1) - 1,
+      name: card.name,
+      kind: 'card',
+      pinned: card.pinned,
+    })
+  }
+  for (const identity of disk.items.identities) {
+    const documents = identity.documents.flatMap((document) => {
+      const expiresAt = endOfDay(document.expiresOn)
+      return expiresAt === undefined ? [] : [{ type: document.type, expiresAt }]
+    })
+    // A document is superseded by another of its type that expires later; of the rest, the one whose window opens first counts
+    const kept = documents.filter(
+      (document) =>
+        !documents.some((other) => other.type === document.type && other.expiresAt > document.expiresAt),
+    )
+    const type = (document: { type: string }) => (document.type === 'passport' ? 'passport' : 'identity')
+    const opens = (document: { type: string; expiresAt: number }) =>
+      document.expiresAt - (leads[type(document)] ?? 0) * dayMs
+    const first = kept.reduce<(typeof kept)[number] | undefined>(
+      (best, document) => (best === undefined || opens(document) < opens(best) ? document : best),
+      undefined,
+    )
+    if (first !== undefined)
+      out.push({
+        id: identity.id,
+        type: type(first),
+        expiresAt: first.expiresAt,
+        name: identity.name,
+        kind: 'identity',
+        pinned: identity.pinned,
+      })
+  }
+  for (const key of storedKeysOf(disk)) {
+    const expiresAt = key.kind === 'pgp' ? key.expires : endOfDay(key.expiresOn)
+    if (expiresAt === undefined || expiresAt < 1) continue
+    out.push({
+      id: key.id,
+      type: key.kind === 'pgp' ? 'pgpKey' : 'sshKey',
+      expiresAt,
+      name: key.name,
+      kind: 'key',
+      pinned: false,
+    })
+  }
+  return out
+}
 
 const privateHost = /^(localhost|.*\.localhost|.*\.local|127\.|10\.|192\.168\.|169\.254\.|\[::1\])/
 
@@ -92,25 +199,56 @@ export function reportSettings(disk: FakeDisk): ReportSettingsView {
   }
 }
 
-const dismissedBy = (disk: FakeDisk, login: StoredLogin, kind: FindingKind, context: string) => {
-  if (kind === 'noTwoStep' && login.ignored) return true
-  const entry = disk.reports?.dismissed?.[login.id]?.[kind]
+/** Whether the entry of [kind] on the item [id] dismisses a finding with [context] (a login's `passwordChangedAt` voids an older one). */
+const dismissedBy = (
+  disk: FakeDisk,
+  id: string,
+  kind: FindingKind,
+  context: string,
+  changedAt?: number,
+) => {
+  const entry = disk.reports?.dismissed?.[id]?.[kind]
   if (entry === undefined) return false
-  if (login.passwordChangedAt !== undefined && entry.at < login.passwordChangedAt) return false
+  if (kind === 'expired' || kind === 'expiring') return entry.context === context
+  if (changedAt !== undefined && passwordKinds.includes(kind) && entry.at < changedAt) return false
   return kind === 'compromisedSite' ? entry.context >= context : true
 }
 
+/** The report's score from the findings kept, by the contract's formula (null for a vault with no logins). */
+export function fakeScore(disk: FakeDisk, findings: ReportFinding[], dated: Dated[]): number | null {
+  if (disk.logins.length === 0) return null
+  const weight = new Map<string, number>()
+  let total = 0
+  for (const item of [...disk.logins.map((l) => ({ id: l.id, pinned: l.pinned === true })), ...dated]) {
+    weight.set(item.id, item.pinned ? 2 : 1)
+    total += item.pinned ? 2 : 1
+  }
+  let penalty = 0
+  for (const finding of findings)
+    penalty +=
+      weights[finding.severity] * finding.itemIds.reduce((sum, id) => sum + (weight.get(id) ?? 1), 0)
+  return Math.floor((1005 * total + 2 * penalty) / (10 * total + 4 * penalty))
+}
+
 /** The fake's findings, not yet minus the dismissed ones, and the ones that were left out. */
-export function fakeFindings(disk: FakeDisk): { findings: ReportFinding[]; dismissed: number } {
+export function fakeFindings(
+  disk: FakeDisk,
+  now: number = Date.now(),
+): { findings: ReportFinding[]; dismissed: number; dated: Dated[] } {
   const settings = reportSettings(disk)
   const leaks = settings.leakCheck && settings.leakDevice === 'confirmed'
   const logins = disk.logins
+  const dated = datedOf(disk)
   const out: ReportFinding[] = []
   let dismissed = 0
   const add = (kind: FindingKind, ids: string[], context: string, detail: ReportFinding['detail']) => {
-    const members = logins.filter((l) => ids.includes(l.id))
     const itemIds = [...ids].sort()
-    if (members.every((l) => dismissedBy(disk, l, kind, kind === 'reused' ? itemIds.join(',') : context))) {
+    const hidden = itemIds.every((id) => {
+      const login = logins.find((l) => l.id === id)
+      if (kind === 'noTwoStep' && login?.ignored === true) return true
+      return dismissedBy(disk, id, kind, kind === 'reused' ? itemIds.join(',') : context, login?.passwordChangedAt)
+    })
+    if (hidden) {
       dismissed += 1
       return
     }
@@ -130,6 +268,15 @@ export function fakeFindings(disk: FakeDisk): { findings: ReportFinding[]; dismi
     if (leaks && breachedPasswords.has(login.password)) add('exposed', [login.id], '', { count: 1000 })
     if (strengthOf(login.password) < 2)
       add('weak', [login.id], '', { score: strengthOf(login.password), guessesLog10: 3 })
+    if (settings.oldPasswordDays > 0 && login.passwordChangedAt !== undefined) {
+      const days = Math.floor((now - login.passwordChangedAt) / dayMs)
+      if (days >= settings.oldPasswordDays) add('old', [login.id], '', { days })
+    }
+    const holders = logins
+      .filter((other) => other.id !== login.id && other.previous.includes(login.password))
+      .map((other) => other.id)
+      .sort()
+    if (holders.length > 0) add('historyReused', [login.id], '', { with: holders })
   }
   for (const ids of groups.values()) if (ids.length > 1) add('reused', ids, '', { size: ids.length })
   for (const login of logins) {
@@ -151,6 +298,22 @@ export function fakeFindings(disk: FakeDisk): { findings: ReportFinding[]; dismi
     )
     if (login.codeId === undefined && site !== undefined && !passkeyHere)
       add('noTwoStep', [login.id], '', { domain: site, documentation: `https://2fa.directory/${site}` })
+    const passkeySite = domains.find((d) => passkeySites.has(d))
+    if (passkeySite !== undefined && !passkeyHere)
+      add('passkeyAvailable', [login.id], '', { domain: passkeySite })
+    const noPassword = login.password === ''
+    const noWebsite = login.websites.every((w) => w.trim() === '')
+    if (noPassword || noWebsite)
+      add('missingFields', [login.id], '', { password: noPassword, website: noWebsite })
+  }
+  for (const item of dated) {
+    const remaining = item.expiresAt - now
+    const context = utcDate(item.expiresAt)
+    if (remaining < 0) add('expired', [item.id], context, { type: item.type })
+    else {
+      const days = Math.floor(remaining / dayMs)
+      if (days <= (leads[item.type] ?? 0)) add('expiring', [item.id], context, { type: item.type, days })
+    }
   }
   out.sort(
     (a, b) =>
@@ -158,12 +321,12 @@ export function fakeFindings(disk: FakeDisk): { findings: ReportFinding[]; dismi
       order.indexOf(a.kind) - order.indexOf(b.kind) ||
       (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   )
-  return { findings: out, dismissed }
+  return { findings: out, dismissed, dated }
 }
 
 /** A login's row of findings, as its view and its page show them. */
-export function healthOf(disk: FakeDisk, login: StoredLogin): LoginHealth {
-  const { findings } = fakeFindings(disk)
+export function healthOf(disk: FakeDisk, login: StoredLogin, now?: number): LoginHealth {
+  const { findings } = fakeFindings(disk, now)
   const has = (kind: FindingKind) => findings.some((f) => f.kind === kind && f.itemIds.includes(login.id))
   return {
     reused: has('reused'),
@@ -180,13 +343,19 @@ export function healthOf(disk: FakeDisk, login: StoredLogin): LoginHealth {
 export const fakeReportsMethods: ReportsCoreApi & ThisType<Internals> = {
   async securityReport(): Promise<SecurityReport> {
     const disk = this.need()
-    const { findings, dismissed } = fakeFindings(disk)
+    const { findings, dismissed, dated } = fakeFindings(disk, this.now())
     const counts: SecurityReport['counts'] = {}
     for (const finding of findings) counts[finding.kind] = (counts[finding.kind] ?? 0) + 1
+    const items: SecurityReport['items'] = {}
+    for (const item of dated)
+      if (findings.some((f) => f.itemIds.includes(item.id)))
+        items[item.id] = { kind: item.kind, name: item.name }
     const alerts = disk.codes.filter((c) => c.issuer.toLowerCase() === 'orbit cloud').length
     return {
       findings,
       counts,
+      score: fakeScore(disk, findings, dated),
+      items,
       dismissed,
       settings: reportSettings(disk),
       leakFailed: 0,
@@ -202,7 +371,7 @@ export const fakeReportsMethods: ReportsCoreApi & ThisType<Internals> = {
 
   async dismissFinding(findingId: string): Promise<void> {
     const disk = this.need()
-    const found = fakeFindings(disk).findings.find((f) => f.id === findingId)
+    const found = fakeFindings(disk, this.now()).findings.find((f) => f.id === findingId)
     if (found === undefined) throw failure('notFound')
     const reports = (disk.reports ??= {})
     const dismissed = (reports.dismissed ??= {})

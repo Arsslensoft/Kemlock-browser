@@ -8,6 +8,9 @@ part of 'vault_service.dart';
 /// After this many requests in a row that got no answer, the lookups stop (the app's `giveUpAfter`): the service is out of reach.
 const _leakGiveUpAfter = 3;
 
+/// An hour in ms: how long a report is kept while nothing in the vault changes, since it reads the clock.
+const _reportHourMs = 3600000;
+
 /// The day a list that is not there is said to be made.
 const _noDay = '1970-01-01';
 
@@ -358,7 +361,8 @@ extension VaultReports on VaultService {
       if (!identical(_session, session)) throw const CoreFailure(CoreFailure.locked);
       runs = leakConfirmation.mayLookUp(reportSettings);
     }
-    final key = '$_revision:$runs:${identityHashCode(session)}';
+    // The report reads the clock (an old password, a card about to expire), so it is worked out again each hour
+    final key = '$_revision:$runs:${identityHashCode(session)}:${nowMs ~/ _reportHourMs}';
     if (key == _healthKey) return _report;
     final sites = _reportSites;
     final pwned = <String, int>{
@@ -372,6 +376,9 @@ extension VaultReports on VaultService {
       logins: _lists.logins,
       passkeys: _lists.passkeys,
       accounts: _lists.accounts,
+      cards: _lists.cards,
+      identities: _lists.identities,
+      keys: _lists.keys,
       sites: sites,
       now: nowMs,
       oldPasswordDays: settings.oldPasswordDays.value,
@@ -406,6 +413,8 @@ extension VaultReports on VaultService {
     return {
       'findings': [for (final finding in result.findings) finding.toJson()],
       'counts': result.counts,
+      'score': result.score,
+      'items': _datedItems(result),
       'dismissed': result.dismissed.length,
       'settings': reportSettingsView(),
       'leakFailed': leakCheckRuns ? leakFailures : 0,
@@ -416,6 +425,24 @@ extension VaultReports on VaultService {
         'passkeysUpdated': lists.passkeys.generated,
         'checkedAt': ?listsCheckedAt,
       },
+    };
+  }
+
+  /// The cards, identities and keys that the `expired` and `expiring` findings of [result] name, by id: `{kind: card | identity | key,
+  /// name}`, which is what the rows of the Security page show (a finding names an item by its id alone).
+  Map<String, Object?> _datedItems(ReportResult result) {
+    final ids = <String>{
+      for (final finding in result.findings)
+        if (finding.kind == FindingKind.expired || finding.kind == FindingKind.expiring) ...finding.itemIds,
+    };
+    if (ids.isEmpty) return const {};
+    return {
+      for (final card in _lists.cards)
+        if (ids.contains(card.id)) card.id: {'kind': 'card', 'name': card.name},
+      for (final identity in _lists.identities)
+        if (ids.contains(identity.id)) identity.id: {'kind': 'identity', 'name': identity.name},
+      for (final key in _lists.keys)
+        if (ids.contains(key.id)) key.id: {'kind': 'key', 'name': key.name},
     };
   }
 

@@ -146,6 +146,8 @@ export const securityReport = (over: Partial<SecurityReport> = {}): SecurityRepo
   return {
     findings,
     counts,
+    score: null,
+    items: {},
     dismissed: 0,
     settings: reportSettings(),
     leakFailed: 0,

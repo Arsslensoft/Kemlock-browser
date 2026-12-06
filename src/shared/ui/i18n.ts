@@ -31,6 +31,15 @@ export function formatDate(ms: number): string {
   return new Intl.DateTimeFormat(language(), { dateStyle: 'medium' }).format(new Date(ms))
 }
 
+/** The UTC day `yyyy-mm-dd` names, as the browser's language writes it (the reports date expiries by UTC day); the text itself when it isn't one. */
+export function formatUtcDay(text: string): string {
+  const ms = /^\d{4}-\d{2}-\d{2}$/.test(text) ? Date.parse(`${text}T00:00:00Z`) : Number.NaN
+  if (Number.isNaN(ms)) return text
+  return new Intl.DateTimeFormat(language(), { dateStyle: 'medium', timeZone: 'UTC' }).format(
+    new Date(ms),
+  )
+}
+
 /** A date and time, as the browser's language writes them. */
 export function formatDateTime(ms: number): string {
   return new Intl.DateTimeFormat(language(), { dateStyle: 'medium', timeStyle: 'short' }).format(

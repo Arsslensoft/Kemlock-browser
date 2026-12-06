@@ -828,7 +828,7 @@ export class FakeCore implements CoreApi {
   }
 
   private health1(login: StoredLogin): LoginHealth {
-    return healthOf(this.disk, login)
+    return healthOf(this.disk, login, this.now())
   }
 
   private loginView(login: StoredLogin, failures: string[] = []): LoginView {

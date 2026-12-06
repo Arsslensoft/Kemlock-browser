@@ -1,11 +1,22 @@
-// The security reports (docs/security-reports.md in Kemlock-core; plan phase 1): what the core's report engine finds in the open
+// The security reports (docs/security-reports.md in Kemlock-core; plan phases 1 and 2): what the core's report engine finds in the open
 // vault's logins, the report settings that sync with the vault, and what the pages and the background ask of it. `ReportsCoreApi` is
 // what the background calls in the Dart core (core/lib/src/reports_service.dart answers each by name, with the arguments in order);
 // `ReportsPageApi` is what the extension's own pages may ask the background (each request is `{ kind, ...args }`).
 
 /** What a finding is about, in the order the contract lists them (the order the hub shows them in). */
 export type FindingKind =
-  'exposed' | 'compromisedSite' | 'reused' | 'weak' | 'unsecured' | 'noTwoStep'
+  | 'exposed'
+  | 'compromisedSite'
+  | 'reused'
+  | 'weak'
+  | 'unsecured'
+  | 'noTwoStep'
+  | 'old'
+  | 'expired'
+  | 'historyReused'
+  | 'passkeyAvailable'
+  | 'expiring'
+  | 'missingFields'
 
 export const findingKinds: readonly FindingKind[] = [
   'exposed',
@@ -14,7 +25,25 @@ export const findingKinds: readonly FindingKind[] = [
   'weak',
   'unsecured',
   'noTwoStep',
+  'old',
+  'expired',
+  'historyReused',
+  'passkeyAvailable',
+  'expiring',
+  'missingFields',
 ]
+
+/** The kinds that are about a login's password: the ones that offer "Change on site". */
+export const passwordKinds: readonly FindingKind[] = [
+  'exposed',
+  'reused',
+  'weak',
+  'old',
+  'compromisedSite',
+]
+
+/** The kinds whose items are cards, identities and keys (the others are about logins). */
+export const datedKinds: readonly FindingKind[] = ['expired', 'expiring']
 
 export type FindingSeverity = 'critical' | 'high' | 'medium' | 'info'
 
@@ -35,6 +64,15 @@ export interface FindingDetail {
   /** `noTwoStep`: the site, and the page of 2fa.directory's data that explains two-step sign-in there (an `https://` address). */
   domain?: string
   documentation?: string | null
+  /** `old`: how many whole days ago the password was set; `expiring`: how many whole days are left (0 on the last day). */
+  days?: number
+  /** `historyReused`: the ids of the other logins that kept this password in their history. */
+  with?: string[]
+  /** `expired` and `expiring`: `card`, `identity`, `passport`, `pgpKey` or `sshKey`. */
+  type?: string
+  /** `missingFields`: which part the login lacks (true: missing). */
+  password?: boolean
+  website?: boolean
 }
 
 /** One finding of the engine, about one login or a group of them. */
@@ -43,7 +81,7 @@ export interface ReportFinding {
   id: string
   kind: FindingKind
   severity: FindingSeverity
-  /** The logins it is about, sorted. */
+  /** The logins it is about, sorted (the cards, identities or keys, for `expired` and `expiring`). */
   itemIds: string[]
   context: string
   detail: FindingDetail
@@ -58,9 +96,15 @@ export interface ReportSettingsView {
   leakCheck: boolean
   /** Ask for newer breach, two-step and passkey lists once a day. */
   listRefresh: boolean
-  /** How old a password may be before the old-password report names it; 0 turns it off (the report comes with a later phase). */
+  /** How old a password may be, in days, before the report names it; 0 turns the check off. */
   oldPasswordDays: number
   leakDevice: LeakDevice
+}
+
+/** A card, identity or key that an `expired` or `expiring` finding names, as the page lists it. */
+export interface DatedItem {
+  kind: 'card' | 'identity' | 'key'
+  name: string
 }
 
 /** The lists the report matches the logins against. */
@@ -79,6 +123,10 @@ export interface SecurityReport {
   findings: ReportFinding[]
   /** How many findings of each kind there are; a kind with none is left out. */
   counts: Partial<Record<FindingKind, number>>
+  /** 0 to 100, or null when there is no score yet (a vault with no logins). */
+  score: number | null
+  /** The cards, identities and keys the `expired` and `expiring` findings name, by id. */
+  items: Record<string, DatedItem>
   /** How many findings the person (or a sharing member) dismissed. */
   dismissed: number
   settings: ReportSettingsView

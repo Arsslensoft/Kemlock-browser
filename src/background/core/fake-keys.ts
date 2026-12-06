@@ -30,7 +30,7 @@ class KeysFakeError extends Error {
   }
 }
 
-interface StoredKey {
+export interface StoredKey {
   id: string
   name: string
   kind: KeyView['kind']
@@ -46,6 +46,8 @@ interface StoredKey {
   inSpace: boolean
   standing: Standing
   expires?: number
+  /** The last UTC day a key that isn't PGP is valid, `yyyy-mm-dd` (the item format's `expiresOn`). */
+  expiresOn?: string
 }
 
 interface StoredContact {
@@ -72,6 +74,9 @@ interface State {
 }
 
 const states = new WeakMap<object, State>()
+
+/** The keys the fake holds on [disk], for the reports' expiry (fake-reports.ts). */
+export const storedKeysOf = (disk: object): readonly StoredKey[] => states.get(disk)?.keys ?? []
 
 const pqFakeAlgorithms = new Set([
   'ML-DSA-44 + Ed25519',
