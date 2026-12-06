@@ -15,3 +15,9 @@ paths = [
   # The tests' stand-in core: no key in it, but its check for a pasted private key's armour line reads as one
   '''^src/background/core/fake-keys\.ts$''',
 ]
+
+[[allowlists]]
+description = "zxcvbn's frequency lists of common passwords and words, which the strength estimator ranks guesses against: no secrets"
+paths = [
+  '''^core/data/reports/strength_data\.json$''',
+]
