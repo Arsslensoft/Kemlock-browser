@@ -258,41 +258,71 @@ extension VaultReports on VaultService {
   /// The lookups are not in the write lock (they take the network's time, and a lock waits for the writes before it), so they ask
   /// whether they may go on before each request and after each answer: a lock, or the check turned off, ends them and what they
   /// were told is dropped, never written into what the lock or the switch just cleared.
-  Future<void> _askLeaks(VaultSession session) async {
+  ///
+  /// One run goes at a time: a caller that finds one in flight waits for it and takes its answers (what a vault change added since is
+  /// asked at the next report), except [again], which waits for the run to end, forgets the answers and asks for every password anew.
+  Future<void> _askLeaks(VaultSession session, {bool again = false}) async {
+    var running = _leakRun;
+    while (running != null) {
+      await running;
+      if (!again) return;
+      running = _leakRun;
+    }
+    final run = _askLeaksNow(session, again: again);
+    _leakRun = run;
+    try {
+      await run;
+    } finally {
+      if (identical(_leakRun, run)) _leakRun = null;
+    }
+  }
+
+  /// One run of the lookups. Its count of the passwords it couldn't get an answer for is put in [leakFailures] when it ends, not zeroed
+  /// when it begins, so a report that reads it just after the run it waited for ended never sees a later run's start. With [again],
+  /// the answers are gathered apart and replace the held ones at the end: until then the report goes on with what it knew.
+  Future<void> _askLeaksNow(VaultSession session, {bool again = false}) async {
     if (!_leakAllowed(session)) return;
-    leakFailures = 0;
+    final answers = again ? <String, int>{} : _leaked;
     final byPrefix = <String, Set<String>>{};
     for (final login in _lists.logins) {
       if (_hidden(login)) continue;
       final password = login.password;
       if (password == null || password.isEmpty) continue;
       final hash = PwnedPasswords.hashOf(password);
-      if (_leaked.containsKey(hash)) continue;
+      if (answers.containsKey(hash)) continue;
       (byPrefix[hash.substring(0, 5)] ??= {}).add(hash.substring(5));
     }
-    if (byPrefix.isEmpty) return;
+    var failed = 0;
     final prefixes = byPrefix.keys.toList()..shuffle(Random.secure());
-    final client = platform.clientFor(null);
-    try {
-      final pwned = PwnedPasswords(client);
-      for (final prefix in prefixes) {
-        if (!_leakAllowed(session)) return;
-        final suffixes = byPrefix[prefix]!;
-        try {
-          final counts = await pwned.range(prefix);
+    if (prefixes.isNotEmpty) {
+      final client = platform.clientFor(null);
+      try {
+        final pwned = PwnedPasswords(client);
+        for (final prefix in prefixes) {
           if (!_leakAllowed(session)) return;
-          for (final suffix in suffixes) {
-            _leaked['$prefix$suffix'] = counts[suffix] ?? 0;
+          final suffixes = byPrefix[prefix]!;
+          try {
+            final counts = await pwned.range(prefix);
+            if (!_leakAllowed(session)) return;
+            for (final suffix in suffixes) {
+              answers['$prefix$suffix'] = counts[suffix] ?? 0;
+            }
+          } on LeakCheckError {
+            if (!_leakAllowed(session)) return;
+            // A prefix the service couldn't tell of is asked again next time
+            failed += suffixes.length;
           }
-        } on LeakCheckError {
-          if (!_leakAllowed(session)) return;
-          // A prefix the service couldn't tell of is asked again next time
-          leakFailures += suffixes.length;
         }
+      } finally {
+        client.close();
       }
-    } finally {
-      client.close();
     }
+    if (again) {
+      _leaked
+        ..clear()
+        ..addAll(answers);
+    }
+    leakFailures = failed;
     _healthKey = '';
   }
 
@@ -305,9 +335,9 @@ extension VaultReports on VaultService {
     final settings = reportSettings;
     leakConfirmation.clearWhenOff(settings);
     var runs = leakConfirmation.mayLookUp(settings);
-    if (!runs || again) _leaked.clear();
+    if (!runs || (again && !ask)) _leaked.clear();
     if (runs && ask) {
-      await _askLeaks(session);
+      await _askLeaks(session, again: again);
       // A lock during the lookups ends the report with them; the check turned off during them leaves nothing of what they learned
       if (!identical(_session, session)) throw const CoreFailure(CoreFailure.locked);
       runs = leakConfirmation.mayLookUp(reportSettings);

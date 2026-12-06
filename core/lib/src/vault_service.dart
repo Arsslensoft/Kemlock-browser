@@ -1125,6 +1125,10 @@ class VaultService {
   /// How many passwords the last check couldn't get an answer for.
   int leakFailures = 0;
 
+  /// The lookups of Pwned Passwords in flight, or null: one run at a time, so that two reports don't race on [leakFailures] or ask
+  /// for the same prefix twice.
+  Future<void>? _leakRun;
+
   /// This device's dismissals of findings about items it may only read, by login id, merged into the report. Never synced.
   Map<String, Map<String, HealthIgnoreEntry>> _deviceIgnores = {};
 

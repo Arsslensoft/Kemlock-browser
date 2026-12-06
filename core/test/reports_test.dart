@@ -293,6 +293,47 @@ void main() {
       expect(await findings(core, 'exposed'), isEmpty);
     });
 
+    test('two reports at once share one run: each prefix is asked once and the failures are counted once', () async {
+      await addLogin('Orbit', 'password');
+      await addLogin('Docs', 'Fresh-and-unseen-4!', username: 'kim');
+      await core.call('saveReportSettings', [
+        <String, Object?>{'leakCheck': true},
+      ]);
+      asked.clear();
+      await Future.wait([findings(core), findings(core), object(core, 'checkNow')]);
+      // The two reports took one run's answers; "Check now" waited for it and asked for everything anew
+      expect(asked.where((u) => u.host == 'api.pwnedpasswords.com'), hasLength(4));
+    });
+
+    test('concurrent runs do not reset the count of what could not be answered', () async {
+      final down = await start(
+        MemoryArea(),
+        clientFor: (_) => MockClient((request) async {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+          return http.Response('no', 503);
+        }),
+      );
+      await down.call('createVault', [password]);
+      for (final (name, secret) in [('Orbit', 'password'), ('Docs', 'Fresh-and-unseen-4!')]) {
+        await object(down, 'saveLogin', [
+          null,
+          {
+            'name': name,
+            'username': 'sam',
+            'password': secret,
+            'websites': ['$name.example.com'],
+          },
+        ]);
+      }
+      await down.call('saveReportSettings', [
+        <String, Object?>{'leakCheck': true},
+      ]);
+      final both = await Future.wait([object(down, 'checkNow'), object(down, 'checkNow')]);
+      for (final check in both) {
+        expect(check['passwords'], {'on': true, 'breached': 0, 'failed': 2});
+      }
+    });
+
     group('while lookups are in flight', () {
       late Completer<void> gate;
 
