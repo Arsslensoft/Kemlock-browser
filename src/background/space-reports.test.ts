@@ -11,7 +11,7 @@ import type {
   SpaceReportSpace,
 } from '../shared/reports-api'
 import type { StoredLogin } from './core/fake'
-import type { FakeSpace } from './core/fake-space-reports'
+import type { FakeGrant, FakeSpace } from './core/fake-space-reports'
 import { content, harness, menuFrame, start, useClock, type Harness } from './test/harness'
 
 let h: Harness
@@ -90,7 +90,8 @@ describe('who runs a space report', () => {
   })
 
   it('shows a member who may only edit or view nothing, and refuses them the report and a request', async () => {
-    for (const grants of [{ everyone: 'edit' as const }, { finance: 'view' as const }]) {
+    const variants: Record<string, FakeGrant>[] = [{ everyone: 'edit' }, { finance: 'view' }]
+    for (const grants of variants) {
       team({ role: 'member', grants })
       expect(await spaces()).toEqual([])
       const answer = await h.send({ kind: 'spaceReport', spaceId: 'space-1' })
@@ -138,10 +139,9 @@ describe('the report of a space', () => {
   })
 
   it('puts a group with no site last, and critical sites first', async () => {
-    team(
-      { role: 'owner', criticalSites: ['other.com'] },
-      [sharedLogin('sp-none', 'Notes only', [], 'everyone', { password: 'xyz' })],
-    )
+    team({ role: 'owner', criticalSites: ['other.com'] }, [
+      sharedLogin('sp-none', 'Notes only', [], 'everyone', { password: 'xyz' }),
+    ])
     const data = await report()
     expect(data.bySite[0]).toMatchObject({ domain: 'other.com', critical: true })
     expect(data.bySite.at(-1)).toMatchObject({ domain: '', critical: false })
@@ -203,7 +203,11 @@ describe('the critical sites', () => {
   })
 
   it('are refused to a member who manages a collection, who sees them but may not write them', async () => {
-    const space = team({ role: 'member', grants: { finance: 'manage' }, criticalSites: ['bank.com'] })
+    const space = team({
+      role: 'member',
+      grants: { finance: 'manage' },
+      criticalSites: ['bank.com'],
+    })
     expect(await critical('other.com', true)).toEqual({ status: 'forbidden' })
     expect(space.criticalSites).toEqual(['bank.com'])
     expect((await report()).criticalSites).toEqual(['bank.com'])
@@ -257,7 +261,10 @@ describe('the critical sites', () => {
 
   it('are refused for an empty domain', async () => {
     team({ role: 'owner' })
-    expect((await h.send({ kind: 'setCriticalSite', spaceId: 'space-1', domain: '  ', critical: true })).ok).toBe(false)
+    expect(
+      (await h.send({ kind: 'setCriticalSite', spaceId: 'space-1', domain: '  ', critical: true }))
+        .ok,
+    ).toBe(false)
   })
 })
 
@@ -291,12 +298,24 @@ describe('change-password requests', () => {
 
   it('are refused outside the person’s management, and for a login that is not in the space', async () => {
     team({ role: 'member', grants: { finance: 'manage' } })
-    const other = await h.send({ kind: 'requestPasswordChange', spaceId: 'space-1', loginId: 'sp-all' })
+    const other = await h.send({
+      kind: 'requestPasswordChange',
+      spaceId: 'space-1',
+      loginId: 'sp-all',
+    })
     expect(other).toEqual({ ok: false, error: 'space_notManager' })
-    const unknown = await h.send({ kind: 'requestPasswordChange', spaceId: 'space-1', loginId: 'nobody' })
+    const unknown = await h.send({
+      kind: 'requestPasswordChange',
+      spaceId: 'space-1',
+      loginId: 'nobody',
+    })
     expect(unknown.ok).toBe(false)
     const own = h.core.disk.logins.find((login) => login.space === undefined)!
-    const personal = await h.send({ kind: 'requestPasswordChange', spaceId: 'space-1', loginId: own.id })
+    const personal = await h.send({
+      kind: 'requestPasswordChange',
+      spaceId: 'space-1',
+      loginId: own.id,
+    })
     expect(personal.ok).toBe(false)
   })
 
@@ -378,7 +397,11 @@ describe('the requests only a page of the extension may make', () => {
       vi.spyOn(h.core, 'requestPasswordChange'),
     ]
     for (const message of messages)
-      for (const sender of [content('https://bank.com/'), content('https://example.com/'), menuFrame]) {
+      for (const sender of [
+        content('https://bank.com/'),
+        content('https://example.com/'),
+        menuFrame,
+      ]) {
         const answer = await h.send(message, sender)
         expect(answer.ok, `${message.kind} from ${sender.url}`).toBe(false)
       }
