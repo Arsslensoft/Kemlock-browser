@@ -29,6 +29,7 @@ export function reportsPageSpecs(p: Primitives): ReportsPageSpecs {
     spaceReportSpaces: {},
     spaceReport: { spaceId: req(id) },
     setCriticalSite: { spaceId: req(id), domain: req(text(253, 1)), critical: req(bool) },
+    resetCriticalSites: { spaceId: req(id) },
     requestPasswordChange: { spaceId: req(id), loginId: req(id) },
   }
 }

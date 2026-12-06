@@ -5,7 +5,9 @@
 // person manages. Kemlock-core's Dart tests hold the real rules.
 import type { SpaceNote } from '../../shared/spaces-api'
 import {
+  type CriticalProblem,
   type CriticalSiteResult,
+  type HomeOnlyAnswer,
   type PasswordChangeRequest,
   type ReportFinding,
   type SpaceReport,
@@ -45,8 +47,21 @@ export interface FakeSpace {
   /** How many PUTs of the report data the server took, and how many it refused as stale. */
   puts?: number
   stale?: number
-  /** The server refuses every write with this (`stale-key-version`, `space-keys-pending`, `home-only`), or the blob can't be opened here. */
-  blocked?: 'keysMoved' | 'keysPending' | 'homeOnly' | 'keyMissing' | 'unreadable' | 'offline'
+  /**
+   * The server refuses every write with this (`stale-key-version`, `space-keys-pending`, `home-only`), or the blob can't be opened here:
+   * `keyMissing` for want of the key this device has yet to fetch, `replaced` for a list under a key nobody holds any more (which a
+   * reset replaces), `unreadable` for another version's format.
+   */
+  blocked?:
+    | 'keysMoved'
+    | 'keysPending'
+    | 'homeOnly'
+    | 'keyMissing'
+    | 'replaced'
+    | 'unreadable'
+    | 'offline'
+  /** The home server a replica names when it refuses with `home-only`. */
+  homeServer?: string
   requests: FakeRequest[]
 }
 
@@ -57,6 +72,12 @@ interface Internals {
 }
 
 const failure = (word: string): Error => Object.assign(new Error(word), { name: 'KemlockError' })
+
+/** What a replica answers for the critical sites: they are kept at its home. */
+const homeOnly = (space: FakeSpace): CriticalSiteResult => ({
+  status: 'homeOnly',
+  ...(space.homeServer === undefined ? {} : { homeServer: space.homeServer }),
+})
 
 /** The most times a write is tried against a server that keeps getting ahead of it. */
 const attempts = 4
@@ -214,8 +235,11 @@ export function fakeSpaceReport(disk: FakeDisk, space: FakeSpace, now: number): 
         ...(request === undefined ? {} : { requested: request.requestedAt }),
       }
     }
-  const problem =
-    space.blocked === 'keyMissing' || space.blocked === 'unreadable'
+  const problem: CriticalProblem | undefined =
+    space.blocked === 'keyMissing' ||
+    space.blocked === 'unreadable' ||
+    space.blocked === 'replaced' ||
+    space.blocked === 'homeOnly'
       ? space.blocked
       : space.blocked === 'offline'
         ? 'unavailable'
@@ -230,6 +254,10 @@ export function fakeSpaceReport(disk: FakeDisk, space: FakeSpace, now: number): 
     links: fakeLinks(scoped, findings),
     criticalSites: problem === undefined ? [...space.criticalSites] : [],
     ...(problem === undefined ? {} : { criticalProblem: problem }),
+    ...(problem === 'homeOnly' && space.homeServer !== undefined
+      ? { homeServer: space.homeServer }
+      : {}),
+    ...(problem === 'replaced' && isAdmin(space) ? { canResetCritical: true } : {}),
     canMarkCritical: isAdmin(space),
     hiddenItems: hidden.size,
   }
@@ -239,7 +267,11 @@ export interface SpaceReportMethods {
   spaceReportSpaces(): Promise<SpaceReportSpace[]>
   spaceReport(spaceId: string): Promise<SpaceReport>
   setCriticalSite(spaceId: string, domain: string, critical: boolean): Promise<CriticalSiteResult>
-  requestPasswordChange(spaceId: string, loginId: string): Promise<PasswordChangeRequest>
+  resetCriticalSites(spaceId: string): Promise<CriticalSiteResult>
+  requestPasswordChange(
+    spaceId: string,
+    loginId: string,
+  ): Promise<PasswordChangeRequest | HomeOnlyAnswer>
 }
 
 /** The space reports of the fake core, put on `FakeCore.prototype`; each runs with the core as `this`. */
@@ -273,6 +305,9 @@ export const fakeSpaceReportMethods: SpaceReportMethods & ThisType<Internals> = 
     // Only an Owner or Admin writes the sealed report data
     if (!isAdmin(space)) return { status: 'forbidden' }
     if (space.blocked === 'offline') throw failure('network')
+    if (space.blocked === 'homeOnly') return homeOnly(space)
+    // The key that would open the list is not held, whether it is yet to be fetched or was replaced
+    if (space.blocked === 'replaced') return { status: 'keyMissing' }
     if (space.blocked !== undefined) return { status: space.blocked }
     for (let attempt = 0; attempt < attempts; attempt++) {
       // Read, apply the change to what is found, and write it naming the revision read
@@ -300,9 +335,29 @@ export const fakeSpaceReportMethods: SpaceReportMethods & ThisType<Internals> = 
     return { status: 'contended' }
   },
 
-  async requestPasswordChange(spaceId: string, loginId: string): Promise<PasswordChangeRequest> {
+  async resetCriticalSites(spaceId: string): Promise<CriticalSiteResult> {
+    const space = spaceOf(this.need(), spaceId)
+    if (!isAdmin(space)) return { status: 'forbidden' }
+    if (space.blocked === 'offline') throw failure('network')
+    if (space.blocked === 'homeOnly') return homeOnly(space)
+    if (space.blocked === 'keysMoved' || space.blocked === 'keysPending')
+      return { status: space.blocked }
+    // Only a list that can never be opened again is replaced, so a list that can be read is never wiped
+    if (space.blocked !== 'replaced') return { status: 'notResettable' }
+    space.criticalSites = []
+    space.revision += 1
+    delete space.blocked
+    return { status: 'saved', criticalSites: [] }
+  },
+
+  async requestPasswordChange(
+    spaceId: string,
+    loginId: string,
+  ): Promise<PasswordChangeRequest | HomeOnlyAnswer> {
     const disk = this.need()
     const space = spaceOf(disk, spaceId)
+    if (space.blocked === 'homeOnly')
+      return { homeOnly: true, ...(space.homeServer === undefined ? {} : { homeServer: space.homeServer }) }
     const login = disk.logins.find((held) => held.id === loginId && held.space === spaceId)
     if (login === undefined) throw failure('notFound')
     if (!managesCollection(space, login.collection)) throw failure('space_notManager')

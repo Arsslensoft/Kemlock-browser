@@ -112,6 +112,10 @@ export function reportsHandlers(c: ReportsContext): ReportsImpl {
       await gate(sender)
       return core.setCriticalSite(spaceId, domain, critical)
     },
+    resetCriticalSites: async ({ spaceId }, sender) => {
+      await gate(sender)
+      return core.resetCriticalSites(spaceId)
+    },
     requestPasswordChange: async ({ spaceId, loginId }, sender) => {
       await gate(sender)
       return core.requestPasswordChange(spaceId, loginId)

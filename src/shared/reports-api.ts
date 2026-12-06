@@ -202,8 +202,12 @@ export interface SpaceReportItem {
   requested?: number
 }
 
-/** Why the space's critical sites are not shown: this device can't open them (`keyMissing`, `unreadable`) or can't reach the server. */
-export type CriticalProblem = 'keyMissing' | 'unreadable' | 'unavailable'
+/**
+ * Why the space's critical sites are not shown: this device can't open them (`keyMissing`, `unreadable`), they were sealed under a key
+ * that was replaced and that nobody holds any more (`replaced`: an owner or admin may reset the list), the space is a replica that
+ * keeps none of it (`homeOnly`), or the server can't be reached.
+ */
+export type CriticalProblem = 'keyMissing' | 'unreadable' | 'replaced' | 'homeOnly' | 'unavailable'
 
 /** A space's report: the engine's score and the findings by site, over the items the person manages. */
 export interface SpaceReport {
@@ -220,6 +224,10 @@ export interface SpaceReport {
   /** Every site marked critical, including those with no finding now. */
   criticalSites: string[]
   criticalProblem?: CriticalProblem
+  /** The home server that keeps the space's report data, when the problem is `homeOnly` and the server named it. */
+  homeServer?: string
+  /** The list is `replaced` and this person may reset it ("Reset critical sites"). */
+  canResetCritical?: boolean
   canMarkCritical: boolean
   /** How many items of the report have a password the person's grants hide. */
   hiddenItems: number
@@ -236,11 +244,15 @@ export type CriticalSiteStatus =
   | 'homeOnly'
   | 'keyMissing'
   | 'unreadable'
+  /** A reset found a list that can still be opened, or none: nothing was written. */
+  | 'notResettable'
 
 export interface CriticalSiteResult {
   status: CriticalSiteStatus
   /** The list as it stands, when the answer knows it (`saved`, `unchanged`). */
   criticalSites?: string[]
+  /** The home server that keeps the space's report data, with `homeOnly`, when the server named it. */
+  homeServer?: string
 }
 
 /** The request to change a login's password that now stands. */
@@ -248,6 +260,12 @@ export interface PasswordChangeRequest {
   itemId: string
   /** The server's clock, Unix seconds. */
   requestedAt: number
+}
+
+/** A replica keeps no change-password requests: the page says where they are kept. Nothing failed. */
+export interface HomeOnlyAnswer {
+  homeOnly: true
+  homeServer?: string
 }
 
 /** What the background calls in the core. */
@@ -279,8 +297,13 @@ export interface ReportsCoreApi {
   spaceReport(spaceId: string): Promise<SpaceReport>
   /** Marks (or unmarks) a site critical in the space's sealed report data. */
   setCriticalSite(spaceId: string, domain: string, critical: boolean): Promise<CriticalSiteResult>
+  /** Replaces a list sealed under a replaced key with an empty one (an owner or admin); `notResettable` for a list that opens. */
+  resetCriticalSites(spaceId: string): Promise<CriticalSiteResult>
   /** Asks the editors of a login to change its password (a manager of its collection). */
-  requestPasswordChange(spaceId: string, loginId: string): Promise<PasswordChangeRequest>
+  requestPasswordChange(
+    spaceId: string,
+    loginId: string,
+  ): Promise<PasswordChangeRequest | HomeOnlyAnswer>
 }
 
 /** What the extension's own pages (the popup, setup) may ask the background. */
@@ -303,5 +326,9 @@ export interface ReportsPageApi {
     domain: string
     critical: boolean
   }): Promise<CriticalSiteResult>
-  requestPasswordChange(args: { spaceId: string; loginId: string }): Promise<PasswordChangeRequest>
+  resetCriticalSites(args: { spaceId: string }): Promise<CriticalSiteResult>
+  requestPasswordChange(args: {
+    spaceId: string
+    loginId: string
+  }): Promise<PasswordChangeRequest | HomeOnlyAnswer>
 }
