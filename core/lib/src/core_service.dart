@@ -19,6 +19,7 @@ import 'passkey_service.dart';
 import 'platform.dart';
 import 'reports_service.dart';
 import 'sends.dart';
+import 'spaces_service.dart';
 import 'sync_service.dart';
 import 'tools_service.dart';
 import 'transfer_service.dart';
