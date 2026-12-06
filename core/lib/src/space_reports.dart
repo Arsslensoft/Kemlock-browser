@@ -246,25 +246,35 @@ extension SpaceReports on SpacesService {
     }
   }
 
-  /// Takes [requests] back from the server, one `DELETE` each. A `403` (this account may not clear it) and a server that can't be
-  /// reached leave it: the date rule tries again after the next sync, and nothing here fails the save or the sync that asked.
-  Future<void> _sendClears(String space, List<KmChangePasswordRequest> requests) async {
-    if (requests.isEmpty) return;
+  /// Takes [requests] back from the server, one `DELETE` each, and says which are settled: taken back, or refused with a `403` (this
+  /// account may not clear it, so asking again would only be refused again). Any other failure, and a server that can't be reached,
+  /// leave a request standing for the date rule to try again after the next sync; nothing here fails the save or the sync that asked.
+  Future<Set<KmChangePasswordRequest>> _sendClears(String space, List<KmChangePasswordRequest> requests) async {
+    if (requests.isEmpty) return const {};
+    final clearer = requestClearer;
+    if (clearer != null) return clearer(space, requests);
+    final settled = <KmChangePasswordRequest>{};
     try {
       await _host.withAccount((connection, account) async {
         final api = KmSpaceReportsApi(connection.api);
         for (final request in requests) {
           try {
             await connection.call((token) => api.clearPasswordChangeRequest(connection.server, token, space, request.itemId));
-          } on KmError {
-            // Left standing
+            settled.add(request);
+          } on KmError catch (e) {
+            if (e.status == 403) settled.add(request);
           }
         }
       });
     } catch (_) {
       // Left standing
     }
+    return settled;
   }
+
+  /// Whether this account may clear the request on [login]: it may edit it, or manage its collection (the server allows the same).
+  bool _mayClear(SpaceHold hold, Login login) =>
+      (_access(login.spaceId!, login.id)?.edit ?? false) || canManageCollection(hold.chain, hold.account, hold.collections[login.id]);
 
   /// A login of [space] was edited: when the edit changed its password, its request is taken back (shown no more at once, and the
   /// `DELETE` follows). Called by the vault after a save.
@@ -280,20 +290,22 @@ extension SpaceReports on SpacesService {
 
   /// After a sync: the requests whose login's password was changed after they were made (`passwordChangedAt` against the server's
   /// `requestedAt`) are taken back, which catches a `DELETE` this or another device missed. A request on a login this device doesn't
-  /// hold stays.
+  /// hold, or one this account may neither edit nor manage, stays (the server would refuse the `DELETE`). A request is forgotten
+  /// here only once the `DELETE` is settled, so one that failed is tried again after the next sync.
   Future<void> clearRequestsByDate() async {
     for (final MapEntry(key: space, value: held) in _requests.entries.toList()) {
+      final hold = _holds[space];
+      if (hold == null || !hold.compared) continue;
       final cleared = requestsClearedByDate(
         requests: held,
         logins: [
           for (final login in _vault.lists.logins)
-            if (login.spaceId == space) login,
+            if (login.spaceId == space && _mayClear(hold, login)) login,
         ],
         space: space,
       );
       if (cleared.isEmpty) continue;
-      _forgetRequests(space, cleared);
-      await _sendClears(space, cleared);
+      _forgetRequests(space, (await _sendClears(space, cleared)).toList());
     }
   }
 

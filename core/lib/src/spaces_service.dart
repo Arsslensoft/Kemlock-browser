@@ -151,6 +151,10 @@ class SpacesService {
   /// The change-password requests the last sync of each space read, by space id (docs/security-reports.md, section 13.5). Memory only:
   /// they are the server's rows, read again after every sync, and a locked core has none.
   final Map<String, List<KmChangePasswordRequest>> _requests = {};
+
+  /// Sends the `DELETE` of each of [requests] of a space and says which of them are settled (taken back, or refused with a `403`: this
+  /// account may not clear them). When set, it stands in for the server: the tests give it, and the answer is theirs.
+  Future<Set<KmChangePasswordRequest>> Function(String space, List<KmChangePasswordRequest> requests)? requestClearer;
   List<Object?> _rows = const [];
   String? _listProblem;
 

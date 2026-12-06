@@ -341,10 +341,16 @@ void main() {
 
     test('are taken back by date after a sync when the login’s password changed since, and not otherwise', () async {
       verifiedFor(alice);
+      final sent = <String>[];
+      spaces.requestClearer = (space, requests) async {
+        sent.addAll([for (final request in requests) request.itemId]);
+        return requests.toSet();
+      };
       // 1699999000 s is 1699999000000 ms: a password set after it clears the request, one set before it, or never, doesn't
       await hold(financeLogin(changedAt: 1699998000000), everyoneLogin(changedAt: 1699999500000));
       spaces.takePasswordRequests(space, [request('l-fin'), request('l-all'), request('l-gone')]);
       await spaces.clearRequestsByDate();
+      expect(sent, [requestItemId('l-all', space)]);
       expect(spaces.passwordRequestOn(space, 'l-all'), isNull);
       expect(spaces.passwordRequestOn(space, 'l-fin'), isNotNull, reason: 'set before the request');
       // A request on an item this browser doesn't hold stays
@@ -353,6 +359,37 @@ void main() {
       await spaces.clearRequestsByDate();
       expect(spaces.passwordRequestOn(space, 'l-fin'), isNotNull, reason: 'no passwordChangedAt never clears');
       expect(spaces.passwordRequestOn(space, 'l-gone'), isNotNull, reason: 'a login this browser does not hold');
+    });
+
+    test('are not sent for a login the person may neither edit nor manage', () async {
+      verifiedFor(dan);
+      final sent = <String>[];
+      spaces.requestClearer = (space, requests) async {
+        sent.addAll([for (final request in requests) request.itemId]);
+        return requests.toSet();
+      };
+      // dan edits everyone and holds nothing of finance: both passwords changed after the requests
+      await hold(financeLogin(changedAt: 1699999500000), everyoneLogin(changedAt: 1699999500000));
+      spaces.takePasswordRequests(space, [request('l-fin'), request('l-all')]);
+      await spaces.clearRequestsByDate();
+      expect(sent, [requestItemId('l-all', space)]);
+      expect(spaces.passwordRequestOn(space, 'l-fin'), isNotNull, reason: 'the server would refuse the DELETE');
+      expect(spaces.passwordRequestOn(space, 'l-all'), isNull);
+    });
+
+    test('stay until the DELETE is settled, and are given up on a refusal', () async {
+      verifiedFor(alice);
+      var answer = <KmChangePasswordRequest>{};
+      spaces.requestClearer = (space, requests) async => answer;
+      await hold(financeLogin(), everyoneLogin(changedAt: 1699999500000));
+      spaces.takePasswordRequests(space, [request('l-all')]);
+      // The server could not be reached: the request is kept, and tried again after the next sync
+      await spaces.clearRequestsByDate();
+      expect(spaces.passwordRequestOn(space, 'l-all'), isNotNull);
+      // A 403 settles it as well (asking again would only be refused again)
+      answer = {request('l-all')};
+      await spaces.clearRequestsByDate();
+      expect(spaces.passwordRequestOn(space, 'l-all'), isNull);
     });
   });
 }
