@@ -3,6 +3,8 @@
 // finding's dismissal and "Switch to https", and the strength estimator. The engine's own rules are Kemlock-core's, and its vectors hold
 // them; this holds what the extension does around it.
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -14,8 +16,10 @@ import 'package:kemlock_core/models/report_settings.dart';
 import 'package:kemlock_core/models/website_rule.dart';
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
+import 'package:kemlock_extension_core/src/platform.dart' show CoreData;
 import 'package:kemlock_extension_core/src/storage_area.dart';
-import 'package:kemlock_extension_core/src/vault_service.dart' show VaultReports, keyExtensionSettings, keyExtensionTools;
+import 'package:kemlock_extension_core/src/vault_service.dart'
+    show VaultReports, keyExtensionReportHits, keyExtensionSettings, keyExtensionTools;
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -891,7 +895,10 @@ void main() {
       // The webhost breach is of 2015, and these logins were added before it
       Login hit(String id) => login(id, password: 'Correct-Horse-$id!x', websites: ['000webhost.com']);
 
-      Future<int> hits() async => (await view())['newHits']! as int;
+      // A breach that only a newer list holds
+      Login fresh(String id) => login(id, password: 'Correct-Horse-$id!x', websites: ['fresh-breach.example']);
+
+      Future<int> hits([CoreService? on]) async => (await object(on ?? core, 'securityReport'))['newHits']! as int;
 
       Future<void> refreshOn() async {
         await core.call('saveReportSettings', [
@@ -899,40 +906,91 @@ void main() {
         ]);
       }
 
-      test('is told once the first report has been kept, and only as a count', () async {
+      /// The extension's data with a later breach list that also names fresh-breach.example, as a refresh would leave it.
+      CoreData newerLists() {
+        final list = jsonDecode(File('data/reports/breaches.json').readAsStringSync()) as Map<String, Object?>;
+        final rows = [
+          ...(list['rows']! as List<Object?>),
+          ['Fresh', 'Fresh', 'fresh-breach.example', '2024-01-01', '2024-02-01', 1000, 1],
+        ];
+        final data = reportData();
+        return CoreData(
+          publicSuffixList: data.publicSuffixList,
+          breachList: jsonEncode({...list, 'generated': '2099-01-01', 'rows': rows}),
+          twoFactorList: data.twoFactorList,
+          passkeyList: data.passkeyList,
+          strengthData: data.strengthData,
+        );
+      }
+
+      /// The same vault, as it opens once the lists in use are [newerLists].
+      Future<CoreService> withNewerLists() async {
+        final other = await CoreService.start(fakePlatform(MemoryArea(area.values), clientFor: pwnedClient), newerLists());
+        await other.call('unlock', [password]);
+        return other;
+      }
+
+      test('is told when newer lists hit a login, once, and only as a count', () async {
         await refreshOn();
-        await seed(logins: [hit('c1')]);
+        await seed(logins: [hit('c1'), fresh('f1')]);
         // The first report only keeps what it found
         expect(await hits(), 0);
         expect(await hits(), 0);
-        await seed(logins: [hit('c1'), hit('c2')]);
-        expect(await hits(), 1);
-        expect(await hits(), 0);
+        final other = await withNewerLists();
+        expect(await hits(other), 1);
+        expect(await hits(other), 0);
       });
 
-      test('is not told while the refresh is off, nor again for a dismissal that is undone', () async {
+      test('is not told of a login that is imported, synced or edited onto a breached site while the lists are as they were', () async {
+        await refreshOn();
         await seed(logins: [hit('c1')]);
         expect(await hits(), 0);
         await seed(logins: [hit('c1'), hit('c2')]);
-        // The refresh is off: what is new is kept without a word
         expect(await hits(), 0);
-        await refreshOn();
-        final id = (await findings(core, 'compromisedSite')).first['id'];
-        await core.call('dismissFinding', [id]);
+        // Edited onto a site the lists hold
+        await seed(logins: [hit('c1'), hit('c2'), hit('c3')]);
         expect(await hits(), 0);
-        await core.call('restoreFinding', [id]);
-        expect(await hits(), 0);
+        expect(await findings(core, 'compromisedSite'), hasLength(3));
       });
 
-      test('keeps the ids across a lock, so the worker stopping does not make them new or lose a hit', () async {
+      test('keeps what it found without a word when the refresh was off, and when it holds an old value', () async {
+        await seed(logins: [hit('c1'), fresh('f1')]);
+        expect(await hits(), 0);
+        final other = await withNewerLists();
+        // The refresh is off: the newer lists' hit is kept without a word
+        expect(await hits(other), 0);
+        await other.call('saveReportSettings', [
+          <String, Object?>{'listRefresh': true},
+        ]);
+        expect(await hits(other), 0);
+        // A value kept before the lists were noted with the ids has nothing to compare with
+        await other.vault.vault.saveEncryptedValue(keyExtensionReportHits, {'ids': <String>[]}, other.vault.requireSession());
+        expect(await hits(other), 0);
+        expect(await hits(other), 0);
+      });
+
+      test('is not told again for a dismissal that is undone', () async {
         await refreshOn();
-        await seed(logins: [hit('c1')]);
+        await seed(logins: [hit('c1'), fresh('f1')]);
+        expect(await hits(), 0);
+        final other = await withNewerLists();
+        const id = 'compromisedSite:f1@2024-01-01';
+        expect(await hits(other), 1);
+        await other.call('dismissFinding', [id]);
+        expect(await hits(other), 0);
+        await other.call('restoreFinding', [id]);
+        expect(await hits(other), 0);
+      });
+
+      test('keeps the ids and the lists across a lock, so the worker stopping does not make them new or lose a hit', () async {
+        await refreshOn();
+        await seed(logins: [hit('c1'), fresh('f1')]);
         expect(await hits(), 0);
         await core.call('lock');
         await core.call('unlock', [password]);
         expect(await hits(), 0);
-        await seed(logins: [hit('c1'), hit('c2')]);
-        expect(await hits(), 1);
+        final other = await withNewerLists();
+        expect(await hits(other), 1);
       });
     });
   });

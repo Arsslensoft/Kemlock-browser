@@ -456,10 +456,17 @@ extension VaultReports on VaultService {
     }
   }
 
+  /// A marker of the lists in use that tells a newer breach list from the one before: its day and how many breaches it holds (a list made
+  /// the same day can still have grown).
+  String get _listsMarker => '${listsInUse.breaches.generated}:${listsInUse.breaches.rows.length}';
+
   /// How many logins [result] puts on a breached site that the report before it did not, for the notification after a list refresh
-  /// (core's `newCompromisedSites`). The ids of the report before are kept sealed in the vault, so the answer survives the worker
-  /// stopping; they are those of [result] now, and of the findings the person dismissed, so Undo is not news. The first report only
-  /// stores them and says 0. Nothing is counted while the list refresh is off, and no name leaves this: a count is all anyone is told.
+  /// (core's `newCompromisedSites`), as the app does: only the first report made with newer lists counts. The ids of the report before
+  /// are kept sealed in the vault with a marker of the lists they were made with, so the answer survives the worker stopping; they are
+  /// those of [result] now, and of the findings the person dismissed, so Undo is not news. A login that is synced, imported or edited
+  /// onto a breached site with the lists unchanged is no list hit: its ids are kept silently, as they are when the first report, or a
+  /// value kept before the marker existed, is all there is to compare with. Nothing is counted while the list refresh is off, and no
+  /// name leaves this: a count is all anyone is told.
   Future<int> _trackHits(VaultSession session, ReportResult result) async {
     const kind = FindingKind.compromisedSite;
     final known = <String>{
@@ -468,17 +475,20 @@ extension VaultReports on VaultService {
       for (final id in result.dismissed)
         if (id.startsWith('$kind:')) id,
     };
+    final marker = _listsMarker;
     final stored = await vault.loadEncryptedValue(keyExtensionReportHits, session);
     final ids = stored is Map<String, Object?> ? stored['ids'] : null;
     final before = ids is List<Object?> ? <String>{...ids.whereType<String>()} : null;
+    final storedMarker = stored is Map<String, Object?> && stored['lists'] is String ? stored['lists']! as String : null;
     var count = 0;
-    if (before != null && reportSettings.listRefresh.value) {
+    if (before != null && storedMarker != null && storedMarker != marker && reportSettings.listRefresh.value) {
       final earlier = [for (final id in before) ?_findingOrNull(id)];
       count = newCompromisedSites(earlier, result.findings).length;
     }
-    if ((before == null || before.length != known.length || !before.containsAll(known)) && identical(_session, session)) {
+    final same = before != null && before.length == known.length && before.containsAll(known) && storedMarker == marker;
+    if (!same && identical(_session, session)) {
       await _locked(() async {
-        await vault.saveEncryptedValue(keyExtensionReportHits, {'ids': known.toList()..sort()}, session);
+        await vault.saveEncryptedValue(keyExtensionReportHits, {'ids': known.toList()..sort(), 'lists': marker}, session);
         await store.flush();
       });
     }
