@@ -32,6 +32,8 @@
   "reports_warnUnsecured": "This login’s address starts with http://, which doesn’t encrypt the connection.",
   "reports_dismiss": "Dismiss",
   "reports_dismissOf": "Dismiss the finding for {name}",
+  "reports_dismissedDone": "Dismissed.",
+  "reports_dismissedDevice": "Dismissed on this browser only: you can’t edit this shared item.",
   "reports_dismissedCount": "{count} dismissed. A new breach or a new member of a reused group brings a finding back.",
   "reports_leakFailed": "{count} passwords could not be checked. Try Check now again.",
   "reports_serviceBreachesCount": "Breached services · {count}",

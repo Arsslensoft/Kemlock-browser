@@ -12,6 +12,7 @@ export function reportsPageSpecs(p: Primitives): ReportsPageSpecs {
     // A finding's id is its kind, the ids of its logins and its context (a day, or a login's group): short, but a group of logins
     // can be long
     dismissFinding: { findingId: req(text(100_000, 1)) },
+    restoreFinding: { findingId: req(text(100_000, 1)) },
     switchToHttps: { loginId: req(id) },
     reportSettings: {},
     saveReportSettings: { settings: req(obj({ leakCheck: opt(bool), listRefresh: opt(bool) })) },

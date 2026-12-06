@@ -5,6 +5,7 @@ import { parsePageMessage } from './messages'
 const kinds = [
   'securityReport',
   'dismissFinding',
+  'restoreFinding',
   'switchToHttps',
   'reportSettings',
   'saveReportSettings',
@@ -18,6 +19,9 @@ describe('the security report requests', () => {
     expect(
       parsePageMessage({ kind: 'dismissFinding', findingId: 'reused:l1,l2', host: 'x' }),
     ).toEqual({ kind: 'dismissFinding', findingId: 'reused:l1,l2' })
+    expect(
+      parsePageMessage({ kind: 'restoreFinding', findingId: 'reused:l1,l2', host: 'x' }),
+    ).toEqual({ kind: 'restoreFinding', findingId: 'reused:l1,l2' })
     expect(parsePageMessage({ kind: 'switchToHttps', loginId: 'l1', x: 1 })).toEqual({
       kind: 'switchToHttps',
       loginId: 'l1',
@@ -47,6 +51,8 @@ describe('the security report requests', () => {
     for (const raw of [
       { kind: 'dismissFinding' },
       { kind: 'dismissFinding', findingId: '' },
+      { kind: 'restoreFinding' },
+      { kind: 'restoreFinding', findingId: '' },
       { kind: 'switchToHttps', loginId: 7 },
       { kind: 'saveReportSettings' },
       { kind: 'saveReportSettings', settings: { leakCheck: 'yes' } },

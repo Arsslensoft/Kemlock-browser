@@ -159,6 +159,20 @@ describe('a login’s page', () => {
     expect(background.of('dismissFinding')[0]?.args).toEqual({ findingId: 'noTwoStep:l3' })
   })
 
+  it('offers Undo after the “without its code” warning is stopped', async () => {
+    background.reset({
+      ...unlockedHandlers(world()),
+      dismissFinding: (() => undefined) as never,
+      restoreFinding: (() => undefined) as never,
+    })
+    const root = await openPopup()
+    await openLogin(root, 'Docs')
+    await click(button(root, 'Don’t warn for this login'))
+    expect(text(root)).toContain(message('en', 'reports_dismissedDone'))
+    await click(button(root, message('en', 'tools_undo')))
+    expect(background.of('restoreFinding')[0]?.args).toEqual({ findingId: 'noTwoStep:l3' })
+  })
+
   it('links a code to a login without one', async () => {
     background.reset({
       ...unlockedHandlers(world()),
@@ -440,6 +454,36 @@ describe('the security page', () => {
 
     await click(button(root, message('en', 'reports_dismissOf', ['Docs'])))
     expect(background.of('dismissFinding')[0]?.args).toEqual({ findingId: 'noTwoStep:l3' })
+  })
+
+  it('says a finding was dismissed, with an Undo that brings it back', async () => {
+    background.reset({
+      ...unlockedHandlers(world({ logins: [orbitLogin, docs] })),
+      securityReport: reportOf() as never,
+      dismissFinding: (() => undefined) as never,
+      restoreFinding: (() => undefined) as never,
+    })
+    const root = await openSecurity(2)
+    await click(button(root, message('en', 'reports_dismissOf', ['Docs'])))
+    expect(text(root)).toContain(message('en', 'reports_dismissedDone'))
+    expect(background.of('restoreFinding')).toHaveLength(0)
+    await click(button(root, message('en', 'tools_undo')))
+    expect(background.of('restoreFinding')[0]?.args).toEqual({ findingId: 'noTwoStep:l3' })
+    // The page asks for the report again after each
+    expect(background.of('securityReport').length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('says a dismissal of a read-only login stays on this browser', async () => {
+    const shared = login({ ...docs, space: { id: 's1', name: 'Team', canEdit: false } })
+    background.reset({
+      ...unlockedHandlers(world({ logins: [orbitLogin, shared] })),
+      securityReport: reportOf() as never,
+      dismissFinding: (() => undefined) as never,
+    })
+    const root = await openSecurity(2)
+    await click(button(root, message('en', 'reports_dismissOf', ['Docs'])))
+    expect(text(root)).toContain(message('en', 'reports_dismissedDevice'))
+    expect(button(root, message('en', 'tools_undo'))).not.toBeNull()
   })
 
   it('links the two-step documentation only when it is an https address', async () => {

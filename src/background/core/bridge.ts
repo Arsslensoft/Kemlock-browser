@@ -181,6 +181,7 @@ export const methods = [
   // Added by reports: src/shared/reports-api.ts
   'securityReport',
   'dismissFinding',
+  'restoreFinding',
   'switchToHttps',
   'reportSettings',
   'saveReportSettings',
@@ -279,6 +280,7 @@ const answersNothing = new Set<string>([
   'dismissBreach',
   // End of added by tools
   'dismissFinding',
+  'restoreFinding',
   'deletePasskey',
   'transferCancel',
   'deleteNote',

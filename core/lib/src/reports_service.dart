@@ -13,6 +13,7 @@ class ReportsService {
   static const methods = {
     'securityReport',
     'dismissFinding',
+    'restoreFinding',
     'switchToHttps',
     'reportSettings',
     'saveReportSettings',
@@ -57,6 +58,9 @@ class ReportsService {
         return vault.securityReportView();
       case 'dismissFinding':
         await vault.dismissFinding(_string(args, 0));
+        return null;
+      case 'restoreFinding':
+        await vault.restoreFinding(_string(args, 0));
         return null;
       case 'switchToHttps':
         return vault.switchToHttps(_string(args, 0));

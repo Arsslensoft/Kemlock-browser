@@ -43,6 +43,11 @@ export function reportsHandlers(c: ReportsContext): ReportsImpl {
       await core.dismissFinding(findingId)
       await c.changed()
     },
+    restoreFinding: async ({ findingId }, sender) => {
+      await gate(sender)
+      await core.restoreFinding(findingId)
+      await c.changed()
+    },
     switchToHttps: async ({ loginId }, sender) => {
       await gate(sender)
       const done = await core.switchToHttps(loginId)

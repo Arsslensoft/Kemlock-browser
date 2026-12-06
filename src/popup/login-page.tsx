@@ -22,7 +22,7 @@ import { Icon } from '../shared/ui/icons'
 import { CodeLine, codeName } from './codes'
 import { useCopy } from './copy'
 import { backupsFor, type Vault } from './data'
-import { SwitchToHttps } from './finding-actions'
+import { SwitchToHttps, useDismissFinding } from './finding-actions'
 import { allTags, healthTags, hostOf } from './format'
 import { FieldsSection, LinksSection } from './item-extras'
 import { useLiveCodes } from './live'
@@ -52,6 +52,7 @@ export function LoginPage(props: {
   const live = useLiveCodes(code !== undefined && !code.onSecurityKey ? [code.id] : [])
   const copy = useCopy()
   const say = useToast()
+  const dismissFinding = useDismissFinding(() => vault.reload())
   const fill = useFill(tab)
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -272,9 +273,13 @@ export function LoginPage(props: {
                   type="button"
                   class="note-link"
                   disabled={busy}
-                  onClick={() =>
-                    void run(() => ask('dismissFinding', { findingId: `noTwoStep:${login.id}` }))
-                  }
+                  onClick={() => {
+                    setBusy(true)
+                    void dismissFinding(
+                      `noTwoStep:${login.id}`,
+                      login.space?.canEdit === false,
+                    ).finally(() => setBusy(false))
+                  }}
                 >
                   {t('popup_dontWarn')}
                 </button>

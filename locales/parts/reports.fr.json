@@ -32,6 +32,8 @@
   "reports_warnUnsecured": "L’adresse de cet identifiant commence par http://, qui ne chiffre pas la connexion.",
   "reports_dismiss": "Ignorer",
   "reports_dismissOf": "Ignorer le constat pour {name}",
+  "reports_dismissedDone": "Ignoré.",
+  "reports_dismissedDevice": "Ignoré sur ce navigateur seulement : vous ne pouvez pas modifier cet élément partagé.",
   "reports_dismissedCount": "{count} ignorés. Une nouvelle fuite ou un nouveau membre d’un groupe réutilisé fait revenir un constat.",
   "reports_leakFailed": "{count} mots de passe n’ont pas pu être vérifiés. Réessayez avec Vérifier maintenant.",
   "reports_serviceBreachesCount": "Services compromis · {count}",

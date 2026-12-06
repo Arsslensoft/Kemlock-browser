@@ -164,6 +164,25 @@ describe('logins', () => {
     expect(strengthOf('Correct-Horse-Battery-9')).toBeGreaterThanOrEqual(3)
   })
 
+  it('brings a dismissed finding back', async () => {
+    const core = new FakeCore({ sample: true })
+    await core.unlock('correct horse')
+    const input = { name: 'a', username: 'u', websites: ['github.com'] }
+    const weak = await core.saveLogin(null, { ...input, password: 'short' })
+    await core.dismissFinding(`weak:${weak.id}`)
+    await core.dismissFinding(`noTwoStep:${weak.id}`)
+    const hidden = await core.securityReport()
+    expect(hidden.findings.some((finding) => finding.itemIds.includes(weak.id))).toBe(false)
+    await core.restoreFinding(`weak:${weak.id}`)
+    await core.restoreFinding(`noTwoStep:${weak.id}`)
+    const back = await core.securityReport()
+    expect(back.findings.filter((finding) => finding.itemIds.includes(weak.id)).map((f) => f.kind)).toEqual(
+      expect.arrayContaining(['weak', 'noTwoStep']),
+    )
+    expect((await core.logins()).find((login) => login.id === weak.id)?.health.ignored).toBe(false)
+    await expect(core.restoreFinding('nope:x')).rejects.toThrow('notFound')
+  })
+
   it('names unsecured logins, and switches them to https', async () => {
     const core = new FakeCore({ sample: true })
     await core.unlock('correct horse')

@@ -477,15 +477,70 @@ extension VaultReports on VaultService {
         for (final id in readOnly) {
           _deviceIgnores[id] = {...?_deviceIgnores[id], finding.kind: entry};
         }
-        final stored = {
-          for (final MapEntry(:key, :value) in _deviceIgnores.entries)
-            key: {for (final MapEntry(key: kind, value: ignore) in value.entries) kind: ignore.toJson()},
-        };
-        await vault.saveEncryptedValue(keyExtensionReportIgnores, stored, session);
-        _healthKey = '';
-        await store.flush();
+        await _storeDeviceIgnores(session);
       });
     }
+  }
+
+  /// Writes this device's dismissals, sealed with the vault.
+  Future<void> _storeDeviceIgnores(VaultSession session) async {
+    final stored = {
+      for (final MapEntry(:key, :value) in _deviceIgnores.entries)
+        if (value.isNotEmpty) key: {for (final MapEntry(key: kind, value: ignore) in value.entries) kind: ignore.toJson()},
+    };
+    await vault.saveEncryptedValue(keyExtensionReportIgnores, stored, session);
+    _healthKey = '';
+    await store.flush();
+  }
+
+  /// The finding that [findingId] names, as far as a restore needs it: its kind and the ids of its logins (`kind:id,id` and, for a
+  /// finding with a context, `@context`). A dismissed finding is no longer in the report, so its id is all the person's page holds.
+  Finding _findingNamed(String findingId) {
+    final colon = findingId.indexOf(':');
+    final kind = colon < 0 ? '' : findingId.substring(0, colon);
+    final rest = colon < 0 ? '' : findingId.substring(colon + 1);
+    final at = rest.indexOf('@');
+    final ids = (at < 0 ? rest : rest.substring(0, at)).split(',').where((id) => id.isNotEmpty).toList();
+    if (!FindingKind.all.contains(kind) || ids.isEmpty) throw const CoreFailure(CoreFailure.notFound, 'no such finding');
+    return Finding(kind: kind, itemIds: ids, context: at < 0 ? '' : rest.substring(at + 1));
+  }
+
+  /// Brings a dismissed finding back (the Undo of [dismissFinding]): its `healthIgnore` goes from the logins the person may edit
+  /// (and for `noTwoStep` the legacy `codeWarning: false`), so it syncs, and its dismissal goes from this device. Device-local and
+  /// synced dismissals both count, so both go, whichever of them holds it.
+  Future<void> restoreFinding(String findingId) async {
+    final session = requireSession();
+    final finding = _findingNamed(findingId);
+    final now = nowMs;
+    final editable = <String>{};
+    for (final login in _lists.logins) {
+      if (!finding.itemIds.contains(login.id)) continue;
+      try {
+        editGuard?.call(login.spaceId, login.id);
+        editable.add(login.id);
+      } on CoreFailure {
+        // Only this device's dismissal of it can go
+      }
+    }
+    if (editable.isNotEmpty) {
+      await _saveLogins((held) {
+        final named = held.where((login) => editable.contains(login.id));
+        final restored = {for (final login in dismissals.restore(finding, named, now: now)) login.id: login};
+        return [for (final login in held) restored[login.id] ?? login];
+      });
+    }
+    await _locked(() async {
+      var changed = false;
+      for (final id in finding.itemIds) {
+        final held = _deviceIgnores[id];
+        if (held == null || !held.containsKey(finding.kind)) continue;
+        _deviceIgnores[id] = {...held}..remove(finding.kind);
+        if (_deviceIgnores[id]!.isEmpty) _deviceIgnores.remove(id);
+        changed = true;
+      }
+      if (changed) await _storeDeviceIgnores(session);
+    });
+    _healthKey = '';
   }
 
   /// Switches the `http://` addresses of the login [id] that the report names to `https://`, keeping their rules, and how many changed.

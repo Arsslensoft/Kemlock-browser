@@ -220,6 +220,27 @@ export const fakeReportsMethods: ReportsCoreApi & ThisType<Internals> = {
     }
   },
 
+  async restoreFinding(findingId: string): Promise<void> {
+    const disk = this.need()
+    // A dismissed finding is not in the report any more: its id (`kind:id,id@context`) names what to bring back
+    const colon = findingId.indexOf(':')
+    const kind = findingId.slice(0, colon)
+    const ids = findingId
+      .slice(colon + 1)
+      .split('@')[0]!
+      .split(',')
+      .filter((id) => id !== '')
+    if (colon < 0 || !order.includes(kind as FindingKind) || ids.length === 0) throw failure('notFound')
+    for (const id of ids) {
+      const held = disk.reports?.dismissed?.[id]
+      if (held !== undefined) delete held[kind as FindingKind]
+      if (kind === 'noTwoStep') {
+        const login = disk.logins.find((l) => l.id === id)
+        if (login !== undefined) login.ignored = false
+      }
+    }
+  },
+
   async switchToHttps(loginId: string): Promise<HttpsSwitch> {
     const login = this.need().logins.find((l) => l.id === loginId)
     if (login === undefined) throw failure('notFound')

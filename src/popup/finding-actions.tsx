@@ -7,6 +7,35 @@ import { errorMessage, t } from '../shared/ui/i18n'
 import { safeDocsUrl } from './format'
 import { ask } from './send'
 
+/**
+ * Dismisses a finding and says so with an Undo, which brings it back (`restoreFinding`). [onChanged] reloads what shows findings, after
+ * the dismissal and after the Undo. [onDevice] is for a finding on logins the person may not edit: only this browser then holds it.
+ */
+export function useDismissFinding(onChanged: () => void | Promise<void>) {
+  const say = useToast()
+  const restore = async (findingId: string) => {
+    try {
+      await ask('restoreFinding', { findingId })
+      await onChanged()
+    } catch (error) {
+      say(errorMessage(error))
+    }
+  }
+  return async (findingId: string, onDevice: boolean): Promise<void> => {
+    try {
+      await ask('dismissFinding', { findingId })
+      await onChanged()
+    } catch (error) {
+      say(errorMessage(error))
+      return
+    }
+    say(t(onDevice ? 'reports_dismissedDevice' : 'reports_dismissedDone'), undefined, {
+      label: t('tools_undo'),
+      run: () => void restore(findingId),
+    })
+  }
+}
+
 /** "Switch to https": asks first, since the site might not offer https, then rewrites only the login's `http://` addresses. */
 export function SwitchToHttps(props: {
   login: LoginView

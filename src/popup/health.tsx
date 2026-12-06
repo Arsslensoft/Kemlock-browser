@@ -26,7 +26,7 @@ import { Icon } from '../shared/ui/icons'
 import type { Vault } from './data'
 import { loadKeys } from './keys/data'
 import type { KeysRoute } from './keys/route'
-import { DocsLink, SwitchToHttps } from './finding-actions'
+import { DocsLink, SwitchToHttps, useDismissFinding } from './finding-actions'
 import { LeakBanner, leakCheckRuns, needsLeakAnswer } from './report-settings'
 import { ask } from './send'
 
@@ -143,14 +143,12 @@ export function HealthPage(props: {
   }
   const login = (id: string): LoginView | undefined => vault.logins.find((l) => l.id === id)
 
-  const dismiss = async (finding: ReportFinding) => {
-    try {
-      await ask('dismissFinding', { findingId: finding.id })
-      await reload()
-    } catch (error) {
-      say(errorMessage(error))
-    }
-  }
+  const dismissFinding = useDismissFinding(reload)
+  const dismiss = (finding: ReportFinding) =>
+    dismissFinding(
+      finding.id,
+      finding.itemIds.some((id) => login(id)?.space?.canEdit === false),
+    )
 
   const row = (item: LoginView, line: string, key: string) => (
     <button

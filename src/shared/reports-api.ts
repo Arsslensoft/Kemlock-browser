@@ -114,6 +114,8 @@ export interface ReportsCoreApi {
   securityReport(): Promise<SecurityReport>
   /** Dismisses the finding named (its `id`); read-only shared logins get a dismissal on this device only. */
   dismissFinding(findingId: string): Promise<void>
+  /** Brings a dismissed finding back (the Undo of a dismissal): the synced dismissal goes from the logins that can be edited, and this device's own from the rest. */
+  restoreFinding(findingId: string): Promise<void>
   /** Rewrites the login's `http://` addresses as `https://`, after the page asked the person. */
   switchToHttps(loginId: string): Promise<HttpsSwitch>
   reportSettings(): Promise<ReportSettingsView>
@@ -134,6 +136,7 @@ export interface ReportsCoreApi {
 export interface ReportsPageApi {
   securityReport(): Promise<SecurityReport>
   dismissFinding(args: { findingId: string }): Promise<void>
+  restoreFinding(args: { findingId: string }): Promise<void>
   switchToHttps(args: { loginId: string }): Promise<HttpsSwitch>
   reportSettings(): Promise<ReportSettingsView>
   saveReportSettings(args: {

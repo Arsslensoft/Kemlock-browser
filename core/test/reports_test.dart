@@ -580,6 +580,46 @@ void main() {
       expect(await findings(core, 'reused'), isEmpty);
     });
 
+    test('is undone by restoring it: the synced entry and this device\'s own go, and stay gone after a restart', () async {
+      final one = await addLogin('One', 'samepass', websites: ['one.example.com']);
+      final two = await addLogin('Two', 'samepass', websites: ['two.example.com']);
+      core.vault.editGuard = (space, id) {
+        if (id == two) throw const CoreFailure('space_notChecked');
+      };
+      final id = (await findings(core, 'reused')).single['id']! as String;
+      await core.call('dismissFinding', [id]);
+      expect(await findings(core, 'reused'), isEmpty);
+      await core.call('restoreFinding', [id]);
+      expect((await findings(core, 'reused')).single['id'], id);
+      expect(core.vault.lists.logins.firstWhere((l) => l.id == one).extra, isNot(contains('healthIgnore')));
+      await core.call('lock');
+      await core.call('unlock', [password]);
+      core.vault.editGuard = (space, item) {
+        if (item == two) throw const CoreFailure('space_notChecked');
+      };
+      expect((await findings(core, 'reused')).single['id'], id);
+      // Nothing left to restore is not a failure
+      await core.call('restoreFinding', [id]);
+    });
+
+    test('restoring "no two-step" clears the legacy "don\'t warn" too', () async {
+      final github = await addLogin('GitHub', 'Correct-Horse-9!x', websites: ['github.com']);
+      final id = (await findings(core, 'noTwoStep')).single['id']! as String;
+      await core.call('dismissFinding', [id]);
+      expect(core.vault.lists.logins.firstWhere((l) => l.id == github).codeWarning, isFalse);
+      expect(await findings(core, 'noTwoStep'), isEmpty);
+      await core.call('restoreFinding', [id]);
+      expect(core.vault.lists.logins.firstWhere((l) => l.id == github).codeWarning, isNull);
+      expect((await findings(core, 'noTwoStep')).single['itemIds'], [github]);
+    });
+
+    test('cannot restore a finding that is not named properly', () async {
+      for (final bad in ['', 'nope', 'nope:abc', 'reused:', 'reused:@x']) {
+        await expectLater(core.call('restoreFinding', [bad]), failure(CoreFailure.notFound), reason: bad);
+      }
+      await expectLater(core.call('restoreFinding', [7]), failure(CoreFailure.invalid));
+    });
+
     test('brings a reused password back when another login joins the group', () async {
       await addLogin('One', 'samepass', websites: ['one.example.com']);
       await addLogin('Two', 'samepass', websites: ['two.example.com']);
