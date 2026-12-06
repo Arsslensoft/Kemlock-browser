@@ -26,6 +26,7 @@ import 'package:kemlock_core/features/reports/report_links.dart' show changePass
 import 'package:kemlock_core/features/reports/report_lists.dart';
 import 'package:kemlock_core/features/reports/report_lists_refresh.dart';
 import 'package:kemlock_core/features/reports/report_types.dart';
+import 'package:kemlock_core/features/reports/space_report.dart' as space_report show SpaceReport, groupSpaceReport;
 import 'package:kemlock_core/features/reports/strength/strength.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_kinds.dart' show itemKindOf;
 import 'package:kemlock_core/features/sync/sync_merge.dart';
