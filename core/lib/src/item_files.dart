@@ -666,8 +666,9 @@ class ItemFiles {
     if (raw.length > attachmentsPerNote) throw const CoreFailure(CoreFailure.tooMany, 'a note holds at most 100 files');
     final chosen = [for (final item in raw) _chosen(item)];
     final note = _note(noteId);
-    _vault.editGuard?.call(note.spaceId, noteId);
+    // A space of Kemlock Server needs Kemlock Server before anything else is asked of its chain (`unavailable`, not `space_notChecked`)
     final onKemlock = _onKemlock(note.spaceId);
+    _vault.editGuard?.call(note.spaceId, noteId);
     if (note.files.length + chosen.length > attachmentsPerNote) {
       throw const CoreFailure(CoreFailure.tooMany, 'a note holds at most 100 files');
     }
