@@ -17,6 +17,7 @@ import 'package:kemlock_core/crypto/keys/keys.dart' as crypto;
 import 'package:kemlock_core/features/contacts/contact_key_info.dart';
 import 'package:kemlock_core/features/duplicates/duplicate_sites.dart' show siteResolver;
 import 'package:kemlock_core/features/export/credential_export_plan.dart';
+import 'package:kemlock_core/features/export/bitwarden_json_export.dart';
 import 'package:kemlock_core/features/export/csv_export.dart';
 import 'package:kemlock_core/features/export/export_scope.dart';
 import 'package:kemlock_core/features/import/formats/cxf_writer.dart';
@@ -33,6 +34,7 @@ import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists, stampCha
 import 'package:kemlock_core/models/backup_service.dart';
 import 'package:kemlock_core/models/contact.dart';
 import 'package:kemlock_core/models/identity.dart';
+import 'package:kemlock_core/models/item_history.dart' show withoutHistory;
 import 'package:kemlock_core/models/json.dart' show unset;
 import 'package:kemlock_core/models/key_account.dart';
 import 'package:kemlock_core/models/login.dart';
@@ -40,6 +42,7 @@ import 'package:kemlock_core/models/otp_account.dart';
 import 'package:kemlock_core/models/passkey.dart';
 import 'package:kemlock_core/models/payment_card.dart';
 import 'package:kemlock_core/models/secure_note.dart';
+import 'package:kemlock_core/models/trash.dart' show Trashable;
 import 'package:kemlock_core/models/vault_entry.dart' show VaultEntry;
 import 'package:kemlock_core/models/vault_file.dart';
 import 'package:kemlock_core/models/vault_key.dart';
@@ -220,6 +223,23 @@ Future<Uint8List> runBoundedKdf(Uint8List key, KdbxKdf kdf) {
   }
   return runKdfInBackground(key, kdf);
 }
+
+/// [lists] with no item's earlier versions (`history`): what leaves the vault in the clear holds what the items are now, not the secrets
+/// they had before. The encrypted export, which only its owner opens, keeps them (kemlock-core docs/item-history.md).
+Lists _withoutHistory(Lists lists) => Lists(
+  accounts: lists.accounts,
+  backupServices: lists.backupServices,
+  keys: lists.keys,
+  notes: [for (final item in lists.notes) withoutHistory(item)],
+  passkeys: lists.passkeys,
+  keyAccounts: lists.keyAccounts,
+  contacts: [for (final item in lists.contacts) withoutHistory(item)],
+  logins: [for (final item in lists.logins) withoutHistory(item)],
+  cards: [for (final item in lists.cards) withoutHistory(item)],
+  identities: [for (final item in lists.identities) withoutHistory(item)],
+  files: [for (final item in lists.files) withoutHistory(item)],
+  settings: lists.settings,
+);
 
 /// The browser's import and export.
 class TransferService {
@@ -633,6 +653,7 @@ class TransferService {
     );
     final placed = placeImport(preview, destinations).where((part) => part.destination == vaultPlace).map((part) => part.preview);
     final part = placed.firstOrNull ?? const ImportPreview(accounts: [], backupServices: []);
+    // The matchers count only the live items as held: an item of the file whose id the Trash holds comes back (TH-M3, `addingImported`)
     final lists = vault.lists;
     final sites = siteResolver(suffixes: vault.matcher.suffixes);
     final merged = mergeImport(
@@ -741,6 +762,14 @@ class TransferService {
             archive,
             plain: !opened.encrypted,
           );
+    /// [held] with the items of [incoming] that it does not hold live added, each that the Trash holds put in its place with the file's
+    /// content: the import brings back what was deleted (TH-M3). An item the vault holds live, as a save or a sync may have just
+    /// brought it, is left as it is.
+    List<T> bringing<T extends Trashable<T>>(List<T> held, List<T> incoming) {
+      final live = {for (final item in held) if (!item.isTrashed) item.id};
+      return addingImported(held, [for (final item in incoming) if (live.add(item.id)) item], at: now);
+    }
+
     var skipped = 0;
     // Built on the lists the write holds once it has the lock, so that what a change made meanwhile is kept, and what replacing would
     // change or take away in a space this account may not edit is left as it is and counted, rather than the whole import refused (the
@@ -753,21 +782,12 @@ class TransferService {
           if (!heldKeys.contains(keyIdentity(key))) key,
       ];
       final passkeyIds = {for (final passkey in held.passkeys) passkey.credentialId};
-      final noteIds = {for (final note in held.notes) note.id};
       final contactIds = {for (final contact in held.contacts) contact.id};
-      final loginIds = {for (final login in held.logins) login.id};
-      final cardIds = {for (final card in held.cards) card.id};
-      final identityIds = {for (final identity in held.identities) identity.id};
-      final fileIds = {for (final file in held.files) file.id};
       final next = Lists(
         accounts: stamped(keepingNew(merged.accounts, before.accounts, held.accounts), held.accounts),
         backupServices: stamped(keepingNew(merged.services, before.backupServices, held.backupServices), held.backupServices),
         keys: stamped(keys, held.keys),
-        notes: stamped([
-          ...held.notes,
-          for (final note in merged.notes)
-            if (noteIds.add(note.id)) note,
-        ], held.notes),
+        notes: stamped(bringing(held.notes, merged.notes), held.notes),
         passkeys: stamped([
           ...held.passkeys,
           for (final passkey in merged.passkeys)
@@ -779,27 +799,11 @@ class TransferService {
           ...held.contacts,
           for (final contact in merged.contacts) contactIds.add(contact.id) ? contact : contact.copyWith(id: newUuid()),
         ], held.contacts),
-        logins: stamped([
-          ...held.logins,
-          for (final login in merged.logins)
-            if (loginIds.add(login.id)) login,
-        ], held.logins),
-        cards: stamped([
-          ...held.cards,
-          for (final card in merged.cards)
-            if (cardIds.add(card.id)) card,
-        ], held.cards),
-        identities: stamped([
-          ...held.identities,
-          for (final identity in merged.identities)
-            if (identityIds.add(identity.id)) identity,
-        ], held.identities),
+        logins: stamped(bringing(held.logins, merged.logins), held.logins),
+        cards: stamped(bringing(held.cards, merged.cards), held.cards),
+        identities: stamped(bringing(held.identities, merged.identities), held.identities),
         // The File items whose file the archive held come in; the ones the vault holds stay
-        files: stamped([
-          ...held.files,
-          for (final item in merged.files)
-            if (fileIds.add(item.id)) item,
-        ], held.files),
+        files: stamped(bringing(held.files, merged.files), held.files),
       );
       // A code or a backup service the file leaves out is removed, and so are the links to it (a login's `accountId` naming the code, a
       // note naming the service), in the same write: none is left naming an item that is gone
@@ -894,8 +898,9 @@ class TransferService {
   }
 
   /// An export file of [options]`.format`: `encrypted` (Kemlock's, with `exportPassword`), `plain` (Kemlock's), `csv`, `links` (the
-  /// codes as otpauth:// links) or `cxf` (Credential Exchange, of the `kinds` named). Takes the vault's own `password` first, as the
-  /// app asks the owner to show it is them. Answers the file's name, type and text, and what it holds and left out.
+  /// codes as otpauth:// links), `bitwarden` (Bitwarden's unencrypted JSON) or `cxf` (Credential Exchange, of the `kinds` named). Items
+  /// in the Trash are never in one (`exportScope`), and the formats written in the clear carry no item's history. Takes the vault's
+  /// own `password` first, as the app asks the owner to show it is them. Answers the file's name, type and text, and what it holds and left out.
   Future<Map<String, Object?>> export(Map<String, Object?> options) async {
     vault.requireSession();
     await _confirm(options);
@@ -903,6 +908,8 @@ class TransferService {
     final now = DateTime.fromMillisecondsSinceEpoch(vault.nowMs, isUtc: true);
     final scope = exportScope(vault.lists);
     final lists = scope.lists;
+    // What is written in the clear has no history, whatever the format writer does with it (TH-H3)
+    final clear = _withoutHistory(lists);
     final attached = attachedFiles(notes: lists.notes, files: lists.files).length;
     final counts = <String, int>{
       'codes': lists.accounts.length,
@@ -968,17 +975,17 @@ class TransferService {
           'kemlock-export-${_stamp()}.json',
           'application/json',
           exportVaultPlaintext(
-            lists.accounts,
-            lists.backupServices,
-            keys: lists.keys,
-            notes: lists.notes,
-            passkeys: lists.passkeys,
-            keyAccounts: lists.keyAccounts,
-            contacts: lists.contacts,
-            logins: lists.logins,
-            cards: lists.cards,
-            identities: lists.identities,
-            files: lists.files,
+            clear.accounts,
+            clear.backupServices,
+            keys: clear.keys,
+            notes: clear.notes,
+            passkeys: clear.passkeys,
+            keyAccounts: clear.keyAccounts,
+            contacts: clear.contacts,
+            logins: clear.logins,
+            cards: clear.cards,
+            identities: clear.identities,
+            files: clear.files,
             now: now,
           ),
         );
@@ -986,8 +993,41 @@ class TransferService {
         return file(
           'kemlock-logins-${_stamp()}.csv',
           'text/csv',
-          exportLoginsCsv(lists.logins, lists.accounts, notes: lists.notes),
+          exportLoginsCsv(clear.logins, clear.accounts, notes: clear.notes),
           held: {'logins': lists.logins.length, 'notes': lists.notes.length},
+        );
+      case 'bitwarden':
+        final made = await exportBitwardenJson(
+          logins: clear.logins,
+          accounts: clear.accounts,
+          cards: clear.cards,
+          identities: clear.identities,
+          notes: clear.notes,
+          keys: clear.keys,
+        );
+        // A code goes with the login that holds it; the rest has no Bitwarden item
+        final linked = {for (final login in clear.logins) ?login.accountId};
+        final noItem =
+            made.skipped +
+            clear.passkeys.length +
+            clear.files.length +
+            clear.contacts.length +
+            clear.backupServices.length +
+            clear.accounts.where((account) => !linked.contains(account.id)).length;
+        return file(
+          'kemlock-bitwarden-${_stamp()}.json',
+          'application/json',
+          made.text,
+          held: {
+            'logins': clear.logins.length,
+            'notes': clear.notes.length,
+            'cards': clear.cards.length,
+            'identities': clear.identities.length,
+            'keys': made.exported - clear.logins.length - clear.notes.length - clear.cards.length - clear.identities.length,
+          },
+          leftOut: [
+            if (noItem > 0) {'title': '', 'reason': 'noBitwardenItem', 'count': noItem},
+          ],
         );
       case 'links':
         final links = exportCodeLinks(lists.accounts);

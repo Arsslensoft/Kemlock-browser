@@ -68,6 +68,8 @@ class CoreService {
       await itemFiles.settle();
       await itemFiles.sweep();
     };
+    // What was trashed 30 days ago goes after a merge, on the merged lists, whichever device trashed it (TH-C1)
+    sync.afterMergePurge = vault.purgeIfDue;
     sync.afterRun = customFields.invalidate;
   }
 
@@ -214,6 +216,7 @@ class CoreService {
     'linkCandidates',
     'setLinks',
     'saveCode',
+    'deleteCode',
     'saveBackupCodes',
     // The history of an item (vault_history.dart)
     'itemHistory',
@@ -297,11 +300,16 @@ class CoreService {
 
   /// Opens the sync settings of the vault that just opened. A sync that can't be read leaves the vault open, with sync not loaded.
   Future<void> _opened() async {
+    var loaded = true;
     try {
       await sync.load();
     } catch (_) {
       sync.unload();
+      loaded = false;
     }
+    // What was trashed 30 days ago goes when the vault opens, in silence, but only where nothing syncs: a vault that syncs is purged
+    // after a sync merged, since another device may have restored an item that is due here (TH-C1)
+    if (loaded && !sync.syncsAnywhere) await vault.purgeIfDue();
     // The settings kept here before the synced item existed move to it, once the account (and so the item's id) is known
     await vault.migrateReportSettings();
   }
@@ -630,6 +638,9 @@ class CoreService {
         return null;
       case 'saveCode':
         return vault.saveCode(_string(args, 0), _object(args, 1));
+      case 'deleteCode':
+        await vault.deleteCode(_string(args, 0));
+        return null;
       case 'saveBackupCodes':
         return vault.saveBackupCodes(_string(args, 0), _object(args, 1));
       // Notes, cards and identities (vault_items.dart)

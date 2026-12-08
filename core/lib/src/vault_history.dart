@@ -9,7 +9,8 @@ const historyValueMax = 2000;
 
 extension VaultHistory on VaultService {
   VaultEntry<Object?> _historyEntry(ItemRef ref) {
-    final entry = findEntry(_lists, ref.kind, ref.id) ?? (throw const CoreFailure(CoreFailure.notFound, 'no such item'));
+    // An item in the Trash has no history to look at or restore: it comes back first (TH-L4)
+    final entry = findEntry(live, ref.kind, ref.id) ?? (throw const CoreFailure(CoreFailure.notFound, 'no such item'));
     if (historyKindOf(entry) == null) throw const CoreFailure(CoreFailure.invalid, 'this item keeps no history');
     return entry;
   }
@@ -69,7 +70,7 @@ extension VaultHistory on VaultService {
     final entry = _historyEntry(ref);
     editGuard?.call(entry.spaceId, entry.id);
     await saveChanged((held) {
-      final current = findEntry(held, ref.kind, ref.id) ?? (throw const CoreFailure(CoreFailure.notFound, 'no such item'));
+      final current = findEntry(liveListsOf(held), ref.kind, ref.id) ?? (throw const CoreFailure(CoreFailure.notFound, 'no such item'));
       final versions = versionsOf(current);
       if (index < 0 || index >= versions.length || versions[index].at != at) {
         throw const CoreFailure(CoreFailure.stale, 'the history changed');

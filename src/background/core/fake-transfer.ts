@@ -482,6 +482,21 @@ export class FakeTransfer {
           `${['name,url,username,password', ...logins.map((l) => [l.name, l.websites[0] ?? '', l.username, l.password].map(csvField).join(','))].join('\n')}\n`,
           { logins: logins.length },
         )
+      case 'bitwarden':
+        return file(
+          `kemlock-bitwarden-${this.stamp()}.json`,
+          'application/json',
+          JSON.stringify({
+            encrypted: false,
+            folders: [],
+            items: logins.map((l) => ({
+              type: 1,
+              name: l.name,
+              login: { username: l.username, password: l.password, uris: l.websites.map((uri) => ({ uri })) },
+            })),
+          }),
+          { logins: logins.length },
+        )
       case 'links':
         return file(`kemlock-codes-${this.stamp()}.txt`, 'text/plain', links.length === 0 ? '' : `${links.join('\n')}\n`, {
           codes: links.length,

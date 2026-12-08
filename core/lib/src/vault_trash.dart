@@ -17,12 +17,12 @@ Lists liveListsOf(Lists lists) {
 
   final next = Lists(
     accounts: live(lists.accounts),
-    backupServices: lists.backupServices,
+    backupServices: live(lists.backupServices),
     keys: live(lists.keys),
     notes: live(lists.notes),
     passkeys: live(lists.passkeys),
-    keyAccounts: lists.keyAccounts,
-    contacts: lists.contacts,
+    keyAccounts: live(lists.keyAccounts),
+    contacts: live(lists.contacts),
     logins: live(lists.logins),
     cards: live(lists.cards),
     identities: live(lists.identities),
@@ -42,17 +42,20 @@ TrashLists _trashOf(Lists lists) => TrashLists(
   passkeys: lists.passkeys,
   files: lists.files,
   accounts: lists.accounts,
+  backupServices: lists.backupServices,
+  contacts: lists.contacts,
+  keyAccounts: lists.keyAccounts,
 );
 
 /// [held] with the lists [trash] has now.
 Lists _withTrash(Lists held, TrashLists trash) => Lists(
   accounts: trash.accounts,
-  backupServices: held.backupServices,
+  backupServices: trash.backupServices,
   keys: trash.keys,
   notes: trash.notes,
   passkeys: trash.passkeys,
-  keyAccounts: held.keyAccounts,
-  contacts: held.contacts,
+  keyAccounts: trash.keyAccounts,
+  contacts: trash.contacts,
   logins: trash.logins,
   cards: trash.cards,
   identities: trash.identities,
@@ -110,6 +113,8 @@ extension VaultTrashing on VaultService {
       'purgeAt': entry.purgeAt,
       'daysLeft': entry.daysLeft(now),
       'canChange': canChange,
+      // A version a sync kept aside is in its history: it is read once the item is restored (TH-M2)
+      if (versionsOf(entry.entry).any((version) => version.conflict)) 'conflict': true,
       'space': ?spaceNote?.call(entry.spaceId, entry.id, login: entry.kind == TrashKind.login),
     };
   }
@@ -147,6 +152,10 @@ extension VaultTrashing on VaultService {
   /// server can't see which items are old. The deletions are an ordinary change, so the next sync carries them to the other devices.
   Future<int> purgeExpired() => _locked(_purgeNow);
 
+  /// [purgeExpired] for the moments that must not fail because of it: a vault that opens and does not sync, a sync that merged. A vault
+  /// that syncs is purged only after a merge, on the merged lists: an item another device restored is back by then (TH-C1).
+  Future<void> purgeIfDue() => _locked(_purgeQuietly);
+
   Future<int> _purgeNow() async {
     if (_session == null) return 0;
     final now = nowMs;
@@ -155,7 +164,7 @@ extension VaultTrashing on VaultService {
     return _changeTrash((trash) => trash.purgeExpired(now), skipReadOnly: true);
   }
 
-  /// [_purgeNow] for the moments that must not fail because of it: a vault that opens, a sync that merged.
+  /// [_purgeNow] for the moments that must not fail because of it.
   Future<void> _purgeQuietly() async {
     try {
       await _purgeNow();

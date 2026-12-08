@@ -880,6 +880,31 @@ describe('export', () => {
     expect(downloads[0]!.name).toBe('kemlock-logins.csv')
   })
 
+  it('writes a Bitwarden JSON file behind the same warning, and says which items it has no place for', async () => {
+    handlers.transferExport = () => ({
+      name: 'kemlock-bitwarden.json',
+      mime: 'application/json',
+      text: '{"encrypted":false}',
+      counts: counts({ logins: 3, notes: 1 }),
+      leftOut: [{ title: '', reason: 'noBitwardenItem', count: 2 }],
+      spaceItems: 0,
+      attachedFiles: 0,
+    })
+    await open('#export')
+
+    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][4]!)
+    expect(text()).toContain('A Bitwarden JSON file is not encrypted')
+    await type('Your Kemlock password', 'my vault')
+    expect(button('Export and save').disabled).toBe(true)
+
+    await click(container.querySelector('input[role="switch"]')!)
+    await click(button('Export and save'))
+
+    expect(calls('transferExport')[0]![1]).toEqual({ format: 'bitwarden', password: 'my vault' })
+    expect(downloads[0]!.name).toBe('kemlock-bitwarden.json')
+    expect(text()).toContain('have no Bitwarden item')
+  })
+
   it('names the kinds a Credential Exchange export sends, and sends the ones ticked', async () => {
     handlers.transferExport = () => ({
       name: 'kemlock-credentials.json',
@@ -891,7 +916,7 @@ describe('export', () => {
       attachedFiles: 0,
     })
     await open('#export')
-    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][4]!)
+    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][5]!)
 
     const boxes = [...container.querySelectorAll<HTMLInputElement>('.unit input')]
     // Passkeys, cards, identities and keys have nothing to send, so they cannot be ticked
@@ -1035,7 +1060,7 @@ describe('export', () => {
     }
     handlers.transferExportQr = () => qr
     await open('#export')
-    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][5]!)
+    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][6]!)
     await click(container.querySelector('input[role="switch"]')!)
     await type('Your Kemlock password', 'my vault')
 
@@ -1062,7 +1087,7 @@ describe('export', () => {
       leftOut: [],
     })
     await open('#export')
-    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][5]!)
+    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][6]!)
     await click(container.querySelector('input[role="switch"]')!)
     await type('Your Kemlock password', 'my vault')
     await click(button('Show the QR codes'))
@@ -1085,7 +1110,7 @@ describe('export', () => {
       leftOut: [],
     })
     await open('#export')
-    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][5]!)
+    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][6]!)
     const show = async () => {
       await click(container.querySelector('input[role="switch"]')!)
       await type('Your Kemlock password', 'my vault')
@@ -1143,7 +1168,7 @@ describe('when the vault locks', () => {
       leftOut: [],
     })
     await open('#export')
-    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][5]!)
+    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][6]!)
     await click(container.querySelector('input[role="switch"]')!)
     await type('Your Kemlock password', 'my vault')
     await click(button('Show the QR codes'))

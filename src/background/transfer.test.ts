@@ -354,7 +354,16 @@ describe('exporting', () => {
       password: 'correct horse',
     })
 
+    const bitwarden = await ask<ExportedFile>({
+      kind: 'transferExport',
+      format: 'bitwarden',
+      password: 'correct horse',
+    })
+
     expect(csvFile.text).toContain('Orbit Cloud')
+    expect(bitwarden.name).toMatch(/^kemlock-bitwarden-.*\.json$/)
+    expect(JSON.parse(bitwarden.text)).toMatchObject({ encrypted: false })
+    expect(bitwarden.text).toContain('Orbit Cloud')
     expect(links.text).toMatch(/^otpauth:\/\/totp\//)
     expect(
       await h.send(

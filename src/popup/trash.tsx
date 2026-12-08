@@ -96,6 +96,7 @@ export function TrashPage(props: { vault: Vault; onBack: () => void }) {
                       </span>
                     </div>
                     {!item.canChange && <p class="note-faint">{t('trash_readOnly')}</p>}
+                    {item.conflict === true && <p class="note-faint">{t('trash_conflict')}</p>}
                     <div class="actions start">
                       <Button
                         label={t('trash_restoreOf', nameOf(item))}

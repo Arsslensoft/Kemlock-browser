@@ -117,6 +117,23 @@ void main() {
     await expectLater(core.call('itemHistory', [ref('login', 'missing')]), failure(CoreFailure.notFound));
   });
 
+  test('an item in the Trash shows no history and takes no restore, until it is restored (TH-L4)', () async {
+    await change({'name': 'Orbit 2'});
+    final at = versionsOfView(await object(core, 'itemHistory', [ref('login', id)])).single['at']! as int;
+
+    await core.call('deleteLogin', [id]);
+
+    await expectLater(core.call('itemHistory', [ref('login', id)]), failure(CoreFailure.notFound));
+    await expectLater(core.call('restoreHistory', [ref('login', id), 0, at]), failure(CoreFailure.notFound));
+    expect(core.vault.lists.logins.single.name, 'Orbit 2');
+
+    await core.call('restoreFromTrash', [
+      [id],
+    ]);
+
+    expect(versionsOfView(await object(core, 'itemHistory', [ref('login', id)])), hasLength(1));
+  });
+
   test('a locked vault answers nothing', () async {
     await core.call('lock');
 

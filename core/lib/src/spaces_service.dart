@@ -53,6 +53,7 @@ import 'package:kemlock_core/features/sync/sync_personal.dart';
 import 'package:kemlock_core/features/sync/webdav.dart';
 import 'package:kemlock_core/models/backup_service.dart';
 import 'package:kemlock_core/models/identity.dart';
+import 'package:kemlock_core/models/item_history.dart' show movedIntoSpace;
 import 'package:kemlock_core/models/login.dart';
 import 'package:kemlock_core/models/otp_account.dart';
 import 'package:kemlock_core/models/passkey.dart';
@@ -1091,35 +1092,35 @@ class SpacesService {
     _vault.requireSession();
     final target = space == null || space.isEmpty ? null : space;
     // Where the entry is now, and how it moves: the move is made on the lists the write holds once it has the lock, never on a copy
-    // read before the waits below
-    final lists = _vault.lists;
+    // read before the waits below. An item in the Trash is not moved: it is restored first (TH-H3)
+    final lists = _vault.live;
     final ({String? space})? Function(Lists) find;
     final Lists Function(Lists) move;
     switch (kind) {
       case 'login':
         find = (l) => _spaceOf(l.logins, id);
-        move = (l) => _with(l, logins: [for (final e in l.logins) e.id == id ? e.inSpace(target) : e]);
+        move = (l) => _with(l, logins: [for (final e in l.logins) e.id == id ? movedIntoSpace(e, target) : e]);
       case 'code':
         find = (l) => _spaceOf(l.accounts, id);
-        move = (l) => _with(l, accounts: [for (final e in l.accounts) e.id == id ? e.inSpace(target) : e]);
+        move = (l) => _with(l, accounts: [for (final e in l.accounts) e.id == id ? movedIntoSpace(e, target) : e]);
       case 'backupCodes':
         find = (l) => _spaceOf(l.backupServices, id);
-        move = (l) => _with(l, backupServices: [for (final e in l.backupServices) e.id == id ? e.inSpace(target) : e]);
+        move = (l) => _with(l, backupServices: [for (final e in l.backupServices) e.id == id ? movedIntoSpace(e, target) : e]);
       case 'note':
         find = (l) => _spaceOf(l.notes, id);
-        move = (l) => _with(l, notes: [for (final e in l.notes) e.id == id ? e.inSpace(target) : e]);
+        move = (l) => _with(l, notes: [for (final e in l.notes) e.id == id ? movedIntoSpace(e, target) : e]);
       case 'card':
         find = (l) => _spaceOf(l.cards, id);
-        move = (l) => _with(l, cards: [for (final e in l.cards) e.id == id ? e.inSpace(target) : e]);
+        move = (l) => _with(l, cards: [for (final e in l.cards) e.id == id ? movedIntoSpace(e, target) : e]);
       case 'identity':
         find = (l) => _spaceOf(l.identities, id);
-        move = (l) => _with(l, identities: [for (final e in l.identities) e.id == id ? e.inSpace(target) : e]);
+        move = (l) => _with(l, identities: [for (final e in l.identities) e.id == id ? movedIntoSpace(e, target) : e]);
       case 'key':
         find = (l) => _spaceOf(l.keys, id);
-        move = (l) => _with(l, keys: [for (final e in l.keys) e.id == id ? e.inSpace(target) : e]);
+        move = (l) => _with(l, keys: [for (final e in l.keys) e.id == id ? movedIntoSpace(e, target) : e]);
       case 'passkey':
         find = (l) => _spaceOf(l.passkeys, id);
-        move = (l) => _with(l, passkeys: [for (final e in l.passkeys) e.id == id ? e.inSpace(target) : e]);
+        move = (l) => _with(l, passkeys: [for (final e in l.passkeys) e.id == id ? movedIntoSpace(e, target) : e]);
       default:
         throw const CoreFailure(CoreFailure.invalid, 'this kind of item has no space');
     }
@@ -1173,7 +1174,7 @@ class SpacesService {
     }
     await _vault.saveChanged((held) {
       // The entry may have gone, or moved, while the waits above went on: then there is nothing to move, and nothing is written
-      final now = find(held);
+      final now = find(liveListsOf(held));
       if (now == null) throw const CoreFailure(CoreFailure.notFound, 'no such item');
       if ((now.space ?? '') != (from ?? '')) throw const CoreFailure(CoreFailure.stale, 'the item is not where it was');
       return _relinkedAfterMove(held, move(held), id, from, target);

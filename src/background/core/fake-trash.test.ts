@@ -45,6 +45,21 @@ describe('the fake core’s Trash', () => {
     expect(await core.trash()).toEqual([])
   })
 
+  it('moves an MFA code to the Trash, and Restore brings it back where it was (the popup deletes codes)', async () => {
+    const { core } = await open()
+    const before = (await core.codes()).map((code) => code.id)
+    expect(before.length).toBeGreaterThan(1)
+    const target = before[0]!
+    await core.deleteCode(target)
+    expect((await core.codes()).map((code) => code.id)).toEqual(before.slice(1))
+    expect(await core.trash()).toMatchObject([{ kind: 'code', id: target, daysLeft: 30, canChange: true }])
+    expect(await core.restoreFromTrash([target])).toEqual({ count: 1 })
+    expect((await core.codes()).map((code) => code.id)).toEqual(before)
+    await core.deleteCode(target)
+    expect(await core.deleteFromTrash([target])).toEqual({ count: 1 })
+    expect((await core.codes()).map((code) => code.id)).toEqual(before.slice(1))
+  })
+
   it('counts the days left from the clock, and purges at 30 when the vault opens', async () => {
     const { core, clock } = await open()
     const note = await core.saveNote(null, { title: 'Old', text: 'x' })

@@ -992,6 +992,8 @@ export interface CoreApi
   restoreHistory(ref: ItemRef, index: number, at: number): Promise<void>
   /** Changes a code's account (name, websites, note, fields, links), never its secret. */
   saveCode(id: string, input: CodeInput): Promise<CodeView>
+  /** Moves an MFA code to the Trash, where it stays 30 days and is restored from the Trash page. */
+  deleteCode(id: string): Promise<void>
   saveBackupCodes(serviceId: string, input: BackupCodesInput): Promise<BackupCodeView>
   files(): Promise<FileView[]>
   revealFile(id: string): Promise<FileFull>
@@ -1332,6 +1334,7 @@ export interface PageApi
   revealHistoryValue(args: { ref: ItemRef; index: number; key: string }): Promise<string>
   restoreHistory(args: { ref: ItemRef; index: number; at: number }): Promise<void>
   saveCode(args: { id: string; input: CodeInput }): Promise<CodeView>
+  deleteCode(args: { id: string }): Promise<void>
   saveBackupCodes(args: { serviceId: string; input: BackupCodesInput }): Promise<BackupCodeView>
   files(): Promise<FileView[]>
   revealFile(args: { id: string }): Promise<FileFull>

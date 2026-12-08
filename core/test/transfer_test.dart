@@ -145,6 +145,32 @@ void main() {
       expect(into.vault.lists.accounts.single.updatedAt, clock);
     });
 
+    test('brings back an item the Trash holds, with the file’s content, and leaves a live one alone (TH-M3)', () async {
+      final text =
+          (await object(from, 'transferExport', [
+                {'format': 'plain', 'password': password},
+              ]))['text']!
+              as String;
+      Future<Map<String, Object?>> importIt() async {
+        final token = (await object(into, 'transferOpen', [file(text)]))['token']! as String;
+        await object(into, 'transferPreview', [token]);
+        return object(into, 'transferApply', [token, {}]);
+      }
+
+      await importIt();
+      final id = into.vault.lists.logins.single.id;
+      await into.call('deleteLogin', [id]);
+      expect(await list(into, 'logins'), isEmpty);
+
+      final applied = await importIt();
+
+      expect(applied['added'], containsPair('logins', 1));
+      expect(into.vault.lists.logins.single.id, id);
+      expect(into.vault.lists.logins.single.isTrashed, isFalse);
+      expect(await list(into, 'logins'), hasLength(1));
+      expect(await list(into, 'trash'), isEmpty);
+    });
+
     test('a second import of the same file finds everything held, and has nothing to add', () async {
       final text =
           (await object(from, 'transferExport', [
@@ -725,6 +751,55 @@ void main() {
           {'format': 'cxf', 'password': password, 'kinds': <String>[]},
         ]),
         failure(CoreFailure.invalid),
+      );
+    });
+
+    test('writes no item’s history in the clear, and none from the Trash (TH-H3)', () async {
+      final id = core.vault.lists.logins.single.id;
+      await core.call('saveLogin', [
+        id,
+        {'name': 'Orbit', 'username': 'changed', 'password': 'p4ss', 'websites': ['orbit-cloud.com']},
+      ]);
+      await core.call('saveLogin', [
+        null,
+        {'name': 'Harbor', 'username': 'sam', 'password': 'harbor-pw', 'websites': ['harbor.example']},
+      ]);
+      expect(core.vault.lists.logins.first.extra, contains('history'));
+      await core.call('deleteLogin', [core.vault.lists.logins.last.id]);
+
+      for (final format in ['plain', 'csv', 'bitwarden']) {
+        final exported = await object(core, 'transferExport', [
+          {'format': format, 'password': password},
+        ]);
+        expect(exported['text'], isNot(contains('"history"')), reason: format);
+        expect(exported['text'], isNot(contains('harbor-pw')), reason: format);
+        expect(exported['text'], contains('changed'), reason: format);
+      }
+      // The encrypted export is the owner's own backup, which keeps what the items were
+      final encrypted = await object(core, 'transferExport', [
+        {'format': 'encrypted', 'password': password, 'exportPassword': 'transfer password'},
+      ]);
+      expect(encrypted['counts'], containsPair('logins', 1));
+    });
+
+    test('writes Bitwarden’s JSON: the login with its code, and what it left out', () async {
+      final exported = await object(core, 'transferExport', [
+        {'format': 'bitwarden', 'password': password},
+      ]);
+
+      final items = (jsonDecode(exported['text']! as String) as Map<String, Object?>)['items']! as List<Object?>;
+      expect(items.single, containsPair('name', 'Orbit'));
+      expect(exported['name'], matches(RegExp(r'^kemlock-bitwarden-.*\.json$')));
+      expect(exported['counts'], containsPair('logins', 1));
+      // The code of the vault is no login's, so it has no Bitwarden item
+      expect(exported['leftOut'], [
+        {'title': '', 'reason': 'noBitwardenItem', 'count': 1},
+      ]);
+      await expectLater(
+        core.call('transferExport', [
+          {'format': 'bitwarden', 'password': 'wrong'},
+        ]),
+        failure('badPassword'),
       );
     });
 

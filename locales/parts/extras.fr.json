@@ -9,6 +9,8 @@
   "extras_contactNoKeyNote": "Ce contact n’a pas de clé : rien à comparer, et rien ne peut lui être chiffré.",
   "extras_copiedField": "Copié : {name}.",
   "extras_copyField": "Copier {name}",
+  "extras_deleteCode": "Supprimer ce code MFA",
+  "extras_deleteCodeTitle": "Supprimer ce code MFA ?",
   "extras_editBackupOf": "Modifier les codes de récupération de {name}",
   "extras_editBackupTitle": "Modifier les codes de récupération",
   "extras_editCode": "Modifier le code MFA",

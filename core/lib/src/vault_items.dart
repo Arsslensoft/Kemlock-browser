@@ -164,6 +164,9 @@ extension VaultItems on VaultService {
   /// Moves a note to the Trash, where it stays 30 days (vault_trash.dart): what Delete does.
   Future<void> deleteNote(String id) => trashEntry(TrashKind.note, id);
 
+  /// Moves a one-time-code account to the Trash, where it stays 30 days and is restored from the Trash page: what Delete does for a code.
+  Future<void> deleteCode(String id) => trashEntry(TrashKind.code, id);
+
   // ─── Cards ────────────────────────────────────────────────────────────
 
   Future<void> _saveCards(List<PaymentCard> Function(List<PaymentCard> held) build) => _locked(() async {

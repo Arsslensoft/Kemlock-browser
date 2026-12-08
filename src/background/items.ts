@@ -31,6 +31,7 @@ export type ItemRequestKind =
   | 'revealHistoryValue'
   | 'restoreHistory'
   | 'saveCode'
+  | 'deleteCode'
   | 'saveBackupCodes'
 
 export type ItemHandlers = {
@@ -193,6 +194,11 @@ export function itemHandlers(a: ItemAccess): ItemHandlers {
       const saved = await core.saveCode(id, input)
       await a.changed()
       return saved
+    },
+    deleteCode: async ({ id }, sender) => {
+      await writeExtra(sender)
+      await core.deleteCode(id)
+      await a.changed()
     },
     saveBackupCodes: async ({ serviceId, input }, sender) => {
       await writeExtra(sender)
