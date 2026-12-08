@@ -766,10 +766,12 @@ export class Background {
         await this.needOpen()
         return core.settings()
       },
-      saveSettings: async ({ settings }, sender) => {
+      saveSettings: async ({ settings, password }, sender) => {
         this.check(sender, pages)
         await this.needOpen()
-        const saved = await core.saveSettings(settings)
+        // "Never lock" leaves a copy of the vault's key on this device, which a browser that keeps nothing across a restart can't make safe
+        if (settings.autoLockMinutes === -1 && !this.d.vault.sessionTrusted) throw new BackgroundError('unsupported')
+        const saved = await core.saveSettings(settings, password)
         await mirrorPrefs(saved)
         await mirrorPasskeyPrefs(saved)
         await syncPasskeyScripts()

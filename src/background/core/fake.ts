@@ -1586,8 +1586,15 @@ export class FakeCore implements CoreApi {
     return { ...this.need().settings }
   }
 
-  async saveSettings(settings: Partial<Settings>): Promise<Settings> {
+  async saveSettings(settings: Partial<Settings>, password?: string): Promise<Settings> {
     const disk = this.need()
+    if (settings.autoLockMinutes === -1 && disk.settings.autoLockMinutes !== -1) {
+      if (password === undefined || password === '') throw new FakeError('invalid')
+      if (password !== disk.password) {
+        disk.wrongPasswords += 1
+        throw new FakeError('wrongPassword')
+      }
+    }
     disk.settings = { ...disk.settings, ...settings }
     return { ...disk.settings }
   }

@@ -2,10 +2,10 @@
 // longer choices and the warning of "never", and the vault's password changed in place.
 import { useEffect, useState } from 'preact/hooks'
 import type { AutoLockMinutes } from '../shared/api'
+import { detect } from '../shared/capabilities'
 import { readTheme, saveTheme, themes, type Theme } from '../shared/theme'
 import {
   Button,
-  Confirm,
   Group,
   IconButton,
   Notice,
@@ -36,15 +36,21 @@ export const lockChoices: readonly { value: AutoLockMinutes; label: string }[] =
  */
 export function AutoLockChoice(props: {
   value: AutoLockMinutes
-  onChange: (value: AutoLockMinutes) => void
+  /** `password` comes with "never": it keeps the vault's key on this device, so the password is asked first. */
+  onChange: (value: AutoLockMinutes, password?: string) => void
 }) {
   const [asking, setAsking] = useState(false)
+  const [password, setPassword] = useState('')
+  // Where the session can't be kept to the extension's pages (Safari), "never" has nowhere safe to keep the key: it is not offered
+  const neverKept = detect().sessionAccessLevel
   return (
     <>
       <SelectField
         label={t('popup_autoLock')}
         value={props.value}
-        options={lockChoices.map((choice) => ({ value: choice.value, label: t(choice.label) }))}
+        options={lockChoices
+          .filter((choice) => choice.value !== -1 || neverKept || props.value === -1)
+          .map((choice) => ({ value: choice.value, label: t(choice.label) }))}
         onChange={(value) => {
           if (value === -1 && props.value !== -1) setAsking(true)
           else props.onChange(value)
@@ -58,18 +64,42 @@ export function AutoLockChoice(props: {
       )}
       {asking && (
         <div class="shell-row">
-          <Confirm
-            title={t('shell_neverTitle')}
-            body={t('shell_neverBody')}
-            confirmLabel={t('shell_neverConfirm')}
-            cancelLabel={t('popup_cancel')}
-            danger
-            onCancel={() => setAsking(false)}
-            onConfirm={() => {
+          <form
+            class="shell-form"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (password === '') return
+              const typed = password
+              setPassword('')
               setAsking(false)
-              props.onChange(-1)
+              props.onChange(-1, typed)
             }}
-          />
+          >
+            <Notice kind="warn">
+              <strong>{t('shell_neverTitle')}</strong> {t('shell_neverBody')}
+            </Notice>
+            <PasswordInput
+              label={t('shell_neverPassword')}
+              value={password}
+              onInput={setPassword}
+              autocomplete="current-password"
+              hint={t('shell_neverPasswordHint')}
+              autofocus
+            />
+            <div class="actions">
+              <Button
+                onClick={() => {
+                  setPassword('')
+                  setAsking(false)
+                }}
+              >
+                {t('popup_cancel')}
+              </Button>
+              <Button kind="primary" type="submit" disabled={password === ''}>
+                {t('shell_neverConfirm')}
+              </Button>
+            </div>
+          </form>
         </div>
       )}
     </>

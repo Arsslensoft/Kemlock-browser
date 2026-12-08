@@ -343,9 +343,31 @@ describe('Settings › Lock after', () => {
     setUp()
     const root = await openSettings()
     await choose(selectOf(root, message('en', 'popup_autoLock')), '-1')
-    await click(button(root, message('en', 'shell_neverConfirm')))
-    expect(background.of('saveSettings')[0]?.args).toEqual({ settings: { autoLockMinutes: -1 } })
+    await change(input(root, message('en', 'shell_neverPassword')), 'the vault password')
+    await submit(root.querySelector('form.shell-form'))
+    // The password goes with the change: the key is then kept on this device
+    expect(background.of('saveSettings')[0]?.args).toEqual({
+      settings: { autoLockMinutes: -1 },
+      password: 'the vault password',
+    })
     expect(text(root)).toContain(message('en', 'shell_neverWarn'))
+  })
+
+  it('does not confirm "never" without the password', async () => {
+    setUp()
+    const root = await openSettings()
+    await choose(selectOf(root, message('en', 'popup_autoLock')), '-1')
+    await submit(root.querySelector('form.shell-form'))
+    expect(background.of('saveSettings')).toHaveLength(0)
+  })
+
+  it('does not offer "never" where the session can not be kept to the extension', async () => {
+    setUp()
+    const stripped = globalThis.chrome as unknown as { storage: { session?: unknown } }
+    delete stripped.storage.session
+    const root = await openSettings()
+    const values = [...selectOf(root, message('en', 'popup_autoLock'))!.options].map((option) => option.value)
+    expect(values).not.toContain('-1')
   })
 
   it('does not ask again to leave "never" for another time', async () => {

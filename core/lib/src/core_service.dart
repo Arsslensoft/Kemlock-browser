@@ -522,7 +522,15 @@ class CoreService {
         vault.requireSession();
         return vault.settings();
       case 'saveSettings':
-        return vault.saveSettings(_object(args, 0));
+        final patch = _object(args, 0);
+        // "Never lock" keeps the vault's key on this device: whoever sits at an open browser doesn't get to turn it on without the password
+        if (patch['autoLockMinutes'] == -1 && vault.settings()['autoLockMinutes'] != -1) {
+          vault.requireSession();
+          final typed = args.length > 1 ? args[1] : null;
+          if (typed is! String || typed.isEmpty) throw const CoreFailure(CoreFailure.invalid, 'the password is missing');
+          await vault.verifyPassword(typed);
+        }
+        return vault.saveSettings(patch);
       case 'recentPasswords':
         return vault.recentPasswords();
       case 'addRecentPassword':

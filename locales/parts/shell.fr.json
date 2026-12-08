@@ -13,7 +13,7 @@
   "shell_restartNote": "Le coffre reste ouvert pendant que vous l’utilisez et se verrouille à la fermeture du navigateur. Le verrouillage quand l’ordinateur se met en veille ou que l’écran se verrouille reste actif, si vous l’avez choisi.",
   "shell_neverWarn": "Le coffre reste ouvert, même après un redémarrage du navigateur. Sa clé est conservée sur cet appareil sans mot de passe : quiconque peut lire les fichiers de ce navigateur peut ouvrir votre coffre.",
   "shell_neverTitle": "Ne jamais verrouiller le coffre ?",
-  "shell_neverBody": "La clé du coffre sera conservée sur cet appareil, sans protection, pour que le navigateur l’ouvre sans mot de passe, même après un redémarrage. Quiconque a accès aux fichiers de ce navigateur pourrait ouvrir votre coffre. Le verrouiller vous-même, ou quand l’ordinateur se met en veille si cette option est active, remet le mot de passe.",
+  "shell_neverBody": "La clé du coffre sera conservée sur cet appareil, sans protection, pour que le navigateur l’ouvre sans mot de passe, même après un redémarrage. Quiconque a accès aux fichiers de ce navigateur pourrait ouvrir votre coffre, et des copies de ces fichiers, comme des sauvegardes, peuvent garder cette clé même après avoir désactivé l’option. Le verrouiller vous-même, ou quand l’ordinateur se met en veille si cette option est active, remet le mot de passe.",
   "shell_neverConfirm": "Ne jamais verrouiller",
   "shell_sectionAppearance": "Apparence",
   "shell_theme": "Thème",
@@ -62,5 +62,7 @@
   "shell_passkeyLabelHint": "Laissez vide pour reprendre le nom du site.",
   "shell_passkeyNote": "Note",
   "shell_passkeySave": "Enregistrer",
-  "shell_passkeySaved": "Passkey enregistrée."
+  "shell_passkeySaved": "Passkey enregistrée.",
+  "shell_neverPassword": "Mot de passe du coffre",
+  "shell_neverPasswordHint": "Demandé pour que personne devant votre navigateur ouvert ne puisse activer cette option."
 }

@@ -13,7 +13,7 @@
   "shell_restartNote": "The vault stays open while you use it and locks when the browser closes. Locking when the computer sleeps or the screen locks stays on, if you chose it.",
   "shell_neverWarn": "The vault stays open, even after the browser restarts. Its key is kept on this device without a password: anyone who can read this browser’s files can open your vault.",
   "shell_neverTitle": "Never lock the vault?",
-  "shell_neverBody": "The vault’s key will be kept on this device, unprotected, so the browser can open it without the password, even after a restart. Anyone with access to this browser’s files could open your vault. Locking it yourself, or when the computer sleeps if that is on, puts the password back.",
+  "shell_neverBody": "The vault’s key will be kept on this device, unprotected, so the browser can open it without the password, even after a restart. Anyone with access to this browser’s files could open your vault, and copies of those files, such as backups, may keep that key after you turn this off. Locking it yourself, or when the computer sleeps if that is on, puts the password back.",
   "shell_neverConfirm": "Never lock",
   "shell_sectionAppearance": "Appearance",
   "shell_theme": "Theme",
@@ -62,5 +62,7 @@
   "shell_passkeyLabelHint": "Leave empty to use the site’s name.",
   "shell_passkeyNote": "Note",
   "shell_passkeySave": "Save",
-  "shell_passkeySaved": "Passkey saved."
+  "shell_passkeySaved": "Passkey saved.",
+  "shell_neverPassword": "Vault password",
+  "shell_neverPasswordHint": "Asked so that no one at your open browser can turn this on."
 }
