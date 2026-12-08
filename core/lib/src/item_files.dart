@@ -298,6 +298,16 @@ class ItemFiles {
 
   void release(Iterable<String> ids) => _keeping.removeAll(ids);
 
+  /// Takes this browser's copy of each of [files] out of its store, for files that Kemlock Server holds now and fetches on demand. A file
+  /// that is not on the server (no server id) is left, since this copy is the only one.
+  Future<void> dropHere(List<NoteAttachment> files) async {
+    final vaultId = _vaultId;
+    for (final file in files) {
+      if (kmServerFileId(file) == null) continue;
+      await _store.delete(vaultId, file.id);
+    }
+  }
+
   /// Makes sure this browser's store holds each of [files], which an entry of [space] names: one the store lacks is fetched from the
   /// WebDAV folder of [space] and kept (see [_readHere]). A WebDAV space's run uploads from the store and never fetches, so an entry
   /// that moves into one needs its files here first. Fails (`failed`) for a file that is nowhere this device can reach.

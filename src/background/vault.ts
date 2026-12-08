@@ -40,12 +40,15 @@ const isNeverCopy = (value: unknown): value is NeverCopy =>
 /** The IndexedDB database the core keeps the sign-in's device keys in (core/lib/src/js/device_keys.dart). */
 export const deviceKeysDatabase = 'kemlock-device-keys'
 
-/** Deletes the device keys' database; it never fails, and never waits on a connection that stays open. */
-function deleteDeviceKeys(): Promise<void> {
+/** The IndexedDB database the core keeps the sealed files of notes and File items in (core/lib/src/js/file_blobs.dart). */
+export const itemFilesDatabase = 'kemlock-item-files'
+
+/** Deletes the database [name]; it never fails, and never waits on a connection that stays open. */
+function deleteDatabase(name: string): Promise<void> {
   if (typeof indexedDB === 'undefined') return Promise.resolve()
   return new Promise((resolve) => {
     try {
-      const request = indexedDB.deleteDatabase(deviceKeysDatabase)
+      const request = indexedDB.deleteDatabase(name)
       request.onsuccess = () => resolve()
       request.onerror = () => resolve()
       request.onblocked = () => resolve()
@@ -224,7 +227,9 @@ export class VaultSession {
     // The server learns this device is gone while the keys to say so are still here; if it can't be reached, it goes on
     await this.core.signOut().catch(() => undefined)
     await this.core.removeVault()
-    await deleteDeviceKeys()
+    await deleteDatabase(deviceKeysDatabase)
+    // The sealed files of every vault the browser held, not only the one removed above
+    await deleteDatabase(itemFilesDatabase)
     await this.never.drop()
     await this.autoLock?.locked()
     await this.sync.closed()

@@ -192,8 +192,8 @@ describe('the vault', () => {
       vi.unstubAllGlobals()
     }
     expect(signOut).toHaveBeenCalledOnce()
-    expect(order).toEqual(['signOut', 'removeVault', 'deleteDatabase', 'deleteDatabase'])
-    expect(deleted).toEqual(['kemlock-device-keys', 'kemlock-never-lock'])
+    expect(order).toEqual(['signOut', 'removeVault', 'deleteDatabase', 'deleteDatabase', 'deleteDatabase'])
+    expect(deleted).toEqual(['kemlock-device-keys', 'kemlock-item-files', 'kemlock-never-lock'])
     expect((await h.core.state()).exists).toBe(false)
   })
 

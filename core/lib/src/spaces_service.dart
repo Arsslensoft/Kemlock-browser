@@ -157,6 +157,11 @@ class SpacesService {
   /// one must have its files here first. Set by the core service.
   Future<void> Function(String? space, List<NoteAttachment> files)? bringFiles;
 
+  /// Takes the copies of [files] out of this browser's store (item_files.dart `dropHere`): the files a space's entries have on Kemlock
+  /// Server once the space moved there are fetched from it on demand, so the copies kept here are no longer needed. Set by the core
+  /// service.
+  Future<void> Function(List<NoteAttachment> files)? dropFiles;
+
   /// The chains this session verified, by the id the entries carry as their `spaceId`. Memory only: a locked core has none, so
   /// the logins of a space stay hidden until its chain is read again (fail closed).
   final Map<String, SpaceHold> _holds = {};
@@ -1383,6 +1388,19 @@ class SpacesService {
       );
     } finally {
       _moving.remove(id);
+    }
+    // The space's files are on the server now, and are fetched from it when opened: this browser's copies of them go. Never fails the move
+    try {
+      final lists = _vault.lists;
+      final onServer = [
+        for (final note in lists.notes)
+          if (note.spaceId == id) ...note.files,
+        for (final item in lists.files)
+          if (item.spaceId == id) item.file,
+      ].where((file) => kmServerFileId(file) != null).toList();
+      if (onServer.isNotEmpty) await dropFiles?.call(onServer);
+    } catch (_) {
+      // The copies stay: a sweep never takes a file an item names
     }
   }
 

@@ -294,6 +294,16 @@ void main() {
       expect(await kept('orphan'), isFalse);
     });
 
+    test('the copies of files the server holds are dropped from the store, and a file that is not on the server stays', () async {
+      await core.sync.fileBlobs.writeSealed(vaultId(), 'up', Uint8List.fromList([1]));
+      await core.sync.fileBlobs.writeSealed(vaultId(), 'here', Uint8List.fromList([2]));
+
+      await core.itemFiles.dropHere([attachment('up', onServer: true), attachment('here')]);
+
+      expect(await kept('up'), isFalse);
+      expect(await kept('here'), isTrue);
+    });
+
     test('a sweep that runs while a file is attached does not take the new file', () async {
       final staged = await stage(plain);
       await core.sync.fileBlobs.writeSealed(vaultId(), 'orphan', Uint8List.fromList([2]));
