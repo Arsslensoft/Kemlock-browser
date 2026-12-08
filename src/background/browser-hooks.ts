@@ -3,7 +3,7 @@ import { detect } from '../shared/capabilities'
 import type { CoreHooks } from './core/wasm'
 import { BackgroundError } from './errors'
 import { browserAuth, browserRedirectUrl } from './identity'
-import { passkeyAssertion } from './passkey'
+import { passkeyAssertion, passkeyCreation } from './passkey'
 
 /**
  * What the browser lets the core ask. A browser with no sign-in window (Safari) gives none, so the core doesn't offer single
@@ -23,5 +23,6 @@ export function browserHooks(): CoreHooks {
     },
     redirectUrl: browserRedirectUrl(),
     passkeyAssertion,
+    passkeyCreation,
   }
 }

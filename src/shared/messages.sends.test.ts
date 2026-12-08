@@ -25,6 +25,13 @@ describe('the Sends requests of an extension page', () => {
       kind: 'sendDelete',
       id: 's1',
     })
+    // A QR code and a Send of a login's password name the Send or the login, and take nothing the page adds
+    for (const kind of ['sendQr', 'sendFromLogin']) {
+      const extras = { link: 'https://evil.example/', password: 'x' }
+      expect(parsePageMessage({ kind, id: 's1', ...extras })).toEqual({ kind, id: 's1' })
+      expect(parsePageMessage({ kind })).toBeNull()
+      expect(parsePageMessage({ kind, id: '' })).toBeNull()
+    }
     // A received Send or a staged file is named by the handle the core gave the tab, in every call about it
     for (const kind of ['sendDownload', 'sendCopyText', 'sendClose']) {
       expect(parsePageMessage({ kind, handle: 'h1', extra: 1 })).toEqual({ kind, handle: 'h1' })

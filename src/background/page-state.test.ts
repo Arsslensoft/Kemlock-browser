@@ -30,6 +30,7 @@ describe('pageState', () => {
       tab('keys'),
       tab('transfer'),
       tab('files'),
+      tab('preview'),
     ])
       expect(await h.ok<VaultState>({ kind: 'pageState' }, sender)).toMatchObject({
         exists: true,

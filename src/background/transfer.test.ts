@@ -116,9 +116,46 @@ describe('who may ask', () => {
       await h.send({ kind: 'transferApply', token: 't', options: { mode: 'both' } }, transfer),
     ).toEqual({ ok: false, error: 'malformed' })
   })
+
+  it('is malformed when a column mapping names a field there is not, or a column that cannot be', async () => {
+    for (const mapping of [
+      { owner: 0 },
+      { password: -1 },
+      { password: 1.5 },
+      { password: 'a' },
+      'x',
+    ])
+      expect(
+        await h.send({ kind: 'transferPreview', token: 't', mapping }, transfer),
+        JSON.stringify(mapping),
+      ).toEqual({ ok: false, error: 'malformed' })
+  })
 })
 
 describe('importing', () => {
+  it('asks which column is which for a CSV it does not know, and reads it by the mapping chosen', async () => {
+    const before = (await logins()).length
+    const first = await ask<TransferOpened>({
+      kind: 'transferOpen',
+      data: file('Site,Who,Secret\nGitHub,me,hunter2\nMail,me,pw\n'),
+    })
+    expect(first.format).toBe('genericCsv')
+    expect(first.columns).toEqual({
+      header: ['Site', 'Who', 'Secret'],
+      // Guessed from the header's names, as the core does: nothing says that "Who" is the user
+      suggested: { name: 0, password: 2 },
+    })
+
+    const preview = await ask<TransferPreview>({
+      kind: 'transferPreview',
+      token: first.token,
+      mapping: { name: 0, password: 2 },
+    })
+    expect(preview.held.logins).toBe(2)
+    await ask<TransferResult>({ kind: 'transferApply', token: first.token, options: {} })
+    expect((await logins()).length).toBe(before + 2)
+  })
+
   it('opens a file, says what it holds against the vault, and merges it in', async () => {
     const before = (await logins()).length
     const { token, plan } = await opened(csv)
@@ -186,6 +223,57 @@ describe('importing', () => {
     })
 
     expect(result.added.codes).toBe(2)
+  })
+
+  it('opens a KeePass database with its password and key file, and merges its logins', async () => {
+    const database = (keyFile?: string) =>
+      file(
+        `KDBX-FAKE\n${JSON.stringify({
+          password: 'db pw',
+          ...(keyFile === undefined ? {} : { keyFile }),
+          logins: [{ name: 'Fixture', username: 'u', password: 'p', websites: [] }],
+        })}`,
+      )
+    const first = await ask<TransferOpened>({ kind: 'transferOpen', data: database('the key') })
+    expect(first).toMatchObject({ format: 'keepass', encrypted: true })
+    for (const wrong of [
+      { password: 'db pw' },
+      { password: 'wrong', keyFile: btoa('the key') },
+      { keyFile: btoa('the key') },
+    ])
+      expect(
+        await h.send({ kind: 'transferPreview', token: first.token, ...wrong }, transfer),
+      ).toMatchObject({ ok: false })
+    expect(await h.send({ kind: 'transferPreview', token: first.token }, transfer)).toEqual({
+      ok: false,
+      error: 'importKdbxCredentialsMissing',
+    })
+    const preview = await ask<TransferPreview>({
+      kind: 'transferPreview',
+      token: first.token,
+      password: 'db pw',
+      keyFile: btoa('the key'),
+    })
+    expect(preview.format).toBe('keepass')
+    await ask({ kind: 'transferApply', token: first.token, options: {} })
+    expect((await logins()).map((login) => login.name)).toContain('Fixture')
+  })
+
+  it('opens a KeePass database made with the empty password only when it is said to be empty', async () => {
+    const data = file(
+      `KDBX-FAKE\n${JSON.stringify({ password: '', logins: [{ name: 'Fixture', username: 'u', password: 'p', websites: [] }] })}`,
+    )
+    const opened = await ask<TransferOpened>({ kind: 'transferOpen', data })
+    expect(await h.send({ kind: 'transferPreview', token: opened.token }, transfer)).toEqual({
+      ok: false,
+      error: 'importKdbxCredentialsMissing',
+    })
+    const preview = await ask<TransferPreview>({
+      kind: 'transferPreview',
+      token: opened.token,
+      emptyPassword: true,
+    })
+    expect(preview.format).toBe('keepass')
   })
 
   it('opens an encrypted export only with its password, and the wrong one leaves the file open', async () => {
@@ -290,7 +378,16 @@ describe('exporting', () => {
       password: 'correct horse',
     })
 
+    const bitwarden = await ask<ExportedFile>({
+      kind: 'transferExport',
+      format: 'bitwarden',
+      password: 'correct horse',
+    })
+
     expect(csvFile.text).toContain('Orbit Cloud')
+    expect(bitwarden.name).toMatch(/^kemlock-bitwarden-.*\.json$/)
+    expect(JSON.parse(bitwarden.text)).toMatchObject({ encrypted: false })
+    expect(bitwarden.text).toContain('Orbit Cloud')
     expect(links.text).toMatch(/^otpauth:\/\/totp\//)
     expect(
       await h.send(

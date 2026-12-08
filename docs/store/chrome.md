@@ -45,7 +45,13 @@ or a WebDAV folder. There is no Kemlock cloud in between and no account with us.
   (orbit-c1oud.com for orbit-cloud.com) gets a guard instead of your password.
 - The menu in the page is drawn by the extension, so the page can't read it or what you type in it.
 - New passwords from the app's generator, following the site's own rules, and "Save to Kemlock?" after a sign-up.
-- "Add a code" reads a setup QR code on the page in front, or a pasted otpauth:// link.
+- "Add a code" reads a setup QR code on the page in front, or a pasted otpauth:// link; right-click a picture
+  for "Add code to Kemlock".
+- Keyboard shortcuts for opening Kemlock, filling a login or a code, and a new password in the field you are in,
+  which you can change in the browser's own shortcuts page. Sites you tell Kemlock to stay out of, one kind at a
+  time (never offer to save, no button in fields, no passkeys).
+- Fills custom fields, a card's PIN and the numbers of an identity's documents where the page plainly asks for
+  them. An optional switch fills a login when its page loads, only when exactly one login matches.
 - Password health, worked out in the browser: reused, weak, and logins without their code.
 - Locks itself when the browser is idle or the computer sleeps. The vault is sealed as the phone seals one,
   and the app's own code opens it.
@@ -72,7 +78,14 @@ Kemlock Server ou un dossier WebDAV. Aucun cloud Kemlock au milieu, aucun compte
   adresse trompeuse (orbit-c1oud.com pour orbit-cloud.com) déclenche une alerte au lieu de votre mot de passe.
 - Le menu dans la page est dessiné par l'extension : la page ne peut lire ni son contenu ni ce que vous y tapez.
 - Nouveaux mots de passe du générateur de l'app, selon les règles du site, et « Enregistrer dans Kemlock ? » après une inscription.
-- « Ajouter un code » lit un QR code de configuration sur la page, ou un lien otpauth:// collé.
+- « Ajouter un code » lit un QR code de configuration sur la page, ou un lien otpauth:// collé ; un clic droit sur
+  une image propose « Ajouter le code à Kemlock ».
+- Raccourcis clavier pour ouvrir Kemlock, remplir un identifiant ou un code, et un nouveau mot de passe dans le
+  champ actif, modifiables dans la page des raccourcis du navigateur. Des sites que Kemlock laisse tranquilles, un
+  type à la fois (ne jamais proposer d'enregistrer, pas de bouton dans les champs, pas de clés d'accès).
+- Remplit les champs personnalisés, le code PIN d'une carte et les numéros des documents d'une identité là où la
+  page les demande clairement. Un réglage facultatif remplit un identifiant au chargement de sa page, seulement
+  quand un seul identifiant correspond.
 - Verrouillage automatique à l'inactivité ou à la mise en veille. Gratuit, sans Premium.
 
 L'extension s'installe sans accès aux sites web. L'accès à tous les sites est facultatif et n'ajoute que
@@ -90,17 +103,20 @@ Logiciel libre (GPL-3.0-or-later) : https://github.com/Arsslensoft/Kemlock-brows
   - `storage`: Keeps the sealed vault, the sync state and the settings in the extension's own storage, and the unlocked vault's keys in its memory-only session storage.
   - `alarms`: Runs the idle auto-lock timer and the five-minute sync while the vault is open.
   - `idle`: Locks the vault when the computer sleeps or its screen locks.
-  - `contextMenus`: Adds the right-click menu on editable fields (Fill login, Fill code, New password) and on images ("Add code to Kemlock").
+  - `contextMenus`: Adds the right-click menu on editable fields (Fill login, Fill code, New password) and on images ("Add code to Kemlock"). For an image the extension fetches the picture's address once, from its background, with no cookies and no referrer, only when the person chooses the item; where the browser refuses, the page's own script draws the picture instead.
+  - Keyboard shortcuts (`commands` in the manifest): open Kemlock, fill a login, fill a code, a new password in the field in focus, lock. They need no permission and send nothing anywhere.
   - `activeTab`: Fills a login or a code into, and reads a setup QR code from, the tab in front only when the person asks from the popup or the right-click menu.
   - `scripting`: Puts the content script into that tab for that use, and registers it for all sites once the person grants them.
   - `clipboardWrite`: Copies a code or a password the person asked to copy.
   - `clipboardRead`: Reads the clipboard only to clear a copied code or password after the chosen time, and only if it still holds that value, so other text the person copied is never erased.
   - `offscreen`: Gives the background service worker a document to use the clipboard from (Chrome has none for it).
+  - `sidePanel`: Shows the vault in the browser's side panel beside the page, when the person opens it from the popup's menu.
   - Optional host permission, all sites (`<all_urls>`): Asked for at setup and in Settings, only for Kemlock's button in sign-in and code fields. Refused, the extension keeps working through the popup and the right-click menu.
   - Optional permission, `webNavigation`: Asked for together with all sites when the person turns on passkeys in Settings, to read a frame's ancestors (`webNavigation.getAllFrames`) and so say in a passkey's client data whether the frame that asks is of another site than the page. Refused, passkey requests from embedded frames go to the browser and the rest of the extension is unchanged.
   - Optional host permission, the sync server: Asked for the one address the person types, before any request to it. Browsers send an extension no CORS headers, so the server can't be reached without it.
   - `identity` (with Kemlock Server single sign-on): Opens the browser's own sign-in window for the server's SSO (`identity.launchWebAuthFlow`).
   - `notifications`: Tells the person that another device is waiting to sign in to their Kemlock account, to approve or deny it. No other notification is shown.
+  - `declarativeNetRequestWithHostAccess`: Sets the two sign-in headers of the one live connection to the person's own Kemlock Server, only for that exact address and only while it opens (a browser can't set them on a WebSocket itself). The rule is removed as soon as the connection is open. It touches no other request.
   - `web_accessible_resources` (the menu page): Shows the in-page menu as an extension page in a frame, at an address that changes each browser session, so a page can't read it.
 
 - **Remote code**: No. All code is in the package. The Dart core is compiled to WebAssembly and bundled

@@ -133,6 +133,20 @@ Use the site with the throwaway account, saved in Kemlock on the phone (or add t
    the field and its confirmation, and under Recently generated in the popup.
 9. A page with a login in a frame from another site (a payment or sign-in iframe), and a page that builds its
    form late. Expect: the button in each, and a fill only into the frame that asked.
+10. Keyboard shortcuts (not on iOS): Settings › Keyboard shortcuts lists open Kemlock, Fill login, Fill code,
+    New password. On a Mac they use Control (`MacCtrl`), not Command: check that the keys are honoured (the
+    manifest's `MacCtrl+Shift+K` and the others are unverified until this step) and that Safari's own
+    shortcuts and the page's are not taken. Click in the username field and press Fill login's keys. Expect:
+    both fields filled. With the vault locked, the popup opens to unlock where Safari lets an extension open
+    it from a shortcut (`action.openPopup`), or a tab with the popup does, and the fill follows the unlock.
+    Write down which, and any key Safari refused.
+11. Settings › Excluded sites: add the throwaway site for "No Kemlock button in fields", reload. Expect: no
+    button; the popup's Fill works. The button menu's "Hide Kemlock's button on this site" does the same.
+12. Custom fields, a card's PIN and the document numbers fill where the page names them (as the Firefox
+    checklist's steps 11 and 12 do); the popup lists the cards and identities on such a page.
+13. The popup's Fill on an http page and in a frame of another site: the frame's address and a warning, and
+    a fill only after "Fill anyway". "Fill logins when a page loads", turned on, fills a https page with one
+    matching login once, and never an http page, a look-alike or a frame.
 
 ## 5. A save
 
@@ -185,7 +199,9 @@ Safari copies through the Mac app, not the page: a background timer has no click
    page's site is the account's website. (`tabs.captureVisibleTab` needs the click on the toolbar button:
    `activeTab`.)
 2. On a page whose only QR code holds a web address. Expect: "no code was found", nothing added.
-3. Right-click an image of a setup QR code. Expect: "Add code to Kemlock".
+3. Right-click an image of a setup QR code. Expect: "Add MFA code to Kemlock", then Add a code with that account
+   filled in, in the popup or in a tab. (Not on iOS.) Also a `data:` image, a `blob:` image and an image from
+   another site, and one with no code: a notification says so where Safari shows one, and nothing otherwise.
 
 ## 9. Look and language
 

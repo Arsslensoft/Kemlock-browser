@@ -7,6 +7,7 @@
   "menu_empty_codes": "Aucun code MFA pour ce site.",
   "menu_pick_another": "Choisir un autre élément…",
   "menu_kept_on_key": "Conservé sur une clé de sécurité. Il ne peut pas être rempli.",
+  "menu_in_space": "Dans l’espace partagé {name}",
   "menu_unknown_site": "Kemlock ne connaît pas ce site pour ces identifiants",
   "menu_search": "Rechercher",
   "menu_picker_none": "Rien ne correspond à votre recherche.",
@@ -49,5 +50,6 @@
   "menu_save": "Enregistrer",
   "menu_update": "Mettre à jour",
   "menu_not_now": "Pas maintenant",
-  "menu_never": "Jamais pour ce site"
+  "menu_never": "Jamais pour ce site",
+  "menu_hide_here": "Masquer le bouton Kemlock sur ce site"
 }

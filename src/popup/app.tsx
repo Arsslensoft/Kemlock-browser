@@ -1,4 +1,5 @@
 // The popup: the lock screen while the vault is locked, otherwise a stack of pages over Home.
+import type { ComponentChild } from 'preact'
 import { useCallback, useEffect, useState } from 'preact/hooks'
 import type { PopupView } from '../shared/api'
 import { Notice, useLoad } from '../shared/ui/components'
@@ -12,6 +13,7 @@ import { rememberClipboardSeconds } from './copy'
 import { loadVault, type Vault } from './data'
 import { EditLogin } from './edit'
 import { EditFile } from './file-edit'
+import { FillConfirmHost } from './fill-confirm'
 import { FilePage } from './file-page'
 import { Generator } from './generator'
 import { HealthPage } from './health'
@@ -30,8 +32,10 @@ import { SendPage } from './send-page'
 import { SendsPage } from './sends'
 import { SettingsPage } from './settings'
 import { SpacesPage } from './spaces'
+import { surface, useFrontTabChanges, useWide } from './surface'
 import { isToolsRoute } from './tools/routes'
 import { ToolsRouter } from './tools/router'
+import { TrashPage } from './trash'
 
 /** `popup` as the background will take it: `PageApi.popup(args?: { tabId?: number })`. */
 
@@ -49,6 +53,20 @@ function Unlocked(props: {
   const back = () =>
     setStack((previous) => (previous.length > 1 ? previous.slice(0, -1) : previous))
   const { tab } = props.view
+  // A tab or a panel with room shows the list and the item side by side (shell.css)
+  const wide = useWide()
+
+  // A code an image's right-click menu read waits for the vault to open: it opens Add a code as found (a migration goes to the
+  // transfer tab instead, which asks for it itself)
+  useEffect(() => {
+    ask('takeImageCode', { which: 'link' }).then(
+      (taken) => {
+        if (taken !== null && taken.kind === 'link')
+          setStack((previous) => [...previous, { name: 'addCode', prefill: taken.preview }])
+      },
+      () => undefined,
+    )
+  }, [])
 
   if (loaded.value === undefined) {
     return loaded.error !== undefined ? (
@@ -70,123 +88,161 @@ function Unlocked(props: {
       props.onLocked()
     })
 
-  // Added by tools: the vault tools' pages
-  if (isToolsRoute(route)) return <ToolsRouter route={route} vault={vault} onBack={back} go={go} />
+  // The list: Home, over which `onRoute` opens a page
+  const home = (onRoute: (next: Route) => void) => (
+    <Home
+      vault={vault}
+      tab={tab}
+      ui={homeUi}
+      onUi={setHomeUi}
+      notice={
+        props.notice ??
+        (props.view.state.syncNotice === undefined ? undefined : t('popup_syncRemoved'))
+      }
+      onRoute={onRoute}
+      onLock={lock}
+    />
+  )
 
-  switch (route.name) {
-    case 'login':
-      return <LoginPage id={route.id} vault={vault} tab={tab} onBack={back} onRoute={go} />
-    case 'passkey':
-      return <PasskeyPage id={route.id} vault={vault} onBack={back} onRoute={go} />
-    case 'edit':
-      return (
-        <EditLogin
-          id={route.id}
-          prefill={route.prefill}
-          vault={vault}
-          onBack={back}
-          onSaved={(id) => setStack([{ name: 'home' }, { name: 'login', id }])}
-        />
-      )
-    case 'addCode':
-      return <AddCode vault={vault} tab={tab} onBack={back} />
-    case 'health':
-      return (
-        <HealthPage
-          vault={vault}
-          onBack={back}
-          onOpenLogin={(id) => go({ name: 'login', id })}
-          onOpenKey={(start) => go({ name: 'keys', start })}
-          onOpenCard={(id) => go({ name: 'card', id })}
-          onOpenIdentity={(id) => go({ name: 'identity', id })}
-          onSettings={() => go({ name: 'settings' })}
-          onBreaches={() => go({ name: 'breaches' })}
-        />
-      )
-    case 'backupCodes':
-      return <BackupCodesPage vault={vault} onBack={back} onRoute={go} />
-    case 'generator':
-      return <Generator onBack={back} onRecent={() => go({ name: 'recent' })} />
-    case 'recent':
-      return <Recent onBack={back} onSave={(prefill) => go({ name: 'edit', id: null, prefill })} />
-    case 'settings':
-      return <SettingsPage vault={vault} tab={tab} onBack={back} onRemoved={props.onRemoved} />
-    case 'spaces':
-      return <SpacesPage vault={vault} open={route.open} onBack={back} onRoute={go} />
-    // Added by sends (begin)
-    case 'sends':
-      return <SendsPage onBack={back} onRoute={go} />
-    case 'send':
-      return <SendPage id={route.id} vault={vault} onBack={back} />
-    // Added by sends (end)
-    case 'keys':
-      return <KeysScreen start={route.start} onBack={back} />
-    // Notes, cards and identities: after a save the new page replaces the edit page over Home
-    case 'note':
-      return <NotePage id={route.id} vault={vault} onBack={back} onRoute={go} />
-    case 'noteEdit':
-      return (
-        <EditNote
-          id={route.id}
-          vault={vault}
-          onBack={back}
-          onSaved={(id) => setStack([{ name: 'home' }, { name: 'note', id }])}
-        />
-      )
-    case 'card':
-      return <CardPage id={route.id} vault={vault} tab={tab} onBack={back} onRoute={go} />
-    case 'cardEdit':
-      return (
-        <EditCard
-          id={route.id}
-          vault={vault}
-          onBack={back}
-          onSaved={(id) => setStack([{ name: 'home' }, { name: 'card', id }])}
-        />
-      )
-    case 'identity':
-      return <IdentityPage id={route.id} vault={vault} tab={tab} onBack={back} onRoute={go} />
-    case 'identityEdit':
-      return (
-        <EditIdentity
-          id={route.id}
-          vault={vault}
-          onBack={back}
-          onSaved={(id) => setStack([{ name: 'home' }, { name: 'identity', id }])}
-        />
-      )
-    // Files: after a save the file's page replaces the edit page over Home
-    case 'file':
-      return <FilePage id={route.id} onBack={back} onRoute={go} />
-    case 'fileEdit':
-      return (
-        <EditFile
-          id={route.id}
-          onBack={back}
-          onSaved={(id) => setStack([{ name: 'home' }, { name: 'file', id }])}
-        />
-      )
-    // The edit pages of an MFA code and of a service's backup codes
-    case 'codeEdit':
-      return <CodeEditPage id={route.id} vault={vault} onBack={back} onSaved={back} />
-    case 'backupEdit':
-      return <BackupEditPage id={route.id} vault={vault} onBack={back} onSaved={back} />
-    default:
-      return (
-        <Home
-          vault={vault}
-          tab={tab}
-          ui={homeUi}
-          onUi={setHomeUi}
-          notice={
-            props.notice ??
-            (props.view.state.syncNotice === undefined ? undefined : t('popup_syncRemoved'))
-          }
-          onRoute={go}
-          onLock={lock}
-        />
-      )
+  // A page over Home, or Home itself for a route with none
+  const page = (route: Route): ComponentChild => {
+    // Added by tools: the vault tools' pages
+    if (isToolsRoute(route))
+      return <ToolsRouter route={route} vault={vault} onBack={back} go={go} />
+
+    switch (route.name) {
+      case 'login':
+        return <LoginPage id={route.id} vault={vault} tab={tab} onBack={back} onRoute={go} />
+      case 'passkey':
+        return <PasskeyPage id={route.id} vault={vault} onBack={back} onRoute={go} />
+      case 'edit':
+        return (
+          <EditLogin
+            id={route.id}
+            prefill={route.prefill}
+            vault={vault}
+            onBack={back}
+            onSaved={(id) => setStack([{ name: 'home' }, { name: 'login', id }])}
+          />
+        )
+      case 'addCode':
+        // Reading a code from the page in front needs the page to be what the window shows: not from a tab of the vault's own
+        return (
+          <AddCode
+            vault={vault}
+            tab={surface() === 'tab' ? undefined : tab}
+            onBack={back}
+            prefill={route.prefill}
+          />
+        )
+      case 'health':
+        return (
+          <HealthPage
+            vault={vault}
+            onBack={back}
+            onOpenLogin={(id) => go({ name: 'login', id })}
+            onOpenKey={(start) => go({ name: 'keys', start })}
+            onOpenCard={(id) => go({ name: 'card', id })}
+            onOpenIdentity={(id) => go({ name: 'identity', id })}
+            onSettings={() => go({ name: 'settings' })}
+            onBreaches={() => go({ name: 'breaches' })}
+          />
+        )
+      case 'backupCodes':
+        return <BackupCodesPage vault={vault} onBack={back} onRoute={go} />
+      case 'generator':
+        return <Generator onBack={back} onRecent={() => go({ name: 'recent' })} />
+      case 'recent':
+        return (
+          <Recent onBack={back} onSave={(prefill) => go({ name: 'edit', id: null, prefill })} />
+        )
+      case 'trash':
+        return <TrashPage vault={vault} onBack={back} />
+      case 'settings':
+        return <SettingsPage vault={vault} tab={tab} onBack={back} onRemoved={props.onRemoved} />
+      case 'spaces':
+        return <SpacesPage vault={vault} open={route.open} onBack={back} onRoute={go} />
+      // Added by sends (begin)
+      case 'sends':
+        return <SendsPage onBack={back} onRoute={go} />
+      case 'send':
+        return <SendPage id={route.id} vault={vault} onBack={back} />
+      // Added by sends (end)
+      case 'keys':
+        return <KeysScreen start={route.start} onBack={back} />
+      // Notes, cards and identities: after a save the new page replaces the edit page over Home
+      case 'note':
+        return <NotePage id={route.id} vault={vault} onBack={back} onRoute={go} />
+      case 'noteEdit':
+        return (
+          <EditNote
+            id={route.id}
+            vault={vault}
+            onBack={back}
+            onSaved={(id) => setStack([{ name: 'home' }, { name: 'note', id }])}
+          />
+        )
+      case 'card':
+        return <CardPage id={route.id} vault={vault} tab={tab} onBack={back} onRoute={go} />
+      case 'cardEdit':
+        return (
+          <EditCard
+            id={route.id}
+            vault={vault}
+            onBack={back}
+            onSaved={(id) => setStack([{ name: 'home' }, { name: 'card', id }])}
+          />
+        )
+      case 'identity':
+        return <IdentityPage id={route.id} vault={vault} tab={tab} onBack={back} onRoute={go} />
+      case 'identityEdit':
+        return (
+          <EditIdentity
+            id={route.id}
+            vault={vault}
+            onBack={back}
+            onSaved={(id) => setStack([{ name: 'home' }, { name: 'identity', id }])}
+          />
+        )
+      // Files: after a save the file's page replaces the edit page over Home
+      case 'file':
+        return <FilePage id={route.id} onBack={back} onRoute={go} />
+      case 'fileEdit':
+        return (
+          <EditFile
+            id={route.id}
+            onBack={back}
+            onSaved={(id) => setStack([{ name: 'home' }, { name: 'file', id }])}
+          />
+        )
+      // The edit pages of an MFA code and of a service's backup codes
+      case 'codeEdit':
+        return <CodeEditPage id={route.id} vault={vault} onBack={back} onSaved={back} />
+      case 'backupEdit':
+        return <BackupEditPage id={route.id} vault={vault} onBack={back} onSaved={back} />
+      default:
+        return home(go)
+    }
   }
+
+  if (wide) {
+    // Home is the list and stays; what it opens replaces the item beside it, and the item's own pages stack over it
+    return (
+      <div class="two-pane">
+        <div class="pane-list">{home((next) => setStack([{ name: 'home' }, next]))}</div>
+        <div class="pane-detail">
+          {route.name === 'home' ? (
+            <div class="pane-empty" role="status">
+              {t('shell_pickItem')}
+            </div>
+          ) : (
+            page(route)
+          )}
+        </div>
+      </div>
+    )
+  }
+  return page(route)
 }
 
 export function App() {
@@ -197,8 +253,15 @@ export function App() {
   const refresh = useCallback(async () => {
     try {
       const tabId = requestedTab()
-      // Opened as a tab (the browser tests): the background answers for that tab, not the one in front.
-      setView(await ask('popup', tabId === undefined ? {} : { tabId }))
+      const where = surface()
+      // Opened as a tab (the browser tests): the background answers for that tab, not the one in front. A vault page in a tab or
+      // the side panel says so, and is answered for the page beside it.
+      setView(
+        await ask('popup', {
+          ...(tabId === undefined ? {} : { tabId }),
+          ...(where === 'popup' ? {} : { surface: where }),
+        }),
+      )
       setError(undefined)
     } catch (failure) {
       setError(errorMessage(failure))
@@ -218,6 +281,20 @@ export function App() {
       void refresh()
     },
     async () => (await ask('pageState')).unlocked,
+  )
+
+  // A tab or a panel is about the page beside it: when another comes to the front, the view follows (not a use of Kemlock, so the idle
+  // time doesn't start over)
+  useFrontTabChanges(
+    useCallback(() => {
+      const tabId = requestedTab()
+      const where = surface()
+      ask('popup', {
+        ...(tabId === undefined ? {} : { tabId }),
+        surface: where,
+        refresh: true,
+      }).then(setView, () => undefined)
+    }, []),
   )
 
   useEffect(() => {
@@ -257,14 +334,17 @@ export function App() {
   }
 
   return (
-    <Unlocked
-      view={view}
-      notice={notice}
-      onLocked={() => {
-        setNotice(undefined)
-        void refresh()
-      }}
-      onRemoved={() => void refresh()}
-    />
+    <>
+      <Unlocked
+        view={view}
+        notice={notice}
+        onLocked={() => {
+          setNotice(undefined)
+          void refresh()
+        }}
+        onRemoved={() => void refresh()}
+      />
+      <FillConfirmHost />
+    </>
   )
 }

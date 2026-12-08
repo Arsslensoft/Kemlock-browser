@@ -1,7 +1,7 @@
 // Sends in the popup (docs/plans/add-sends.md): the account's list, a way into the Sends tab to make one or open one, and a word where
 // Sends can't be (a vault that doesn't sync with Kemlock Server). Making and opening happen in a tab, since choosing a file closes the popup.
 import { Button, IconButton, Notice, PageHeader, Tile, useLoad } from '../shared/ui/components'
-import { t } from '../shared/ui/i18n'
+import { formatDateTime, t } from '../shared/ui/i18n'
 import { Icon } from '../shared/ui/icons'
 import type { SendFailure, SendView } from '../shared/sends'
 import { sendKindText, sendProblemText, sendSummary } from '../shared/sends-text'
@@ -32,7 +32,7 @@ export function SendsEntry(props: { onOpen: () => void }) {
   )
 }
 
-function SendRow(props: { send: SendView; onOpen: (id: string) => void }) {
+function SendRow(props: { send: SendView; disabled: boolean; onOpen: (id: string) => void }) {
   const { send } = props
   const name = send.readable && send.name !== undefined ? send.name : t('sends_status_unreadable')
   return (
@@ -41,7 +41,10 @@ function SendRow(props: { send: SendView; onOpen: (id: string) => void }) {
         type="button"
         class="item-main hov"
         aria-label={t('sends_openSend', name)}
-        onClick={() => props.onOpen(send.id)}
+        disabled={props.disabled}
+        onClick={() => {
+          if (!props.disabled) props.onOpen(send.id)
+        }}
       >
         <Tile name={name} />
         <span class="grow lines">
@@ -72,6 +75,9 @@ export function SendsPage(props: { onBack: () => void; onRoute: (route: Route) =
   const listing = useLoad(() => ask('sends'))
   const { value, error } = listing
   const available = value !== undefined && value.ok && value.value.available
+  // The server can't be reached and the list is the one last read: it is shown, and nothing in it can be acted on
+  const offline =
+    value !== undefined && value.ok && value.value.available ? value.value.offline : undefined
 
   const body = () => {
     if (value === undefined)
@@ -93,7 +99,7 @@ export function SendsPage(props: { onBack: () => void; onRoute: (route: Route) =
       )
     const list = value.value
     if (!list.available) return <Unavailable failure={{ problem: 'noSync', place: list.place }} />
-    if (list.sends.length === 0)
+    if (list.sends.length === 0 && list.offline === undefined)
       return (
         <div class="empty-state">
           <span class="empty-icon" aria-hidden="true">
@@ -103,19 +109,33 @@ export function SendsPage(props: { onBack: () => void; onRoute: (route: Route) =
             <p class="empty-title">{t('sends_emptyTitle')}</p>
             <p class="empty-rest">{t('sends_emptyBody')}</p>
           </div>
-          <Button kind="primary" icon="plus" onClick={() => openSendsTab('new')}>
+          <Button
+            kind="primary"
+            icon="plus"
+            disabled={offline !== undefined}
+            onClick={() => openSendsTab('new')}
+          >
             {t('sends_new')}
           </Button>
         </div>
       )
     return (
       <>
+        {list.offline !== undefined && (
+          <>
+            <Notice kind="warn">{t('sends_offlineNotice', formatDateTime(list.offline.at))}</Notice>
+            <div class="actions start">
+              <Button onClick={() => void listing.reload()}>{t('sends_retry')}</Button>
+            </div>
+          </>
+        )}
         {list.sends.length > 0 && (
           <ul class="list">
             {list.sends.map((send) => (
               <SendRow
                 key={send.id}
                 send={send}
+                disabled={list.offline !== undefined}
                 onOpen={(id) => props.onRoute({ name: 'send', id })}
               />
             ))}
@@ -132,7 +152,7 @@ export function SendsPage(props: { onBack: () => void; onRoute: (route: Route) =
           icon="plus"
           weight={2}
           label={t('sends_new')}
-          disabled={!available}
+          disabled={!available || offline !== undefined}
           onClick={() => openSendsTab('new')}
         />
       </PageHeader>

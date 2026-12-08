@@ -13,9 +13,13 @@ export type ExtensionPage =
   | 'keys'
   | 'transfer'
   | 'files'
+  | 'preview'
 
 const pages: Readonly<Record<string, ExtensionPage>> = {
   '/src/popup/index.html': 'popup',
+  // The vault's page in a tab of its own, and in the side panel or sidebar: the popup's app (docs/plans/add-browser-shell.md)
+  '/src/popup/tab.html': 'popup',
+  '/src/popup/panel.html': 'popup',
   '/src/setup/index.html': 'setup',
   '/src/account/index.html': 'account',
   '/src/menu/index.html': 'menu',
@@ -28,6 +32,8 @@ const pages: Readonly<Record<string, ExtensionPage>> = {
   '/src/transfer/index.html': 'transfer',
   // File items and note attachments, in a tab: the popup's choosing, uploading and replacing of files
   '/src/files/index.html': 'files',
+  // A file of a vault, shown as an image, a PDF or text, in a tab
+  '/src/preview/index.html': 'preview',
 }
 
 /** The extension's id, and the origins its pages send from. */

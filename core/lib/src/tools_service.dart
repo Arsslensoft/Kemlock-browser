@@ -234,7 +234,7 @@ class ToolsService {
   /// The tags the vault's items hold, each with how many items hold it (the first spelling of a tag is its name), sorted A to Z
   /// ignoring case and accents.
   List<Map<String, Object?>> tags() {
-    final lists = vault.lists;
+    final lists = vault.live;
     final names = <String>[];
     final counts = <int>[];
     void count(List<String>? tags) {
@@ -343,7 +343,7 @@ class ToolsService {
 
   /// Sets the tags of one item to [tags] (normalised: the app's rules) and answers the tags it holds now.
   Future<List<String>> setTags(String kind, String id, List<String> tags) async {
-    _tagsOf(vault.lists, kind, id);
+    _tagsOf(vault.live, kind, id);
     final next = normaliseTags(tags);
     if (next.length > 50) throw const CoreFailure(CoreFailure.invalid, 'too many tags');
     final value = next.isEmpty ? unset : next;
@@ -364,7 +364,7 @@ class ToolsService {
         _ => listsWith(lists, keyAccounts: go(lists.keyAccounts, (a) => a.id, (a) => a.copyWith(tags: value))),
       };
     });
-    return _tagsOf(vault.lists, kind, id);
+    return _tagsOf(vault.live, kind, id);
   }
 
   /// Puts the tags of every item through [change] (see [_retagAll]) in one write, leaving out the items of a space this account may not

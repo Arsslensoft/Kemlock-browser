@@ -126,7 +126,7 @@ extension VaultReports on VaultService {
   }
 
   /// How many alerts the services of the vault's codes and backup-code lists have (the vault tools' breach alerts).
-  int get serviceBreachCount => scanBreaches(_lists.accounts, _lists.backupServices, listsInUse.breaches.toBreachList()).alerts.length;
+  int get serviceBreachCount => scanBreaches(live.accounts, live.backupServices, listsInUse.breaches.toBreachList()).alerts.length;
 
   // ─── The settings ─────────────────────────────────────────────────────
 
@@ -311,7 +311,7 @@ extension VaultReports on VaultService {
     if (!_leakAllowed(session)) return;
     final answers = again ? <String, int>{} : _leaked;
     final byPrefix = <String, Set<String>>{};
-    for (final login in _lists.logins) {
+    for (final login in live.logins) {
       if (_hidden(login)) continue;
       final password = login.password;
       if (password == null || password.isEmpty) continue;
@@ -383,18 +383,18 @@ extension VaultReports on VaultService {
     final sites = _reportSites;
     final pwned = <String, int>{
       if (runs)
-        for (final login in _lists.logins)
+        for (final login in live.logins)
           if (!_hidden(login))
             if (login.password case final password? when password.isNotEmpty)
               if ((_leaked[PwnedPasswords.hashOf(password)] ?? 0) > 0) password: _leaked[PwnedPasswords.hashOf(password)]!,
     };
     final input = reports.reportInputFromVault(
-      logins: _lists.logins,
-      passkeys: _lists.passkeys,
-      accounts: _lists.accounts,
-      cards: _lists.cards,
-      identities: _lists.identities,
-      keys: _lists.keys,
+      logins: live.logins,
+      passkeys: live.passkeys,
+      accounts: live.accounts,
+      cards: live.cards,
+      identities: live.identities,
+      keys: live.keys,
       sites: sites,
       now: nowMs,
       oldPasswordDays: settings.oldPasswordDays.value,
@@ -504,11 +504,11 @@ extension VaultReports on VaultService {
     };
     if (ids.isEmpty) return const {};
     return {
-      for (final card in _lists.cards)
+      for (final card in live.cards)
         if (ids.contains(card.id)) card.id: {'kind': 'card', 'name': card.name},
-      for (final identity in _lists.identities)
+      for (final identity in live.identities)
         if (ids.contains(identity.id)) identity.id: {'kind': 'identity', 'name': identity.name},
-      for (final key in _lists.keys)
+      for (final key in live.keys)
         if (ids.contains(key.id)) key.id: {'kind': 'key', 'name': key.name},
     };
   }
@@ -524,7 +524,7 @@ extension VaultReports on VaultService {
     };
     final links = <String, Object?>{};
     if (ids.isEmpty) return links;
-    for (final login in _lists.logins) {
+    for (final login in live.logins) {
       if (!ids.contains(login.id)) continue;
       for (final rule in login.rules) {
         final host = rule.host;
@@ -579,7 +579,7 @@ extension VaultReports on VaultService {
     if (_isDated(finding.kind)) return _dismissDated(session, finding, now);
     final editable = <Login>[];
     final readOnly = <String>[];
-    for (final login in _lists.logins) {
+    for (final login in live.logins) {
       if (!finding.itemIds.contains(login.id)) continue;
       try {
         editGuard?.call(login.spaceId, login.id);
@@ -618,13 +618,13 @@ extension VaultReports on VaultService {
     final editable = <String>{};
     final readOnly = <String>{};
     void sort(String? space, String id) => (_mayEdit(space, id) ? editable : readOnly).add(id);
-    for (final card in _lists.cards) {
+    for (final card in live.cards) {
       if (finding.itemIds.contains(card.id)) sort(card.spaceId, card.id);
     }
-    for (final identity in _lists.identities) {
+    for (final identity in live.identities) {
       if (finding.itemIds.contains(identity.id)) sort(identity.spaceId, identity.id);
     }
-    for (final key in _lists.keys) {
+    for (final key in live.keys) {
       if (finding.itemIds.contains(key.id)) sort(key.spaceId, key.id);
     }
     return (editable: editable, readOnly: readOnly);
@@ -706,7 +706,7 @@ extension VaultReports on VaultService {
     final now = nowMs;
     if (_isDated(finding.kind)) await _restoreDated(finding, now);
     final editable = <String>{};
-    for (final login in _lists.logins) {
+    for (final login in live.logins) {
       if (!finding.itemIds.contains(login.id)) continue;
       try {
         editGuard?.call(login.spaceId, login.id);
@@ -799,7 +799,7 @@ extension VaultReports on VaultService {
     final runs = leakConfirmation.mayLookUp(settings);
     bool covered(String? entrySpace, String id) => entrySpace == space && itemIds.contains(id);
     final logins = [
-      for (final login in _lists.logins)
+      for (final login in live.logins)
         if (covered(login.spaceId, login.id)) login,
     ];
     final sites = _reportSites;
@@ -812,20 +812,25 @@ extension VaultReports on VaultService {
     };
     final input = reports.reportInputFromVault(
       logins: logins,
+      // A passkey of the space, as for the personal report: it makes "a passkey is available" findings for the space's logins
+      passkeys: [
+        for (final passkey in _lists.passkeys)
+          if (covered(passkey.spaceId, passkey.id)) passkey,
+      ],
       accounts: [
-        for (final account in _lists.accounts)
+        for (final account in live.accounts)
           if (covered(account.spaceId, account.id)) account,
       ],
       cards: [
-        for (final card in _lists.cards)
+        for (final card in live.cards)
           if (covered(card.spaceId, card.id)) card,
       ],
       identities: [
-        for (final identity in _lists.identities)
+        for (final identity in live.identities)
           if (covered(identity.spaceId, identity.id)) identity,
       ],
       keys: [
-        for (final key in _lists.keys)
+        for (final key in live.keys)
           if (covered(key.spaceId, key.id)) key,
       ],
       sites: sites,

@@ -3,6 +3,7 @@ import { h } from 'preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Send from './send'
 import type { LoginView } from '../shared/api'
+import type { PasskeyView } from '../shared/passkeys'
 import type { SpaceContactView, SpaceRow, SpaceView, SpacesView } from '../shared/spaces-api'
 import { ToastProvider } from '../shared/ui/components'
 import { App } from './app'
@@ -90,7 +91,7 @@ const spaceView = (over: Partial<SpaceView> = {}): SpaceView => ({
   ],
   policies: { flags: [] },
   accountRecovery: false,
-  keys: { spaceKeyVersion: 1, needReplacing: false },
+  keys: { spaceKeyVersion: 1, needReplacing: false, canReplace: false },
   canInvite: true,
   canLeave: true,
   onlyOwner: false,
@@ -304,14 +305,330 @@ describe('a space’s page', () => {
 
   it('leaves after a question, and says when the keys need replacing', async () => {
     const leave = vi.fn()
-    const root = await open(spaceView({ keys: { spaceKeyVersion: 2, needReplacing: true } }), {
-      spaceLeave: leave as never,
-    })
+    const root = await open(
+      spaceView({ keys: { spaceKeyVersion: 2, needReplacing: true, canReplace: false } }),
+      { spaceLeave: leave as never },
+    )
     expect(text(root)).toContain('Keys need replacing')
+    expect(button(root, 'Replace keys')).toBeNull()
     await click(button(root, 'Leave the space'))
     expect(leave).not.toHaveBeenCalled()
     await click([...root.querySelectorAll<HTMLButtonElement>('.confirm .btn.danger')][0] ?? null)
     expect(leave).toHaveBeenCalledWith({ id: 's1' })
+  })
+})
+
+describe('replacing the keys of a space', () => {
+  const open = async (view: SpaceView, extra: Parameters<typeof background.set>[0] = {}) => {
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([row()]),
+      space: () => view,
+      ...extra,
+    })
+    const root = await openPopup()
+    await openList(root)
+    await click([...root.querySelectorAll<HTMLElement>('.item-main')][0] ?? null)
+    return root
+  }
+
+  it('offers it to who may, runs it once, and says it is done', async () => {
+    const replace = vi.fn(() => ({ rotated: 1, rewritten: 3, held: 0 }))
+    const root = await open(
+      spaceView({ keys: { spaceKeyVersion: 2, needReplacing: true, canReplace: true } }),
+      { spaceReplaceKeys: replace as never },
+    )
+    expect(text(root)).toContain('you may do it')
+    await click(button(root, 'Replace keys'))
+    expect(replace).toHaveBeenCalledOnce()
+    expect(replace).toHaveBeenCalledWith({ id: 's1' })
+    expect(text(root)).toContain('The keys were replaced.')
+  })
+
+  it('says why a stopped run stopped, and that running it again carries on', async () => {
+    const root = await open(
+      spaceView({ keys: { spaceKeyVersion: 2, needReplacing: true, canReplace: true } }),
+      {
+        spaceReplaceKeys: (() => {
+          throw new Error('space_keys_busy')
+        }) as never,
+      },
+    )
+    await click(button(root, 'Replace keys'))
+    expect(text(root)).toContain('The space kept changing')
+    expect(text(root)).toContain('carries on where it stopped')
+    expect(button(root, 'Replace keys')).not.toBeNull()
+  })
+
+  it('offers nothing when no key waits', async () => {
+    const root = await open(spaceView())
+    expect(button(root, 'Replace keys')).toBeNull()
+  })
+})
+
+describe('the names of collections', () => {
+  const open = async (view: SpaceView) => {
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([row()]),
+      space: () => view,
+    })
+    const root = await openPopup()
+    await openList(root)
+    await click([...root.querySelectorAll<HTMLElement>('.item-main')][0] ?? null)
+    return root
+  }
+  const collection = (id: string, name?: string) => ({
+    id,
+    ...(name === undefined ? {} : { name }),
+    keyVersion: 1,
+    marked: false,
+    myAccess: 'manage',
+    canGrant: false,
+    grants: [],
+    withoutGrant: [],
+  })
+
+  it('shows the name the chain opened, and the start of the id for one it didn’t', async () => {
+    const root = await open(
+      spaceView({
+        collections: [collection('c0ffee00-aaaa', 'Finance'), collection('deadbeef-bbbb')],
+        items: [
+          {
+            id: 'l1',
+            kind: 'login',
+            name: 'Orbit',
+            canEdit: true,
+            collection: 'c0ffee00-aaaa',
+            collectionName: 'Finance',
+          },
+        ],
+      }),
+    )
+    const cards = [...root.querySelectorAll('.collection .name')].map((el) => el.textContent)
+    expect(cards).toEqual(['Finance', 'deadbeef'])
+    expect(text(root.querySelector('.space-kind')!)).toContain('Finance')
+  })
+
+  it('names the collections a login can be added to', async () => {
+    const root = await open(
+      spaceView({
+        collections: [collection('c0ffee00-aaaa', 'Finance'), collection('deadbeef-bbbb', 'Ops')],
+      }),
+    )
+    await click(button(root, 'Add one of yours'))
+    const options = [...root.querySelectorAll('select option')].map((el) => el.textContent)
+    expect(options).toContain('Finance')
+    expect(options).toContain('Ops')
+  })
+})
+
+describe('a WebDAV space and its copy on Kemlock Server', () => {
+  const dav = (over: Partial<SpaceRow> = {}): SpaceRow => ({
+    id: 'd1',
+    kind: 'webdav',
+    name: 'Shared folder',
+    status: 'webdav',
+    compared: true,
+    items: 2,
+    ...over,
+  })
+  const open = async (
+    rows: SpaceRow[],
+    extra: Parameters<typeof background.set>[0] = {},
+    over: Partial<SpacesView> = {},
+  ) => {
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([], { webdav: rows, ...over }),
+      ...extra,
+    })
+    const root = await openPopup()
+    await openList(root)
+    await click([...root.querySelectorAll<HTMLElement>('.item-main')][0] ?? null)
+    return root
+  }
+  /** The Confirm's own button, which is the last of the page's. */
+  const confirm = (root: HTMLElement) =>
+    [...root.querySelectorAll<HTMLButtonElement>('.confirm .btn')].at(-1) ?? null
+
+  it('moves after a question, and only when there is an account on the server', async () => {
+    const move = vi.fn()
+    const root = await open([dav()], { moveDavSpace: move as never })
+    await click(button(root, 'Move to Kemlock Server'))
+    expect(move).not.toHaveBeenCalled()
+    await click(confirm(root))
+    expect(move).toHaveBeenCalledWith({ id: 'd1' })
+  })
+
+  it('offers no move without an account on Kemlock Server', async () => {
+    const root = await open([dav()], {}, { available: false })
+    expect(button(root, 'Move to Kemlock Server')).toBeNull()
+    expect(text(root)).not.toContain('Kemlock Server')
+  })
+
+  it('closes the WebDAV copy of a bridged space only after a question', async () => {
+    const close = vi.fn()
+    const root = await open(
+      [
+        dav({
+          status: 'moved',
+          copy: { state: 'bridged', serverId: 'a1b2', fileDeleted: false },
+        }),
+      ],
+      { closeDavCopy: close as never },
+    )
+    expect(text(root)).toContain('On Kemlock Server, and still through WebDAV')
+    expect(button(root, 'Move to Kemlock Server')).toBeNull()
+    await click(button(root, 'Close WebDAV copy'))
+    expect(close).not.toHaveBeenCalled()
+    await click(confirm(root))
+    expect(close).toHaveBeenCalledWith({ id: 'd1' })
+  })
+
+  it('merges into the server space found for it, naming its owner, only on the person’s word', async () => {
+    const merge = vi.fn()
+    const root = await open(
+      [
+        dav({
+          copy: { state: 'offered', serverId: 'a1b2', owner: 'Sam', fileDeleted: false },
+        }),
+      ],
+      { mergeDavSpace: merge as never },
+    )
+    expect(text(root)).toContain('Its Owner is Sam')
+    expect(button(root, 'Move to Kemlock Server')).toBeNull()
+    await click(button(root, 'Merge into it'))
+    expect(text(root)).toContain('Sam owns that space')
+    expect(merge).not.toHaveBeenCalled()
+    await click(confirm(root))
+    expect(merge).toHaveBeenCalledWith({ id: 'd1' })
+  })
+
+  it('says why a copy closed, and deletes its file after a question', async () => {
+    const remove = vi.fn()
+    const root = await open(
+      [
+        dav({
+          status: 'moved',
+          copy: { state: 'closed', serverId: 'a1b2', reason: 'removal', fileDeleted: false },
+        }),
+      ],
+      { deleteDavFile: remove as never },
+    )
+    expect(text(root)).toContain('A member was removed, so the WebDAV copy is closed.')
+    await click(button(root, 'Delete the file'))
+    expect(remove).not.toHaveBeenCalled()
+    await click(confirm(root))
+    expect(remove).toHaveBeenCalledWith({ id: 'd1' })
+  })
+
+  it('offers no deletion once the file is gone', async () => {
+    const root = await open([
+      dav({
+        status: 'moved',
+        copy: { state: 'closed', serverId: 'a1b2', reason: 'owner', fileDeleted: true },
+      }),
+    ])
+    expect(button(root, 'Delete the file')).toBeNull()
+    expect(text(root)).toContain('The file was deleted from the folder.')
+  })
+
+  it('words a refused move', async () => {
+    const root = await open([dav()], {
+      moveDavSpace: (() => {
+        throw new Error('space_move_notOwner')
+      }) as never,
+    })
+    await click(button(root, 'Move to Kemlock Server'))
+    await click(confirm(root))
+    expect(text(root)).toContain('Only the space’s Owner can move it.')
+  })
+})
+
+describe('passkeys in a space', () => {
+  const open = async (view: SpaceView, extra: Parameters<typeof background.set>[0] = {}) => {
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([row()]),
+      space: () => view,
+      ...extra,
+    })
+    const root = await openPopup()
+    await openList(root)
+    await click([...root.querySelectorAll<HTMLElement>('.item-main')][0] ?? null)
+    return root
+  }
+
+  const own: PasskeyView = {
+    id: 'k1',
+    credentialId: 'AAECAwQFBgcICQoLDA0ODw',
+    rpId: 'orbit-cloud.com',
+    userName: 'sam@example.com',
+    name: 'Orbit Cloud',
+    createdAt: 1,
+    changedAt: 1,
+    order: 0,
+  }
+
+  it('lists them under Passkeys, says which the person can’t sign in with, and which key can’t come out', async () => {
+    const root = await open(
+      spaceView({
+        items: [
+          { id: 'k1', kind: 'passkey', name: 'Orbit Cloud', canEdit: true, passkeyUse: true },
+          {
+            id: 'k2',
+            kind: 'passkey',
+            name: 'Harbor',
+            canEdit: true,
+            passkeyUse: false,
+            keyHidden: true,
+          },
+        ],
+      }),
+    )
+    expect(text(root)).toContain('Passkeys')
+    expect(text(root)).toContain('Orbit Cloud')
+    expect(text(root)).toContain('Can’t be used here')
+    // One "Take out" only: the key of the other stays in the space
+    expect(root.querySelectorAll('.space-kind .link-btn.quiet')).toHaveLength(1)
+  })
+
+  it('says whether members can use shared passkeys, which is on unless the space turned it off', async () => {
+    const on = await open(spaceView({ policies: { flags: [] } }))
+    expect(text(on)).toContain('Members can use shared passkeys: on')
+    unmountAll()
+    const off = await open(spaceView({ policies: { flags: [], passkeyUse: false } }))
+    expect(text(off)).toContain('Members can use shared passkeys: off')
+  })
+
+  it('moves one in only after the warning that everyone who sees it can sign in as the person', async () => {
+    const move = vi.fn()
+    const root = await open(spaceView(), {
+      passkeys: (() => [own]) as never,
+      moveItem: move as never,
+    })
+    await click(button(root, 'Add one of yours'))
+    await click(button(root, 'Add'))
+    expect(text(root)).toContain(
+      'Everyone in this space who can see this item can sign in as you on orbit-cloud.com.',
+    )
+    expect(move).not.toHaveBeenCalled()
+    await click([...root.querySelectorAll<HTMLButtonElement>('.confirm .btn.danger')][0] ?? null)
+    expect(move).toHaveBeenCalledWith({ itemKind: 'passkey', id: 'k1', space: 's1' })
+  })
+
+  it('moves nothing when the person cancels the warning', async () => {
+    const move = vi.fn()
+    const root = await open(spaceView(), {
+      passkeys: (() => [own]) as never,
+      moveItem: move as never,
+    })
+    await click(button(root, 'Add one of yours'))
+    await click(button(root, 'Add'))
+    await click(button(root, 'Cancel'))
+    expect(move).not.toHaveBeenCalled()
+    expect(root.querySelector('.confirm')).toBeNull()
   })
 })
 
@@ -341,6 +658,81 @@ describe('items of a space', () => {
     expect(text(root)).toContain('hidden by this space')
     expect(root.querySelector('[aria-label^="Show the password"]')).toBeNull()
     expect(button(root, 'Copy the password of Orbit Cloud')).toBeNull()
+  })
+
+  describe('between the collections of its space (SP-L1)', () => {
+    const inTeam: LoginView = login({
+      id: 'l1',
+      space: {
+        id: 's1',
+        name: 'Example Co',
+        canEdit: true,
+        passwordHidden: true,
+        collection: 'c1',
+        collectionName: 'Team',
+      },
+    })
+    const collection = (id: string, name: string, myAccess: string, marked = false) => ({
+      id,
+      name,
+      keyVersion: 1,
+      marked,
+      myAccess,
+      canGrant: false,
+      grants: [],
+      withoutGrant: [],
+    })
+
+    it('moves a login whose password is hidden to another collection it may edit, in the same space', async () => {
+      const move = vi.fn()
+      background.reset({
+        ...unlockedHandlers(world({ logins: [inTeam] })),
+        spaces: () => listing([row()]),
+        space: () =>
+          spaceView({
+            collections: [
+              collection('c1', 'Team', 'editHidden'),
+              collection('c2', 'Finance', 'editHidden'),
+              collection('c3', 'Archive', 'view'),
+              collection('c4', 'Waiting', 'edit', true),
+            ],
+          }),
+        moveItem: move as never,
+      })
+      const root = await openPopup()
+      await click(button(root, 'Logins 1'))
+      await click(button(root, 'Open Orbit Cloud'))
+      expect(text(root)).toContain('Team')
+      // The hidden password keeps it out of other spaces: the only Move is the collection's
+      const moves = () =>
+        [...root.querySelectorAll<HTMLButtonElement>('button')].filter(
+          (b) => b.textContent?.trim() === 'Move',
+        )
+      expect(moves()).toHaveLength(1)
+      await click(moves()[0]!)
+      // Only a collection the person may edit and that takes writes is offered: not the view-only one, nor the one whose key waits
+      const options = [...root.querySelectorAll('.space-move option')].map((o) => o.textContent)
+      expect(options).toEqual(['Finance'])
+      await click(moves().at(-1)!)
+      expect(move).toHaveBeenCalledWith({
+        itemKind: 'login',
+        id: 'l1',
+        space: 's1',
+        collection: 'c2',
+      })
+    })
+
+    it('offers nothing when the space has no other collection to go to', async () => {
+      background.reset({
+        ...unlockedHandlers(world({ logins: [inTeam] })),
+        spaces: () => listing([row()]),
+        space: () => spaceView({ collections: [collection('c1', 'Team', 'edit')] }),
+      })
+      const root = await openPopup()
+      await click(button(root, 'Logins 1'))
+      await click(button(root, 'Open Orbit Cloud'))
+      expect(button(root, 'Move')).toBeNull()
+    })
   })
 
   it('offers no Edit or Delete on a login the person may only view', async () => {

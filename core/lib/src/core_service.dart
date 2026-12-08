@@ -23,6 +23,8 @@ import 'spaces_service.dart';
 import 'sync_service.dart';
 import 'tools_service.dart';
 import 'transfer_service.dart';
+import 'ui_service.dart';
+import 'username_tools.dart';
 import 'vault_service.dart';
 
 /// Opens the vault's storage and answers calls.
@@ -31,11 +33,14 @@ class CoreService {
     : sync = SyncService(vault),
       keys = KeysService(vault),
       passkeys = PasskeyService(vault),
-      transfer = TransferService(vault) {
+      transfer = TransferService(vault),
+      usernames = UsernameTools(vault) {
     // Spaces: a change to an entry of one is checked against the verified chain, and an item's view says where it is
     vault.editGuard = sync.spaces.requireEdit;
     vault.spaceNote = (space, id, {login = false}) => sync.spaces.note(space, id, login: login);
     vault.passwordHides = sync.spaces.hides;
+    vault.passkeyUse = sync.spaces.mayUsePasskey;
+    vault.passkeyKeyOut = sync.spaces.mayExportPasskey;
     // An edit that changes a shared login's password takes back the request to change it
     vault.loginEdited = sync.spaces.afterLoginEdit;
     // A link names an entry whose id isn't a UUID by the Kemlock Server account's own
@@ -48,13 +53,28 @@ class CoreService {
         return null;
       }
     };
+    ui = UiService(vault, passkeys, _opened);
     sends = SendsApi(vault, sync);
     tools = ToolsService(vault, sync);
     reports = ReportsService(vault, sync.spaces);
     itemFiles = ItemFiles(vault, sync);
+    // An export that includes files reads them where the vault keeps them, and an import sweeps what it did not keep
+    transfer
+      ..sealedFile = itemFiles.sealedForExport
+      ..sweepFiles = itemFiles.sweep
+      ..keepFiles = itemFiles.keepFiles
+      ..releaseFiles = itemFiles.releaseFiles;
+    sync.spaces
+      ..bringFiles = itemFiles.bringHere
+      ..dropFiles = itemFiles.dropHere;
     customFields = CustomFieldDefs(sync);
     // A file that never went up is taken out once a run has merged, and the admin's fields are read again after one
-    sync.afterMerge = itemFiles.settle;
+    sync.afterMerge = () async {
+      await itemFiles.settle();
+      await itemFiles.sweep();
+    };
+    // What was trashed 30 days ago goes after a merge, on the merged lists, whichever device trashed it (TH-C1)
+    sync.afterMergePurge = vault.purgeIfDue;
     sync.afterRun = customFields.invalidate;
   }
 
@@ -63,6 +83,12 @@ class CoreService {
   final VaultService vault;
   final SyncService sync;
   final PasskeyService passkeys;
+
+  /// The username generator and its settings (username_tools.dart).
+  final UsernameTools usernames;
+
+  /// A new password, the PIN's wrap and a passkey's details (ui_service.dart).
+  late final UiService ui;
 
   /// Sends (sends.dart), which need the sync's Kemlock Server.
   late final SendsApi sends;
@@ -131,6 +157,8 @@ class CoreService {
     'picks',
     'pickedHosts',
     'forgetPick',
+    'siteExclusions',
+    'setSiteExclusion',
     'checkServer',
     'passkeyUnlockInfo',
     'passkeyUnlockPrepare',
@@ -161,10 +189,16 @@ class CoreService {
     'joinDavSpace',
     'leaveDavSpace',
     'syncSpaces',
+    'spaceReplaceKeys',
+    'moveDavSpace',
+    'closeDavCopy',
+    'mergeDavSpace',
+    'deleteDavFile',
     // End of added by spaces
     // Added by sends
     ...sendsMethods,
     ...keysMethods,
+    ...usernameMethods,
     ...ToolsService.methods,
     // The security reports (reports_service.dart)
     ...ReportsService.methods,
@@ -177,6 +211,9 @@ class CoreService {
     'signPasskey',
     ...TransferService.methods,
     'account',
+    'liveUpgrade',
+    // The shell's: a new password, a PIN and a passkey's details (ui_service.dart)
+    ...uiMethods,
     // Custom fields, links, MFA code and backup codes members (item_extras.dart, vault_links.dart)
     'customFieldDefs',
     'revealField',
@@ -185,7 +222,12 @@ class CoreService {
     'linkCandidates',
     'setLinks',
     'saveCode',
+    'deleteCode',
     'saveBackupCodes',
+    // The history of an item (vault_history.dart)
+    'itemHistory',
+    'revealHistoryValue',
+    'restoreHistory',
     // Files of items (item_files.dart)
     ...itemFilesMethods,
     // Notes, cards and identities
@@ -201,6 +243,11 @@ class CoreService {
     'revealIdentity',
     'saveIdentity',
     'deleteIdentity',
+    // The Trash (vault_trash.dart)
+    'trash',
+    'restoreFromTrash',
+    'deleteFromTrash',
+    'emptyTrash',
   };
 
   String _string(List<Object?> args, int at) {
@@ -214,6 +261,15 @@ class CoreService {
     if (value == null) return null;
     if (value is! String) throw CoreFailure(CoreFailure.invalid, 'argument ${at + 1} is not text');
     return value;
+  }
+
+  /// The list of text [args] holds at [at].
+  List<String> _strings(List<Object?> args, int at) {
+    final value = at < args.length ? args[at] : null;
+    if (value is! List<Object?> || value.any((item) => item is! String)) {
+      throw CoreFailure(CoreFailure.invalid, 'argument ${at + 1} is not a list of text');
+    }
+    return value.cast<String>();
   }
 
   int _index(List<Object?> args, int at) {
@@ -250,11 +306,16 @@ class CoreService {
 
   /// Opens the sync settings of the vault that just opened. A sync that can't be read leaves the vault open, with sync not loaded.
   Future<void> _opened() async {
+    var loaded = true;
     try {
       await sync.load();
     } catch (_) {
       sync.unload();
+      loaded = false;
     }
+    // What was trashed 30 days ago goes when the vault opens, in silence, but only where nothing syncs: a vault that syncs is purged
+    // after a sync merged, since another device may have restored an item that is due here (TH-C1)
+    if (loaded && !sync.syncsAnywhere) await vault.purgeIfDue();
     // The settings kept here before the synced item existed move to it, once the account (and so the item's id) is known
     await vault.migrateReportSettings();
   }
@@ -338,6 +399,20 @@ class CoreService {
       case 'syncSpaces':
         await sync.syncSpacesNow();
         return spaces.list();
+      case 'spaceReplaceKeys':
+        return spaces.replaceKeys(_string(args, 0));
+      case 'moveDavSpace':
+        await spaces.moveDav(_string(args, 0));
+        return null;
+      case 'closeDavCopy':
+        await spaces.closeDavCopy(_string(args, 0));
+        return null;
+      case 'mergeDavSpace':
+        await spaces.mergeDav(_string(args, 0));
+        return null;
+      case 'deleteDavFile':
+        await spaces.deleteDavFile(_string(args, 0));
+        return null;
     }
     return _noSpacesMethod;
   }
@@ -345,6 +420,8 @@ class CoreService {
   /// Answers [method] with [args], the JSON values `CoreApi`'s method takes in order; the result is JSON.
   Future<Object?> call(String method, [List<Object?> args = const []]) async {
     if (keys.handles(method)) return keys.call(method, args);
+    if (usernameMethods.contains(method)) return usernames.call(method, args);
+    if (ui.handles(method)) return ui.call(method, args);
     if (ToolsService.methods.contains(method)) return tools.call(method, args);
     if (ReportsService.methods.contains(method)) return reports.call(method, args);
     if (TransferService.methods.contains(method)) return transfer.call(method, args);
@@ -353,10 +430,10 @@ class CoreService {
       case 'state':
         final state = vault.state();
         final status = vault.session == null ? null : sync.status();
-        // Files are listed with any place and go up and come down with Kemlock Server only
+        // Files are kept with Kemlock Server, in the WebDAV folder, or in this browser alone
         return {
           ...state,
-          'fileSync': sync.syncPlace == 'kemlock' ? 'kemlock' : 'readOnly',
+          'fileSync': vault.session == null ? 'readOnly' : sync.fileSync,
           'sync': ?status,
           'syncNotice': ?(status == null ? sync.notice : null),
         };
@@ -429,9 +506,7 @@ class CoreService {
         vault.requireSession();
         final page = Page.parse(_string(args, 0));
         if (page == null) return const SiteMatches(site: '').toJson();
-        return vault.matcher
-            .match(page, logins: vault.lists.logins, accounts: vault.lists.accounts, passkeys: vault.lists.passkeys)
-            .toJson();
+        return vault.matcher.match(page, logins: vault.live.logins, accounts: vault.live.accounts, passkeys: vault.live.passkeys).toJson();
       case 'generate':
         return generate(_object(args, 0), words: CoreDataAccess(vault).wordList);
       case 'syncStatus':
@@ -459,7 +534,15 @@ class CoreService {
         vault.requireSession();
         return vault.settings();
       case 'saveSettings':
-        return vault.saveSettings(_object(args, 0));
+        final patch = _object(args, 0);
+        // "Never lock" keeps the vault's key on this device: whoever sits at an open browser doesn't get to turn it on without the password
+        if (patch['autoLockMinutes'] == -1 && vault.settings()['autoLockMinutes'] != -1) {
+          vault.requireSession();
+          final typed = args.length > 1 ? args[1] : null;
+          if (typed is! String || typed.isEmpty) throw const CoreFailure(CoreFailure.invalid, 'the password is missing');
+          await vault.verifyPassword(typed);
+        }
+        return vault.saveSettings(patch);
       case 'recentPasswords':
         return vault.recentPasswords();
       case 'addRecentPassword':
@@ -474,6 +557,11 @@ class CoreService {
         return vault.pickedHosts(_string(args, 0));
       case 'forgetPick':
         await vault.forgetPick(_string(args, 0), _string(args, 1));
+        return null;
+      case 'siteExclusions':
+        return vault.siteExclusions();
+      case 'setSiteExclusion':
+        await vault.setSiteExclusion(_string(args, 0), _string(args, 1), args.length > 2 && args[2] == true);
         return null;
       case 'checkServer':
         return sync.checkServer(_string(args, 0));
@@ -535,6 +623,8 @@ class CoreService {
         return passkeys.sign(_string(args, 0), _string(args, 1), _string(args, 2), _optionalString(args, 3));
       case 'account':
         return account.call(_object(args, 0));
+      case 'liveUpgrade':
+        return account.liveUpgrade();
       // Custom fields, links, MFA code and backup codes (item_extras.dart, vault_links.dart)
       case 'customFieldDefs':
         vault.requireSession();
@@ -551,8 +641,18 @@ class CoreService {
         vault.requireSession();
         final ref = _ref(args, 0);
         return {'linkFailures': await vault.setLinksOf(ref.kind, ref.id, _refs(args, 1))};
+      case 'itemHistory':
+        return vault.historyView(_ref(args, 0));
+      case 'revealHistoryValue':
+        return vault.revealHistoryValue(_ref(args, 0), _index(args, 1), _string(args, 2));
+      case 'restoreHistory':
+        await vault.restoreHistory(_ref(args, 0), _index(args, 1), _index(args, 2));
+        return null;
       case 'saveCode':
         return vault.saveCode(_string(args, 0), _object(args, 1));
+      case 'deleteCode':
+        await vault.deleteCode(_string(args, 0));
+        return null;
       case 'saveBackupCodes':
         return vault.saveBackupCodes(_string(args, 0), _object(args, 1));
       // Notes, cards and identities (vault_items.dart)
@@ -583,6 +683,19 @@ class CoreService {
       case 'deleteIdentity':
         await vault.deleteIdentity(_string(args, 0));
         return null;
+      case 'trash':
+        return vault.trash();
+      case 'restoreFromTrash':
+        return {'count': await vault.restoreFromTrash(_strings(args, 0))};
+      // A file leaves this browser's store once the last item naming it is deleted for good (an item in the Trash still names it)
+      case 'deleteFromTrash':
+        final deleted = await vault.deleteFromTrash(_strings(args, 0));
+        await itemFiles.sweep();
+        return {'count': deleted};
+      case 'emptyTrash':
+        final emptied = await vault.emptyTrash();
+        await itemFiles.sweep();
+        return {'count': emptied};
     }
     final spaces = await _spacesCall(method, args);
     if (spaces != _noSpacesMethod) return spaces;

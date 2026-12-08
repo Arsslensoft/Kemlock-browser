@@ -14,18 +14,27 @@ import {
 } from '../shared/ui/components'
 import { errorMessage, t } from '../shared/ui/i18n'
 import type { Vault } from './data'
+import { ExcludedSitesSection } from './excluded-sites'
 import { openSetup } from './links'
 import { PasskeySettings } from './passkeys'
 import { ReportSettingsSection } from './report-settings'
 import { RemoveKemlock } from './lock'
 import { ask } from './send'
+import { ShortcutsSection } from './shortcuts-settings'
 import { SyncCard } from './sync-card'
+import { PinSection } from './pin'
+import {
+  AppearanceSection,
+  AutoLockChoice,
+  PasswordSection,
+  passwordErrorText,
+} from './shell-settings'
+import { WindowSection } from './shell-buttons'
 import { PasskeyUnlockCard } from './unlock-card'
 import { TransferCard } from './transfer-card'
 
 const allSites = { origins: ['<all_urls>'] }
 
-const lockOptions = [1, 5, 15, 60] as const
 const clipboardOptions = [10, 30, 60, 120] as const
 
 export function SettingsPage(props: {
@@ -42,14 +51,17 @@ export function SettingsPage(props: {
   const [grantedNow, setGrantedNow] = useState<boolean | undefined>()
   const hasAllSites = grantedNow ?? granted.value ?? false
 
-  const save = async (patch: Partial<SettingsValue>) => {
+  const save = async (patch: Partial<SettingsValue>, password?: string) => {
     try {
-      const next = await ask('saveSettings', { settings: patch })
+      const next = await ask('saveSettings', {
+        settings: patch,
+        ...(password === undefined ? {} : { password }),
+      })
       setSettings(next)
       setError(undefined)
       await props.vault.reload()
     } catch (failure) {
-      setError(errorMessage(failure))
+      setError(password === undefined ? errorMessage(failure) : passwordErrorText(failure))
     }
   }
 
@@ -88,14 +100,9 @@ export function SettingsPage(props: {
 
         <Section title={t('popup_sectionLock')}>
           <Group>
-            <SelectField
-              label={t('popup_autoLock')}
+            <AutoLockChoice
               value={settings.autoLockMinutes}
-              options={lockOptions.map((minutes) => ({
-                value: minutes,
-                label: t(`popup_lockAfter${minutes}`),
-              }))}
-              onChange={(autoLockMinutes) => void save({ autoLockMinutes })}
+              onChange={(autoLockMinutes, password) => void save({ autoLockMinutes }, password)}
             />
             <Switch
               label={t('popup_lockOnSleep')}
@@ -114,7 +121,15 @@ export function SettingsPage(props: {
           </Group>
         </Section>
 
+        <PasswordSection />
+
+        <PinSection />
+
         <PasskeyUnlockCard />
+
+        <AppearanceSection />
+
+        <WindowSection />
 
         <Section title={t('popup_sectionPages')}>
           <Group>
@@ -134,8 +149,18 @@ export function SettingsPage(props: {
               checked={settings.offerToSave}
               onChange={(offerToSave) => void save({ offerToSave })}
             />
+            <Switch
+              label={t('fill_onLoad')}
+              detail={t('fill_onLoadDetail')}
+              checked={settings.fillOnLoad === true}
+              onChange={(fillOnLoad) => void save({ fillOnLoad })}
+            />
           </Group>
         </Section>
+
+        <ExcludedSitesSection />
+
+        <ShortcutsSection />
 
         <ReportSettingsSection vault={props.vault} />
 

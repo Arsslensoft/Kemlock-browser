@@ -384,9 +384,9 @@ void main() {
           notFound(),
         ),
       ]);
-      expect(core.vault.lists.logins, isEmpty);
-      expect(core.vault.lists.cards, isEmpty);
-      expect(core.vault.lists.identities, isEmpty);
+      expect(core.vault.live.logins, isEmpty);
+      expect(core.vault.live.cards, isEmpty);
+      expect(core.vault.live.identities, isEmpty);
     });
 
     test('a card saved with a new name keeps the pin another write gave it', () async {

@@ -4,16 +4,24 @@ import {
   ageOf,
   anyStepOn,
   canApprove,
+  confirmsEmail,
   contactAction,
   daysLeft,
   displayPiece,
+  emptyProof,
   grantorActions,
   groupSecret,
+  isEmail,
   isOneOf,
+  keySlotsLeft,
   moveFraction,
   moveStepNumber,
   normalizePiece,
+  passwordProblem,
   otherStepOn,
+  proofArgs,
+  proofGiven,
+  sameEmail,
   waitingOnMe,
 } from './model'
 
@@ -134,5 +142,61 @@ describe('the move', () => {
     expect(moveFraction(status)).toBe(0.75)
     expect(moveFraction({ ...status, total: 0 })).toBeNull()
     expect(moveFraction({ ...status, done: 9 })).toBe(1)
+  })
+})
+
+describe('the master password check', () => {
+  it('wants twelve characters, the same twice, and not the current one', () => {
+    expect(passwordProblem('old password here', 'short', 'short')).toBe('short')
+    expect(passwordProblem('old password here', 'a new passphrase', 'a new passphrasf')).toBe(
+      'mismatch',
+    )
+    expect(passwordProblem('a new passphrase', 'a new passphrase', 'a new passphrase')).toBe('same')
+    expect(passwordProblem('old password here', 'a new passphrase', 'a new passphrase')).toBe(
+      undefined,
+    )
+  })
+
+  it('counts characters, not UTF-16 units', () => {
+    const emoji = '🔑'.repeat(12)
+    expect(passwordProblem('x', emoji, emoji)).toBeUndefined()
+    expect(passwordProblem('x', '🔑'.repeat(11), '🔑'.repeat(11))).toBe('short')
+  })
+})
+
+describe('the addresses', () => {
+  it('know an address however it is cased and spaced', () => {
+    expect(isEmail(' Sam@Example.com ')).toBe(true)
+    for (const bad of ['', 'sam', 'sam@', 'sam@example', 'sam @example.com', '@example.com'])
+      expect(isEmail(bad), bad).toBe(false)
+    expect(sameEmail(' SAM@example.com', 'sam@example.com ')).toBe(true)
+    expect(sameEmail('sam@example.com', 'sam@example.org')).toBe(false)
+  })
+
+  it('confirm the erasing of an account only by typing its address', () => {
+    expect(confirmsEmail('Sam@Example.com', 'sam@example.com')).toBe(true)
+    expect(confirmsEmail('', '')).toBe(false)
+    expect(confirmsEmail('sam@example.com', 'other@example.com')).toBe(false)
+  })
+})
+
+describe('the fresh proof', () => {
+  it('is a trimmed code, or the password, and nothing while blank', () => {
+    expect(proofArgs(emptyProof)).toEqual({})
+    expect(proofArgs({ mode: 'code', code: ' 123456 ', password: 'x' })).toEqual({
+      proof: '123456',
+    })
+    expect(proofArgs({ mode: 'password', code: '123456', password: 'pw' })).toEqual({
+      password: 'pw',
+    })
+    expect(proofArgs({ mode: 'password', code: '123456', password: '' })).toEqual({})
+    expect(proofGiven(emptyProof)).toBe(false)
+    expect(proofGiven({ mode: 'code', code: '1', password: '' })).toBe(true)
+  })
+
+  it('counts the slots a key list leaves', () => {
+    expect(keySlotsLeft([])).toBe(5)
+    expect(keySlotsLeft([1, 2, 3])).toBe(2)
+    expect(keySlotsLeft([1, 2, 3, 4, 5, 6])).toBe(0)
   })
 })

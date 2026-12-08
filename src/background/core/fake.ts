@@ -4,6 +4,7 @@
 // health and a pretend sync. It follows `CoreApi`'s contract, not the app's formats.
 import type { AccountRequest, AccountResult } from '../../shared/account'
 import { FakeAccount } from './fake-account'
+import { exclusionKinds, type ExclusionKind, type SiteExclusion } from '../../shared/fill-api'
 import type {
   AdminFieldDef,
   BackupCodesInput,
@@ -16,6 +17,7 @@ import type {
   CodeView,
   CoreApi,
   CustomFieldDefs,
+  ItemHistoryView,
   FileFull,
   FileInput,
   FileSync,
@@ -51,6 +53,7 @@ import type {
   SiteMatch,
   StepAnswer,
   SyncPlace,
+  LiveUpgrade,
   SyncStatus,
   UnlockResult,
   VaultState,
@@ -58,6 +61,8 @@ import type {
   WebsiteRuleView,
 } from '../../shared/api'
 import { FakeSends } from './fake-sends'
+import { FakeTrash } from './fake-trash'
+import type { TrashCount, TrashEntry } from '../../shared/trash-api'
 import type {
   NewSendInput,
   ReceivedSendView,
@@ -66,11 +71,14 @@ import type {
   SendResult,
   SendsListing,
 } from '../../shared/sends'
+import type { QrModules } from '../../shared/transfer'
 
 import { forgetPasskeys, passkeysOf } from './fake-passkey'
 import { KeysFake } from './fake-keys'
 import type { ToolsCoreApi } from '../../shared/tools-api'
+import type { UsernameCoreApi } from '../../shared/username-api'
 import type { ReportsCoreApi } from '../../shared/reports-api'
+import type { PasskeyDetails } from '../../shared/ui-api'
 import { fakeReportsMethods, healthOf, type ReportsDisk } from './fake-reports'
 import {
   clearRequestOnEdit,
@@ -79,6 +87,7 @@ import {
   spaceNoteOf,
 } from './fake-space-reports'
 import { fakeToolsMethods } from './fake-tools'
+import { fakeUsernameMethods, type StoredUsername } from './fake-username'
 import type {
   CreatedPasskey,
   PasskeyCreationOptions,
@@ -88,8 +97,9 @@ import type {
 import * as fakePasskeys from './fake-passkeys'
 import type { StoredPasskey } from './fake-passkeys'
 import { FakeTransfer } from './fake-transfer'
-import { emptyItems, FakeItems, type ItemsDisk } from './fake-items'
+import { blobsOf, emptyItems, FakeItems, type ItemsDisk } from './fake-items'
 import { FakeExtras } from './fake-extras'
+import { FakeHistory } from './fake-history'
 import { FakeFiles } from './fake-files'
 
 /* ----------------------------------------------------------------------------------------------- */
@@ -390,6 +400,8 @@ export interface FakeDisk {
   settings: Settings
   recent: GeneratedPassword[]
   picks: Record<string, string[]>
+  /** Added by fill: the sites excluded by name, with what is left out there. */
+  exclusions?: Record<string, ExclusionKind[]>
   /** Added by passkeys. */
   passkeys?: StoredPasskey[]
   sync: SyncStatus | null
@@ -402,6 +414,8 @@ export interface FakeDisk {
     merges?: { id: string; at: number; label: string; kept: unknown; removed: unknown[] }[]
     matching?: boolean
   }
+  /** The username generator's settings, tokens included (fake-username.ts). */
+  username?: StoredUsername
   /** The security reports' settings and dismissals (fake-reports.ts). */
   reports?: ReportsDisk
   /** Notes, cards and identities (fake-items.ts). */
@@ -535,6 +549,8 @@ export class FakeCore implements CoreApi {
   allowOwn = true
   /** Set it to make files go up and down (`kemlock`) or not (`readOnly`), whatever the vault syncs with. */
   fileSync: FileSync | undefined
+  /** The earlier versions of items (src/background/core/fake-history.ts), as a test plants them. */
+  readonly history = new FakeHistory((word) => new FakeError(word))
   /** Items whose end of a link can't be written (a space that is read only), by `refKey` (`login:login-1`). */
   readonly unwritable = new Set<string>()
 
@@ -550,6 +566,9 @@ export class FakeCore implements CoreApi {
     },
     (word) => new FakeError(word),
   )
+
+  /** What was deleted in the last 30 days (src/background/core/fake-trash.ts). */
+  readonly trashStore = new FakeTrash(() => this.now())
 
   /** File items and note attachments (src/background/core/fake-files.ts). */
   readonly fileStore = new FakeFiles({
@@ -585,8 +604,8 @@ export class FakeCore implements CoreApi {
   })
   transferOpen: CoreApi['transferOpen'] = (data) => this.transfer.transferOpen(data)
   transferOpenQr: CoreApi['transferOpenQr'] = (images) => this.transfer.transferOpenQr(images)
-  transferPreview: CoreApi['transferPreview'] = (token, password) =>
-    this.transfer.transferPreview(token, password)
+  transferPreview: CoreApi['transferPreview'] = (token, password, mapping, keyFile, emptyPassword) =>
+    this.transfer.transferPreview(token, password, mapping, keyFile, emptyPassword)
   transferPreviewKit: CoreApi['transferPreviewKit'] = (token, pieces) =>
     this.transfer.transferPreviewKit(token, pieces)
   transferPlan: CoreApi['transferPlan'] = (token, options) =>
@@ -702,6 +721,8 @@ export class FakeCore implements CoreApi {
       this.disk.wrongPasswords = 0
       this.unlocked = true
       passkeysOf(this.disk, this.now).passwordUsed()
+      // What was trashed 30 days ago goes as the vault opens
+      this.trashStore.purge()
       return { ok: true, wrongPasswords: before }
     }
     this.disk.wrongPasswords = before + 1
@@ -722,6 +743,7 @@ export class FakeCore implements CoreApi {
     this.log('removeVault')
     forgetPasskeys(this.disk)
     Object.assign(this.disk, emptyDisk())
+    this.trashStore.clear()
     this.unlocked = false
   }
 
@@ -952,12 +974,24 @@ export class FakeCore implements CoreApi {
     return this.loginView(login, this.extras.apply({ kind: 'login', id: login.id }, input))
   }
 
+  /** Moves a login to the Trash: its code stays, unlinked until the login is restored. */
   async deleteLogin(id: string): Promise<void> {
     const disk = this.need()
     const login = this.findLogin(id)
-    this.extras.forget({ kind: 'login', id })
+    const at = disk.logins.indexOf(login)
+    const linked = disk.codes.filter((code) => code.loginId === id)
     disk.logins = disk.logins.filter((l) => l !== login)
-    for (const code of disk.codes) if (code.loginId === id) code.loginId = undefined
+    for (const code of linked) code.loginId = undefined
+    this.trashStore.add({
+      kind: 'login',
+      id,
+      name: login.name,
+      put: () => {
+        disk.logins.splice(Math.min(at, disk.logins.length), 0, login)
+        for (const code of linked) code.loginId = id
+      },
+      drop: () => this.extras.forget({ kind: 'login', id }),
+    })
   }
 
   /** A service's backup codes as a view shows them (the tools' calls answer with it too). */
@@ -1058,7 +1092,23 @@ export class FakeCore implements CoreApi {
 
   async deleteNote(id: string): Promise<void> {
     this.log('deleteNote')
-    return this.items().deleteNote(id)
+    const items = this.need().items
+    const note = items.notes.find((held) => held.id === id)
+    if (note === undefined) throw new FakeError('notFound')
+    const at = items.notes.indexOf(note)
+    items.notes = items.notes.filter((held) => held !== note)
+    this.trashStore.add({
+      kind: 'note',
+      id,
+      name: note.title,
+      put: () => {
+        items.notes.splice(Math.min(at, items.notes.length), 0, note)
+      },
+      drop: () => {
+        for (const file of note.attachments) blobsOf(items).delete(file.id)
+        this.extras.forget({ kind: 'note', id })
+      },
+    })
   }
 
   async cards(): Promise<CardView[]> {
@@ -1077,7 +1127,20 @@ export class FakeCore implements CoreApi {
 
   async deleteCard(id: string): Promise<void> {
     this.log('deleteCard')
-    return this.items().deleteCard(id)
+    const items = this.need().items
+    const card = items.cards.find((held) => held.id === id)
+    if (card === undefined) throw new FakeError('notFound')
+    const at = items.cards.indexOf(card)
+    items.cards = items.cards.filter((held) => held !== card)
+    this.trashStore.add({
+      kind: 'card',
+      id,
+      name: card.name,
+      put: () => {
+        items.cards.splice(Math.min(at, items.cards.length), 0, card)
+      },
+      drop: () => this.extras.forget({ kind: 'card', id }),
+    })
   }
 
   async identities(): Promise<IdentityView[]> {
@@ -1096,7 +1159,20 @@ export class FakeCore implements CoreApi {
 
   async deleteIdentity(id: string): Promise<void> {
     this.log('deleteIdentity')
-    return this.items().deleteIdentity(id)
+    const items = this.need().items
+    const identity = items.identities.find((held) => held.id === id)
+    if (identity === undefined) throw new FakeError('notFound')
+    const at = items.identities.indexOf(identity)
+    items.identities = items.identities.filter((held) => held !== identity)
+    this.trashStore.add({
+      kind: 'identity',
+      id,
+      name: identity.name,
+      put: () => {
+        items.identities.splice(Math.min(at, items.identities.length), 0, identity)
+      },
+      drop: () => this.extras.forget({ kind: 'identity', id }),
+    })
   }
 
   /* Remembered picks, recent passwords (the optional parts of CoreApi) ----------------------- */
@@ -1124,6 +1200,27 @@ export class FakeCore implements CoreApi {
     if (picks[host].length === 0) delete picks[host]
   }
 
+  /* Excluded sites (src/shared/fill-api.ts) -------------------------------------------------- */
+
+  async siteExclusions(): Promise<SiteExclusion[]> {
+    const held = this.need().exclusions ?? {}
+    return Object.keys(held)
+      .sort()
+      .map((host) => ({ host, kinds: [...held[host]!] }))
+  }
+
+  async setSiteExclusion(host: string, kind: ExclusionKind, on: boolean): Promise<void> {
+    const disk = this.need()
+    const name = host.trim().toLowerCase()
+    if (name === '' || !exclusionKinds.includes(kind)) throw new FakeError('invalid')
+    const held = (disk.exclusions ??= {})
+    const kinds = new Set(held[name] ?? [])
+    if (on) kinds.add(kind)
+    else kinds.delete(kind)
+    if (kinds.size === 0) delete held[name]
+    else held[name] = exclusionKinds.filter((each) => kinds.has(each))
+  }
+
   /* Passkeys (docs/plans/add-passkeys.md) ---------------------------------------------------- */
 
   private passkeyList(): StoredPasskey[] {
@@ -1137,9 +1234,76 @@ export class FakeCore implements CoreApi {
 
   async deletePasskey(id: string): Promise<void> {
     this.log('deletePasskey')
+    const disk = this.disk
     const list = this.passkeyList()
-    if (!list.some((passkey) => passkey.id === id)) throw new FakeError('notFound')
-    this.disk.passkeys = list.filter((passkey) => passkey.id !== id)
+    const passkey = list.find((held) => held.id === id)
+    if (passkey === undefined) throw new FakeError('notFound')
+    const at = list.indexOf(passkey)
+    disk.passkeys = list.filter((held) => held !== passkey)
+    this.trashStore.add({
+      kind: 'passkey',
+      id,
+      name: fakePasskeys.view(passkey, at).name,
+      put: () => {
+        const held = this.passkeyList()
+        held.splice(Math.min(at, held.length), 0, passkey)
+      },
+      drop: () => {},
+    })
+  }
+
+  async updatePasskey(id: string, details: PasskeyDetails): Promise<PasskeyView> {
+    this.log('updatePasskey')
+    const list = this.passkeyList()
+    const at = list.findIndex((passkey) => passkey.id === id)
+    const held = list[at]
+    if (held === undefined) throw new FakeError('notFound')
+    // A missing member keeps what the passkey has, an empty one takes it away
+    const next = { ...held, updatedAt: this.now() }
+    for (const name of ['label', 'note'] as const) {
+      const given = details[name]
+      if (given === undefined) continue
+      if (given.trim() === '') delete next[name]
+      else next[name] = given
+    }
+    list[at] = next
+    return fakePasskeys.view(next, at)
+  }
+
+  /* The shell: a new password and the PIN (added by the browser shell) ----------------------- */
+
+  async changePassword(current: string, next: string): Promise<void> {
+    this.log('changePassword')
+    const disk = this.need()
+    if (next.length < 12) throw new FakeError('invalid')
+    if (current !== disk.password) {
+      disk.wrongPasswords += 1
+      disk.lastWrongAt = this.now()
+      throw new FakeError('wrongPassword')
+    }
+    disk.wrongPasswords = 0
+    disk.password = next
+  }
+
+  async makePin(password: string, pin: string): Promise<string> {
+    this.log('makePin')
+    const disk = this.need()
+    if (pin.length < 6 || pin.length > 64) throw new FakeError('invalid')
+    if (password !== disk.password) {
+      disk.wrongPasswords += 1
+      throw new FakeError('wrongPassword')
+    }
+    return `fake-pin-wrap:${pin}`
+  }
+
+  async unlockWithPin(pin: string, blob: string): Promise<{ ok: boolean; reason?: 'stale' }> {
+    this.log('unlockWithPin')
+    if (!this.disk.exists) throw new FakeError('noVault')
+    if (this.unlocked) return { ok: true }
+    if (!blob.startsWith('fake-pin-wrap:')) throw new FakeError('invalid')
+    if (blob !== `fake-pin-wrap:${pin}`) return { ok: false }
+    this.unlocked = true
+    return { ok: true }
   }
 
   async checkPasskeyRp(origin: string, rpId?: string): Promise<string> {
@@ -1184,14 +1348,30 @@ export class FakeCore implements CoreApi {
   }
 
   async recentPasswords(): Promise<GeneratedPassword[]> {
-    const cutoff = this.now() - 30 * 24 * 3600_000
+    const day = 24 * 3600_000
     const held = new Set(this.need().logins.map((l) => l.password))
-    this.disk.recent = this.disk.recent.filter((p) => p.at >= cutoff && !held.has(p.value))
+    // A password is kept 30 days and until a login holds it; a username 90 days, whatever a login holds
+    this.disk.recent = this.disk.recent.filter((p) =>
+      p.kind === 'username'
+        ? p.at >= this.now() - 90 * day
+        : p.at >= this.now() - 30 * day && !held.has(p.value),
+    )
     return structuredClone(this.disk.recent)
   }
 
   async addRecentPassword(password: GeneratedPassword): Promise<void> {
-    this.need().recent.unshift({ ...password })
+    const recent = this.need().recent
+    // A username that is made again is one entry: the newest, with the service that made it
+    const before =
+      password.kind === 'username'
+        ? recent.find((p) => p.kind === 'username' && p.value === password.value)
+        : undefined
+    if (before !== undefined) recent.splice(recent.indexOf(before), 1)
+    recent.unshift({
+      ...password,
+      ...(password.via === undefined && before?.via !== undefined ? { via: before.via } : {}),
+      ...(password.site === undefined && before?.site !== undefined ? { site: before.site } : {}),
+    })
   }
 
   /* Matching, generating, health ------------------------------------------------------------ */
@@ -1343,6 +1523,15 @@ export class FakeCore implements CoreApi {
     return this.accounts.call(request)
   }
 
+  /** What `liveUpgrade` answers: null (no Kemlock Server) until a test sets it. */
+  liveUpgradeAnswer: LiveUpgrade | null = null
+
+  async liveUpgrade(): Promise<LiveUpgrade | null> {
+    this.log('liveUpgrade')
+    this.need()
+    return this.liveUpgradeAnswer
+  }
+
   async syncNow(): Promise<SyncStatus> {
     this.log('syncNow')
     const disk = this.need()
@@ -1397,8 +1586,15 @@ export class FakeCore implements CoreApi {
     return { ...this.need().settings }
   }
 
-  async saveSettings(settings: Partial<Settings>): Promise<Settings> {
+  async saveSettings(settings: Partial<Settings>, password?: string): Promise<Settings> {
     const disk = this.need()
+    if (settings.autoLockMinutes === -1 && disk.settings.autoLockMinutes !== -1) {
+      if (password === undefined || password === '') throw new FakeError('invalid')
+      if (password !== disk.password) {
+        disk.wrongPasswords += 1
+        throw new FakeError('wrongPassword')
+      }
+    }
     disk.settings = { ...disk.settings, ...settings }
     return { ...disk.settings }
   }
@@ -1463,6 +1659,10 @@ export class FakeCore implements CoreApi {
     return this.sends.link(id)
   }
 
+  sendsQr(id: string): Promise<SendResult<QrModules>> {
+    return this.sends.qr(id)
+  }
+
   sendsStageFile(
     data: string,
     handle: string | null,
@@ -1505,9 +1705,12 @@ export class FakeCore implements CoreApi {
   }
   /* Custom fields, links, code details, files (item format) ------------------------------- */
 
-  /** Whether files go up and down now: the switch, else whether the vault syncs with Kemlock Server. */
+  /** Where files are kept now, as the core says it: the switch, else by the sync place; a vault that syncs nowhere keeps them here ('local'), and a locked one reads only. */
   private fileSyncNow(): FileSync {
-    return this.fileSync ?? (this.disk.sync?.place === 'kemlock' ? 'kemlock' : 'readOnly')
+    if (this.fileSync !== undefined) return this.fileSync
+    if (!this.unlocked) return 'readOnly'
+    const place = this.disk.sync?.place
+    return place === 'kemlock' ? 'kemlock' : place === 'webdav' ? 'webdav' : 'local'
   }
 
   /** The item a ref names: what it is called and the line under it. */
@@ -1634,6 +1837,21 @@ export class FakeCore implements CoreApi {
     return { linkFailures: this.extras.setLinks(this.itemOf(ref), refs) }
   }
 
+  async itemHistory(ref: ItemRef): Promise<ItemHistoryView> {
+    this.log('itemHistory')
+    return this.history.view(this.itemOf(ref))
+  }
+
+  async revealHistoryValue(ref: ItemRef, index: number, key: string): Promise<string> {
+    this.log('revealHistoryValue')
+    return this.history.reveal(this.itemOf(ref), index, key)
+  }
+
+  async restoreHistory(ref: ItemRef, index: number, at: number): Promise<void> {
+    this.log('restoreHistory')
+    this.history.restore(this.itemOf(ref), index, at)
+  }
+
   private findCode(id: string): StoredCode {
     const code = this.need().codes.find((c) => c.id === id)
     if (code === undefined) throw new FakeError('notFound')
@@ -1659,6 +1877,24 @@ export class FakeCore implements CoreApi {
     }
     if (input.pinned !== undefined) code.pinned = input.pinned
     return this.codeView(code, this.extras.apply({ kind: 'otp', id }, input))
+  }
+
+  /** Moves an MFA code to the Trash: the logins that link to it keep the link, which shows again once it is restored. */
+  async deleteCode(id: string): Promise<void> {
+    this.log('deleteCode')
+    const disk = this.need()
+    const code = this.findCode(id)
+    const at = disk.codes.indexOf(code)
+    disk.codes = disk.codes.filter((held) => held !== code)
+    this.trashStore.add({
+      kind: 'code',
+      id,
+      name: [code.issuer, code.account].filter((part) => part !== '').join(' · '),
+      put: () => {
+        disk.codes.splice(Math.min(at, disk.codes.length), 0, code)
+      },
+      drop: () => this.extras.forget({ kind: 'otp', id }),
+    })
   }
 
   async saveBackupCodes(serviceId: string, input: BackupCodesInput): Promise<BackupCodeView> {
@@ -1688,9 +1924,34 @@ export class FakeCore implements CoreApi {
     return this.fileStore.revealFile(id)
   }
 
-  deleteFile(id: string): Promise<void> {
+  async deleteFile(id: string): Promise<void> {
     this.log('deleteFile')
-    return this.fileStore.deleteFile(id)
+    this.trashStore.add({ kind: 'file', id, ...this.fileStore.trashFile(id) })
+  }
+
+  /* The Trash (src/background/core/fake-trash.ts) ------------------------------------------------ */
+
+  async trash(): Promise<TrashEntry[]> {
+    this.need()
+    return this.trashStore.list()
+  }
+
+  async restoreFromTrash(ids: string[]): Promise<TrashCount> {
+    this.log('restoreFromTrash')
+    this.need()
+    return this.trashStore.restore(ids)
+  }
+
+  async deleteFromTrash(ids: string[]): Promise<TrashCount> {
+    this.log('deleteFromTrash')
+    this.need()
+    return this.trashStore.deleteForever(ids)
+  }
+
+  async emptyTrash(): Promise<TrashCount> {
+    this.log('emptyTrash')
+    this.need()
+    return this.trashStore.empty()
   }
 
   saveFile(id: string | null, input: FileInput): Promise<FileView> {
@@ -1743,7 +2004,10 @@ export class FakeCore implements CoreApi {
   keyPublic: CoreApi['keyPublic'] = (id) => this.keysFake.keyPublic(id)
   exportKey: CoreApi['exportKey'] = (args) => this.keysFake.exportKey(args)
   saveKey: CoreApi['saveKey'] = (args) => this.keysFake.saveKey(args)
-  deleteKey: CoreApi['deleteKey'] = (id) => this.keysFake.deleteKey(id)
+  deleteKey: CoreApi['deleteKey'] = async (id) => {
+    const taken = this.keysFake.trashKey(id)
+    this.trashStore.add({ kind: 'key', id, name: taken.name, put: taken.put, drop: () => {} })
+  }
   generateKey: CoreApi['generateKey'] = (args) => this.keysFake.generateKey(args)
   previewKey: CoreApi['previewKey'] = (args) => this.keysFake.previewKey(args)
   importKey: CoreApi['importKey'] = (args) => this.keysFake.importKey(args)
@@ -1763,8 +2027,14 @@ export class FakeCore implements CoreApi {
 
 // Added by tools: the vault tools' methods (src/background/core/fake-tools.ts) join the class
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
-export interface FakeCore extends ToolsCoreApi, ReportsCoreApi {}
-Object.assign(FakeCore.prototype, fakeToolsMethods, fakeReportsMethods, fakeSpaceReportMethods)
+export interface FakeCore extends ToolsCoreApi, ReportsCoreApi, UsernameCoreApi {}
+Object.assign(
+  FakeCore.prototype,
+  fakeToolsMethods,
+  fakeReportsMethods,
+  fakeSpaceReportMethods,
+  fakeUsernameMethods,
+)
 
 export const twoStepSites = new Set(['github.com', 'orbit-cloud.com'])
 export const breachedPasswords = new Set(['password', '123456', 'qwerty'])

@@ -142,6 +142,41 @@ describe('the list for a field', () => {
     })
   })
 
+  it('badges an item of a shared space with the space’s name, and leaves the others plain', async () => {
+    const shared = {
+      ...login('l1', 'Orbit Cloud', 'alice'),
+      space: { id: 's1', name: 'Example Co', canEdit: true },
+    }
+    handlers.menu = () =>
+      view({
+        match: { site: 'orbit-cloud.com', logins: ['l1', 'l2'], codes: [] },
+        logins: [shared, login('l2', 'Orbit Cloud', 'bob')],
+      })
+    mount()
+    await vi.waitFor(() => expect(rows()).toHaveLength(2))
+    const badge = rows()[0].querySelector<HTMLElement>('.space')
+    expect(badge?.textContent).toBe('Example Co')
+    expect(badge?.title).toBe('In the shared space Example Co')
+    expect(rows()[1].querySelector('.space')).toBeNull()
+  })
+
+  it('badges a code of a shared space too', async () => {
+    handlers.menu = () =>
+      view({
+        field: { kind: 'code' },
+        match: { site: 'orbit-cloud.com', logins: [], codes: ['c1'] },
+        codes: [
+          {
+            ...code('c1', 'Orbit Cloud', 'alice'),
+            space: { id: 's1', name: 'Example Co', canEdit: true },
+          },
+        ],
+      })
+    mount()
+    await vi.waitFor(() => expect(rows()).toHaveLength(1))
+    expect(rows()[0].querySelector('.space')?.textContent).toBe('Example Co')
+  })
+
   it('fills the login picked, after the gate lets the click count', async () => {
     handlers.menu = () => orbit
     handlers.fill = () => undefined
@@ -164,6 +199,31 @@ describe('the list for a field', () => {
     rows()[0].click()
     await vi.waitFor(() => expect(shown()).toContain(en.menu_gate_wait))
     expect(sent('fill')).toEqual([])
+    expect(channel.close).not.toHaveBeenCalled()
+  })
+
+  it('hides Kemlock’s button on the site, after the gate lets the click count, and closes', async () => {
+    handlers.menu = () => orbit
+    handlers.hideButtonHere = () => undefined
+    mount()
+    await vi.waitFor(() => expect(rows()).toHaveLength(2))
+    button(en.menu_hide_here).click()
+    await vi.waitFor(() => expect(channel.close).toHaveBeenCalledWith(false))
+    expect(channel.permit).toHaveBeenCalledTimes(1)
+    expect(sent('hideButtonHere')).toEqual([
+      { kind: 'hideButtonHere', tabId: 4, frameId: 0, fieldId: 'f1', token: 'tok' },
+    ])
+  })
+
+  it('does not hide the button for a click the gate refuses', async () => {
+    handlers.menu = () => orbit
+    handlers.hideButtonHere = () => undefined
+    channel.permit.mockResolvedValue({ ok: false, why: 'covered' })
+    mount()
+    await vi.waitFor(() => expect(rows()).toHaveLength(2))
+    button(en.menu_hide_here).click()
+    await vi.waitFor(() => expect(shown()).toContain(en.menu_gate_covered))
+    expect(sent('hideButtonHere')).toEqual([])
     expect(channel.close).not.toHaveBeenCalled()
   })
 

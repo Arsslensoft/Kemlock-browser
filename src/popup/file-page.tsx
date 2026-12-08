@@ -14,9 +14,21 @@ import {
   useToast,
 } from '../shared/ui/components'
 import { errorMessage, t } from '../shared/ui/i18n'
-import { fileKind, fileSize, openFilesTab, useDownload, useFileSync } from './file-actions'
+import {
+  fileKind,
+  fileReady,
+  fileUploaded,
+  fileSize,
+  filesWritable,
+  canPreview,
+  openFilesTab,
+  openPreview,
+  useDownload,
+  useFileSync,
+} from './file-actions'
 import { DeleteQuestion, DetailRow } from './items-ui'
 import { LinksSection } from './item-extras'
+import { HistorySection } from './item-history'
 import type { Route } from './route'
 import { ask } from './send'
 
@@ -57,8 +69,10 @@ export function FilePage(props: {
     )
   }
 
-  // Downloading needs Kemlock Server; changing the item also needs a space the account may write to
-  const canChange = sync === 'kemlock'
+  // Downloading needs the vault to keep files (it always does, unless it is locked); changing the item also needs a space the account may write to
+  const canChange = filesWritable(sync)
+  const ready = fileReady(sync)
+  const uploaded = fileUploaded(sync, file.onServer)
   const canWrite = canChange && file.space?.canEdit !== false
   const shownName = file.fileName ?? file.name
   const remove = async () => {
@@ -126,11 +140,20 @@ export function FilePage(props: {
             <Button
               kind="primary"
               busy={downloading !== undefined}
-              disabled={!file.onServer}
+              disabled={!ready}
               label={t('files_downloadNamed', shownName)}
               onClick={() => void download(undefined, shownName)}
             >
               {downloading !== undefined ? t('files_preparing') : t('files_download')}
+            </Button>
+          )}
+          {canChange && canPreview({ name: shownName, type: file.type }) && (
+            <Button
+              disabled={!ready}
+              label={t('files_previewNamed', shownName)}
+              onClick={() => openPreview({ kind: 'file', id: file.id })}
+            >
+              {t('files_preview')}
             </Button>
           )}
           <Button icon="copy" onClick={() => void copyName()}>
@@ -142,11 +165,16 @@ export function FilePage(props: {
             </Button>
           )}
         </div>
-        {canChange && !file.onServer && <p class="strength-line">{t('files_notUploadedYet')}</p>}
+        {canChange && !uploaded && <p class="strength-line">{t('files_notUploadedYet')}</p>}
         {failed !== undefined && <Notice kind="error">{failed}</Notice>}
         <LinksSection
           item={ref}
           onRoute={props.onRoute}
+          onChanged={() => void full.reload()}
+          readOnly={file.space?.canEdit === false}
+        />
+        <HistorySection
+          item={ref}
           onChanged={() => void full.reload()}
           readOnly={file.space?.canEdit === false}
         />

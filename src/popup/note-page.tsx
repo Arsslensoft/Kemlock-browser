@@ -23,14 +23,20 @@ import type { Vault } from './data'
 import {
   fileDetail,
   fileError,
+  fileReady,
+  fileUploaded,
+  canPreview,
   fileSyncOf,
+  filesWritable,
   noteFileLimit,
   openFilesTab,
+  openPreview,
   useDownload,
 } from './file-actions'
 import './files.css'
 import { allTags } from './format'
 import { FieldsEditor, FieldsSection, LinkPicker, LinksSection, useItemExtras } from './item-extras'
+import { HistorySection } from './item-history'
 import { DeleteQuestion, ItemBar } from './items-ui'
 import type { Route } from './route'
 import { ask } from './send'
@@ -85,9 +91,9 @@ export function NotePage(props: {
   }
   const text: NoteFull | undefined = full.value
   const ref = { kind: 'note' as const, id: note.id }
-  // Files come and go only where the vault syncs with Kemlock Server, and are added or removed in a space the account may write to
+  // Files are kept wherever the vault syncs (or nowhere), and are added or removed in a space the account may write to
   const fileSync = sync === undefined ? undefined : fileSyncOf(sync)
-  const canDownload = fileSync === 'kemlock'
+  const canDownload = filesWritable(fileSync)
   const canChange = canDownload && note.space?.canEdit !== false
   const removeFile = async (file: AttachmentView) => {
     setRemoveBusy(true)
@@ -179,16 +185,30 @@ export function NotePage(props: {
                         <span class="grow lines">
                           <span class="ellipsis">{file.name}</span>
                           <span class="label ellipsis">
-                            {[fileDetail(file), file.onServer ? '' : t('files_notUploaded')]
+                            {[
+                              fileDetail(file),
+                              fileUploaded(fileSync, file.onServer) ? '' : t('files_notUploaded'),
+                            ]
                               .filter((part) => part !== '')
                               .join(' · ')}
                           </span>
                         </span>
                         {canDownload && (
                           <span class="note-file-actions">
+                            {canPreview(file) && (
+                              <LinkButton
+                                label={t('files_previewNamed', file.name)}
+                                disabled={!fileReady(fileSync)}
+                                onClick={() =>
+                                  openPreview({ kind: 'note', id: note.id, attachmentId: file.id })
+                                }
+                              >
+                                {t('files_preview')}
+                              </LinkButton>
+                            )}
                             <LinkButton
                               label={t('files_downloadNamed', file.name)}
-                              disabled={!file.onServer || downloading !== undefined}
+                              disabled={!fileReady(fileSync) || downloading !== undefined}
                               onClick={() => void download(file.id, file.name)}
                             >
                               {downloading === file.id ? t('files_preparing') : t('files_download')}
@@ -249,6 +269,11 @@ export function NotePage(props: {
         <LinksSection
           item={ref}
           onRoute={props.onRoute}
+          onChanged={() => void vault.reload()}
+          readOnly={note.space?.canEdit === false}
+        />
+        <HistorySection
+          item={ref}
           onChanged={() => void vault.reload()}
           readOnly={note.space?.canEdit === false}
         />

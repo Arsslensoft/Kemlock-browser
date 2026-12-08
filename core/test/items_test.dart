@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
 import 'package:kemlock_core/models/identity.dart';
+import 'package:kemlock_core/models/item_history.dart' show withoutHistory;
 import 'package:kemlock_core/models/payment_card.dart';
 import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_extension_core/src/core_service.dart';
@@ -92,7 +93,8 @@ void main() {
       final held = core.vault.lists.notes.single;
       expect(held.title, 'Passport (renewed)');
       expect(held.attachments, [file]);
-      expect(held.extra, {'future': 7});
+      // A save that changes the content records the version it replaced (docs/item-history.md): only the unknown keys are compared
+      expect(withoutHistory(held).extra, {'future': 7});
       expect(held.addedAt, 10);
       expect(held.updatedAt, _time, reason: 'sync takes the newer copy');
       // The file's name leaves the core, never its key
@@ -207,7 +209,8 @@ void main() {
       expect(held.tags, ['work']);
       expect(held.source, 'import');
       expect(held.isPinned, isTrue);
-      expect(held.extra, {'future': 'yes'});
+      // A save that changes the content records the version it replaced (docs/item-history.md): only the unknown keys are compared
+      expect(withoutHistory(held).extra, {'future': 'yes'});
       expect(held.addedAt, 10);
       expect(held.updatedAt, _time);
     });
@@ -316,7 +319,8 @@ void main() {
       expect(held.documents!.single.type, 'futureType');
       expect(held.documents!.single.extra, {'scan': 'x'});
       expect(held.tags, ['family']);
-      expect(held.extra, {'future': 1});
+      // A save that changes the content records the version it replaced (docs/item-history.md): only the unknown keys are compared
+      expect(withoutHistory(held).extra, {'future': 1});
       expect(held.updatedAt, _time);
     });
 

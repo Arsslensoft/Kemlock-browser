@@ -7,7 +7,8 @@ import { KemlockIcon } from '../shared/brand/brand'
 import { Confirm, IconButton, Tile, useToast } from '../shared/ui/components'
 import { errorMessage, t } from '../shared/ui/i18n'
 import './items.css'
-import { ask } from './send'
+import { fillChecked } from './fill-confirm'
+import { showFilledTab } from './surface'
 
 /** The page's language for names it translates itself (countries): French, else English. */
 export function uiLanguage(): string {
@@ -159,11 +160,12 @@ export function useFillForm(tab: TabView | undefined) {
   return async (args: { cardId: string } | { identityId: string }) => {
     if (tab === undefined) return
     try {
-      await ask('fill', { tabId: tab.tabId, ...args })
+      if (!(await fillChecked(tab.tabId, args))) return
       say(
         t('cardId' in args ? 'items_cardFilledOn' : 'items_identityFilledOn', tab.match.site),
         t('items_filledSub'),
       )
+      void showFilledTab(tab.tabId)
     } catch (error) {
       say(errorMessage(error))
     }

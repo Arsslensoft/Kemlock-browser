@@ -102,6 +102,26 @@ first).
 7. Right-click an editable field. Expect: Kemlock › Fill login, Fill code, New password.
 8. Sign-up page: click in the new-password field, pick "Use a strong password". Expect: the same
    password in the field and its confirmation, and under Recently generated in the popup.
+9. Keyboard shortcuts: Settings › Keyboard shortcuts lists open Kemlock (Alt+Shift+K here), Fill login,
+   Fill code, New password and Lock. In the sign-in page, click in the username field and press Fill login's
+   keys. Expect: both fields filled. Lock Kemlock with its own button, press the keys again. Expect: the
+   popup opens to unlock, and the fill happens once it is unlocked. "Change shortcuts" opens
+   `about:addons` (Manage Extension Shortcuts), or says to open it there.
+10. Settings › Excluded sites: add the throwaway site for "No Kemlock button in fields", reload its
+    sign-in page. Expect: no button; the popup's Fill still works. Remove it. Expect: the button is back
+    after a reload. Add it again from the button menu's "Hide Kemlock's button on this site". Expect: the
+    buttons of every frame of the site go at once.
+11. A site with a "customer number" or "memorable word" custom field on its login, a form whose field is
+    named alike: Fill login. Expect: that field is filled too, a field named like two of them is not.
+12. A checkout page with a card form that has a PIN field, and a form with a passport or a driving
+    licence number field: open the popup there. Expect: the cards and identities listed under "On this
+    site"; Fill puts the PIN and the document number in their fields, and nowhere else.
+13. The popup's Fill on an http page, and on a page with the sign-in form in a frame of another site.
+    Expect: the frame's own address and a warning, and nothing filled until "Fill anyway". A look-alike
+    address names the real site first.
+14. Settings › Pages › "Fill logins when a page loads": off by default. Turn it on, open a https
+    sign-in page the vault has one login for. Expect: it fills by itself, once. Not on an http page, a
+    look-alike, a page with two logins, or in a frame.
 
 ## 5. A save
 
@@ -140,7 +160,14 @@ first).
 1. On a page that shows a setup QR code, click Add a code. Expect: the account, its name editable;
    Add. The page's site is the account's website.
 2. On a page whose only QR code holds a web address. Expect: "no code was found", nothing added.
-3. Right-click an image of a setup QR code. Expect: "Add code to Kemlock".
+3. Right-click an image of a setup QR code. Expect: "Add MFA code to Kemlock", then the popup open on Add a
+   code with that account filled in (a tab with the popup where Firefox won't open it from a menu).
+4. The same on a `data:` image, a `blob:` image (an image the page makes), an image from another site, and
+   an SVG. Expect: the same each time. On an image with no QR code or one that is not an MFA code,
+   expect a notification saying so.
+5. Lock Kemlock, then right-click such an image. Expect: the popup opens to unlock, and Add a code with the
+   account follows. Wait five minutes before unlocking: the code is gone.
+6. A Google Authenticator export QR code: expect the transfer tab, on Import, reviewing its accounts.
 
 ## 9. Look and language
 

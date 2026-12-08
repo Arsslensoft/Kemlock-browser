@@ -15,6 +15,7 @@ const said: Record<What, string> = {
   code: 'popup_copiedCode',
   backupCode: 'popup_copiedBackupCode',
   generated: 'popup_copiedPassword',
+  generatedUsername: 'username_copied',
   cardNumber: 'items_copiedCardNumber',
   cardCode: 'items_copiedCardCode',
   cardPin: 'items_copiedCardPin',
@@ -24,6 +25,7 @@ const said: Record<What, string> = {
   documentNumber: 'items_copiedDocumentNumber',
   noteText: 'items_copiedNote',
   field: 'extras_copiedField',
+  history: 'itemhist_copied',
 }
 
 /** The seconds the clipboard keeps what was copied (the setting), for the toast's second line. */

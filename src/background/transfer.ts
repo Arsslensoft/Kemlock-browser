@@ -69,9 +69,9 @@ export function transferHandlers(host: TransferHost): TransferImpl {
       await use(sender)
       return core.transferOpenQr(images)
     },
-    transferPreview: async ({ token, password }, sender) => {
+    transferPreview: async ({ token, password, mapping, keyFile, emptyPassword }, sender) => {
       await use(sender)
-      return core.transferPreview(token, password)
+      return core.transferPreview(token, password, mapping, keyFile, emptyPassword)
     },
     transferPreviewKit: async ({ token, pieces }, sender) => {
       await use(sender)
@@ -103,6 +103,7 @@ export function transferHandlers(host: TransferHost): TransferImpl {
         format: request.format,
         password: request.password,
         ...(request.exportPassword === undefined ? {} : { exportPassword: request.exportPassword }),
+        ...(request.includeFiles === undefined ? {} : { includeFiles: request.includeFiles }),
         ...(request.kinds === undefined ? {} : { kinds: request.kinds }),
       })
     },

@@ -108,9 +108,9 @@ export class FakeFiles {
     return this.host.items()
   }
 
-  /** Files go up and down only with Kemlock Server. */
+  /** Files can be changed wherever the vault keeps them: with Kemlock Server, in the WebDAV folder, or in this browser alone. */
   private serverOnly(): void {
-    if (this.host.fileSync() !== 'kemlock') throw new FilesFakeError('unavailable')
+    if (this.host.fileSync() === 'readOnly') throw new FilesFakeError('unavailable')
   }
 
   private size(handle: string): number {
@@ -149,6 +149,27 @@ export class FakeFiles {
     items.files = items.files.filter((held) => held !== file)
     blobsOf(items).delete(id)
     this.host.extras.forget({ kind: 'file', id })
+  }
+
+  /**
+   * Takes a File item out of the list, for the Trash: its name, and what puts it back where it was and what deleting it for good takes
+   * away (its stored file and its links). The file and the links stay while it is in the Trash.
+   */
+  trashFile(id: string): { name: string; put(): void; drop(): void } {
+    const items = this.begin()
+    const file = this.find(id)
+    const at = items.files.indexOf(file)
+    items.files = items.files.filter((held) => held !== file)
+    return {
+      name: file.name,
+      put: () => {
+        items.files.splice(Math.min(at, items.files.length), 0, file)
+      },
+      drop: () => {
+        blobsOf(items).delete(id)
+        this.host.extras.forget({ kind: 'file', id })
+      },
+    }
   }
 
   async saveFile(id: string | null, input: FileInput): Promise<FileView> {

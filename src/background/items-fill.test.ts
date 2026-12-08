@@ -147,6 +147,21 @@ describe('filling a card', () => {
     expect(fills().map((sent) => sent.fieldId)).toEqual(['n2'])
   })
 
+  it('never puts the PIN of a block fill in a field: only the field the person names takes it', async () => {
+    const id = await saveCard({ ...visa, pin: '4321' })
+    const withPin = [...cardFields, { id: 'p', kind: 'card', part: 'cardPin', group: '1' }]
+    await report(shop, withPin)
+    await h.ok({ kind: 'fill', tabId: 7, cardId: id }, popup)
+    expect(valueOf('p')).toBeUndefined()
+    expect(valueOf('n')?.value).toBe('4111111111111111')
+    h.mock.sentToTabs.length = 0
+    await h.ok({ kind: 'fill', tabId: 7, frameId: 0, fieldId: 'n', cardId: id }, popup)
+    expect(valueOf('p')).toBeUndefined()
+    h.mock.sentToTabs.length = 0
+    await h.ok({ kind: 'fill', tabId: 7, frameId: 0, fieldId: 'p', cardId: id }, popup)
+    expect(valueOf('p')?.value).toBe('4321')
+  })
+
   it('is the card’s own fields only: a login field or an identity field is not filled by it', async () => {
     const id = await saveCard()
     await report(shop, [
@@ -333,6 +348,22 @@ describe('filling an identity', () => {
     })
     expect(valueOf('co')?.alt).toEqual(expect.arrayContaining(['FR', 'France']))
     expect(valueOf('bm')?.alt).toEqual(expect.arrayContaining(['4', 'April', 'avril']))
+  })
+
+  it('puts a document’s number only in the field the person names', async () => {
+    const id = await saveIdentity({
+      ...me,
+      documents: [{ type: 'passport', number: 'X1234567' }],
+    })
+    await report(shop, [
+      { id: 'g', kind: 'identity', part: 'givenName', group: '1' },
+      { id: 'pp', kind: 'identity', part: 'passportNumber', group: '1' },
+    ])
+    await h.ok({ kind: 'fill', tabId: 7, identityId: id }, popup)
+    expect(fills().map((sent) => sent.fieldId)).toEqual(['g'])
+    h.mock.sentToTabs.length = 0
+    await h.ok({ kind: 'fill', tabId: 7, frameId: 0, fieldId: 'pp', identityId: id }, popup)
+    expect(valueOf('pp')?.value).toBe('X1234567')
   })
 
   it('writes a street in one single-line field on one line', async () => {

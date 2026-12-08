@@ -125,6 +125,8 @@ export function cardValue(card: CardFull, part: CardPart, shape: Shape): FieldVa
       return some(card.number)
     case 'cardCsc':
       return some(card.code)
+    case 'cardPin':
+      return some(card.pin)
     case 'cardType':
       return card.brand === undefined || card.brand === ''
         ? undefined
@@ -162,6 +164,14 @@ function dateParts(
   return found === null
     ? undefined
     : { year: Number(found[1]), month: Number(found[2]), day: Number(found[3]) }
+}
+
+/** The document types a field asking for a document's number is filled from (`IdentityDocumentView.type`). */
+const documentTypes: Partial<Record<IdentityPart, string>> = {
+  passportNumber: 'passport',
+  licenceNumber: 'driversLicence',
+  nationalId: 'idCard',
+  taxId: 'taxNumber',
 }
 
 /** The value an identity gives a field that asks for [part]; undefined when it has nothing for it. */
@@ -226,6 +236,14 @@ export function identityValue(
       return some(identity.address?.region)
     case 'postalCode':
       return some(identity.address?.postalCode)
+    case 'passportNumber':
+    case 'licenceNumber':
+    case 'nationalId':
+    case 'taxId': {
+      // The first document of that type that has a number
+      const type = documentTypes[part]
+      return some(identity.documents.find((d) => d.type === type && d.number !== '')?.number)
+    }
     case 'country':
     case 'countryName': {
       const stored = identity.address?.country

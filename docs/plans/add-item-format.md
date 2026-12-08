@@ -92,7 +92,9 @@ hold a PGP key.
 
 ## Not in this plan
 
-- Custom fields on passkeys and File items (the format has none), and a required field (never).
+- Custom fields on passkeys and File items (the format has none: Kemlock Server's `docs/crypto.md` and
+  `docs/custom-fields.md` say so, so adding them is a format change for every client, not this extension's
+  to make; re-checked 7 December 2026 in `add-browser-shell.md`), and a required field (never).
 - Editing a `linked` field, or an attachment's name: they are kept as they are.
 - Previewing a file in the browser: Download is the only way to read one.
 - Pushing the Files tab's work through WebDAV: there are no file routes there.

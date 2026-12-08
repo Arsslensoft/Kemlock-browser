@@ -21,7 +21,12 @@ import type {
 } from './sends'
 
 import type { ToolsCoreApi, ToolsPageApi } from './tools-api'
+import type { UsernameCoreApi, UsernamePageApi } from './username-api'
 import type { ReportsCoreApi, ReportsPageApi } from './reports-api'
+import type { TrashCoreApi, TrashPageApi } from './trash-api'
+import type { FillCoreApi, FillPageApi } from './fill-api'
+import type { UiCoreApi, UiPageApi } from './ui-api'
+export type { PinResult, PinStatus } from './ui-api'
 import type {
   CreatedPasskey,
   PasskeyAction,
@@ -35,11 +40,13 @@ import type {
 } from './passkeys'
 
 import type {
+  CsvMapping,
   ExportedFile,
   ExportInfo,
   ExportRequest,
   QrExport,
   QrExportRequest,
+  QrModules,
   TransferOpened,
   TransferOptions,
   TransferPlan,
@@ -219,6 +226,10 @@ export interface GeneratedPassword {
   value: string
   at: number
   site?: string
+  /** Added by the username generator: a username or an alias (kept 90 days), absent for a password (30). */
+  kind?: 'password' | 'username'
+  /** Added by the username generator: the service that made the alias. */
+  via?: string
 }
 
 /* ----------------------------------------------------------------------------------------------- */
@@ -307,6 +318,39 @@ export interface LinkedItemView {
   space?: Record<string, unknown>
 }
 
+/** How a field of an item stands now compared with a version of it (kemlock-core `ChangeKind`). */
+export type HistoryChangeKind = 'added' | 'removed' | 'changed'
+
+/** One field that differs between an earlier version of an item and the item now. A secret's text is never here: `revealHistoryValue` gives it. */
+export interface HistoryChangeView {
+  /** The body's key (`password`, `note`), or `fields:<name>` for a custom field. */
+  key: string
+  kind: HistoryChangeKind
+  /** A password, a card number or code, a hidden custom field: shown only on request. */
+  secret: boolean
+  /** The value in the version, and the value now (cut at 2000 characters); absent for a secret and where there is none. */
+  before?: string
+  after?: string
+}
+
+/** An earlier version of an item. */
+export interface HistoryVersionView {
+  /** Its place in the list, newest first: what `revealHistoryValue` and `restoreHistory` name it by. */
+  index: number
+  /** Epoch ms the version was saved. */
+  at: number
+  /** The version lost a sync: the item was changed on two devices at once. */
+  conflict: boolean
+  changes: HistoryChangeView[]
+}
+
+/** The earlier versions an item keeps (kemlock-core docs/item-history.md), newest first. */
+export interface ItemHistoryView {
+  /** The item's space hides passwords from this account: no secret of a version can be shown. */
+  passwordsHidden: boolean
+  versions: HistoryVersionView[]
+}
+
 /** What every item's view carries of the format's additions. */
 export interface ItemExtras {
   fields: FieldView[]
@@ -341,8 +385,12 @@ export interface AttachmentView {
   onServer: boolean
 }
 
-/** What a vault may do with files: only a vault that syncs with Kemlock Server uploads, downloads and deletes them. */
-export type FileSync = 'kemlock' | 'readOnly'
+/**
+ * Where a vault keeps its files: `kemlock` (Kemlock Server holds them), `webdav` (the sync folder holds them, beside the document) or
+ * `local` (this browser keeps them, in the extension's own storage, and an export that includes files is the backup). `readOnly` is
+ * for a locked vault: nothing can be changed.
+ */
+export type FileSync = 'kemlock' | 'webdav' | 'local' | 'readOnly'
 
 /** A File item's row. */
 export interface FileView {
@@ -598,7 +646,15 @@ export type ItemSecret = 'cardNumber' | 'cardCode' | 'cardPin' | 'documentNumber
 
 /** Card fields a form asks for. */
 export type CardPart =
-  'cardName' | 'cardNumber' | 'cardExp' | 'cardExpMonth' | 'cardExpYear' | 'cardCsc' | 'cardType'
+  | 'cardName'
+  | 'cardNumber'
+  | 'cardExp'
+  | 'cardExpMonth'
+  | 'cardExpYear'
+  | 'cardCsc'
+  | 'cardType'
+  // Added by fill: the card's PIN, for a field plainly labelled so
+  | 'cardPin'
 
 /** Identity and address fields a form asks for. */
 export type IdentityPart =
@@ -623,6 +679,12 @@ export type IdentityPart =
   | 'postalCode'
   | 'country'
   | 'countryName'
+  // Added by fill: the number of a document of the identity, for a field plainly labelled so (passport, driversLicence, idCard,
+  // taxNumber)
+  | 'passportNumber'
+  | 'licenceNumber'
+  | 'nationalId'
+  | 'taxId'
 
 export type FormPart = CardPart | IdentityPart
 
@@ -668,7 +730,7 @@ export interface SyncStatus {
   scopeSize?: number
   /** With `pendingRemovals`: what would go, by name and kind, when the run can tell ("Review"). */
   pendingRemovalItems?: RemovalItem[]
-  /** Added by item format: whether files can go up and down (only with Kemlock Server). */
+  /** Added by item format: where files are kept (Kemlock Server, the WebDAV folder, or this browser alone). */
   fileSync?: FileSync
 }
 
@@ -681,7 +743,7 @@ export interface VaultState {
   sync?: SyncStatus
   /** Said once after unlocking, with no `sync`: the place the vault synced with before is gone (`syncRemoved`). */
   syncNotice?: 'syncRemoved'
-  /** Added by item format: `kemlock` only when the vault syncs with Kemlock Server, which then holds the files. */
+  /** Added by item format: where files are kept; with `readOnly` they can be listed and left alone. */
   fileSync: FileSync
 }
 
@@ -743,9 +805,18 @@ export interface WebdavSignIn {
   password: string
 }
 
+/** Where the vault's page is shown: the toolbar popup, a tab of its own, or the side panel (Chrome, Edge) or sidebar (Firefox). */
+export type Surface = 'popup' | 'tab' | 'panel'
+
+/**
+ * The idle times of the auto-lock: minutes, 0 for "when the browser restarts" (no idle time: the session ends with the browser) and
+ * -1 for "never" (no idle time, and the vault stays open across a restart: its key is kept on this device).
+ */
+export type AutoLockMinutes = 1 | 5 | 15 | 60 | 240 | 480 | 0 | -1
+
 export interface Settings {
-  /** Minutes: 1, 5, 15 or 60. */
-  autoLockMinutes: 1 | 5 | 15 | 60
+  /** Minutes: 1, 5, 15, 60, 240 or 480, or 0 (when the browser restarts) or -1 (never). */
+  autoLockMinutes: AutoLockMinutes
   lockOnSleep: boolean
   /** The code is offered on the page after the password (spec). */
   codeAfterPassword: boolean
@@ -756,6 +827,11 @@ export interface Settings {
   clipboardSeconds: number
   /** Added by passkeys: Kemlock answers the browser's passkey requests (absent means on). */
   passkeys?: boolean
+  /**
+   * Opt-in (absent means off): a login fills by itself when its page loads, only for the one login a https page's top frame
+   * matches, never on a look-alike address or an excluded site.
+   */
+  fillOnLoad?: boolean
 }
 
 // Added by unlock (begin): unlocking the vault with a passkey, Windows Hello, Touch ID or a security key (PRF).
@@ -826,7 +902,8 @@ export interface PasskeyUnlockResult {
  * The Dart core, as the background sees it (src/background/core/). Implemented by core/ through
  * dart2wasm; `FakeCore` (src/background/core/fake.ts) stands in for it in tests.
  */
-export interface CoreApi extends ToolsCoreApi, ReportsCoreApi {
+export interface CoreApi
+  extends ToolsCoreApi, ReportsCoreApi, TrashCoreApi, UsernameCoreApi, FillCoreApi, UiCoreApi {
   // The vault (browser-vault spec)
   state(): Promise<VaultState>
   createVault(password: string): Promise<void>
@@ -902,8 +979,16 @@ export interface CoreApi extends ToolsCoreApi, ReportsCoreApi {
   linkCandidates(ref: ItemRef | null, query: string): Promise<LinkedItemView[]>
   /** Makes the item's links these, writing both ends. */
   setLinks(ref: ItemRef, refs: ItemRef[]): Promise<{ linkFailures: string[] }>
+  /** The earlier versions of a login, note, card, identity, contact or file item, newest first, with what differs from it now. No secret is in it. */
+  itemHistory(ref: ItemRef): Promise<ItemHistoryView>
+  /** The value a secret field had in a version (`HistoryChangeView.key`, `secret`). Fails when the item's space hides passwords. */
+  revealHistoryValue(ref: ItemRef, index: number, key: string): Promise<string>
+  /** Makes version `index`, saved at `at`, the item again; fails `stale` when the history has moved. What it replaces is kept. */
+  restoreHistory(ref: ItemRef, index: number, at: number): Promise<void>
   /** Changes a code's account (name, websites, note, fields, links), never its secret. */
   saveCode(id: string, input: CodeInput): Promise<CodeView>
+  /** Moves an MFA code to the Trash, where it stays 30 days and is restored from the Trash page. */
+  deleteCode(id: string): Promise<void>
   saveBackupCodes(serviceId: string, input: BackupCodesInput): Promise<BackupCodeView>
   files(): Promise<FileView[]>
   revealFile(id: string): Promise<FileFull>
@@ -951,7 +1036,8 @@ export interface CoreApi extends ToolsCoreApi, ReportsCoreApi {
   // End of added by setup
 
   settings(): Promise<Settings>
-  saveSettings(settings: Partial<Settings>): Promise<Settings>
+  /** `password` is needed to turn "never lock" on: the vault's key is then kept on this device, so the password is checked as an unlock checks it. */
+  saveSettings(settings: Partial<Settings>, password?: string): Promise<Settings>
 
   // Added by core: Kemlock Server's other ways in (design D4). Both answer as the sign-ins above do; the hooks they use (the
   // browser's identity flow, the passkey page) are given to the core when it loads (src/background/core/wasm.ts).
@@ -978,6 +1064,8 @@ export interface CoreApi extends ToolsCoreApi, ReportsCoreApi {
   sendsGet(id: string): Promise<SendResult<SendDetail>>
   /** The Send's link, rebuilt from its sealed key. For the clipboard in the background, never for a page. */
   sendsLink(id: string): Promise<SendResult<string>>
+  /** The same link as the modules of its QR code, for the popup to draw: the text of the link goes to no page. */
+  sendsQr(id: string): Promise<SendResult<QrModules>>
   /**
    * Adds a piece of a file (base64) for a new Send: to the file under `handle`, or, with null, to a new one. Answers the handle,
    * which the tab that started the file alone has, and how many bytes are staged.
@@ -1027,8 +1115,18 @@ export interface CoreApi extends ToolsCoreApi, ReportsCoreApi {
   transferOpen(data: string): Promise<TransferOpened>
   /** The same for images of QR codes (data URLs): each is read for its code. */
   transferOpenQr(images: string[]): Promise<TransferOpened>
-  /** Reads the opened file, with its password when it needs one, and says what it holds. */
-  transferPreview(token: string, password?: string): Promise<TransferPreview>
+  /**
+   * Reads the opened file, with its password when it needs one, and says what it holds. A `genericCsv` file is read by the column
+   * mapping the person chose (the core's guess when none is given). A KeePass database also takes its key file's bytes as base64
+   * (`keyFile`), with the password or alone; `emptyPassword` says the database's password is the empty one.
+   */
+  transferPreview(
+    token: string,
+    password?: string,
+    mapping?: CsvMapping,
+    keyFile?: string,
+    emptyPassword?: boolean,
+  ): Promise<TransferPreview>
   /**
    * The same for an encrypted Kemlock export opened with pieces of its vault's Recovery Kit (two of the three) in place of the export
    * password. The core puts the pieces together, opens the file's kit wrap with the key they rebuild, and wipes the key at once.
@@ -1049,6 +1147,17 @@ export interface CoreApi extends ToolsCoreApi, ReportsCoreApi {
   // End of added by transfer
   // Added by account: the account's own calls (src/shared/account.ts lists the ops).
   account?(request: AccountRequest): Promise<AccountResult>
+  /**
+   * The upgrade request of the live socket (`/kem/v1/live`): its `wss` address and the headers of the upgrade (the access token and
+   * a fresh DPoP proof, good for one attempt). Only the background asks; null when the vault doesn't sync with Kemlock Server.
+   */
+  liveUpgrade?(): Promise<LiveUpgrade | null>
+}
+
+/** What opening the live socket takes (the core's `liveUpgrade`). */
+export interface LiveUpgrade {
+  url: string
+  headers: { Authorization: string; DPoP: string }
 }
 
 export type StepAnswer =
@@ -1069,6 +1178,8 @@ export interface TabView {
   tabId: number
   address: string
   match: SiteMatch
+  /** Added by fill: the tab's frames have card or identity fields, so the card shows the cards and identities to fill them with. */
+  forms?: { card: boolean; identity: boolean }
 }
 
 export interface PopupView {
@@ -1086,9 +1197,14 @@ export type ServerCheck = { ok: true } | { ok: false; problem: SyncProblem }
  * The extension's own pages' requests. Each is `{ kind, ...args }` on the wire
  * (`PageRequest`), and the answer is the method's result, or `{ error }`.
  */
-export interface PageApi extends ToolsPageApi, ReportsPageApi {
-  /** The tab in front, or the one named (the e2e tests open the popup as a tab with ?tabId=). */
-  popup(args?: { tabId?: number }): Promise<PopupView>
+export interface PageApi
+  extends ToolsPageApi, ReportsPageApi, TrashPageApi, UsernamePageApi, FillPageApi, UiPageApi {
+  /**
+   * The tab in front, or the one named (the e2e tests open the popup as a tab with ?tabId=). From a tab or the side panel (`surface`)
+   * it is the active tab of the last focused browser window, never the page's own. `refresh` is a page asking again because the tab in
+   * front changed, which is not Kemlock being used: it doesn't start the idle time over.
+   */
+  popup(args?: { tabId?: number; surface?: Surface; refresh?: boolean }): Promise<PopupView>
   /**
    * Whether the vault is open, for a page that holds what it decrypted (a tab) and asks again when it comes to the front, as it may
    * have missed the message that the vault locked (`useVaultLock`). Reads the state and starts nobody's idle time over.
@@ -1119,6 +1235,8 @@ export interface PageApi extends ToolsPageApi, ReportsPageApi {
       | 'code'
       | 'backupCode'
       | 'generated'
+      // Added by the username generator: a generated username or alias
+      | 'generatedUsername'
       // Added by items: a card's or an identity's field, or a note's text
       | 'cardNumber'
       | 'cardCode'
@@ -1130,13 +1248,16 @@ export interface PageApi extends ToolsPageApi, ReportsPageApi {
       | 'noteText'
       // Added by item format: one custom field of the item `ref`, by its index (`id` is the ref's id)
       | 'field'
+      // Added by item history: a secret of an earlier version of the item `ref` (`index` is the version, `key` the field)
+      | 'history'
     id: string
     value?: string
     /** With `documentNumber`: the document of the identity. */
     documentId?: string
-    /** With `field`: the item, and the field's `FieldView.index`. */
+    /** With `field`: the item, and the field's `FieldView.index`. With `history`: the item, the version's index, and the field's `key`. */
     ref?: ItemRef
     index?: number
+    key?: string
   }): Promise<void>
   /** Fills the tab in front, its frame that holds the field, after the site check (decision 4). */
   fill(args: {
@@ -1148,10 +1269,15 @@ export interface PageApi extends ToolsPageApi, ReportsPageApi {
     // Added by background: a suggested password fills the field and its confirmation, and is
     // kept under Recently generated; `remember` is "Always suggest here" on an unknown site.
     newPassword?: string
+    /** Added by the username generator: a generated username or alias fills the field, and is kept under Recently generated. */
+    newUsername?: string
     remember?: boolean
     // From the menu only: the person confirmed the address on its Confirm screen (the picker or the
     // look-alike path), so the item may fill a site it doesn't match
     picked?: boolean
+    // From the popup only: the person confirmed the frame the popup showed them (an http page, a frame inside the page, another
+    // site than the login's), so the fill goes there
+    confirmed?: boolean
     // Added by items: fills the card's or the identity's fields the frame reported (docs/plans/add-items.md, decision 1)
     cardId?: string
     identityId?: string
@@ -1201,7 +1327,11 @@ export interface PageApi extends ToolsPageApi, ReportsPageApi {
   linkedItems(args: { ref: ItemRef }): Promise<LinkedItemView[]>
   linkCandidates(args: { ref: ItemRef | null; query: string }): Promise<LinkedItemView[]>
   setLinks(args: { ref: ItemRef; refs: ItemRef[] }): Promise<{ linkFailures: string[] }>
+  itemHistory(args: { ref: ItemRef }): Promise<ItemHistoryView>
+  revealHistoryValue(args: { ref: ItemRef; index: number; key: string }): Promise<string>
+  restoreHistory(args: { ref: ItemRef; index: number; at: number }): Promise<void>
   saveCode(args: { id: string; input: CodeInput }): Promise<CodeView>
+  deleteCode(args: { id: string }): Promise<void>
   saveBackupCodes(args: { serviceId: string; input: BackupCodesInput }): Promise<BackupCodeView>
   files(): Promise<FileView[]>
   revealFile(args: { id: string }): Promise<FileFull>
@@ -1251,7 +1381,7 @@ export interface PageApi extends ToolsPageApi, ReportsPageApi {
   // End of added by account
 
   settings(): Promise<Settings>
-  saveSettings(args: { settings: Partial<Settings> }): Promise<Settings>
+  saveSettings(args: { settings: Partial<Settings>; password?: string }): Promise<Settings>
   /** Asks for the all-sites permission (must run from a user gesture in a page). */
   allSitesGranted(): Promise<boolean>
 
@@ -1281,6 +1411,8 @@ export interface PageApi extends ToolsPageApi, ReportsPageApi {
   sends(): Promise<SendResult<SendsListing>>
   sendGet(args: { id: string }): Promise<SendResult<SendDetail>>
   sendCopyLink(args: { id: string }): Promise<SendResult<null>>
+  /** From the popup: the link's QR code, as modules to draw. It is shown for a minute and not kept. */
+  sendQr(args: { id: string }): Promise<SendResult<QrModules>>
   /** A piece of a file for a new Send, base64 (at most the chunk size): the first has no handle and is answered one, the others name it. */
   sendStageFile(args: {
     data: string
@@ -1301,6 +1433,11 @@ export interface PageApi extends ToolsPageApi, ReportsPageApi {
    * them once with the token this answers (the text is in no address). Needs Sends: the vault syncs with Kemlock Server.
    */
   sendFromNote(args: { id: string }): Promise<SendResult<{ token: string }>>
+  /**
+   * From the popup: "Send the password". The same as `sendFromNote` for a login's password, named after the login. Refused for a
+   * password a space hides, as Show and Copy are.
+   */
+  sendFromLogin(args: { id: string }): Promise<SendResult<{ token: string }>>
   /** From the Sends tab: the draft the token names, once; null when there is none (taken, kept too long, or the vault locked). */
   sendTakeDraft(args: { token: string }): Promise<SendDraft | null>
   /** From the Sends tab: the received text Send under `handle` as a new note named after the Send (the background knows its name); answers the note's id. */
@@ -1339,7 +1476,13 @@ export interface PageApi extends ToolsPageApi, ReportsPageApi {
   transferUnlock(args: { password: string }): Promise<UnlockResult>
   transferOpen(args: { data: string }): Promise<TransferOpened>
   transferOpenQr(args: { images: string[] }): Promise<TransferOpened>
-  transferPreview(args: { token: string; password?: string }): Promise<TransferPreview>
+  transferPreview(args: {
+    token: string
+    password?: string
+    mapping?: CsvMapping
+    keyFile?: string
+    emptyPassword?: boolean
+  }): Promise<TransferPreview>
   transferPreviewKit(args: { token: string; pieces: string[] }): Promise<TransferPreview>
   transferPlan(args: { token: string; options: TransferOptions }): Promise<TransferPlan>
   transferApply(args: { token: string; options: TransferOptions }): Promise<TransferResult>

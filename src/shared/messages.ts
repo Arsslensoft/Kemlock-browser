@@ -2,7 +2,8 @@
 // Each part's messages are parsed into fresh objects of known fields, with
 // their sizes bounded, so nothing a sender adds, like an address, reaches
 // the background's handlers.
-import { cxfKinds } from './transfer'
+import { csvMappingFields, cxfKinds } from './transfer'
+import type { CsvMapping } from './transfer'
 import type {
   CardPart,
   ContentApi,
@@ -19,7 +20,11 @@ import type {
 import { spacePageSpecs } from './spaces-messages'
 import { keysPageSpecs } from './keys-messages'
 import { toolsPageSpecs } from './tools-messages'
+import { usernamePageSpecs } from './username-messages'
 import { reportsPageSpecs } from './reports-messages'
+import { trashPageSpecs } from './trash-messages'
+import { fillPageSpecs } from './fill-messages'
+import { uiPageSpecs } from './ui-messages'
 import type { PasskeyOutcome } from './passkeys'
 import { parseAccountRequest } from './account'
 
@@ -82,6 +87,16 @@ export type ToContent =
    * there, in plain view? The answer is `{ ok: true }` only when every iframe of that origin is.
    */
   | { kind: 'frameVisible'; origin: string }
+  /** Added by fill: the field the person is in, as `contextTarget` answers for a right-click (a keyboard shortcut asks it). */
+  | { kind: 'focusTarget' }
+  /** Added by fill: the person hid Kemlock's button on this site; the frame takes its buttons away. */
+  | { kind: 'hideButtons' }
+  /** Added by fill: the picture of the image at `src`, drawn as the page can (for "Add code to Kemlock"); `{ ok, dataUrl }`. */
+  | { kind: 'imageData'; src: string }
+  /** Added by fill: where the `<img>` at `src` is drawn in the top frame, in CSS pixels, for cropping a screenshot to it; `{ ok, rect }`. */
+  | { kind: 'imageRect'; src: string }
+  /** Added by fill: a login's custom fields, by name, to put into the page fields that name them; `{ ok, filled }`. */
+  | { kind: 'fillCustom'; fields: { name: string; value: string }[]; origin: string }
 
 /** What a frame answers `contextTarget` with: the field it registered, or null. */
 export interface ContextTarget {
@@ -110,6 +125,7 @@ export const cardParts: readonly CardPart[] = [
   'cardExpYear',
   'cardCsc',
   'cardType',
+  'cardPin',
 ]
 
 export const identityParts: readonly IdentityPart[] = [
@@ -134,6 +150,10 @@ export const identityParts: readonly IdentityPart[] = [
   'postalCode',
   'country',
   'countryName',
+  'passportNumber',
+  'licenceNumber',
+  'nationalId',
+  'taxId',
 ]
 const maxFields = 200
 const maxIdLength = 64
@@ -406,13 +426,14 @@ const generatorOptions = obj({
 })
 
 const settingsPatch = obj({
-  autoLockMinutes: opt(oneOf(1, 5, 15, 60)),
+  autoLockMinutes: opt(oneOf(1, 5, 15, 60, 240, 480, 0, -1)),
   lockOnSleep: opt(bool),
   codeAfterPassword: opt(bool),
   buttonsOnPages: opt(bool),
   offerToSave: opt(bool),
   clipboardSeconds: opt(oneOf(10, 30, 60, 120)),
   passkeys: opt(bool),
+  fillOnLoad: opt(bool),
 })
 
 const stepAnswer: Parser<StepAnswer> = (value) => {
@@ -518,12 +539,27 @@ const transferOptions = obj({
   keepChecks: opt(bool),
 })
 const transferToken = text(128, 1)
+/** Which column of a CSV is which field: the fields Kemlock-core's mapping names, each a column index of the header. */
+const csvMapping: Parser<CsvMapping> = (value) => {
+  if (!isRecord(value)) return bad
+  const out: Record<string, number> = {}
+  for (const [field, column] of Object.entries(value)) {
+    if (!(csvMappingFields as readonly string[]).includes(field)) return bad
+    if (int(0, 4096)(column) === bad) return bad
+    out[field] = column as number
+  }
+  return out as CsvMapping
+}
 // Added by transfer (end)
 
 /** Each page request's arguments, as a spec. A method with none has `{}`. */
 type PageSpecs = { [K in keyof PageApi]: Record<string, Field> }
 const pageSpecs: PageSpecs = {
-  popup: { tabId: opt(browserId) },
+  popup: {
+    tabId: opt(browserId),
+    surface: opt(oneOf('popup', 'tab', 'panel')),
+    refresh: opt(bool),
+  },
   pageState: {},
   createVault: { password: req(password) },
   unlock: { password: req(password), token: opt(menuToken) },
@@ -547,6 +583,7 @@ const pageSpecs: PageSpecs = {
         'code',
         'backupCode',
         'generated',
+        'generatedUsername',
         'cardNumber',
         'cardCode',
         'cardPin',
@@ -556,6 +593,7 @@ const pageSpecs: PageSpecs = {
         'documentNumber',
         'noteText',
         'field',
+        'history',
       ),
     ),
     id: req(text(128)),
@@ -563,6 +601,7 @@ const pageSpecs: PageSpecs = {
     documentId: opt(id),
     ref: opt(itemRef),
     index: opt(int(0, 9999)),
+    key: opt(text(200)),
   },
   fill: {
     tabId: req(browserId),
@@ -571,8 +610,10 @@ const pageSpecs: PageSpecs = {
     loginId: opt(id),
     codeId: opt(id),
     newPassword: opt(text(1024, 1)),
+    newUsername: opt(text(1024, 1)),
     remember: opt(bool),
     picked: opt(bool),
+    confirmed: opt(bool),
     cardId: opt(id),
     identityId: opt(id),
     token: opt(menuToken),
@@ -609,7 +650,15 @@ const pageSpecs: PageSpecs = {
   linkedItems: { ref: req(itemRef) },
   linkCandidates: { ref: req(nullable(itemRef)), query: req(text(200)) },
   setLinks: { ref: req(itemRef), refs: req(list(itemRef, maxLinks)) },
+  itemHistory: { ref: req(itemRef) },
+  revealHistoryValue: { ref: req(itemRef), index: req(int(0, 9999)), key: req(text(200)) },
+  restoreHistory: {
+    ref: req(itemRef),
+    index: req(int(0, 9999)),
+    at: req(int(0, 9007199254740991)),
+  },
   saveCode: { id: req(id), input: req(codeInput) },
+  deleteCode: { id: req(id) },
   saveBackupCodes: { serviceId: req(id), input: req(backupCodesInput) },
   files: {},
   revealFile: { id: req(id) },
@@ -636,7 +685,7 @@ const pageSpecs: PageSpecs = {
   keepRemovals: {},
   signOut: {},
   settings: {},
-  saveSettings: { settings: req(settingsPatch) },
+  saveSettings: { settings: req(settingsPatch), password: opt(text(4096, 1)) },
   allSitesGranted: {},
   menu: {
     tabId: req(browserId),
@@ -683,6 +732,7 @@ const pageSpecs: PageSpecs = {
   sends: {},
   sendGet: { id: req(id) },
   sendCopyLink: { id: req(id) },
+  sendQr: { id: req(id) },
   sendStageFile: { data: req(sendChunk), handle: opt(sendHandle) },
   sendMake: { input: req(sendInput) },
   sendUpdate: { id: req(id), patch: req(sendPatch) },
@@ -693,15 +743,27 @@ const pageSpecs: PageSpecs = {
   sendCopyText: { handle: req(sendHandle) },
   sendClose: { handle: req(sendHandle) },
   sendFromNote: { id: req(id) },
+  sendFromLogin: { id: req(id) },
   sendTakeDraft: { token: req(text(64, 1)) },
   sendSaveAsNote: { handle: req(sendHandle) },
   // Added by sends (end)
   // Keys, contacts and the PGP tools (docs/plans/add-keys.md)
   ...keysPageSpecs({ text, id, bool, int, oneOf, list, nullable, obj, req, opt }, itemExtras),
+  // The username generator's requests (src/shared/username-messages.ts)
+  ...usernamePageSpecs(
+    { text, id, bool, int, oneOf, list, nullable, obj, req, opt },
+    { menuToken, browserId, fieldId },
+  ),
   // Added by tools: the vault tools' requests (src/shared/tools-messages.ts)
   ...toolsPageSpecs({ bad, text, id, bool, int, oneOf, list, obj, req, opt }),
   // The security reports' requests (src/shared/reports-messages.ts)
   ...reportsPageSpecs({ bad, text, id, bool, int, oneOf, list, obj, req, opt }),
+  // The Trash's requests (src/shared/trash-messages.ts)
+  ...trashPageSpecs({ bad, text, id, bool, int, oneOf, list, obj, req, opt }),
+  // Added by fill: the excluded sites, the popup's confirmation and an image's code (src/shared/fill-messages.ts)
+  ...fillPageSpecs({ bad, text, id, bool, int, oneOf, list, obj, req, opt }),
+  // The browser shell's requests (src/shared/ui-messages.ts)
+  ...uiPageSpecs({ bad, text, id, bool, int, oneOf, list, obj, req, opt }),
   // Added by passkeys (docs/plans/add-passkeys.md)
   passkeys: {},
   deletePasskey: { id: req(id) },
@@ -725,7 +787,14 @@ const pageSpecs: PageSpecs = {
   transferUnlock: { password: req(password) },
   transferOpen: { data: req(text(maxTransferData, 1)) },
   transferOpenQr: { images: req(pictures) },
-  transferPreview: { token: req(transferToken), password: opt(password) },
+  // A KeePass key file is at most 16 MiB (`maxKeyFileLength` in Kemlock-core), as base64
+  transferPreview: {
+    token: req(transferToken),
+    password: opt(password),
+    mapping: opt(csvMapping),
+    keyFile: opt(text(23 * 1024 * 1024, 1)),
+    emptyPassword: opt(bool),
+  },
   // A Recovery Kit has at most nine pieces (`maxPieces`), each a line of about 80 characters
   transferPreviewKit: { token: req(transferToken), pieces: req(list(text(300, 1), 9)) },
   transferPlan: { token: req(transferToken), options: req(transferOptions) },
@@ -733,9 +802,10 @@ const pageSpecs: PageSpecs = {
   transferCancel: { token: req(transferToken) },
   transferExportInfo: {},
   transferExport: {
-    format: req(oneOf('encrypted', 'plain', 'csv', 'links', 'cxf')),
+    format: req(oneOf('encrypted', 'plain', 'csv', 'links', 'bitwarden', 'cxf')),
     password: req(password),
     exportPassword: opt(password),
+    includeFiles: opt(bool),
     kinds: opt(list(oneOf(...cxfKinds), cxfKinds.length)),
   },
   transferExportQr: {

@@ -1,7 +1,8 @@
-// The account's second steps, as far as an extension page can set them up: the authenticator app (a secret to type, confirmed by one of
-// its codes), the code mailed to an address, and the recovery code. Security keys, YubiKeys and Duo are the web vault's: a key is made by
-// a WebAuthn creation on the server's own address, which an extension page can't do. Beside a step that is on, turning another on or any
-// off takes the fresh proof the server asks for.
+// The account's second steps: the authenticator app (a secret to type, confirmed by one of its codes) and turning it off, the code
+// mailed to an address, the recovery code, and security keys and passkeys (keys-panel.tsx: made in the server's own connector page,
+// since an extension page can't ask WebAuthn for the server's relying party). Beside a step that is on, turning another on or any off
+// takes the fresh proof the server asks for. YubiKey OTP and Duo are not offered: the server doesn't support them (a YubiKey works as
+// a security key).
 import { useState } from 'preact/hooks'
 import {
   Badge,
@@ -15,12 +16,22 @@ import {
 } from '../shared/ui/components'
 import { t } from '../shared/ui/i18n'
 import { described } from './errors'
-import { anyStepOn, groupSecret, otherStepOn } from './model'
+import { PasskeysCard, SecurityKeysCard } from './keys-panel'
+import {
+  anyStepOn,
+  emptyProof,
+  groupSecret,
+  otherStepOn,
+  proofArgs,
+  proofGiven,
+  type ProofState,
+} from './model'
 import { ProofField } from './proof'
 import { account } from './send'
+import { FreshProofField } from './step-proof'
 import { useRunner } from './use'
 
-type Flow = 'totp' | 'email' | 'recovery' | null
+type Flow = 'totp' | 'totpOff' | 'email' | 'recovery' | null
 
 export function SecondStepsPanel() {
   const say = useToast()
@@ -32,6 +43,7 @@ export function SecondStepsPanel() {
   const [address, setAddress] = useState('')
   const [mailed, setMailed] = useState(false)
   const [proof, setProof] = useState('')
+  const [offProof, setOffProof] = useState<ProofState>(emptyProof)
   const [shown, setShown] = useState<string | null | undefined>(undefined)
   const v = view.value
 
@@ -40,6 +52,7 @@ export function SecondStepsPanel() {
     setSecret(null)
     setCode('')
     setProof('')
+    setOffProof(emptyProof)
     setMailed(false)
     setShown(undefined)
     runner.clear()
@@ -59,6 +72,11 @@ export function SecondStepsPanel() {
     void runner.run(async () => {
       await account('totpConfirm', { code: code.trim(), ...proofArg })
       await done(t('account_steps_totpOn'))
+    })
+  const totpOff = () =>
+    void runner.run(async () => {
+      await account('totpOff', proofArgs(offProof))
+      await done(t('account_steps_totpOff'))
     })
   const beginEmail = () =>
     void runner.run(async () => {
@@ -98,7 +116,11 @@ export function SecondStepsPanel() {
             </div>
             <div class="muted small">{t('account_steps_totpHint')}</div>
           </div>
-          {methodOn('totp') ? null : (
+          {methodOn('totp') ? (
+            <Button kind="danger" disabled={runner.busy} onClick={() => open('totpOff')}>
+              {t('account_steps_turnOff')}
+            </Button>
+          ) : (
             <Button
               disabled={runner.busy || v === undefined}
               onClick={() => {
@@ -142,7 +164,38 @@ export function SecondStepsPanel() {
           </Button>
         </div>
       </Group>
-      <p class="muted small">{t('account_steps_webVault')}</p>
+      <Group>
+        <SecurityKeysCard
+          proofNeeded={v !== undefined && anyStepOn(v)}
+          onChanged={async () => {
+            await view.reload()
+          }}
+        />
+      </Group>
+      <Group>
+        <PasskeysCard proofNeeded={v !== undefined && anyStepOn(v)} />
+      </Group>
+      <p class="muted small">{t('account_steps_unsupported')}</p>
+
+      {flow === 'totpOff' ? (
+        <Group pad>
+          <p>{t('account_steps_totpOffBody')}</p>
+          <FreshProofField value={offProof} onChange={setOffProof} />
+          <div class="actions start">
+            <Button
+              kind="danger"
+              busy={runner.busy}
+              disabled={!proofGiven(offProof)}
+              onClick={totpOff}
+            >
+              {t('account_steps_turnOff')}
+            </Button>
+            <Button disabled={runner.busy} onClick={() => open(null)}>
+              {t('account_cancel')}
+            </Button>
+          </div>
+        </Group>
+      ) : null}
 
       {flow === 'totp' && secret !== null ? (
         <Group pad>

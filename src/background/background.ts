@@ -34,23 +34,32 @@ import {
   beatAlarm,
 } from './autolock'
 import { AccountManager } from './account'
+import { LiveManager } from './live'
 import { offerForCard, pendingCardOf, saveCard } from './cards'
 import { offerForIdentity, pendingIdentityOf, saveIdentityFrom } from './identities'
 import { ClipboardManager, directBackend, type ClipboardBackend } from './clipboard'
+import { commandActions, commandWaitMs, type CommandAction, type WaitingCommand } from './commands'
+import { isButtonHidden, isExcludedAnywhere, neverOffer, setExclusion } from './exclusions'
 import type { Deps } from './deps'
 import { BackgroundError } from './errors'
 import { Filler } from './fill'
+import { fillHandlers } from './fill-handlers'
+import { ImageCodes, imageMenuId, type ImageProblem } from './image-code'
+import { openPopup } from './popup-open'
 import { browserExtensionId } from './identity'
 import { copyText, itemCopies, itemHandlers } from './items'
+import { detect } from '../shared/capabilities'
 import { ItemFileHandles, itemFileHandlers } from './item-files'
 import { createMenus, menuItems, type MenuAction } from './menus'
 import { passkeyUnlockHandlers } from './passkey-unlock'
+import { chromeFrontApi, pickFrontTab } from './front-tab'
+import { shellHandlers } from './shell'
 import { keysPageHandlers } from './keys'
 import { PasskeyProvider } from './passkey-provider'
-import { isOffHere, mirrorPasskeyPrefs, setOffHere } from './passkey-prefs'
+import { isOffHere, mirrorPasskeyPrefs } from './passkey-prefs'
 import { syncPasskeyScripts } from './passkey-scripts'
 import { forgetPick, pickedHosts } from './picks'
-import { isNeverSave, mirrorPrefs, neverSave, readPrefs } from './prefs'
+import { isNeverSave, mirrorPrefs, readPrefs } from './prefs'
 import type { Handlers } from './router'
 import { frameAddress, type ContentSender, type ExtensionPage, type PageSender } from './senders'
 import { sendsHandlers } from './sends'
@@ -61,7 +70,9 @@ import { SyncScheduler } from './sync'
 import { keepMs, TabStore, type PendingLogin } from './tabs'
 import { Toolbar } from './toolbar'
 import { toolsHandlers } from './tools'
+import { usernameHandlers } from './username'
 import { reportsHandlers } from './reports'
+import { trashHandlers } from './trash'
 import { transferHandlers } from './transfer'
 import { VaultSession } from './vault'
 
@@ -90,6 +101,7 @@ const stateAskers: readonly ExtensionPage[] = [
   'keys',
   'transfer',
   'files',
+  'preview',
 ]
 const menuAndPopup: readonly ExtensionPage[] = ['popup', 'menu']
 const menuOnly: readonly ExtensionPage[] = ['menu']
@@ -121,6 +133,12 @@ export class Background {
   readonly handlers: Handlers
   private readonly filler: Filler
   private readonly passkeys: PasskeyProvider
+  /** The code an image's right-click menu read, kept for the page that adds it (image-code.ts). */
+  private readonly images: ImageCodes
+  /** A keyboard shortcut pressed while the vault was locked, which goes on when it opens (commands.ts). */
+  private waiting: WaitingCommand | undefined
+  /** The documents fill on page load has handled already: once each (`tabId:documentId`). */
+  private readonly autoFilled = new Set<string>()
   /** The account's own calls and its approval watcher (account.ts). */
   private readonly account: AccountManager
   /** The staged and opened files each page made, let go when its port closes (item-files.ts). */
@@ -148,6 +166,24 @@ export class Background {
     })
     void this.passkeys.requests.setSessionTrusted(d.vault.sessionTrusted)
     this.account = new AccountManager(d)
+    // The live socket nudges a sync (and a look at the approvals) at once; the alarms stay as the floor
+    const live = new LiveManager({
+      upgrade: async () => (await d.core.liveUpgrade?.()) ?? null,
+      onSync: async () => {
+        await d.sync.run()
+        await d.sync.showIcon()
+      },
+      onApproval: () => this.account.check(),
+      capable: () => detect().liveHeaders && d.core.liveUpgrade !== undefined,
+      now: () => d.now(),
+      ping: () => void chrome.runtime.getPlatformInfo().catch(() => undefined),
+    })
+    d.sync.live = live
+    // A rule that outlived the last worker would still set the headers of the next socket it matches
+    void live.clearStale()
+    this.images = new ImageCodes({ d, say: (problem) => this.sayImage(problem) })
+    // A code an image gave (or a migration's picture) is not kept past a lock
+    d.vault.forgetters.add(() => void this.images.drop())
     this.fileHandles = new ItemFileHandles(d.core)
     this.handlers = { content: this.contentHandlers(), page: this.pageHandlers() }
   }
@@ -200,6 +236,7 @@ export class Background {
     await syncPasskeyScripts().catch(() => false)
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
     if (tab?.id !== undefined) void this.refreshBadge(tab.id)
+    void this.continueCommand()
   }
 
   /** The tab's toolbar count: of its site's matches, an orange "!" on a look-alike, none while locked. */
@@ -223,11 +260,30 @@ export class Background {
     }
   }
 
+  /** The tab a vault page in a tab or the side panel is about (front-tab.ts): its address is the one a content script reported if the browser won't say. */
+  private async frontTab(sender: PageSender): Promise<chrome.tabs.Tab | undefined> {
+    const tab = await pickFrontTab(chromeFrontApi, sender.tabId, chrome.runtime.getURL(''))
+    if (tab?.id === undefined || tab.url !== undefined) return tab
+    const reported = (await this.d.tabs.get(tab.id)).frames[0]?.address
+    return reported === undefined || reported === null ? tab : { ...tab, url: reported }
+  }
+
   private async tabView(tab: chrome.tabs.Tab | undefined): Promise<TabView | undefined> {
     if (tab?.id === undefined || tab.url === undefined || hostOf(tab.url) === null) return undefined
     const match = await siteMatch(this.d.core, tab.url)
     void this.refreshBadge(tab.id, tab.url)
-    return { tabId: tab.id, address: tab.url, match }
+    // The tab's frames that have card or identity fields: the popup's card then shows the cards and identities to fill them with
+    const fields = Object.values((await this.d.tabs.get(tab.id)).frames).flatMap((f) => f.fields)
+    const forms = {
+      card: fields.some((field) => field.kind === 'card'),
+      identity: fields.some((field) => field.kind === 'identity'),
+    }
+    return {
+      tabId: tab.id,
+      address: tab.url,
+      match,
+      ...(forms.card || forms.identity ? { forms } : {}),
+    }
   }
 
   /** A change was made in the browser: sync follows shortly. */
@@ -380,11 +436,15 @@ export class Background {
         this.check(sender, pages)
         const state = await core.state()
         if (!state.unlocked) return { state }
-        await this.touch()
+        // A page that asks again because the tab in front changed is not Kemlock being used
+        if (message.refresh !== true) await this.touch()
         const active =
           message.tabId !== undefined
             ? await chrome.tabs.get(message.tabId).catch(() => undefined)
-            : (await chrome.tabs.query({ active: true, currentWindow: true }))[0]
+            : message.surface === 'tab' || message.surface === 'panel'
+              ? // A vault page in a tab or the side panel is about the page beside it, not about itself
+                await this.frontTab(sender)
+              : (await chrome.tabs.query({ active: true, currentWindow: true }))[0]
         const tab = await this.tabView(active)
         return tab === undefined ? { state } : { state, tab }
       },
@@ -505,9 +565,9 @@ export class Background {
         this.fileHandles,
       ),
 
-      copy: async ({ what, id, value, documentId, ref, index }, sender) => {
-        // A custom field of a contact is copied from the keys tab too
-        this.check(sender, what === 'field' ? [...pages, 'keys'] : pages)
+      copy: async ({ what, id, value, documentId, ref, index, key }, sender) => {
+        // A custom field of a contact, and a secret of a contact's earlier version, are copied from the keys tab too
+        this.check(sender, what === 'field' || what === 'history' ? [...pages, 'keys'] : pages)
         await this.needOpen()
         await this.touch()
         let text: string | undefined
@@ -518,7 +578,11 @@ export class Background {
         } else if (what === 'code') text = (await core.liveCodes([id], now()))[0]?.code
         else if (what === 'backupCode') text = await this.backupCode(id)
         else if (itemCopies.has(what))
-          text = await copyText(core, what, id, documentId, { ref, index })
+          text = await copyText(core, what, id, documentId, {
+            ref,
+            index,
+            key,
+          })
         else text = value
         if (text === undefined || text === '') throw new BackgroundError('failed')
         await this.d.clipboard.copy(text, await this.clipboardSeconds())
@@ -545,11 +609,16 @@ export class Background {
             ...(message.cardId === undefined ? {} : { cardId: message.cardId }),
             ...(message.identityId === undefined ? {} : { identityId: message.identityId }),
             ...(message.newPassword === undefined ? {} : { newPassword: message.newPassword }),
+            ...(message.newUsername === undefined ? {} : { newUsername: message.newUsername }),
             ...(message.remember === undefined ? {} : { remember: message.remember }),
           },
-          // Only the menu's Confirm screen, after the person saw the address, may fill an item the
-          // frame's site doesn't offer; every other fill is checked against the sender's frame
-          fromMenu && message.picked === true,
+          // Only the menu's Confirm screen, after the person saw the address, or the popup's, after it showed the
+          // frame it would fill, may fill an item the frame's site doesn't offer; every other fill is checked against
+          // the sender's frame
+          (fromMenu && message.picked === true) ||
+            (sender.page === 'popup' && message.confirmed === true),
+          // The popup's fill holds http pages to the confirmation too
+          sender.page === 'popup',
         )
         // A menu grant is single-use: once it fills, it cannot be replayed
         if (fromMenu && message.token !== undefined)
@@ -702,13 +771,18 @@ export class Background {
         await this.needOpen()
         return core.settings()
       },
-      saveSettings: async ({ settings }, sender) => {
+      saveSettings: async ({ settings, password }, sender) => {
         this.check(sender, pages)
         await this.needOpen()
-        const saved = await core.saveSettings(settings)
+        // "Never lock" leaves a copy of the vault's key on this device, which a browser that keeps nothing across a restart can't make safe
+        if (settings.autoLockMinutes === -1 && !this.d.vault.sessionTrusted)
+          throw new BackgroundError('unsupported')
+        const saved = await core.saveSettings(settings, password)
         await mirrorPrefs(saved)
         await mirrorPasskeyPrefs(saved)
         await syncPasskeyScripts()
+        // "Never" keeps the vault's key on this device, and any other time takes it away
+        await this.d.vault.keepOnDisk()
         // The idle time may be another now
         await this.d.autoLock.used()
         return saved
@@ -742,7 +816,7 @@ export class Background {
             delete state.pendingCard
             delete state.savePrompt
           })
-          if (offered && never === true) await neverSave(sent.host)
+          if (offered && never === true) await neverOffer(core, sent.host)
           if (offered && save) {
             await this.needOpen()
             await saveCard(core, sent)
@@ -758,7 +832,7 @@ export class Background {
             delete state.pendingIdentity
             delete state.savePrompt
           })
-          if (offered && never === true) await neverSave(sent.host)
+          if (offered && never === true) await neverOffer(core, sent.host)
           if (offered && save) {
             await this.needOpen()
             await saveIdentityFrom(core, sent)
@@ -772,10 +846,29 @@ export class Background {
           delete state.pending
           delete state.savePrompt
         })
-        if (never === true) await neverSave(pending.host)
+        if (never === true) await neverOffer(core, pending.host)
         if (save) await this.save(pending)
       },
 
+      // Added by fill: the excluded sites, the popup's confirmation and an image's code (fill-handlers.ts)
+      ...fillHandlers({
+        d: this.d,
+        filler: this.filler,
+        images: this.images,
+        check: (sender, allowed) => this.check(sender, allowed),
+        needOpen: () => this.needOpen(),
+        touch: () => this.touch(),
+        authorizeMenu: (sender, tabId, frameId, fieldId, token) =>
+          this.authorizeMenu(sender, tabId, frameId, fieldId, token),
+      }),
+      // The browser shell: a new password, the PIN and a passkey's details (src/background/shell.ts)
+      ...shellHandlers(this.d, {
+        check: (sender, allowed) => this.check(sender, allowed),
+        needOpen: () => this.needOpen(),
+        touch: () => this.touch(),
+        changed: () => this.changed(),
+        opened: () => this.opened(),
+      }),
       // Added by unlock: the credentials that open the vault beside its password
       ...passkeyUnlockHandlers(this.d, {
         check: (sender, allowed) => this.check(sender, allowed),
@@ -798,8 +891,27 @@ export class Background {
         touch: () => this.touch(),
         changed: () => this.changed(),
       }),
+      // The username generator (src/background/username.ts)
+      ...usernameHandlers({
+        d: this.d,
+        check: (sender, allowed) => this.check(sender, allowed),
+        authorizeList: (sender, token) => this.authorizeList(sender, token),
+        authorizeMenu: (sender, tabId, frameId, fieldId, token) =>
+          this.authorizeMenu(sender, tabId, frameId, fieldId, token),
+        needOpen: () => this.needOpen(),
+        touch: () => this.touch(),
+        remember: (password) => this.filler.addRecent(password),
+      }),
       // The security reports (src/background/reports.ts)
       ...reportsHandlers({
+        d: this.d,
+        check: (sender, allowed) => this.check(sender, allowed),
+        needOpen: () => this.needOpen(),
+        touch: () => this.touch(),
+        changed: () => this.changed(),
+      }),
+      // The Trash (src/background/trash.ts)
+      ...trashHandlers({
         d: this.d,
         check: (sender, allowed) => this.check(sender, allowed),
         needOpen: () => this.needOpen(),
@@ -845,7 +957,7 @@ export class Background {
       },
       passkeyHereSet: async ({ host, off }, sender) => {
         this.check(sender, pages)
-        await setOffHere(host, off)
+        await setExclusion(core, host, 'passkeys', off)
       },
       passkeyPrompt: async ({ tabId, token }, sender) => {
         this.check(sender, menuOnly)
@@ -1000,9 +1112,15 @@ export class Background {
           )
             delete state.menu
         })
-        const buttons = (await readPrefs()).buttonsOnPages && (await allSitesGranted())
+        const host = address === null ? null : hostOf(address)
+        // The button is Kemlock's to draw only where the person has not hidden it (Settings › Excluded sites, the in-field menu)
+        const buttons =
+          (await readPrefs()).buttonsOnPages &&
+          (await allSitesGranted()) &&
+          !(host !== null && (await isButtonHidden(host)))
         if (sender.frameId === 0) void this.refreshBadge(sender.tabId, address)
         void this.codeAfterPassword(sender, address, fields)
+        void this.fillOnLoad(sender, address, fields)
         return { buttons }
       },
 
@@ -1096,6 +1214,57 @@ export class Background {
       passkeyCancel: async ({ id }, sender) => this.passkeys.cancel(sender, id),
       passkeyStatus: async (_message, sender) => ({ active: await this.passkeys.status(sender) }),
     }
+  }
+
+  /**
+   * Fill on page load, which the person turned on (Settings › Pages; off by default, the browser-autofill spec's one exception to "nothing
+   * fills without a click"): a https page's top frame with a sign-in form that the vault has exactly one login for fills that login, once
+   * for each page. Never on a look-alike address or an excluded site, in a tab behind another, while the vault is locked, or on a form
+   * that makes a new password (a sign-up).
+   */
+  private async fillOnLoad(
+    sender: ContentSender,
+    address: string | null,
+    fields: { id: string; kind: string }[],
+  ): Promise<void> {
+    let key: string | undefined
+    let filling = false
+    try {
+      if (sender.frameId !== 0 || address === null || !address.startsWith('https://')) return
+      if (!fields.some((field) => field.kind === 'password')) return
+      if (fields.some((field) => field.kind === 'newPassword')) return
+      // The page is claimed before anything is awaited: two reports of the same document must not both fill it
+      key = `${sender.tabId}:${sender.documentId ?? address}`
+      if (this.autoFilled.has(key)) {
+        key = undefined
+        return
+      }
+      if (this.autoFilled.size > 200) this.autoFilled.clear()
+      this.autoFilled.add(key)
+      const { core } = this.d
+      if (!(await core.state()).unlocked || (await core.settings()).fillOnLoad !== true) return
+      const host = hostOf(address)
+      if (host === null || (await isExcludedAnywhere(host))) return
+      // The login's own rule, not what "Always suggest here" added: exactly one login matches
+      const match = await core.match(address)
+      const loginId = match.logins[0]
+      if (match.lookAlikeOf !== undefined || match.logins.length !== 1 || loginId === undefined)
+        return
+      const tab = await chrome.tabs.get(sender.tabId).catch(() => undefined)
+      if (tab?.active !== true) return
+      filling = true
+      await this.filler.fill({ tabId: sender.tabId, frameId: 0, loginId }, false, false, true)
+    } catch {
+      // The page went on, or the fill refused: the person fills it by hand as before
+    } finally {
+      // A page that was not filled (locked, off, a tab behind another, no single login) is looked at again at its next report
+      if (key !== undefined && !filling) this.autoFilled.delete(key)
+    }
+  }
+
+  /** The documents of a tab that fill on page load handled are forgotten when it goes to another page or closes. */
+  private forgetAutoFilled(tabId: number): void {
+    for (const key of this.autoFilled) if (key.startsWith(`${tabId}:`)) this.autoFilled.delete(key)
   }
 
   /** After a login with a linked code filled: the next code field on its site offers the code. */
@@ -1290,6 +1459,7 @@ export class Background {
       this.loading.add(tabId)
       // Another page: what its frames reported before is not its any more
       if (change.url !== undefined) {
+        this.forgetAutoFilled(tabId)
         await this.d.tabs.forgetFrames(tabId)
         // Requests of a document that is gone are over; a single-page site's, whose document stays, are not
         await this.passkeys.reap(tabId)
@@ -1308,6 +1478,7 @@ export class Background {
 
   async onTabRemoved(tabId: number): Promise<void> {
     this.loading.delete(tabId)
+    this.forgetAutoFilled(tabId)
     await this.d.tabs.remove(tabId)
     await this.passkeys.forgetTab(tabId)
   }
@@ -1320,6 +1491,14 @@ export class Background {
 
   /** A right-click menu item was used on an editable field. */
   async onMenuClicked(info: chrome.contextMenus.OnClickData, tab?: chrome.tabs.Tab): Promise<void> {
+    if (info.menuItemId === imageMenuId) {
+      try {
+        await this.images.fromMenu(info, tab)
+      } catch {
+        await this.sayImage('unreadable')
+      }
+      return
+    }
     const item = menuItems[String(info.menuItemId)]
     const tabId = tab?.id
     if (item === undefined || tabId === undefined) return
@@ -1332,11 +1511,29 @@ export class Background {
     }
   }
 
+  /** Tells the person that an image gave no code to add, in a notification (a browser without them, Safari, says nothing). */
+  private async sayImage(problem: ImageProblem): Promise<void> {
+    const text = (name: string): string => chrome.i18n.getMessage(name) || name
+    await chrome.notifications
+      ?.create('kemlock-image-code', {
+        type: 'basic',
+        iconUrl: chrome.runtime.getURL('icons/kemlock-128.png'),
+        title: text('bgMenuAddCode'),
+        message: text(`bgImage_${problem}`),
+        priority: 1,
+      })
+      .catch(() => undefined)
+  }
+
   /** Asks the frame which field the right-click was on, giving it the script first if it has none. */
-  private async askTarget(tabId: number, frameId: number) {
+  private async askTarget(
+    tabId: number,
+    frameId: number,
+    kind: 'contextTarget' | 'focusTarget' = 'contextTarget',
+  ) {
     const ask = async () =>
       parseContextTarget(
-        await chrome.tabs.sendMessage(tabId, { kind: 'contextTarget' } satisfies ToContent, {
+        await chrome.tabs.sendMessage(tabId, { kind } satisfies ToContent, {
           frameId,
         }),
       )
@@ -1397,9 +1594,20 @@ export class Background {
     frameId: number,
     url: string | undefined,
   ): Promise<void> {
-    const { core, tabs } = this.d
     const target = await this.askTarget(tabId, frameId)
     if (target === null) return
+    await this.applyTarget(action, tabId, frameId, url, target)
+  }
+
+  /** The action of the right-click menu (or of a shortcut) on the field [target] a frame named. */
+  private async applyTarget(
+    action: MenuAction,
+    tabId: number,
+    frameId: number,
+    url: string | undefined,
+    target: ContextTarget,
+  ): Promise<void> {
+    const { core, tabs } = this.d
     const address = url === undefined ? null : frameAddress({ url, origin: null })
     // The frame knows this field now, so a fill may name it
     await tabs.update(tabId, (state) => {
@@ -1452,6 +1660,132 @@ export class Background {
       // The fill refused: the menu lets the person pick
     }
     await openMenu()
+  }
+
+  /* ------------------------------------------------------------------------------------------- */
+  /* Keyboard shortcuts (manifest `commands`)                                                      */
+  /* ------------------------------------------------------------------------------------------- */
+
+  /**
+   * A shortcut of the manifest was pressed (`_execute_action`, which opens the popup, is the browser's own). Fill login and Fill code
+   * go to the field the person is in, else to the page; New password to the field they are in; Lock locks. While the vault is locked
+   * the popup opens to unlock it, and the shortcut goes on when it has.
+   */
+  async onCommand(command: string, tab?: chrome.tabs.Tab): Promise<void> {
+    const action = commandActions[command]
+    if (action === undefined) return
+    try {
+      if (action === 'lock') return await this.d.vault.lock()
+      const target = tab ?? (await chrome.tabs.query({ active: true, currentWindow: true }))[0]
+      const tabId = target?.id
+      if (tabId === undefined) return
+      const state = await this.d.core.state()
+      if (!state.exists || !state.unlocked) {
+        if (state.exists) this.waiting = { action, tabId, at: this.d.now() }
+        return await openPopup(tabId)
+      }
+      await this.touch()
+      await this.runCommand(action, tabId)
+    } catch {
+      // The page went on, or isn't one the script can enter
+    }
+  }
+
+  /** The vault opened: a shortcut that waited for it goes on, if it is still wanted and its tab is still there. */
+  private async continueCommand(): Promise<void> {
+    const waiting = this.waiting
+    this.waiting = undefined
+    if (waiting === undefined || this.d.now() - waiting.at > commandWaitMs) return
+    try {
+      if (await chrome.tabs.get(waiting.tabId).catch(() => undefined)) {
+        await this.runCommand(waiting.action, waiting.tabId)
+      }
+    } catch {
+      // The page went on
+    }
+  }
+
+  /** The field the person is in, in whichever frame of the tab it is, with that frame. */
+  private async focusedField(
+    tabId: number,
+  ): Promise<{ frameId: number; target: ContextTarget } | null> {
+    const known = Object.keys((await this.d.tabs.get(tabId)).frames).map(Number)
+    for (const frameId of [...new Set([0, ...known])]) {
+      try {
+        const target = await this.askTarget(tabId, frameId, 'focusTarget')
+        if (target !== null) return { frameId, target }
+      } catch {
+        // A frame with no script, or that went away: the next
+      }
+    }
+    return null
+  }
+
+  /** Runs a shortcut's action in a tab, with the vault open. */
+  private async runCommand(action: CommandAction, tabId: number): Promise<void> {
+    if (action === 'lock') return this.d.vault.lock()
+    const { core } = this.d
+    const tab = await chrome.tabs.get(tabId)
+    const focused = await this.focusedField(tabId)
+    if (action === 'newPassword') {
+      // A new password goes in the field the person is in, and nowhere else
+      if (focused === null) return void (await this.sayCommand('bgCommand_noField'))
+      return this.applyTarget(
+        'newPassword',
+        tabId,
+        focused.frameId,
+        await this.frameUrl(tabId, focused.frameId, tab),
+        focused.target,
+      )
+    }
+    if (focused !== null)
+      return this.applyTarget(
+        action,
+        tabId,
+        focused.frameId,
+        await this.frameUrl(tabId, focused.frameId, tab),
+        focused.target,
+      )
+    // No field in focus: the page's own form, when the vault has one item for the site; else the person chooses in the popup
+    const match = await siteMatch(core, tab.url ?? null)
+    const ids = action === 'login' ? match.logins : match.codes
+    if (ids.length === 1) {
+      try {
+        await this.filler.fill(
+          action === 'login' ? { tabId, loginId: ids[0]! } : { tabId, codeId: ids[0]! },
+          false,
+          true,
+        )
+        return
+      } catch {
+        // A frame or an http page the person must say yes to, or no form: the popup shows which
+      }
+    }
+    await openPopup(tabId)
+  }
+
+  /** The address of a frame the tab holds, or the tab's own for its top frame. */
+  private async frameUrl(
+    tabId: number,
+    frameId: number,
+    tab: chrome.tabs.Tab,
+  ): Promise<string | undefined> {
+    if (frameId === 0) return tab.url
+    return (await this.d.tabs.get(tabId)).frames[frameId]?.address ?? undefined
+  }
+
+  /** Tells the person why a shortcut did nothing, in a notification (Safari has none). */
+  private async sayCommand(name: string): Promise<void> {
+    const text = (key: string): string => chrome.i18n.getMessage(key) || key
+    await chrome.notifications
+      ?.create('kemlock-command', {
+        type: 'basic',
+        iconUrl: chrome.runtime.getURL('icons/kemlock-128.png'),
+        title: text('extName'),
+        message: text(name),
+        priority: 1,
+      })
+      .catch(() => undefined)
   }
 }
 

@@ -14,6 +14,20 @@
       "matches": ["<all_urls>"]
     }
   ],
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Ctrl+Shift+K", "mac": "MacCtrl+Shift+K" }
+    },
+    "fill-login": {
+      "suggested_key": { "default": "Ctrl+Shift+L", "mac": "MacCtrl+Shift+L" }
+    },
+    "fill-code": {
+      "suggested_key": { "default": "Ctrl+Shift+7", "mac": "MacCtrl+Shift+7" }
+    },
+    "generate-password": {
+      "suggested_key": { "default": "Ctrl+Shift+9", "mac": "MacCtrl+Shift+9" }
+    }
+  },
   "browser_specific_settings": {
     "safari": {
       "strict_min_version": "18.4"

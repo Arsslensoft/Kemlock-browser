@@ -15,7 +15,9 @@ import 'package:kemlock_core/crypto/account/prf_wrap.dart' show prfEvalInput;
 import 'package:kemlock_core/crypto/account/sealed_box.dart';
 import 'package:kemlock_core/crypto/bytes.dart';
 import 'package:kemlock_core/features/duplicates/duplicate_normalise.dart' show SiteResolver;
+import 'package:kemlock_core/features/spaces/space_bridge.dart' show SpaceOnServerNote;
 import 'package:kemlock_core/features/spaces/space_head_store.dart';
+import 'package:kemlock_core/features/sync/attachment_sync.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_account.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_approvals.dart';
@@ -47,6 +49,7 @@ import 'package:kemlock_core/features/sync/sync_crypto.dart';
 import 'package:kemlock_core/features/sync/sync_merge.dart';
 import 'package:kemlock_core/features/sync/sync_personal.dart';
 import 'package:kemlock_core/features/sync/webdav.dart';
+import 'package:kemlock_core/vault/attachment_blob_store.dart';
 import 'package:kemlock_core/vault/vault_store.dart';
 
 import 'account/kit.dart' show openKitRoot;
@@ -54,7 +57,7 @@ import 'account/kit_pieces.dart' show PieceError;
 import 'account/register.dart';
 import 'failure.dart';
 import 'generate.dart' show parseWordList;
-import 'item_files.dart' show PendingFiles;
+import 'item_files.dart' show HeldFiles, PendingFiles;
 import 'matching.dart' show isSharedHost;
 import 'spaces_service.dart';
 import 'vault_service.dart';
@@ -257,14 +260,48 @@ class SyncService implements SpacesHost {
   /// What the account's own flows hold between calls (account/sync_account.dart).
   final _accountState = AccountState();
 
-  /// The sealed bytes of the files waiting to be uploaded, which a run with Kemlock Server asks for (item_files.dart). The browser keeps
-  /// no other file, so no other place is given a store.
-  final PendingFiles pendingFiles = PendingFiles();
+  /// The sealed bytes of the files waiting to be uploaded, which a run with Kemlock Server asks for (item_files.dart). Files the
+  /// browser kept in its own store (a vault that synced with WebDAV or nowhere) go up with their items once the vault syncs with
+  /// Kemlock Server.
+  late final PendingFiles pendingFiles = PendingFiles(fallback: HeldFiles(() => _vault.registry.active, fileBlobs));
+
+  /// The sealed files this browser keeps for the open vault, in IndexedDB: those of a vault that syncs with WebDAV or nowhere.
+  late final BlobAttachmentStore fileBlobs = BlobAttachmentStore(_vault.platform.fileBlobs);
+
+  /// The files of the vault's WebDAV scopes: the run uploads the ones the folder lacks and deletes the ones nothing names. A file is
+  /// fetched when it is opened, never by the run (`openItemFile`).
+  @override
+  AttachmentSync filesOn(WebDav dav) => AttachmentSync(webDav: dav, store: fileBlobs, vaultId: _vault.registry.active);
+
+  /// The WebDAV folder that holds the files of [space] (null or empty for the vault's own entries), or null when there is none: the
+  /// vault's own entries need a WebDAV place; a space needs to be a WebDAV space that hasn't moved to Kemlock Server.
+  DavAccount? davFor(String? space) {
+    if (!_loaded) return null;
+    if (space == null || space.isEmpty) return _settings.personal?.dav;
+    for (final held in _settings.spaces) {
+      if (held.id == space && !held.movedToServer) return held.target.dav;
+    }
+    return null;
+  }
+
+  /// What files can do with this vault's sync: 'kemlock' (Kemlock Server holds them), 'webdav' (the folder does), or 'local' (this
+  /// browser keeps them, and an export that includes files is the backup).
+  String get fileSync => switch (syncPlace) {
+    'kemlock' => 'kemlock',
+    'webdav' => 'webdav',
+    _ => 'local',
+  };
 
   /// Called after a run that merged (item_files.dart takes out the entry of a file that never went up, which only a merge can say),
   /// and, after any run, once the loop is over (custom_fields.dart reads the admin's fields again). Set by the core service.
   Future<void> Function()? afterMerge;
   void Function()? afterRun;
+
+  /// Purges what the Trash holds past its 30 days; run after a merge and after a run of spaces that sync no personal entries.
+  Future<void> Function()? afterMergePurge;
+
+  /// Whether the vault's own entries or a space's sync with a place: its Trash is purged after a merge, not when the vault opens.
+  bool get syncsAnywhere => _settings.syncsOwnEntries || _settings.spaces.isNotEmpty;
 
   /// What the popup says once about the place the vault synced with before (`syncRemoved`), until the vault locks or a place is set up.
   String? notice;
@@ -391,8 +428,8 @@ class SyncService implements SpacesHost {
     final stopped = place == 'kemlock' && _accountState.moveUnfinished;
     return {
       'place': place,
-      // Files go up and come down only with Kemlock Server; any other place lists them and no more
-      'fileSync': place == 'kemlock' ? 'kemlock' : 'readOnly',
+      // Where files are kept: Kemlock Server, the WebDAV folder, or this browser alone
+      'fileSync': fileSync,
       'server': server,
       'account': ?account,
       'deviceName': ?device,
@@ -933,9 +970,12 @@ class SyncService implements SpacesHost {
       _merged = false;
       do {
         _again = false;
-        await _runOnce();
+        // What this pass dates the deletions from the Trash at; the ids are settled once every scope of it went through
+        final deletedAt = _vault.pendingDeletions.dates;
+        final carried = await _runOnce(deletedAt);
         // The spaces go after the vault's own scope; one the person changed under is run again with the rest
-        if (!_again && await spaces.runAll()) _again = true;
+        if (!_again && await spaces.runAll(deletedAt: deletedAt)) _again = true;
+        if (carried && !_again && spaces.lastRunClean) _vault.pendingDeletions.settle(deletedAt.keys);
       } while (_again);
       if (_merged) {
         try {
@@ -944,6 +984,9 @@ class SyncService implements SpacesHost {
           // A file entry that couldn't be settled is tried again after the next merge
         }
       }
+      // A merge of the vault's own entries is the moment to purge them; a vault that syncs spaces alone has no merge of its own, and
+      // its run is the next best
+      if (_merged || (!_settings.syncsOwnEntries && _settings.spaces.isNotEmpty)) await afterMergePurge?.call();
       afterRun?.call();
     } finally {
       _running = false;
@@ -951,12 +994,13 @@ class SyncService implements SpacesHost {
     }
   }
 
-  /// Which scope the settings sync the vault's own entries in, and the run for it.
-  Future<void> _runOnce() async {
+  /// Which scope the settings sync the vault's own entries in, and the run for it, with [deletedAt] the dates to give the deletions from
+  /// the Trash. Answers whether the run carried them: it went through, applied, and was not a "keep" run (which deletes nothing).
+  Future<bool> _runOnce(Map<String, int> deletedAt) async {
     final settings = _settings;
     final session = _vault.requireSession();
     // While a move is unfinished the vault's own entries don't sync: the move runs the old store's last run itself
-    if (settings.kemlock != null && await _moveUnfinished(this, session)) return;
+    if (settings.kemlock != null && await _moveUnfinished(this, session)) return false;
     final String key;
     final Future<({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped})> Function(Lists, ScopeState, int) run;
     http.Client? client;
@@ -970,19 +1014,24 @@ class SyncService implements SpacesHost {
         // The core's run of a folder has no removal guard of its own: look before it writes, and stop when it would remove much
         if (_removalChoice == RemovalChoice.keep) return _keepFolder(dav, target, local, state, now);
         final lost = await _guardFolder(dav, target, local, state, now);
-        final result = await runWebDavScope(webDav: dav, target: target, local: local, state: state, now: now);
+        final result = await runWebDavScope(webDav: dav, target: target, local: local, state: state, now: now, files: filesOn(dav));
         return (doc: result.doc, known: result.known, state: {...result.state, lostKey: lost}, skipped: 0);
       };
     } else {
-      return;
+      // No scope of its own: nothing of the vault's own entries to carry
+      return true;
     }
+    final keeping = _removalChoice == RemovalChoice.keep;
     try {
       final revision = _vault.revision;
       var lists = _vault.lists;
       final state = _states[key] ?? const ScopeState(known: []);
+      final held = deletedAt.isEmpty
+          ? state
+          : ScopeState(known: state.known, lastSyncAt: state.lastSyncAt, extra: state.extra, deletedAt: deletedAt);
       final ({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped}) result;
       try {
-        result = await run(scopeLists(lists, null), state, _clock().millisecondsSinceEpoch);
+        result = await run(scopeLists(lists, null), held, _clock().millisecondsSinceEpoch);
       } catch (error) {
         final problem = problemOf(error);
         final count = _countOf(error);
@@ -994,13 +1043,13 @@ class SyncService implements SpacesHost {
           scope: error is _FolderRemovals ? error.scope : (problem == SyncProblem.removals ? max(count, lists.ids.length) : 0),
           items: error is _FolderRemovals ? error.items : const [],
         );
-        return;
+        return false;
       }
-      if (!identical(session, _vault.session)) return;
+      if (!identical(session, _vault.session)) return false;
       if (_vault.revision != revision) {
         // The person changed something meanwhile: what the run read is out of date, and a new run merges that in
         _again = true;
-        return;
+        return false;
       }
       final keptOut = heldElsewhere(lists, null, result.doc);
       lists = applyScope(lists, null, result.doc);
@@ -1009,13 +1058,14 @@ class SyncService implements SpacesHost {
       // The vault's write lock checks the revision again once this has its turn: a save ahead of it makes the run out of date too
       if (!sameLists(lists, _vault.lists) && !await _vault.applySynced(lists, ifRevision: revision)) {
         _again = true;
-        return;
+        return false;
       }
       _states[key] = ScopeState(known: known, lastSyncAt: at, extra: result.state);
       await _saveStates();
       _status[key] = ScopeStatus(lastSyncAt: at);
       _removalChoice = null;
       _merged = true;
+      return !keeping;
     } finally {
       client?.close();
     }

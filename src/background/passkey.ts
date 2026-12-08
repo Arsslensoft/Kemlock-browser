@@ -9,7 +9,7 @@
 //   #options=<base64url JSON of PublicKeyCredentialRequestOptions>&state=<ours>&redirect=<this extension's redirect address>
 //
 // and the answer is `<redirect>#result=<base64url JSON>&state=<ours>`, the JSON `{ state, credential, prf? }` or `{ state, error }`
-// (`cancelled`, `unavailable`, `invalid`). Both states must be ours, and the answer must end on our own redirect address.
+// (`cancelled`, `unavailable`, `invalid`, and when making one `exists`). Both states must be ours, and the answer must end on our own redirect address.
 import { BackgroundError } from './errors'
 import { browserAuth, browserRedirectUrl } from './identity'
 
@@ -106,9 +106,14 @@ export function connectorAddress(server: string, asked: AskedOptions, state: str
 
 /**
  * The answer in the address the flow ended at: only on our own redirect address (its origin), only for our state (in the address
- * and in the answer). A `cancelled` answer throws `cancelled`; any other failure `failed`.
+ * and in the answer). A `cancelled` answer throws `cancelled`; when making a credential, `exists` (the authenticator holds one of the
+ * account's already) throws `exists`; any other failure `failed`.
  */
-export function readAnswer(redirected: string, state: string): PasskeyAnswer {
+export function readAnswer(
+  redirected: string,
+  state: string,
+  { create = false }: { create?: boolean } = {},
+): PasskeyAnswer {
   let address: URL
   let ours: URL
   try {
@@ -129,8 +134,12 @@ export function readAnswer(redirected: string, state: string): PasskeyAnswer {
     throw new BackgroundError('failed')
   }
   if (!isRecord(body) || body.state !== state) throw new BackgroundError('failed')
-  if (typeof body.error === 'string')
-    throw new BackgroundError(body.error === 'cancelled' ? 'cancelled' : 'failed')
+  if (typeof body.error === 'string') {
+    if (body.error === 'cancelled') throw new BackgroundError('cancelled')
+    if (create && body.error === 'exists') throw new BackgroundError('exists')
+    // A connector page of before it could make credentials reads the creation options as a request and calls them invalid
+    throw new BackgroundError(create && body.error === 'invalid' ? 'connectorOld' : 'failed')
+  }
   const credential = body.credential
   if (!isRecord(credential)) throw new BackgroundError('failed')
   return {
@@ -176,6 +185,87 @@ export async function passkeyAssertion(
     return assertionJson(readAnswer(redirected, state))
   } catch (error) {
     if (error instanceof BackgroundError && error.code === 'cancelled') return null
+    throw error
+  }
+}
+
+/** What the core asks to make (`PagePasskeyCreator` in core/lib/src/js/host.dart): the server's creation options, and whether to ask for PRF. */
+interface AskedCreation {
+  options: Record<string, unknown>
+  prf: boolean
+}
+
+function parseCreation(json: string): AskedCreation {
+  let raw: unknown
+  try {
+    raw = JSON.parse(json)
+  } catch {
+    throw new BackgroundError('badRequest')
+  }
+  if (!isRecord(raw) || !isRecord(raw.options) || typeof raw.prf !== 'boolean')
+    throw new BackgroundError('badRequest')
+  // The server may wrap the options as `{ publicKey: {...} }`
+  const inner = isRecord(raw.options.publicKey) ? raw.options.publicKey : raw.options
+  if (!isText(inner.challenge) || !isRecord(inner.user) || !isText(inner.user.id))
+    throw new BackgroundError('badRequest')
+  return { options: inner, prf: raw.prf }
+}
+
+/**
+ * The connector page's address for making a credential. The same page and the same way back as asking one (`connectorAddress`), with
+ * `mode=create`: the page reads `options` as `PublicKeyCredentialCreationOptions` (every binary value base64url) and answers
+ * `{ state, credential, prf? }`, the credential as `PublicKeyCredential.toJSON()` writes it. `prf=0` leaves the PRF extension out.
+ */
+export function creationAddress(server: string, asked: AskedCreation, state: string): string {
+  let origin: string
+  try {
+    const address = new URL(server)
+    if (address.protocol !== 'https:') throw new Error('insecure')
+    origin = address.origin
+  } catch {
+    throw new BackgroundError('badRequest')
+  }
+  const fragment = new URLSearchParams({
+    options: base64url(
+      new TextEncoder().encode(JSON.stringify({ ...asked.options, timeout: 120_000 })),
+    ),
+    state,
+    redirect: browserRedirectUrl(),
+    mode: 'create',
+  })
+  if (!asked.prf) fragment.set('prf', '0')
+  return `${origin}${connectorPath}#${fragment.toString()}`
+}
+
+/**
+ * The core's `passkeyCreation` hook: makes a passkey or security key on the server's own connector page, for the server's relying
+ * party (WebAuthn binds an answer to the origin of the page that asks, so an extension page can't). Answers `{ credential, prf? }` as
+ * JSON, null when the person closed the window or dismissed the prompt, `{ error: 'exists' }` when the authenticator is already
+ * registered, and `{ error: 'connectorOld' }` when the server's page answers a creation with an assertion or doesn't know the request.
+ */
+export async function passkeyCreation(
+  creationJson: string,
+  server: string,
+): Promise<string | null> {
+  const asked = parseCreation(creationJson)
+  const state = base64url(crypto.getRandomValues(new Uint8Array(24)))
+  try {
+    const redirected = await browserAuth(creationAddress(server, asked, state))
+    const answer = readAnswer(redirected, state, { create: true })
+    const response = answer.credential.response
+    // An assertion is what a page of before answers; there is no credential to store in it
+    if (!isRecord(response) || !isText(response.attestationObject))
+      return JSON.stringify({ error: 'connectorOld' })
+    return JSON.stringify({
+      credential: answer.credential,
+      ...(asked.prf && answer.prf !== undefined ? { prf: answer.prf } : {}),
+    })
+  } catch (error) {
+    if (error instanceof BackgroundError) {
+      if (error.code === 'cancelled') return null
+      if (error.code === 'connectorOld') return JSON.stringify({ error: 'connectorOld' })
+      if (error.code === 'exists') return JSON.stringify({ error: 'exists' })
+    }
     throw error
   }
 }

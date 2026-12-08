@@ -1,5 +1,6 @@
 // The password generator: the app's choices and defaults, remembered in this browser only.
 import { useEffect, useId, useState } from 'preact/hooks'
+import type { ComponentChildren } from 'preact'
 import {
   Button,
   Group,
@@ -7,6 +8,7 @@ import {
   Notice,
   PageHeader,
   Switch,
+  Tabs,
   useToastBottom,
 } from '../shared/ui/components'
 import { errorMessage, t } from '../shared/ui/i18n'
@@ -22,6 +24,7 @@ import {
 } from './choices'
 import { useCopy } from './copy'
 import { ask } from './send'
+import { UsernamePanel } from './username'
 
 const separatorNames: Record<string, string> = {
   '-': 'popup_separatorDash',
@@ -100,7 +103,11 @@ function Characters(props: { value: string }) {
   )
 }
 
-export function Generator(props: { onBack: () => void; onRecent: () => void }) {
+function PasswordGenerator(props: {
+  onBack: () => void
+  onRecent: () => void
+  tabs: ComponentChildren
+}) {
   const [choices, setChoices] = useState<Choices | null>(null)
   const [value, setValue] = useState('')
   const [error, setError] = useState<string | undefined>()
@@ -156,6 +163,7 @@ export function Generator(props: { onBack: () => void; onRecent: () => void }) {
   return (
     <div class="screen">
       <PageHeader title={t('popup_generator')} onBack={props.onBack} backLabel={t('popup_back')} />
+      {props.tabs}
       <div class="body generator-body">
         {error !== undefined && <Notice kind="error">{error}</Notice>}
         <Group pad accent>
@@ -288,6 +296,33 @@ export function Generator(props: { onBack: () => void; onRecent: () => void }) {
           {t('popup_recent')}
         </Button>
       </div>
+    </div>
+  )
+}
+
+type Make = 'password' | 'username'
+
+/** The generator: a password, or a username (a word, an address, or an alias a service makes). */
+export function Generator(props: { onBack: () => void; onRecent: () => void }) {
+  const [make, setMake] = useState<Make>('password')
+  const tabs = (
+    <Tabs
+      class="generator-tabs"
+      label={t('username_tabsLabel')}
+      selected={make}
+      onSelect={(id) => setMake(id as Make)}
+      tabs={[
+        { id: 'password', label: t('username_tabPassword') },
+        { id: 'username', label: t('username_tabUsername') },
+      ]}
+    />
+  )
+  if (make === 'password') return <PasswordGenerator {...props} tabs={tabs} />
+  return (
+    <div class="screen">
+      <PageHeader title={t('popup_generator')} onBack={props.onBack} backLabel={t('popup_back')} />
+      {tabs}
+      <UsernamePanel onRecent={props.onRecent} />
     </div>
   )
 }

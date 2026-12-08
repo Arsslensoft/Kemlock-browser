@@ -18,6 +18,19 @@
   }
 }
 
+/* A theme the person chose (src/shared/theme.ts), whatever the system's is */
+:root[data-theme='dark'] {
+  --menu-sunken: #060607;
+  --menu-warn-line: rgba(255, 162, 76, 0.35);
+  --menu-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+
+:root[data-theme='light'] {
+  --menu-sunken: #f4f4f1;
+  --menu-warn-line: rgba(180, 83, 9, 0.3);
+  --menu-shadow: 0 4px 16px rgba(12, 13, 16, 0.14);
+}
+
 html,
 body {
   margin: 0;
@@ -225,6 +238,16 @@ p.muted {
   }
 }
 
+:root[data-theme='light'] .tile {
+  background: hsla(var(--hue), 70%, 45%, 0.14);
+  color: hsl(var(--hue), 75%, 33%);
+}
+
+:root[data-theme='dark'] .tile {
+  background: hsla(var(--hue), 70%, 62%, 0.16);
+  color: hsl(var(--hue), 80%, 74%);
+}
+
 .words {
   display: flex;
   flex: 1;
@@ -241,6 +264,23 @@ p.muted {
 .row .detail {
   font-size: 12.5px;
   overflow-wrap: anywhere;
+}
+
+/* The shared space an item is in */
+.row .space {
+  align-self: flex-start;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin-top: 2px;
+  padding: 0 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 11px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Text boxes: the mockups' field */

@@ -92,6 +92,30 @@ describe('adaptCore', () => {
     expect(await core.readQr('data:image/png;base64,AA')).toBeNull()
   })
 
+  it('calls the Trash by name, with the ids as one argument, and gives what the core answered', async () => {
+    const entry = {
+      kind: 'note',
+      id: 'n1',
+      name: 'Wi-Fi',
+      trashedAt: 1,
+      purgeAt: 2,
+      daysLeft: 30,
+      canChange: true,
+    }
+    const { bridge, calls } = bridgeWith((method) => ok(method === 'trash' ? [entry] : { count: 2 }))
+    const core = adaptCore(bridge)
+    expect(await core.trash()).toEqual([entry])
+    expect(await core.restoreFromTrash(['n1', 'n2'])).toEqual({ count: 2 })
+    expect(await core.deleteFromTrash(['n1'])).toEqual({ count: 2 })
+    expect(await core.emptyTrash()).toEqual({ count: 2 })
+    expect(calls).toEqual([
+      { method: 'trash', args: [] },
+      { method: 'restoreFromTrash', args: [['n1', 'n2']] },
+      { method: 'deleteFromTrash', args: [['n1']] },
+      { method: 'emptyTrash', args: [] },
+    ])
+  })
+
   it('throws what the core failed with', async () => {
     const { bridge } = bridgeWith(() => failed('notAnOtpauth', 'not a code link'))
     await expect(adaptCore(bridge).addCode('hello')).rejects.toMatchObject({

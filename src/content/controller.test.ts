@@ -251,6 +251,18 @@ describe('the right-click menu', () => {
     })
   })
 
+  it('answers a shortcut only when this frame holds the focus', () => {
+    document.body.innerHTML = '<input name="weird">'
+    const c = make()
+    $('[name=weird]').focus()
+    const spy = vi.spyOn(document, 'hasFocus')
+    spy.mockReturnValue(false)
+    expect(c.handle({ kind: 'focusTarget' })).toBeNull()
+    spy.mockReturnValue(true)
+    expect(c.handle({ kind: 'focusTarget' })).toMatchObject({ kind: 'username' })
+    spy.mockRestore()
+  })
+
   it('answers null when no field was right-clicked', () => {
     document.body.innerHTML = '<p>text</p>'
     expect(make().handle({ kind: 'contextTarget' })).toBeNull()

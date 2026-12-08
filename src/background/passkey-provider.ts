@@ -66,10 +66,12 @@ function errorNameOf(error: unknown): PasskeyErrorName {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+/** What the card and the field menu offer: a passkey of a space is labelled with the space's name. */
 const toChoice = (passkey: PasskeyView): PasskeyChoice => ({
   id: passkey.id,
   name: passkey.name,
   detail: passkey.userDisplayName ?? passkey.userName,
+  ...(passkey.space === undefined ? {} : { space: passkey.space.name }),
 })
 
 /** A secret for a card: 128 bits the page never sees. */

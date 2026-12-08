@@ -6,7 +6,12 @@ import { join } from 'node:path'
 import { render } from 'preact'
 import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FakeAccount, fakeFingerprint, fakeProof } from '../background/core/fake-account'
+import {
+  FakeAccount,
+  fakeFingerprint,
+  fakePassword,
+  fakeProof,
+} from '../background/core/fake-account'
 import type { AccountRequest } from '../shared/account'
 import { ToastProvider } from '../shared/ui/components'
 import { lockChannel, type LockChannel } from '../shared/vault-lock-testing'
@@ -114,6 +119,19 @@ const type = async (label: string, value: string) => {
 }
 
 const sentOps = () => asked.map((request) => request.op)
+
+/** Presses the last button that starts with [label]: the panel's own, when the row that opened it has the same word. */
+const clickLast = async (label: string) => {
+  const found = [...container.querySelectorAll('button')].filter((b) =>
+    (b.textContent ?? '').trim().startsWith(label),
+  )
+  const last = found.at(-1)
+  if (last === undefined) throw new Error(`no button "${label}" in: ${text()}`)
+  await act(() => {
+    last.click()
+  })
+  await settle()
+}
 
 /** Closes the page and opens it again, so what it loaded is read afresh. */
 const reopen = async (hash = '') => {
@@ -344,6 +362,215 @@ describe('the second steps', () => {
     })
     await settle()
     expect(text()).toContain('ABCD EFGH JKLM')
+  })
+})
+
+describe('the security keys and passkeys', () => {
+  it('add a key with a name and list it, with no proof while no second step is on', async () => {
+    await open('steps')
+    await click('Add a key')
+    await type('Name of the key', 'YubiKey 5')
+    await click('Add the key')
+    expect(asked).toContainEqual({ op: 'securityKeyAdd', name: 'YubiKey 5' })
+    expect(fake.state.securityKeys).toEqual([{ id: 1, name: 'YubiKey 5' }])
+    expect(text()).toContain('YubiKey 5')
+  })
+
+  it('remove a key only with a fresh proof, here the master password', async () => {
+    fake.state.securityKeys = [{ id: 1, name: 'YubiKey 5' }]
+    fake.state.methods.push({ method: 'webauthn', enabled: true })
+    await open('steps')
+    await click('Remove')
+    await clickLast('Remove')
+    expect(sentOps()).not.toContain('securityKeyRemove')
+    await click('Use my master password instead')
+    await type('Master password', fakePassword)
+    await clickLast('Remove')
+    expect(asked).toContainEqual({ op: 'securityKeyRemove', slot: 1, password: fakePassword })
+    expect(fake.state.securityKeys).toEqual([])
+    expect(fake.state.methods).toEqual([])
+  })
+
+  it('say when the server cannot make a key yet', async () => {
+    fake.state.connectorCreates = false
+    await open('steps')
+    await click('Add a key')
+    await click('Add the key')
+    expect(text()).toContain("can't make security keys or passkeys yet")
+    expect(fake.state.securityKeys).toEqual([])
+  })
+
+  it('add a passkey that opens the vault and remove it after a question', async () => {
+    await open('steps')
+    await click('Add a passkey')
+    await type('Name of the passkey', 'Laptop')
+    await click('Add the passkey')
+    expect(asked).toContainEqual({ op: 'passkeyAdd', name: 'Laptop' })
+    expect(text()).toContain('Laptop')
+    expect(text()).toContain('Opens the vault')
+    await click('Remove')
+    expect(text()).toContain('Remove Laptop?')
+    expect(sentOps()).not.toContain('passkeyRemove')
+    const confirm = [...container.querySelectorAll('.confirm button')].find(
+      (b) => b.textContent === 'Remove',
+    ) as HTMLButtonElement
+    await act(() => {
+      confirm.click()
+    })
+    await settle()
+    expect(asked.some((request) => request.op === 'passkeyRemove')).toBe(true)
+    expect(fake.state.passkeys).toEqual([])
+  })
+
+  it('turn the authenticator app off with the master password', async () => {
+    fake.state.methods.push({ method: 'totp', enabled: true })
+    await open('steps')
+    await click('Turn off')
+    expect(
+      [...container.querySelectorAll('button')].filter((b) => b.textContent === 'Turn off').at(-1)!
+        .disabled,
+    ).toBe(true)
+    await click('Use my master password instead')
+    await type('Master password', fakePassword)
+    await clickLast('Turn off')
+    expect(asked).toContainEqual({ op: 'totpOff', password: fakePassword })
+    expect(fake.state.methods).toEqual([])
+  })
+
+  it('say that YubiKey codes and Duo are not supported, instead of sending to the web vault', async () => {
+    await open('steps')
+    expect(text()).toContain("YubiKey codes and Duo aren't supported")
+    expect(text()).not.toContain('set up in the web vault')
+  })
+})
+
+describe('the sign-in panel', () => {
+  const newPassword = 'a brand new passphrase'
+
+  it('changes the master password and signs the other devices out', async () => {
+    await open('signin')
+    await click('Change')
+    await type('Current master password', fakePassword)
+    await type('New master password', newPassword)
+    await type('New master password again', newPassword)
+    await click('Change the password')
+    expect(asked).toContainEqual({
+      op: 'changePassword',
+      current: fakePassword,
+      next: newPassword,
+      signOutOthers: true,
+    })
+    expect(fake.state.password).toBe(newPassword)
+    expect(fake.state.devices.map((d) => d.id)).toEqual(['device-this'])
+  })
+
+  it('holds back a new password that is short or typed differently twice', async () => {
+    await open('signin')
+    await click('Change')
+    await type('Current master password', fakePassword)
+    await type('New master password', 'short')
+    await type('New master password again', 'short')
+    expect(text()).toContain('needs at least 12 characters')
+    expect(button('Change the password').disabled).toBe(true)
+    await type('New master password', newPassword)
+    expect(text()).toContain('The two new passwords differ')
+    expect(button('Change the password').disabled).toBe(true)
+    expect(sentOps()).not.toContain('changePassword')
+  })
+
+  it('says the current password is wrong', async () => {
+    await open('signin')
+    await click('Change')
+    await type('Current master password', 'not it')
+    await type('New master password', newPassword)
+    await type('New master password again', newPassword)
+    await click('Change the password')
+    expect(text()).toContain("That isn't your master password")
+    expect(fake.state.password).toBe(fakePassword)
+  })
+
+  it('asks for a code beside the password when a second step is on', async () => {
+    fake.state.methods.push({ method: 'totp', enabled: true })
+    await open('signin')
+    await click('Change')
+    await type('Current master password', fakePassword)
+    await type('New master password', newPassword)
+    await type('New master password again', newPassword)
+    expect(button('Change the password').disabled).toBe(true)
+    await type('Code', fakeProof)
+    await click('Change the password')
+    expect(asked).toContainEqual({
+      op: 'changePassword',
+      current: fakePassword,
+      next: newPassword,
+      signOutOthers: true,
+      proof: fakeProof,
+    })
+  })
+
+  it('asks for a new address, then finishes with the token of the mailed link', async () => {
+    await open('signin')
+    expect(text()).toContain('You sign in with sam@example.com')
+    await act(() => {
+      ;[...container.querySelectorAll('button')]
+        .filter((b) => b.textContent === 'Change')[1]!
+        .click()
+    })
+    await type('New address', 'sam@new.example')
+    await type('Your master password', fakePassword)
+    await click('Send the link')
+    expect(asked).toContainEqual({
+      op: 'emailChange',
+      newEmail: 'sam@new.example',
+      password: fakePassword,
+    })
+    expect(text()).toContain('Waiting for sam@new.example to be confirmed')
+    await type('Link or token from the mail', 'https://server.example/confirm?token=good-token')
+    await click('Confirm')
+    expect(asked).toContainEqual({
+      op: 'emailChangeConfirm',
+      token: 'https://server.example/confirm?token=good-token',
+    })
+    expect(text()).toContain('You sign in with sam@new.example')
+  })
+
+  it('cancels a change of address that is waiting', async () => {
+    fake.state.pendingEmail = 'sam@new.example'
+    await open('signin')
+    await click('Cancel the change')
+    expect(sentOps()).toContain('emailChangeCancel')
+    expect(fake.state.pendingEmail).toBeNull()
+  })
+
+  it('deletes the account only after the address is typed, the password given and a last question', async () => {
+    await open('signin')
+    await click('Delete...')
+    await type('Type sam@example.com', 'someone@else.example')
+    await type('Your master password', fakePassword)
+    expect(button('Delete the account').disabled).toBe(true)
+    await type('Type sam@example.com', 'SAM@example.com')
+    await click('Delete the account')
+    expect(sentOps()).not.toContain('deleteAccount')
+    expect(text()).toContain('Delete the account for good?')
+    await clickLast('Delete for good')
+    expect(asked).toContainEqual({
+      op: 'deleteAccount',
+      typed: 'SAM@example.com',
+      password: fakePassword,
+    })
+    expect(fake.state.erased).toBe(true)
+  })
+
+  it('keeps the account when the password is wrong, and asks the question again', async () => {
+    await open('signin')
+    await click('Delete...')
+    await type('Type sam@example.com', 'sam@example.com')
+    await type('Your master password', 'nope')
+    await click('Delete the account')
+    await clickLast('Delete for good')
+    expect(text()).toContain("That isn't your master password")
+    expect(fake.state.erased).toBe(false)
+    expect(container.querySelector('.confirm')).toBeNull()
   })
 })
 

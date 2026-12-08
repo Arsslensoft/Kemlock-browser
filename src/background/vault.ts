@@ -4,8 +4,9 @@
 import type { CoreApi } from '../shared/api'
 import type { ToContent } from '../shared/messages'
 import { broadcastLocked } from '../shared/vault-lock'
-import type { AutoLock } from './autolock'
+import { lockNever, type AutoLock } from './autolock'
 import { limitSessionToTrusted } from '../shared/capabilities'
+import { indexedDbNeverWrapper, type NeverWrapper } from './core/never-key'
 import { newSessionSealKey, sessionSealKeyName } from './core/session-key'
 import { dropPasskeyScripts } from './passkey-scripts'
 import { dropContentScripts } from './site-access'
@@ -15,15 +16,39 @@ import type { Toolbar } from './toolbar'
 
 export const sessionKey = 'kemlock_session'
 
+/**
+ * What "never lock" keeps in `storage.local`, `{ blob, wrapped }`: the open vault's sealed keys and the key that seals them, wrapped by
+ * a non-extractable key in IndexedDB (core/never-key.ts), so that a browser restart opens the vault again without the password. Copies
+ * of the browser's files may still hold both, kept on this device without a password: that is what the setting's warning says.
+ * Locking, choosing another time and removing Kemlock delete it. `key` is the older form, the sealing key in the clear: read once,
+ * and written as `wrapped` from then on.
+ */
+export const neverKey = 'kemlock_never_open'
+
+interface NeverCopy {
+  blob: string
+  wrapped?: string
+  key?: string
+}
+
+const isNeverCopy = (value: unknown): value is NeverCopy =>
+  typeof value === 'object' &&
+  value !== null &&
+  typeof (value as NeverCopy).blob === 'string' &&
+  (typeof (value as NeverCopy).wrapped === 'string' || typeof (value as NeverCopy).key === 'string')
+
 /** The IndexedDB database the core keeps the sign-in's device keys in (core/lib/src/js/device_keys.dart). */
 export const deviceKeysDatabase = 'kemlock-device-keys'
 
-/** Deletes the device keys' database; it never fails, and never waits on a connection that stays open. */
-function deleteDeviceKeys(): Promise<void> {
+/** The IndexedDB database the core keeps the sealed files of notes and File items in (core/lib/src/js/file_blobs.dart). */
+export const itemFilesDatabase = 'kemlock-item-files'
+
+/** Deletes the database [name]; it never fails, and never waits on a connection that stays open. */
+function deleteDatabase(name: string): Promise<void> {
   if (typeof indexedDB === 'undefined') return Promise.resolve()
   return new Promise((resolve) => {
     try {
-      const request = indexedDB.deleteDatabase(deviceKeysDatabase)
+      const request = indexedDB.deleteDatabase(name)
       request.onsuccess = () => resolve()
       request.onerror = () => resolve()
       request.onblocked = () => resolve()
@@ -56,7 +81,14 @@ export class VaultSession {
     private readonly toolbar: Toolbar,
     private readonly sync: SyncScheduler,
     private readonly tabs: TabStore,
+    private readonly never: NeverWrapper = indexedDbNeverWrapper,
   ) {}
+
+  /** Takes the "never lock" copy away, and the key that wrapped it. */
+  private async dropNeverCopy(): Promise<void> {
+    await chrome.storage.local.remove(neverKey)
+    await this.never.drop()
+  }
 
   /** The worker started: takes the open vault back from the session, if there was one and it has not expired. */
   async restore(): Promise<void> {
@@ -70,6 +102,7 @@ export class VaultSession {
       }
       await this.autoLock?.locked()
       await chrome.storage.session.remove([sessionKey, sessionSealKeyName])
+      await this.dropNeverCopy()
       await this.tabs.clearSecrets()
       await this.toolbar.setIcon('locked')
       return
@@ -82,23 +115,85 @@ export class VaultSession {
       await this.sync.restored()
       return
     }
+    // "Never lock": the browser restarted, and the copy kept on this device opens the vault again
+    const kept = (
+      (await chrome.storage.local.get(neverKey).catch(() => ({}))) as Record<string, unknown>
+    )[neverKey]
+    if (isNeverCopy(kept)) {
+      try {
+        // Where the session can't be kept (Safari), "never" is not offered, and a copy left from before opens nothing
+        if (!this.sessionKept) throw new Error('not kept')
+        const key = kept.wrapped !== undefined ? await this.never.unwrap(kept.wrapped) : kept.key
+        if (key === undefined) throw new Error('no key')
+        await this.core.setSessionKey?.(key)
+        if (await this.core.restoreSession(kept.blob)) {
+          // The same key goes on: it isn't turned over at every open
+          await this.opened(key)
+          return
+        }
+      } catch {
+        // A copy that doesn't open the vault (another vault's, or removed) is dropped below
+      }
+      await this.dropNeverCopy()
+    }
     await chrome.storage.session.remove(sessionKey)
     await this.toolbar.setIcon('locked')
   }
 
   /** The vault is open (created, unlocked): the session, the idle time, the icon and the first sync. */
-  async opened(): Promise<void> {
+  async opened(keepKey?: string): Promise<void> {
     if (this.sessionKept) {
       if (this.core.setSessionKey !== undefined) {
-        const fresh = newSessionSealKey()
-        await this.core.setSessionKey(fresh)
-        await chrome.storage.session.set({ [sessionSealKeyName]: fresh })
+        const key = keepKey ?? newSessionSealKey()
+        await this.core.setSessionKey(key)
+        await chrome.storage.session.set({ [sessionSealKeyName]: key })
       }
       await chrome.storage.session.set({ [sessionKey]: await this.core.exportSession() })
     }
+    await this.keepOnDisk()
     await this.autoLock?.unlocked()
     await this.toolbar.setIcon('unlocked')
     await this.sync.opened()
+  }
+
+  /**
+   * Keeps the open vault's sealed keys on this device when the auto-lock is "never" (see [neverKey]), and takes the copy away when it is
+   * anything else or the vault is locked. Called when the vault opens and when the setting changes. It needs the session kept (not
+   * Safari's), whose sealing key it wraps as it stands: the key is not turned over here.
+   */
+  async keepOnDisk(): Promise<void> {
+    let never: boolean
+    try {
+      never =
+        (await this.core.state()).unlocked &&
+        (await this.core.settings()).autoLockMinutes === lockNever
+    } catch {
+      never = false
+    }
+    if (!never || !this.sessionKept || this.core.setSessionKey === undefined) {
+      await this.dropNeverCopy()
+      return
+    }
+    const held = (await chrome.storage.session.get(sessionSealKeyName))[sessionSealKeyName]
+    let key: string
+    if (typeof held === 'string' && held.length > 0) {
+      key = held
+    } else {
+      key = newSessionSealKey()
+      await this.core.setSessionKey(key)
+    }
+    // One key and one blob for both places, so each opens the vault the other does
+    const blob = await this.core.exportSession()
+    let wrapped: string
+    try {
+      wrapped = await this.never.wrap(key)
+    } catch {
+      // No place for the wrapping key (no IndexedDB): nothing is kept rather than the key in the clear
+      await chrome.storage.local.remove(neverKey)
+      return
+    }
+    await chrome.storage.local.set({ [neverKey]: { blob, wrapped } satisfies NeverCopy })
+    await chrome.storage.session.set({ [sessionSealKeyName]: key, [sessionKey]: blob })
   }
 
   /** Locks at once: the keys, the alarms, every count and every open menu go. */
@@ -112,6 +207,7 @@ export class VaultSession {
       }
     } finally {
       await chrome.storage.session.remove([sessionKey, sessionSealKeyName])
+      await this.dropNeverCopy()
       await this.autoLock?.locked()
       await this.sync.closed()
       await this.toolbar.setIcon('locked')
@@ -131,7 +227,10 @@ export class VaultSession {
     // The server learns this device is gone while the keys to say so are still here; if it can't be reached, it goes on
     await this.core.signOut().catch(() => undefined)
     await this.core.removeVault()
-    await deleteDeviceKeys()
+    await deleteDatabase(deviceKeysDatabase)
+    // The sealed files of every vault the browser held, not only the one removed above
+    await deleteDatabase(itemFilesDatabase)
+    await this.never.drop()
     await this.autoLock?.locked()
     await this.sync.closed()
     await chrome.alarms.clearAll()

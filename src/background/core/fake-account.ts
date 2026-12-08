@@ -6,11 +6,14 @@ import type {
   AccountRequest,
   AccountResult,
   ApprovalView,
+  BreachView,
   DeviceView,
   EmergencyGrant,
   GrantView,
   KitRecord,
   MoveStatus,
+  PasskeyView,
+  SecurityKeyView,
   TwoStepMethod,
 } from '../../shared/account'
 import type { SignInStep } from '../../shared/api'
@@ -25,6 +28,10 @@ export class FakeAccountError extends Error {
 
 /** The proof the fake accepts for a change that asks for one. */
 export const fakeProof = '123456'
+/** The master password the fake account has. */
+export const fakePassword = 'correct horse battery staple'
+/** The address the fake account signs in with. */
+export const fakeEmail = 'sam@example.com'
 
 const iso = (ms: number): string => new Date(ms).toISOString()
 const normalizePiece = (text: string): string => text.replace(/\s+/g, '').toUpperCase()
@@ -50,6 +57,25 @@ export interface FakeAccountState {
   recoveryCode: string | null
   email: string | null
   move: MoveStatus
+  securityKeys: SecurityKeyView[]
+  passkeys: PasskeyView[]
+  /** The account's sign-in address and its master password. */
+  signInEmail: string
+  password: string
+  pendingEmail: string | null
+  /** The account was erased. */
+  erased: boolean
+  /** Whether the server's connector page can make credentials (the server change this feature needs). */
+  connectorCreates: boolean
+  /** The data breach lookup: what the operator set, what the account proved. */
+  breach: {
+    enabled: boolean
+    vaultEmails: boolean
+    proofRequired: boolean
+    proven: boolean
+    emails: string[]
+    results: Record<string, BreachView[]>
+  }
 }
 
 export class FakeAccount {
@@ -101,6 +127,21 @@ export class FakeAccount {
         total: 0,
         finished: false,
       },
+      securityKeys: [],
+      passkeys: [],
+      signInEmail: fakeEmail,
+      password: fakePassword,
+      pendingEmail: null,
+      erased: false,
+      connectorCreates: true,
+      breach: {
+        enabled: true,
+        vaultEmails: true,
+        proofRequired: false,
+        proven: false,
+        emails: [],
+        results: {},
+      },
     }
   }
 
@@ -149,6 +190,23 @@ export class FakeAccount {
     if (!methodsOn) return
     if (proof === undefined || proof === '') throw new FakeAccountError('proofNeeded')
     if (proof !== fakeProof) throw new FakeAccountError('badRequest')
+  }
+
+  /** A fresh proof as the server takes it: a code, or the master password. Throws what the core would. */
+  private fresh(request: { proof?: string; password?: string }, required = false): void {
+    if (request.password !== undefined && request.password !== '') {
+      if (request.password !== this.state.password) throw new FakeAccountError('wrongPassword')
+      return
+    }
+    if (required || this.state.methods.some((m) => m.enabled)) this.need(true, request.proof)
+  }
+
+  private enableMethod(method: TwoStepMethod): void {
+    this.state.methods = [
+      ...this.state.methods.filter((m) => m.method !== method),
+      { method, enabled: true },
+    ]
+    this.state.recoveryCode ??= 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
   }
 
   async call(request: AccountRequest): Promise<AccountResult> {
@@ -358,6 +416,126 @@ export class FakeAccount {
       case 'recoveryCode':
         this.need(state.recoveryCode !== null, request.proof)
         return { code: state.recoveryCode }
+      case 'totpOff':
+        this.fresh(request, true)
+        state.methods = state.methods.filter((m) => m.method !== 'totp')
+        return {}
+
+      case 'securityKeys':
+        return { keys: state.securityKeys.map((k) => ({ ...k })) }
+      case 'securityKeyAdd': {
+        if (!state.connectorCreates) throw new FakeAccountError('connectorOld')
+        if (state.securityKeys.length >= 5) throw new FakeAccountError('conflict')
+        this.fresh(request)
+        const taken = new Set(state.securityKeys.map((k) => k.id))
+        let id = 1
+        while (taken.has(id)) id += 1
+        state.securityKeys = [...state.securityKeys, { id, name: request.name.trim() }]
+        this.enableMethod('webauthn')
+        return { keys: state.securityKeys.map((k) => ({ ...k })) }
+      }
+      case 'securityKeyRemove': {
+        if (!state.securityKeys.some((k) => k.id === request.slot))
+          throw new FakeAccountError('notFound')
+        this.fresh(request, true)
+        state.securityKeys = state.securityKeys.filter((k) => k.id !== request.slot)
+        if (state.securityKeys.length === 0)
+          state.methods = state.methods.filter((m) => m.method !== 'webauthn')
+        return { keys: state.securityKeys.map((k) => ({ ...k })) }
+      }
+      case 'passkeys':
+        return { passkeys: state.passkeys.map((p) => ({ ...p })) }
+      case 'passkeyAdd': {
+        if (!state.connectorCreates) throw new FakeAccountError('connectorOld')
+        if (state.passkeys.length >= 5) throw new FakeAccountError('conflict')
+        this.fresh(request)
+        const passkey: PasskeyView = {
+          id: `passkey-${this.nextId++}`,
+          name: request.name.trim(),
+          prf: true,
+          createdAt: iso(this.now()),
+          lastUsedAt: null,
+        }
+        state.passkeys = [...state.passkeys, passkey]
+        return { passkey: { ...passkey } }
+      }
+      case 'passkeyRemove': {
+        if (!state.passkeys.some((p) => p.id === request.id)) throw new FakeAccountError('notFound')
+        state.passkeys = state.passkeys.filter((p) => p.id !== request.id)
+        return {}
+      }
+
+      case 'profile':
+        return {
+          email: state.signInEmail,
+          name: 'Sam',
+          sso: false,
+          hasPassword: true,
+          pendingEmail: state.pendingEmail,
+          twoStep: state.methods.some((m) => m.enabled),
+          mail: true,
+        }
+      case 'changePassword': {
+        if (request.current !== state.password) throw new FakeAccountError('wrongPassword')
+        if (request.next === request.current) throw new FakeAccountError('invalid')
+        if (state.methods.some((m) => m.enabled)) this.need(true, request.proof)
+        state.password = request.next
+        const others = request.signOutOthers !== false
+        if (others) state.devices = state.devices.filter((d) => d.current)
+        return { signedOutOthers: others }
+      }
+      case 'emailChange': {
+        if (request.password !== state.password) throw new FakeAccountError('wrongPassword')
+        if (state.methods.some((m) => m.enabled)) this.need(true, request.proof)
+        const wanted = request.newEmail.trim().toLowerCase()
+        if (wanted === state.signInEmail) throw new FakeAccountError('invalid')
+        state.pendingEmail = wanted
+        return { pendingEmail: wanted, expiresAt: iso(this.now() + 24 * 3_600_000) }
+      }
+      case 'emailChangeCancel':
+        state.pendingEmail = null
+        return {}
+      case 'emailChangeConfirm': {
+        if (state.pendingEmail === null || !request.token.includes('good'))
+          throw new FakeAccountError('badRequest')
+        state.signInEmail = state.pendingEmail
+        state.pendingEmail = null
+        return { email: state.signInEmail }
+      }
+      case 'deleteAccount': {
+        if (request.typed.trim().toLowerCase() !== state.signInEmail)
+          throw new FakeAccountError('addressMismatch')
+        if (request.password !== state.password) throw new FakeAccountError('wrongPassword')
+        if (state.methods.some((m) => m.enabled)) this.need(true, request.proof)
+        state.erased = true
+        return {}
+      }
+
+      case 'breachConfig':
+        return {
+          enabled: state.breach.enabled,
+          vaultEmails: state.breach.vaultEmails,
+          proofRequired: state.breach.proofRequired,
+          proven: state.breach.proven,
+          accountEmail: state.signInEmail,
+          emails: state.breach.vaultEmails ? [...state.breach.emails] : [],
+        }
+      case 'breachCheck': {
+        const { breach } = state
+        if (!breach.enabled) throw new FakeAccountError('breachOff')
+        const own = request.email.trim().toLowerCase() === state.signInEmail
+        if (!own && !breach.vaultEmails) throw new FakeAccountError('emailNotAllowed')
+        if (own && breach.proofRequired && !breach.proven)
+          throw new FakeAccountError('emailProofRequired')
+        return { breaches: (breach.results[request.email.trim().toLowerCase()] ?? []).map((b) => ({ ...b })) }
+      }
+      case 'breachProofStart':
+        this.proofs += 1
+        return {}
+      case 'breachProofFinish':
+        if (request.code !== '246810') throw new FakeAccountError('badRequest')
+        state.breach.proven = true
+        return {}
     }
   }
 }

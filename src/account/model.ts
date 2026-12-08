@@ -116,3 +116,63 @@ export function waitingOnMe(grants: { grant: EmergencyGrant }[]): number {
     ({ grant }) => grant.state === 'accepted' || grant.state === 'recovery-initiated',
   ).length
 }
+
+/** The shortest master password the server's own pages take (the web vault's `MASTER_PASSWORD_MIN`). */
+export const masterPasswordMin = 12
+
+/** Why a new master password is refused before anything is sent. */
+export type PasswordProblem = 'short' | 'mismatch' | 'same'
+
+export function passwordProblem(
+  current: string,
+  next: string,
+  again: string,
+): PasswordProblem | undefined {
+  if ([...next].length < masterPasswordMin) return 'short'
+  if (next !== again) return 'mismatch'
+  if (next === current) return 'same'
+  return undefined
+}
+
+const emailShape = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+
+/** An address the server will take: a full one, however it was cased and spaced. */
+export function isEmail(value: string): boolean {
+  return emailShape.test(value.trim())
+}
+
+/** Whether two addresses are one: the server keys accounts on the trimmed, lower-cased address. */
+export function sameEmail(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase()
+}
+
+/** Whether what was typed is the account's address: the check that erasing the account is no slip of a finger. */
+export function confirmsEmail(typed: string, email: string): boolean {
+  return email.trim() !== '' && sameEmail(typed, email)
+}
+
+/** The fresh proof as a page holds it: a code, or the master password. */
+export interface ProofState {
+  mode: 'code' | 'password'
+  code: string
+  password: string
+}
+
+export const emptyProof: ProofState = { mode: 'code', code: '', password: '' }
+
+/** What a request carries for the proof held: the password, or the trimmed code; nothing while it is blank. */
+export function proofArgs(proof: ProofState): { proof?: string; password?: string } {
+  if (proof.mode === 'password') return proof.password === '' ? {} : { password: proof.password }
+  const code = proof.code.trim()
+  return code === '' ? {} : { proof: code }
+}
+
+/** Whether a proof was given. */
+export function proofGiven(proof: ProofState): boolean {
+  return Object.keys(proofArgs(proof)).length > 0
+}
+
+/** Whether a method of the account's second steps has a key or more in it, from the key list. */
+export function keySlotsLeft(keys: readonly unknown[], max = 5): number {
+  return Math.max(0, max - keys.length)
+}

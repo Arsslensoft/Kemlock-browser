@@ -51,18 +51,23 @@ class DuplicateTools {
 
   SiteResolver get _sites => SiteResolver(registrable: vault.matcher.registrable, isShared: isSharedHost);
 
-  List<DedupItem> _items(Lists lists) => dedupItems(
-    accounts: lists.accounts,
-    services: lists.backupServices,
-    notes: lists.notes,
-    passkeys: lists.passkeys,
-    keys: lists.keys,
-    logins: lists.logins,
-    cards: lists.cards,
-    identities: lists.identities,
-    contacts: lists.contacts,
-    files: lists.files,
-  );
+  /// The items of [held], the vault's lists: those outside the Trash only, so that an item in it is never matched, and one trashed
+  /// since a check makes its group stale.
+  List<DedupItem> _items(Lists held) {
+    final lists = liveListsOf(held);
+    return dedupItems(
+      accounts: lists.accounts,
+      services: lists.backupServices,
+      notes: lists.notes,
+      passkeys: lists.passkeys,
+      keys: lists.keys,
+      logins: lists.logins,
+      cards: lists.cards,
+      identities: lists.identities,
+      contacts: lists.contacts,
+      files: lists.files,
+    );
+  }
 
   /// The items the matching works on: the vault's, with every hidden password taken out first (as health does), so that the match, its
   /// tags and its reason never depend on, or tell, a password the person can't read. A login that has one is matched by its site and

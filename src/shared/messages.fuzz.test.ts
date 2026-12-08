@@ -310,7 +310,14 @@ const pageArgs: Record<string, Spec> = {
   recentPasswords: rec({}),
   copy: rec(
     {
-      what: fc.constantFrom('username', 'password', 'code', 'backupCode', 'generated'),
+      what: fc.constantFrom(
+        'username',
+        'password',
+        'code',
+        'backupCode',
+        'generated',
+        'generatedUsername',
+      ),
       id: short(),
     },
     { value: free },
@@ -323,6 +330,7 @@ const pageArgs: Record<string, Spec> = {
       loginId: short(1),
       codeId: short(1),
       newPassword: short(1),
+      newUsername: short(1),
       remember: fc.boolean(),
       picked: fc.boolean(),
     },
@@ -350,6 +358,35 @@ const pageArgs: Record<string, Spec> = {
   saveSettings: rec({ settings: settingsPatch }),
   allSitesGranted: rec({}),
   menu: rec({ tabId: browserId, frameId: browserId, fieldId, token: short(1) }),
+  usernameSettings: rec({}, { token: short(1) }),
+  saveUsernameSettings: rec({
+    patch: rec(
+      {},
+      {
+        type: fc.constantFrom('word', 'plus', 'catchall', 'forwarded'),
+        capitalise: fc.boolean(),
+        includeNumber: fc.boolean(),
+        baseEmail: short(),
+        catchAllDomain: short(),
+        forwarder: fc.option(fc.constantFrom('simplelogin', 'addy', 'relay'), { nil: null }),
+        forwarders: rec(
+          {},
+          {
+            addy: rec({}, { token: short(), baseUrl: short(), domain: short() }),
+            relay: rec({}, { token: short() }),
+          },
+        ),
+      },
+    ),
+  }),
+  generateUsername: rec(
+    {},
+    { website: short(), token: short(1), tabId: browserId, frameId: browserId, fieldId },
+  ),
+  rememberGenerated: rec(
+    { value: short(1), what: fc.constantFrom('password', 'username') },
+    { site: short(1), via: short(1) },
+  ),
   pendingSave: rec({ tabId: browserId }, { token: short(1) }),
   // Added by unlock (begin)
   passkeyUnlockInfo: rec({}),
@@ -413,6 +450,7 @@ const pageArgs: Record<string, Spec> = {
       },
     ),
   }),
+  deleteCode: rec({ id: short(1) }),
   saveBackupCodes: rec({
     serviceId: short(1),
     input: rec(
@@ -444,6 +482,12 @@ const pageArgs: Record<string, Spec> = {
   readOpened: rec({ handle: short(1), index: fc.integer({ min: 0, max: 100 }) }),
   closeOpened: rec({ handle: short(1) }),
   // Added by item format (end)
+  // Added by trash
+  trash: rec({}),
+  restoreFromTrash: rec({ ids }),
+  deleteFromTrash: rec({ ids }),
+  emptyTrash: rec({}),
+  // Added by trash (end)
 }
 
 const contextTarget = fc.oneof(

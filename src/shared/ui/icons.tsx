@@ -189,6 +189,20 @@ const shapes: Record<string, () => JSX.Element> = {
     </>
   ),
   star: () => <path d={star} />,
+  // Lucide's external-link and panel-right: the vault in a tab of its own, and in the side panel
+  expand: () => (
+    <>
+      <path d="M15 3h6v6" />
+      <path d="M10 14 21 3" />
+      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+    </>
+  ),
+  panel: () => (
+    <>
+      <rect width="18" height="18" x="3" y="3" rx="2" />
+      <path d="M15 3v18" />
+    </>
+  ),
 }
 
 export type IconName =
@@ -222,6 +236,8 @@ export type IconName =
   | 'card'
   | 'user'
   | 'star'
+  | 'expand'
+  | 'panel'
 
 /** An icon at `size` px; `weight` is the stroke width (the mockups use 1.8, and 2 or more for small marks). */
 export function Icon({
