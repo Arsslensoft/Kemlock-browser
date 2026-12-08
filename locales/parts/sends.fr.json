@@ -140,5 +140,6 @@
   "sends_accessRefused": "Kemlock a besoin de votre autorisation pour demander cet envoi à {host}. Rien n’a été demandé.",
   "sends_lostReceived": "Kemlock ne conserve plus cet envoi, car son arrière-plan s’est arrêté pendant que la page était inactive. Ouvrez de nouveau le lien.",
   "sends_lostFile": "Kemlock ne conserve plus le fichier, car son arrière-plan s’est arrêté. Choisissez de nouveau le fichier et recréez l’envoi.",
-  "sends_inputTooLong": "C’est trop long pour un lien d’envoi. Collez uniquement le lien."
+  "sends_inputTooLong": "C’est trop long pour un lien d’envoi. Collez uniquement le lien.",
+  "sends_sendPassword": "Envoyer le mot de passe"
 }

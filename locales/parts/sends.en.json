@@ -140,5 +140,6 @@
   "sends_accessRefused": "Kemlock needs your permission to ask {host} for this Send. Nothing was requested.",
   "sends_lostReceived": "Kemlock no longer holds this Send, because its background stopped while the page was idle. Open the link again.",
   "sends_lostFile": "Kemlock no longer holds the file, because its background stopped. Choose the file again and make the Send again.",
-  "sends_inputTooLong": "That is too long for a Send link. Paste only the link."
+  "sends_inputTooLong": "That is too long for a Send link. Paste only the link.",
+  "sends_sendPassword": "Send the password"
 }
