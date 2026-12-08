@@ -2,17 +2,19 @@
 
 The same zip as Chrome's (`kemlock-<version>-chrome.zip`), the same texts and screenshots. Only what
 differs is here; the rest is [chrome.md](chrome.md): the name, the summary, both descriptions, the
-privacy answers and the permission justifications. Opera Add-ons has no publishing API, so the release
-workflow does nothing for it: the owner uploads the zip by hand at <https://addons.opera.com/developer/>.
+privacy answers and the permission justifications. At the time of writing Opera Add-ons has no publishing
+API (check the developer's page), so the release workflow does nothing for it: the owner uploads the zip by
+hand at <https://addons.opera.com/developer/>.
 
-Opera also installs extensions from the Chrome Web Store (with Opera's "Install Chrome Extensions"
-add-on), so its users can take Chrome's listing and need nothing from here. This listing is for the
-people who look in Opera Add-ons. Opera Add-ons is not on the release's path: nothing here blocks a
-release.
+Opera can also install extensions from the Chrome Web Store: it has done so with its "Install Chrome
+Extensions" add-on, which a recent Opera may not need, so its users can take Chrome's listing and need
+nothing from here. This listing is for the people who look in Opera Add-ons. Opera Add-ons is not on the
+release's path: nothing here blocks a release.
 
 ## Opera Add-ons, the developer's page
 
-- **Category**: Productivity, or the closest one the form offers if its list has changed (Privacy & Security).
+- **Category**: Productivity, or the closest one the form offers (Privacy & Security): check the form, its list
+  changes.
 - **Support / homepage URL**: https://github.com/Arsslensoft/Kemlock-browser
 - **Issues**: https://github.com/Arsslensoft/Kemlock-browser/issues
 - **Privacy policy URL**: https://github.com/Arsslensoft/Kemlock-browser#what-the-extension-keeps-and-where-it-goes
@@ -22,9 +24,9 @@ release.
 
 - **Name, summary**: chrome.md's.
 - **Description**: chrome.md's, English, then French (the form takes one text per language), with "Chrome and
-  Edge" read as "Opera".
-- **Screenshots**: chrome.md's five, 1280×800.
-- **Icon** (128×128, `icons/kemlock-128.png`): the extension's own icon.
+  Edge" (in French, "Chrome et Edge") read as "Opera".
+- **Screenshots**: chrome.md's five, 1280×800. Check the sizes the form accepts.
+- **Icon** (`icons/kemlock-128.png`, 128×128): the extension's own icon. Check the size the form asks for.
 
 ## Notes for the moderators
 
@@ -35,9 +37,9 @@ It needs a sync place to be useful: a WebDAV folder or a Kemlock Server. For thi
 review use the WebDAV folder below: <address, username, password, passphrase>.
 No account with us is needed. The menu in pages is an extension page in a frame (web_accessible_resources),
 at an address that changes each browser session.
-Some APIs are used only where Opera has them: the side panel, the offscreen page that writes the
-clipboard, and the sign-in window for single sign-on. Without one, the extension falls back or
-leaves that feature out.
+Some APIs are used only where Opera has them: the side panel and the sign-in window for single
+sign-on and passkey sign-in to Kemlock Server (without one, that feature is left out). Copying to
+the clipboard uses the offscreen page.
 Source and build: https://github.com/Arsslensoft/Kemlock-browser, tag v<version>, docs/reproducible-builds.md.
 ```
 
@@ -45,7 +47,7 @@ Source and build: https://github.com/Arsslensoft/Kemlock-browser, tag v<version>
 
 Kemlock Server allows SSO from the extension ids in its `KEMLOCK_BROWSER_EXTENSION_IDS` setting.
 The id Opera Add-ons gives the extension is not the Chrome Web Store's (nor Edge's): `opera://extensions`
-shows it under Developer mode, and it is the last part of the add-on's page address. A self-hoster whose
+shows it under Developer mode (an Opera Add-ons page address ends in a name, not in the id). A self-hoster whose
 users install from Opera Add-ons adds it to the setting, beside the others. Opera users who install the
 Chrome Web Store listing have Chrome's id, which the setting already holds.
 

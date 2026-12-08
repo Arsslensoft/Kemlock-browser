@@ -3,9 +3,10 @@
 Opera runs the Chrome build (`dist/chrome`, or the release's `kemlock-<version>-chrome.zip`), and the
 end-to-end tests (`npm run test:e2e`) run it in Chromium, not in Opera. What differs in Opera is not
 confirmed: it may lack `chrome.sidePanel`, `chrome.offscreen` or `chrome.identity`, which the code
-feature-detects (`src/shared/capabilities.ts`, the clipboard fallback in `src/background/index.ts`,
-`useSidePanel` in `src/popup/surface.ts`). So this is checked by hand, in the way of
-[firefox-checklist.md](firefox-checklist.md) and [safari-checklist.md](safari-checklist.md), and each
+detects (`src/shared/capabilities.ts`, `useSidePanel` in `src/popup/surface.ts`). Without the side panel or
+`identity` the extension goes without them. Without `chrome.offscreen` it can't copy at all: the service
+worker has no clipboard of its own, so that is a blocker, not a fallback. So this is checked by hand, in the way
+of [firefox-checklist.md](firefox-checklist.md) and [safari-checklist.md](safari-checklist.md), and each
 step that depends on one of the three says what to expect with it and without it. Write down which
 the Opera you tried has.
 
@@ -16,14 +17,14 @@ Run it on a current Opera, in a new profile, and record the run at the end.
 - A build (`npm ci`, `cd core && dart pub get --enforce-lockfile`, `npm run build`, then `dist/chrome`), or
   the release's `kemlock-<version>-chrome.zip` unzipped.
 - A Kemlock Server account, its master password, and a site with a sign-in form and one that asks for
-  a one-time code. A second tab to paste into. A passkey site (webauthn.io) and, for step 8, a device
+  a one-time code. A second tab to paste into. A passkey site (webauthn.io) and, for step 7, a device
   with a platform authenticator.
 
 ## 1. Load unpacked
 
 1. Open `opera://extensions`, turn on Developer mode, Load unpacked, pick `dist/chrome`.
 2. Expect: Kemlock listed with no error, the icon in the toolbar (pin it if it isn't) and the setup tab.
-   Note its id (for step 10). Opera shows "Errors" on the card when the manifest has a key it doesn't know:
+   Note its id (for step 9). Opera shows "Errors" on the card when the manifest has a key it doesn't know:
    copy any such message into the record.
 
 ## 2. The toolbar popup
@@ -34,15 +35,15 @@ Run it on a current Opera, in a new profile, and record the run at the end.
 ## 3. The device
 
 1. In Kemlock Server's account (or the extension's Account and devices), open the device list.
-2. Expect: one device named "Kemlock · Opera", not "Kemlock · Chrome".
+2. Expect: one device named "Kemlock · Opera", not "Kemlock · Chrome", on any version of Kemlock Server.
 
 ## 4. Copy a code
 
 1. Copy a code from the popup, paste in the second tab. Expect: the code.
 2. Wait the clipboard time (30 seconds) and paste again. Expect: nothing.
-3. Note whether the copy went through the offscreen page or the fallback: the service worker's
-   inspector (the card's "service worker" link) shows `offscreen` in the extension's pages when it is
-   used. Either way the copy and the clear must work.
+3. The copy goes through the offscreen document, which shows under "Inspect views" on Kemlock's card in
+   `opera://extensions` while it is open. If Opera has no `chrome.offscreen`, the copy fails: record that
+   as a blocker, since Opera can't then be listed until the copy has another path.
 
 ## 5. Autofill and the in-page menu
 
@@ -72,9 +73,10 @@ Run it on a current Opera, in a new profile, and record the run at the end.
 ## 9. Single sign-on
 
 1. Add the id from step 1 to the server's `KEMLOCK_BROWSER_EXTENSION_IDS`, restart it.
-2. Sign in with SSO from setup. Expect: with `chrome.identity` a sign-in window opens and the account
-   is signed in; without it, the SSO option is hidden or says it isn't available here, and the
-   password sign-in still works.
+2. Sign in with SSO from setup, and with a passkey on the Kemlock Server. Expect: with `chrome.identity` a
+   sign-in window opens and the account is signed in; without it, both single sign-on and passkey sign-in
+   to Kemlock Server are unavailable (hidden, or said not to be available here), and the master-password
+   sign-in still works.
 
 ## 10. The context menu
 
@@ -111,7 +113,7 @@ chrome.sidePanel / chrome.offscreen / chrome.identity present:  yes/no, yes/no, 
 1 Load unpacked:
 2 The toolbar popup:
 3 The device:
-4 Copy a code:
+4 Copy a code:    (a missing chrome.offscreen is a blocker)
 5 Autofill and the in-page menu:
 6 Passkeys:
 7 Passkey and biometric unlock:

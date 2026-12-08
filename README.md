@@ -69,8 +69,8 @@ one (below). To load a build unzipped:
 - Opera: `opera://extensions`, turn on Developer mode, Load unpacked, pick `dist/chrome`: the same build as
   Chrome's. Opera can also install the Chrome Web Store listing, and Kemlock from Opera Add-ons once it is
   listed there ([docs/store/opera.md](docs/store/opera.md)). Opera's own APIs differ a little from Chrome's
-  (the side panel, the offscreen clipboard page and `identity` may be missing), and the extension falls back
-  when one is: what works is checked by hand, in [docs/opera-checklist.md](docs/opera-checklist.md).
+  (the side panel and `identity` may be missing, and the extension goes without them; copying needs the
+  offscreen page): what works is checked by hand, in [docs/opera-checklist.md](docs/opera-checklist.md).
 - Firefox: `about:debugging#/runtime/this-firefox`, Load Temporary Add-on, pick
   `dist/firefox/manifest.json`. Firefox keeps a temporary add-on until it restarts.
 - Safari: it runs an extension only from a Mac app. On a Mac with Xcode, `npm run build:safari`, then
@@ -149,9 +149,10 @@ SSO from the extension adds the extension's id to it, then restarts the server: 
 builds, or the id of their own build.
 
 - Chrome, Edge and Opera: open `chrome://extensions` (`edge://extensions` in Edge, `opera://extensions` in
-  Opera), turn on Developer mode, and the id, 32 letters, is under the extension's name. For the store build it
-  is also the last part of the store page's address. Opera Add-ons gives the extension an id of its own, not
-  the Chrome Web Store's: a self-hoster whose users install from there adds both.
+  Opera), turn on Developer mode, and the id, 32 letters, is under the extension's name. For the Chrome Web Store
+  and Edge Add-ons builds it is also the last part of the store page's address. Opera Add-ons gives the
+  extension an id of its own, not the Chrome Web Store's, which `opera://extensions` shows with Developer mode on
+  (an Opera Add-ons page ends in a name, not in the id): a self-hoster whose users install from there adds both.
 - Firefox: the id is the one in the manifest, `kemlock@arsslensoft.com`; `about:support`, under
   Extensions, lists it as the add-on's ID.
 - An unpacked build has an id of its own, from the folder it was loaded from: add that one to test
@@ -241,15 +242,15 @@ Premium check.
 | `activeTab`                               | Fill, and read a setup QR code, in the tab in front when you ask from the popup or the right-click menu, with no standing access to it.                                                                               |
 | `scripting`                               | Put the content script in that tab for that use, and register it for all sites when you grant them.                                                                                                                   |
 | `clipboardWrite`, `clipboardRead`         | Copy a code or a password, and clear the clipboard later only if it still holds that value, which means reading it.                                                                                                   |
-| `offscreen` (Chrome, Edge and Opera)      | The clipboard from the background, which has no page of its own there. Firefox's background page does it directly.                                                                                                    |
-| `sidePanel` (Chrome, Edge and Opera)      | The vault in the browser's side panel, beside the page. Firefox's `sidebar_action` needs no permission.                                                                                                               |
+| `offscreen` (Chromium)                    | The clipboard from the background, which has no page of its own there. Firefox's background page does it directly.                                                                                                    |
+| `sidePanel` (Chromium)                    | The vault in the browser's side panel, beside the page. Firefox's `sidebar_action` needs no permission.                                                                                                               |
 | Optional: all websites (`<all_urls>`)     | Kemlock's button in fields on every site, asked for at setup and in Settings › Site access. Without it nothing here changes but the button.                                                                           |
 | (none: `commands`)                        | The keyboard shortcuts of the manifest need no permission, and nothing is asked for them.                                                                                                                             |
 | Optional: `webNavigation`                 | Passkeys: to tell whether a frame that asks for one is of another site than the page, asked for together with all websites when you turn the passkey switch on. Without it only the page's own top frame is answered. |
 | Optional: the sync server's address       | Asked for as soon as you type the address, before anything is sent to it: browsers send an extension no CORS headers, so it can't be reached without it.                                                              |
 | `identity` (SSO and passkey sign-in)      | The browser's own sign-in window for single sign-on and for a passkey on the Kemlock Server (`identity.launchWebAuthFlow`).                                                                                           |
 | `notifications`                           | Tell you that another device is waiting to sign in to your Kemlock account, so you can approve or deny it. Nothing else raises one.                                                                                   |
-| `web_accessible_resources`: the menu page | The in-page menu is an extension page in a frame, at an address that changes each browser session (Chrome, Edge and Opera), so a page can't find it.                                                                  |
+| `web_accessible_resources`: the menu page | The in-page menu is an extension page in a frame, at an address that changes each browser session (the Chrome build), so a page can't find it.                                                                        |
 
 The extension installs with no access to websites. Firefox's manifest declares that it collects no data
 (`data_collection_permissions`: `none`).
@@ -262,9 +263,10 @@ the open vault across the background unloading (the vault locks then, until Safa
 closed to content scripts). [docs/plans/add-safari.md](docs/plans/add-safari.md) says why.
 
 **Opera.** It runs the Chrome build. Which of `offscreen`, `sidePanel` and `identity` current Opera versions have has
-not been confirmed, so each has a fallback that looks for the API rather than for the browser (the clipboard
-without the offscreen page, no side panel button, no single sign-in window), and
-[docs/opera-checklist.md](docs/opera-checklist.md) checks them by hand.
+not been confirmed. The side panel and `identity` are looked for, not assumed: without them there is no side
+panel button, and no single sign-on or passkey sign-in to Kemlock Server. Copying a code or a password needs the
+offscreen page, since the service worker has no clipboard of its own, so Opera without it can't copy.
+[docs/opera-checklist.md](docs/opera-checklist.md) checks all three by hand.
 
 **Minimum browsers.** Chrome and Edge 119, Opera 105 (Chromium 119), Firefox 140, Safari 18.4 (a first value, from what the core needs:
 [docs/safari-checklist.md](docs/safari-checklist.md) step 1 finds the real one). The Dart core is compiled to
@@ -300,7 +302,8 @@ KEMLOCK_SERVER_PASSWORD='master password' npm run test:e2e -- kemlock-server
 
 Firefox can't run them: [docs/firefox-checklist.md](docs/firefox-checklist.md) lists what is checked by
 hand there, and [docs/safari-checklist.md](docs/safari-checklist.md) what is checked by hand on a Mac for
-Safari. The store listings are drafted in [docs/store/](docs/store/).
+Safari. [docs/opera-checklist.md](docs/opera-checklist.md) is the hand check for Opera, which runs the Chrome
+build, but which Playwright can't drive. The store listings are drafted in [docs/store/](docs/store/).
 
 ## Building
 
