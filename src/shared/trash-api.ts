@@ -31,6 +31,8 @@ export interface TrashEntry {
   daysLeft: number
   /** False for an item of a shared space this account may not change: it can neither be restored nor deleted here. */
   canChange: boolean
+  /** True when the item's history holds a version a sync kept aside: it can be read once the item is restored. */
+  conflict?: boolean
   /** The shared space the item is in, when it is in one. */
   space?: { id: string; name?: string; canEdit?: boolean }
 }

@@ -110,6 +110,8 @@ extension VaultTrashing on VaultService {
       'purgeAt': entry.purgeAt,
       'daysLeft': entry.daysLeft(now),
       'canChange': canChange,
+      // A version a sync kept aside is in its history: it is read once the item is restored (TH-M2)
+      if (versionsOf(entry.entry).any((version) => version.conflict)) 'conflict': true,
       'space': ?spaceNote?.call(entry.spaceId, entry.id, login: entry.kind == TrashKind.login),
     };
   }

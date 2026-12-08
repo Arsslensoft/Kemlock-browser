@@ -1,6 +1,7 @@
 // The Trash (docs/trash.md in Kemlock-core): Delete moves an item there, kept 30 days and put back by Restore; deleting it for good,
 // emptying the Trash and the purge of what is 30 days old; and that no list, match, passkey answer or export sees what is in it.
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
+import 'package:kemlock_core/models/item_history.dart';
 import 'package:kemlock_core/models/login.dart';
 import 'package:kemlock_core/models/otp_account.dart';
 import 'package:kemlock_core/models/passkey.dart';
@@ -336,6 +337,19 @@ void main() {
       expect(ids(core.vault.lists.logins), [b]);
       expect(core.vault.lists.notes, isEmpty);
       expect(await object(core, 'emptyTrash'), {'count': 0});
+    });
+  });
+
+  group('the page', () {
+    test('flags an item that holds a version a sync kept aside, and no other (TH-M2)', () async {
+      final kept = withVersions(login('kept', trashedAt: _time - day), [
+        ItemVersion(at: _time - 3 * day, data: const {'name': 'Other copy'}, conflict: true),
+      ]);
+      await seed(core, logins: [kept, login('plain', trashedAt: _time - day)]);
+
+      final view = {for (final item in await list(core, 'trash')) item['id']: item['conflict']};
+
+      expect(view, {'kept': true, 'plain': null});
     });
   });
 

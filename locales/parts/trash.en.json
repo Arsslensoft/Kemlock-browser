@@ -1,4 +1,5 @@
 {
+  "trash_conflict": "A sync kept an older copy of this item aside. Restore it to see that copy in its history.",
   "trash_daysLeft_one": "{count} day left",
   "trash_daysLeft_other": "{count} days left",
   "trash_deleteConfirm": "Delete for good",

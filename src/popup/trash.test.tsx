@@ -123,6 +123,12 @@ describe('the Trash page', () => {
     expect(content).toContain(t('trash_today'))
   })
 
+  it('says so on an item that holds a version a sync kept aside, and on no other', async () => {
+    held = [entry({ conflict: true }), entry({ id: 'l2', name: 'Harbor Notes' })]
+    const root = await open()
+    expect(text(root).split(t('trash_conflict')).length - 1).toBe(1)
+  })
+
   it('restores an item at once and shows the Trash without it', async () => {
     held = [entry(), entry({ id: 'l2', name: 'Harbor Notes' })]
     const root = await open()

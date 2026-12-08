@@ -1,4 +1,5 @@
 {
+  "trash_conflict": "Une synchronisation a mis de côté une ancienne copie de cet élément. Restaurez-le pour voir cette copie dans son historique.",
   "trash_daysLeft_one": "{count} jour restant",
   "trash_daysLeft_other": "{count} jours restants",
   "trash_deleteConfirm": "Supprimer définitivement",
