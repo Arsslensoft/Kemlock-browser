@@ -63,5 +63,10 @@ export function spacePageSpecs(b: Builders): Record<SpacePageKind, Record<string
       password: req(text(4096)),
     },
     leaveDavSpace: { id: req(id) },
+    spaceReplaceKeys: { id: req(id) },
+    moveDavSpace: { id: req(id) },
+    closeDavCopy: { id: req(id) },
+    mergeDavSpace: { id: req(id) },
+    deleteDavFile: { id: req(id) },
   }
 }

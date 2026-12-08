@@ -140,5 +140,25 @@ export function spacePageHandlers(d: Pick<Deps, 'core'>, steps: SpaceSteps): Imp
       await write(sender)
       await done(core.leaveDavSpace?.(id))
     },
+    spaceReplaceKeys: async ({ id }, sender) => {
+      await write(sender)
+      return done(core.spaceReplaceKeys?.(id))
+    },
+    moveDavSpace: async ({ id }, sender) => {
+      await write(sender)
+      await done(core.moveDavSpace?.(id))
+    },
+    closeDavCopy: async ({ id }, sender) => {
+      await write(sender)
+      await done(core.closeDavCopy?.(id))
+    },
+    mergeDavSpace: async ({ id }, sender) => {
+      await write(sender)
+      await done(core.mergeDavSpace?.(id))
+    },
+    deleteDavFile: async ({ id }, sender) => {
+      await write(sender)
+      await done(core.deleteDavFile?.(id))
+    },
   }
 }
