@@ -4,8 +4,8 @@
 //
 // Listing and removing are plain calls. Making one needs `navigator.credentials.create`, and WebAuthn binds an answer to the origin of
 // the page that asks (design 13 of add-browser-extension), so the credential is made by the server's own connector page, as the
-// passkey sign-in asks it (`PasskeyCreator`, src/background/passkey.ts). The PRF output stays in the core: it wraps the root key and
-// is wiped; the page and the background see only the credential.
+// passkey sign-in asks it (`PasskeyCreator`, src/background/passkey.ts). The PRF output passes through the background, which hands it
+// from the connector page to the core (never to another page or storage); the core wraps the root key with it and wipes it.
 import 'dart:typed_data';
 
 import 'package:kemlock_core/crypto/account/encoding.dart';
@@ -59,13 +59,14 @@ Future<Object?> securityKeyAdd(
   String? password,
 }) async {
   final asker = _creator(creator);
+  // The proof first: a wrong password fails before the person is asked to touch a key
+  final proof = await freshProof(c, code: code, password: password);
   final options = _optionsOf(objectOf(await c.call('POST', _factor), 'options'));
   final made = await asker.create(options, c.server, prf: false);
   if (made == null) throw const CoreFailure('cancelled');
   final prf = made.prfOutput;
   if (prf != null) wipe(prf);
   final credential = _attestation(made.credential);
-  final proof = await freshProof(c, code: code, password: password);
   final answer = await c.call('POST', '$_factor/confirm', body: {'name': name.trim(), 'credential': credential, 'proof': ?proof});
   return {'keys': _keys(objectOf(answer, 'a list'))};
 }
@@ -109,6 +110,8 @@ Future<Object?> passkeyAdd(
   String? password,
 }) async {
   final asker = _creator(creator);
+  // The proof first: a wrong password fails before the person is asked to make a credential
+  final proof = await freshProof(c, code: code, password: password);
   final options = _optionsOf(objectOf(await c.call('POST', '$_passkeys/options'), 'options'));
   final made = await asker.create(options, c.server, prf: true);
   if (made == null) throw const CoreFailure('cancelled');
@@ -127,7 +130,6 @@ Future<Object?> passkeyAdd(
       );
       prf = {'wrappedKey': b64urlEncode(wrapped), 'keyVersion': c.account.keyVersion};
     }
-    final proof = await freshProof(c, code: code, password: password);
     final answer = await c.call('POST', _passkeys, body: {'name': name.trim(), 'credential': credential, 'prf': ?prf, 'proof': ?proof});
     return {'passkey': _passkeyView(objectOf(answer, 'a passkey'))};
   } finally {

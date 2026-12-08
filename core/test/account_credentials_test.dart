@@ -16,6 +16,7 @@ import 'package:kemlock_extension_core/src/account/breach.dart';
 import 'package:kemlock_extension_core/src/account/credentials.dart';
 import 'package:kemlock_extension_core/src/account/webauthn.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
+import 'package:kemlock_extension_core/src/platform.dart' show NewCredential, PasskeyCreator;
 import 'package:test/test.dart';
 
 final _server = Uri.parse('https://km.example');
@@ -58,6 +59,17 @@ class _Routes {
     final route = routes[key];
     return route == null ? http.Response('{"title":"not found"}', 404, headers: {'content-type': 'application/json'}) : route(request);
   });
+}
+
+/// A creator that only counts the times it is asked, and says the person dismissed the prompt.
+class _CountingCreator implements PasskeyCreator {
+  int asked = 0;
+
+  @override
+  Future<NewCredential?> create(Map<String, Object?> options, Uri server, {required bool prf}) async {
+    asked += 1;
+    return null;
+  }
 }
 
 void main() {
@@ -222,6 +234,26 @@ void main() {
       await expectLater(totpOff(c), _failure('proofNeeded'));
       await totpOff(c, code: '222222');
       expect(server.bodies['DELETE /kem/v1/account/two-factor/totp'], {'proof': '222222'});
+    });
+
+    test('take their fresh proof before the person is asked to make a credential', () async {
+      final server = _Routes();
+      var options = 0;
+      server.routes['POST /kem/v1/account/two-factor/webauthn'] = (_) {
+        options += 1;
+        return _json({'options': <String, Object?>{}});
+      };
+      server.routes['POST /kem/v1/account/passkeys/options'] = (_) {
+        options += 1;
+        return _json({'options': <String, Object?>{}});
+      };
+      final creator = _CountingCreator();
+      final c = await _context(server.client);
+      // The profile the password proof starts from is not there, so the proof fails
+      await expectLater(securityKeyAdd(c, creator, 'Key', password: 'a password'), throwsA(anything));
+      await expectLater(passkeyAdd(c, creator, 'Key', password: 'a password'), throwsA(anything));
+      expect(creator.asked, 0);
+      expect(options, 0);
     });
 
     test('are not made when the browser gives no page that makes them', () async {
