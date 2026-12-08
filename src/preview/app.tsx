@@ -120,7 +120,12 @@ export function PreviewTab() {
   )
 
   useEffect(() => {
-    const onHash = () => setTarget(targetFromHash(location.hash))
+    // A hashchange that names the file already shown (one the browser repeats) leaves it as it is, rather than reading it again
+    const onHash = () =>
+      setTarget((now) => {
+        const next = targetFromHash(location.hash)
+        return JSON.stringify(next) === JSON.stringify(now) ? now : next
+      })
     window.addEventListener('hashchange', onHash)
     // A call the background refused because the vault locked meanwhile (auto-lock, sleep)
     const onLocked = () => setShown({ phase: 'locked' })

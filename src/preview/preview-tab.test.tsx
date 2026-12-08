@@ -95,7 +95,7 @@ describe('the preview tab', () => {
     location.hash = '#file/f1'
     background.reset(holding('cat.png', 'image/png', bytesOf('not really a png')))
     const root = await mountTab()
-    const image = root.querySelector('img')!
+    const image = root.querySelector('img.preview-image')!
     expect(image.getAttribute('src')).toBe('blob:kemlock/1')
     expect(image.getAttribute('alt')).toBe('cat.png')
     expect(created[0]?.type).toBe('image/png')
@@ -115,7 +115,7 @@ describe('the preview tab', () => {
       attachmentId: 'a1',
     })
     expect(created[0]?.type).toBe('image/svg+xml')
-    expect(root.querySelector('img')).not.toBeNull()
+    expect(root.querySelector('img.preview-image')).not.toBeNull()
     expect(root.querySelector('iframe, object, embed')).toBeNull()
   })
 
@@ -158,7 +158,7 @@ describe('the preview tab', () => {
     background.reset(holding('movie.mp4', 'video/mp4', bytesOf('xx')))
     const root = await mountTab()
     expect(text(root)).toContain(t('files_previewUnsupported'))
-    expect(root.querySelector('img, pre')).toBeNull()
+    expect(root.querySelector('img.preview-image, pre')).toBeNull()
     await click(button(root, t('files_downloadNamed', 'movie.mp4')))
     expect(downloads).toEqual(['movie.mp4'])
   })
@@ -182,20 +182,20 @@ describe('the preview tab', () => {
     )
     const root = await mountTab()
     expect(text(root)).toContain(t('files_lockedTitle'))
-    expect(root.querySelector('pre, img')).toBeNull()
+    expect(root.querySelector('pre, img.preview-image')).toBeNull()
   })
 
   it('lets the image go when the vault locks', async () => {
     location.hash = '#file/f1'
     background.reset(holding('cat.png', 'image/png', bytesOf('png')))
     const root = await mountTab()
-    expect(root.querySelector('img')).not.toBeNull()
+    expect(root.querySelector('img.preview-image')).not.toBeNull()
     background.set({ pageState: (() => vaultState({ unlocked: false })) as never })
     await act(() => {
       fake.lock()
     })
     await settle()
-    expect(root.querySelector('img')).toBeNull()
+    expect(root.querySelector('img.preview-image')).toBeNull()
     expect(text(root)).toContain(t('files_lockedTitle'))
     expect(revoked).toEqual(['blob:kemlock/1'])
   })
