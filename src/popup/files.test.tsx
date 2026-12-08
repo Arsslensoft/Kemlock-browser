@@ -94,7 +94,11 @@ const withServer = syncStatus({
 })
 const withoutServer = syncStatus({ fileSync: 'readOnly' })
 // A vault that keeps its files in the WebDAV folder, and one that keeps them in this browser alone (no sync at all)
-const withFolder = syncStatus({ place: 'webdav', server: 'https://dav.example.com/Kemlock/', fileSync: 'webdav' })
+const withFolder = syncStatus({
+  place: 'webdav',
+  server: 'https://dav.example.com/Kemlock/',
+  fileSync: 'webdav',
+})
 const keptHere = syncStatus({ fileSync: 'local' })
 
 let fake: ReturnType<typeof installFilesChrome>

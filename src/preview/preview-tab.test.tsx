@@ -4,7 +4,16 @@ import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Send from '../popup/send'
 import { filesMessage, installFilesChrome } from '../popup/files-testing'
-import { background, button, click, mount, settle, text, unmountAll, vaultState } from '../popup/testing'
+import {
+  background,
+  button,
+  click,
+  mount,
+  settle,
+  text,
+  unmountAll,
+  vaultState,
+} from '../popup/testing'
 import { ToastProvider } from '../shared/ui/components'
 import { toBase64 } from '../sends/files'
 import { PreviewTab } from './app'
@@ -61,9 +70,16 @@ afterEach(() => {
 const bytesOf = (value: string) => new TextEncoder().encode(value)
 
 /** The handlers of a vault that holds a file of [name] and [type] with [content], read in two pieces. */
-function holding(name: string, type: string, content: Uint8Array, over: Record<string, unknown> = {}) {
+function holding(
+  name: string,
+  type: string,
+  content: Uint8Array,
+  over: Record<string, unknown> = {},
+) {
   const half = Math.ceil(content.length / 2)
-  const pieces = [content.subarray(0, half), content.subarray(half)].filter((piece) => piece.length > 0)
+  const pieces = [content.subarray(0, half), content.subarray(half)].filter(
+    (piece) => piece.length > 0,
+  )
   return {
     pageState: () => vaultState({ fileSync: 'kemlock' }),
     openItemFile: () => ({ handle: 'o1', size: content.length, name, type }),

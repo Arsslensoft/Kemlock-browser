@@ -107,7 +107,9 @@ export function PreviewTab() {
       }
     } catch (failure) {
       const code = failure instanceof Error ? failure.message : ''
-      setShown(code === 'locked' ? { phase: 'locked' } : { phase: 'failed', message: fileError(failure) })
+      setShown(
+        code === 'locked' ? { phase: 'locked' } : { phase: 'failed', message: fileError(failure) },
+      )
     }
   }, [])
 

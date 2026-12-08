@@ -506,7 +506,11 @@ export class Controller {
         const ratio = this.doc.defaultView?.devicePixelRatio ?? 1
         return box.width < 1 || box.height < 1
           ? { ok: false }
-          : { ok: true, rect: { x: box.left, y: box.top, width: box.width, height: box.height }, ratio }
+          : {
+              ok: true,
+              rect: { x: box.left, y: box.top, width: box.width, height: box.height },
+              ratio,
+            }
       }
       case 'fillCustom': {
         const { fields, origin } = message as Incoming & { kind: 'fillCustom' }
@@ -622,7 +626,8 @@ export class Controller {
   private fillCustomFields(entries: CustomEntry[]): number {
     if (entries.length === 0) return 0
     const taken = new Set<Element>()
-    for (const entry of this.registry.values()) for (const element of entry.elements) taken.add(element)
+    for (const entry of this.registry.values())
+      for (const element of entry.elements) taken.add(element)
     if (this.manual !== null) for (const element of this.manual.elements) taken.add(element)
     return fillCustom(this.doc, entries, taken, this.geometry, this.reachBox())
   }

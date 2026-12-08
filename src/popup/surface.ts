@@ -121,7 +121,10 @@ export function useFrontTabChanges(refresh: () => void): void {
       clearTimeout(timer)
       timer = setTimeout(refresh, 150)
     }
-    const listen = (event: Hook | undefined, relevant: (args: unknown[]) => boolean = () => true) => {
+    const listen = (
+      event: Hook | undefined,
+      relevant: (args: unknown[]) => boolean = () => true,
+    ) => {
       if (event === undefined) return
       const listener = (...args: unknown[]) => {
         if (relevant(args)) soon()

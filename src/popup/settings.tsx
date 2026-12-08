@@ -23,7 +23,12 @@ import { ask } from './send'
 import { ShortcutsSection } from './shortcuts-settings'
 import { SyncCard } from './sync-card'
 import { PinSection } from './pin'
-import { AppearanceSection, AutoLockChoice, PasswordSection, passwordErrorText } from './shell-settings'
+import {
+  AppearanceSection,
+  AutoLockChoice,
+  PasswordSection,
+  passwordErrorText,
+} from './shell-settings'
 import { WindowSection } from './shell-buttons'
 import { PasskeyUnlockCard } from './unlock-card'
 import { TransferCard } from './transfer-card'

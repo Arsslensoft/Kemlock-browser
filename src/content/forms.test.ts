@@ -283,10 +283,7 @@ describe('a card’s PIN', () => {
   it('is no card form on its own, and is not taken for a longer field', () => {
     expect(parts([field({ words: ['PIN'] })])).toEqual([])
     expect(
-      parts([
-        field({ autocomplete: ['cc-number'] }),
-        field({ words: ['PIN'], maxLength: 64 }),
-      ]),
+      parts([field({ autocomplete: ['cc-number'] }), field({ words: ['PIN'], maxLength: 64 })]),
     ).toEqual(['card:cardNumber'])
   })
 

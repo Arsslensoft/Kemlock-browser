@@ -30,9 +30,12 @@ describe('the host an address names', () => {
     expect(normalizeHost(typed)).toBe(host)
   })
 
-  it.each(['', '   ', 'two words', 'https://', 'a/b c', 'exa mple.com'])('is none for %j', (typed) => {
-    expect(normalizeHost(typed)).toBeNull()
-  })
+  it.each(['', '   ', 'two words', 'https://', 'a/b c', 'exa mple.com'])(
+    'is none for %j',
+    (typed) => {
+      expect(normalizeHost(typed)).toBeNull()
+    },
+  )
 })
 
 describe('the prompt’s Never', () => {

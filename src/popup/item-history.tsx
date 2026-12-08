@@ -120,7 +120,10 @@ function Change(props: {
           />
         )
       ) : (
-        <DetailRow label={t('itemhist_then')} value={change.kind === 'added' ? t('itemhist_empty') : then} />
+        <DetailRow
+          label={t('itemhist_then')}
+          value={change.kind === 'added' ? t('itemhist_empty') : then}
+        />
       )}
       <DetailRow label={t('itemhist_now')} value={now} />
     </div>
@@ -215,10 +218,10 @@ export function HistorySection(props: {
   onChanged?: () => void
   readOnly?: boolean
 }) {
-  const loaded = useLoad(() => ask('itemHistory', { ref: props.item }), [
-    props.item.kind,
-    props.item.id,
-  ])
+  const loaded = useLoad(
+    () => ask('itemHistory', { ref: props.item }),
+    [props.item.kind, props.item.id],
+  )
   const [open, setOpen] = useState<number | null>(null)
   const history = loaded.value
   if (history === undefined || history.versions.length === 0) return null

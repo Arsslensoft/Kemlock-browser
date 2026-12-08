@@ -113,7 +113,8 @@ export function openPreview(target: PreviewTarget): void {
 }
 
 /** Whether [file] can be previewed: it is an image, a PDF or plain text. */
-export const canPreview = (file: { name: string; type?: string }): boolean => previewKind(file) !== null
+export const canPreview = (file: { name: string; type?: string }): boolean =>
+  previewKind(file) !== null
 
 /** Opens the files tab, at its page by the hash (`newFile`, `replace/<id>`, `attach/<noteId>`); the popup closes when it opens. */
 export function openFilesTab(hash: string): void {

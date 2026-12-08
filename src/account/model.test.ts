@@ -183,8 +183,12 @@ describe('the addresses', () => {
 describe('the fresh proof', () => {
   it('is a trimmed code, or the password, and nothing while blank', () => {
     expect(proofArgs(emptyProof)).toEqual({})
-    expect(proofArgs({ mode: 'code', code: ' 123456 ', password: 'x' })).toEqual({ proof: '123456' })
-    expect(proofArgs({ mode: 'password', code: '123456', password: 'pw' })).toEqual({ password: 'pw' })
+    expect(proofArgs({ mode: 'code', code: ' 123456 ', password: 'x' })).toEqual({
+      proof: '123456',
+    })
+    expect(proofArgs({ mode: 'password', code: '123456', password: 'pw' })).toEqual({
+      password: 'pw',
+    })
     expect(proofArgs({ mode: 'password', code: '123456', password: '' })).toEqual({})
     expect(proofGiven(emptyProof)).toBe(false)
     expect(proofGiven({ mode: 'code', code: '1', password: '' })).toBe(true)

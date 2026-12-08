@@ -440,9 +440,7 @@ export function SpaceDetail(props: {
   const mayMove =
     props.space === undefined
       ? rows.length > 0
-      : props.space.canEdit &&
-        props.space.passwordHidden !== true &&
-        props.space.keyHidden !== true
+      : props.space.canEdit && props.space.passwordHidden !== true && props.space.keyHidden !== true
   if (props.space === undefined && rows.length === 0) return null
   const move = async () => {
     setBusy(true)

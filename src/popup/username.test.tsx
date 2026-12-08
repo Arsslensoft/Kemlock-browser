@@ -61,13 +61,21 @@ const viewOf = (over: Partial<UsernameSettings> = {}): UsernameSettings => ({
   ...over,
 })
 
-const docs = login({ id: 'l3', name: 'Docs', username: 'sam', websites: ['https://docs.example.org'] })
+const docs = login({
+  id: 'l3',
+  name: 'Docs',
+  username: 'sam',
+  websites: ['https://docs.example.org'],
+})
 
 let fake: FakeChrome
 /** The settings the fake background holds: a save applies the patch's top-level members and answers with the result. */
 let held: UsernameSettings
 
-function reset(over: Partial<UsernameSettings> = {}, extra: Parameters<typeof background.set>[0] = {}) {
+function reset(
+  over: Partial<UsernameSettings> = {},
+  extra: Parameters<typeof background.set>[0] = {},
+) {
   held = viewOf(over)
   background.reset({
     ...unlockedHandlers({ logins: [docs as LoginView] }),
@@ -163,7 +171,10 @@ describe('a word, a plus address and a catch-all address', () => {
   })
 
   it('asks for the address of a plus address, and makes none until it is saved', async () => {
-    reset({ type: 'plus' }, { generateUsername: (() => ({ value: 'sam+k3j9x2ab@example.com' })) as never })
+    reset(
+      { type: 'plus' },
+      { generateUsername: (() => ({ value: 'sam+k3j9x2ab@example.com' })) as never },
+    )
     const root = await openUsername()
     expect(background.of('generateUsername')).toHaveLength(0)
     expect(root.querySelector('output')?.textContent).toBe(say('username_nothingYet'))
@@ -204,7 +215,10 @@ describe('an alias', () => {
 
   it('is made only from the button, after the service’s address is allowed and the settings are saved', async () => {
     reset(alias, {
-      generateUsername: (() => ({ value: 'quiet.otter@simplelogin.com', via: 'SimpleLogin' })) as never,
+      generateUsername: (() => ({
+        value: 'quiet.otter@simplelogin.com',
+        via: 'SimpleLogin',
+      })) as never,
     })
     const root = await openUsername()
     expect(background.of('generateUsername')).toHaveLength(0)
@@ -317,7 +331,13 @@ describe('Recently generated usernames', () => {
       {
         recentPasswords: (() => [
           { value: 'pw-recent-1', at: at - 1000, site: 'https://id.example.com' },
-          { value: 'quiet@simplelogin.com', at, kind: 'username', via: 'SimpleLogin', site: 'https://docs.example.org' },
+          {
+            value: 'quiet@simplelogin.com',
+            at,
+            kind: 'username',
+            via: 'SimpleLogin',
+            site: 'https://docs.example.org',
+          },
         ]) as never,
       },
     )
@@ -405,9 +425,9 @@ describe('the services’ addresses', () => {
       readFileSync(fileURLToPath(new URL('../../manifests/base.json', import.meta.url)), 'utf8'),
     ) as { optional_host_permissions: string[] }
     const official = forwarders.flatMap((info) => info.origins).sort()
-    expect(manifest.optional_host_permissions.filter((origin) => origin !== '<all_urls>').sort()).toEqual(
-      official,
-    )
+    expect(
+      manifest.optional_host_permissions.filter((origin) => origin !== '<all_urls>').sort(),
+    ).toEqual(official)
     for (const origin of official) expect(origin).toMatch(/^https:\/\/[a-z.]+\/\*$/)
   })
 

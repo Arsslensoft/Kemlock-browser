@@ -128,7 +128,6 @@ const clickLast = async (label: string) => {
   await settle()
 }
 
-
 /** Closes the page and opens it again, so what it loaded is read afresh. */
 const reopen = async (hash = '') => {
   await act(() => {

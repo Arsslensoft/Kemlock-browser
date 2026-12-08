@@ -323,7 +323,12 @@ describe('On this site', () => {
     background.reset({
       ...unlockedHandlers(world()),
       fillPlan: (() => ({
-        confirm: { origin: 'https://orbit-c1oud.com', frameId: 3, reason: 'lookAlike', lookAlikeOf: 'orbit-cloud.com' },
+        confirm: {
+          origin: 'https://orbit-c1oud.com',
+          frameId: 3,
+          reason: 'lookAlike',
+          lookAlikeOf: 'orbit-cloud.com',
+        },
       })) as never,
     })
     const root = await openPopup()
@@ -342,7 +347,9 @@ describe('On this site', () => {
   ] as const)('says why for a %s', async (reason, key) => {
     background.reset({
       ...unlockedHandlers(world()),
-      fillPlan: (() => ({ confirm: { origin: 'https://js.pay.example', frameId: 4, reason } })) as never,
+      fillPlan: (() => ({
+        confirm: { origin: 'https://js.pay.example', frameId: 4, reason },
+      })) as never,
     })
     const root = await openPopup()
     await click(fillLogin())
@@ -372,7 +379,9 @@ describe('On this site', () => {
   })
 
   it('lists the cards when a frame has card fields, and fills one after the plan', async () => {
-    background.reset(unlockedHandlers(world({ tab: { ...tab, forms: { card: true, identity: false } } })))
+    background.reset(
+      unlockedHandlers(world({ tab: { ...tab, forms: { card: true, identity: false } } })),
+    )
     const root = await openPopup()
     expect(button(root, en('items_fillIdentityOf', ['Me']))).toBeNull()
     expect(text(root)).toContain('Everyday Visa')
@@ -413,7 +422,11 @@ describe('an image’s code', () => {
   it('opens Add an MFA code with the code shown as found, and does not scan the page', async () => {
     background.reset({
       ...unlockedHandlers({
-        tab: { tabId: 7, address: 'https://blog.example.com/', match: { site: 'blog.example.com', logins: [], codes: [] } },
+        tab: {
+          tabId: 7,
+          address: 'https://blog.example.com/',
+          match: { site: 'blog.example.com', logins: [], codes: [] },
+        },
       }),
       takeImageCode: (() => ({ kind: 'link', preview })) as never,
     })

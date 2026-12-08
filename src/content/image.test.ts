@@ -45,7 +45,10 @@ describe('the picture at an address', () => {
   })
 
   it('is nothing when the page cannot fetch it and has no loaded img for it', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))),
+    )
     expect(await imageDataUrl(document, 'https://x.test/o.png')).toBeNull()
     document.body.innerHTML = '<img src="https://x.test/o.png">'
     // An img that did not load (no size) is not drawn
@@ -53,7 +56,10 @@ describe('the picture at an address', () => {
   })
 
   it('draws the img of the page on a white canvas when the fetch fails, and gives nothing from a tainted one', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))),
+    )
     document.body.innerHTML = '<img id="i" src="https://x.test/o.png">'
     const image = document.getElementById('i') as HTMLImageElement
     Object.defineProperty(image, 'complete', { value: true })
@@ -74,7 +80,10 @@ describe('the picture at an address', () => {
   })
 
   it('is nothing from a picture longer than the limit', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))),
+    )
     document.body.innerHTML = '<img id="i" src="https://x.test/o.png">'
     const image = document.getElementById('i') as HTMLImageElement
     Object.defineProperty(image, 'complete', { value: true })

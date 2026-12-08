@@ -1,15 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GeneratedPassword } from '../shared/api'
 import type { GeneratedUsername, UsernameSettings } from '../shared/username-api'
-import {
-  content,
-  harness,
-  menuFrame,
-  report,
-  setup,
-  useClock,
-  type Harness,
-} from './test/harness'
+import { content, harness, menuFrame, report, setup, useClock, type Harness } from './test/harness'
 
 let h: Harness
 beforeEach(async () => {
@@ -26,7 +18,8 @@ const secret = 'sl-token-0123456789'
 const settings = () => h.ok<UsernameSettings>({ kind: 'usernameSettings' })
 const save = (patch: object) => h.ok<UsernameSettings>({ kind: 'saveUsernameSettings', patch })
 const recent = () => h.ok<GeneratedPassword[]>({ kind: 'recentPasswords' })
-const fills = () => h.mock.sentToTabs.filter((sent) => (sent.message as { kind: string }).kind === 'fill')
+const fills = () =>
+  h.mock.sentToTabs.filter((sent) => (sent.message as { kind: string }).kind === 'fill')
 
 /** Opens a menu on the first field of a page, as its content script would. */
 async function openMenu(fields: { id: string; kind: string }[]) {
@@ -70,7 +63,9 @@ describe('the username settings', () => {
     expect(JSON.stringify(await settings())).not.toContain(secret)
     // The token stays when a change names none, and goes when it is emptied
     expect((await save({ capitalise: true })).forwarders.simplelogin!.hasToken).toBe(true)
-    expect((await save({ forwarders: { simplelogin: { token: '' } } })).forwarders.simplelogin!.hasToken).toBe(false)
+    expect(
+      (await save({ forwarders: { simplelogin: { token: '' } } })).forwarders.simplelogin!.hasToken,
+    ).toBe(false)
   })
 
   it('belong to the vault, which restarts with them', async () => {
@@ -90,7 +85,9 @@ describe('the username settings', () => {
   it('are read by the popup and setup, and changed by the popup alone', async () => {
     expect(await h.send({ kind: 'usernameSettings' }, setup)).toMatchObject({ ok: true })
     for (const sender of [setup, menuFrame, content(url)])
-      expect(await h.send({ kind: 'saveUsernameSettings', patch: { type: 'plus' } }, sender)).toEqual({
+      expect(
+        await h.send({ kind: 'saveUsernameSettings', patch: { type: 'plus' } }, sender),
+      ).toEqual({
         ok: false,
         error: 'refused',
       })
@@ -109,9 +106,15 @@ describe('the username settings', () => {
   })
 
   it('are not read by a page’s content script or by a menu without its secret', async () => {
-    expect(await h.send({ kind: 'usernameSettings' }, content(url))).toEqual({ ok: false, error: 'refused' })
+    expect(await h.send({ kind: 'usernameSettings' }, content(url))).toEqual({
+      ok: false,
+      error: 'refused',
+    })
     await openMenu(userAndPassword)
-    expect(await h.send({ kind: 'usernameSettings' }, menuFrame)).toEqual({ ok: false, error: 'refused' })
+    expect(await h.send({ kind: 'usernameSettings' }, menuFrame)).toEqual({
+      ok: false,
+      error: 'refused',
+    })
     expect(await h.send({ kind: 'usernameSettings', token: '0'.repeat(32) }, menuFrame)).toEqual({
       ok: false,
       error: 'refused',
@@ -169,7 +172,9 @@ describe('a generated username', () => {
       site: 'harbornotes.app',
     })
     expect(await recent()).toMatchObject([{ value: 'jolly-otter', kind: 'username' }])
-    expect(await h.send({ kind: 'rememberGenerated', value: 'x', what: 'username' }, menuFrame)).toEqual({
+    expect(
+      await h.send({ kind: 'rememberGenerated', value: 'x', what: 'username' }, menuFrame),
+    ).toEqual({
       ok: false,
       error: 'refused',
     })
@@ -263,6 +268,9 @@ describe('a username asked for by the in-page menu', () => {
       { kind: 'generateUsername' },
       { kind: 'rememberGenerated', value: 'x', what: 'username' },
     ])
-      expect(await h.send(message, content(url)), message.kind).toEqual({ ok: false, error: 'refused' })
+      expect(await h.send(message, content(url)), message.kind).toEqual({
+        ok: false,
+        error: 'refused',
+      })
   })
 })

@@ -118,7 +118,13 @@ describe('who may ask', () => {
   })
 
   it('is malformed when a column mapping names a field there is not, or a column that cannot be', async () => {
-    for (const mapping of [{ owner: 0 }, { password: -1 }, { password: 1.5 }, { password: 'a' }, 'x'])
+    for (const mapping of [
+      { owner: 0 },
+      { password: -1 },
+      { password: 1.5 },
+      { password: 'a' },
+      'x',
+    ])
       expect(
         await h.send({ kind: 'transferPreview', token: 't', mapping }, transfer),
         JSON.stringify(mapping),

@@ -42,8 +42,7 @@ export interface FillPlan {
 
 /** What an image's code turned out to be, once the page that asked for it takes it. */
 export type ImageCodeTaken =
-  | { kind: 'link'; preview: CodePreview }
-  | { kind: 'migration'; opened: TransferOpened }
+  { kind: 'link'; preview: CodePreview } | { kind: 'migration'; opened: TransferOpened }
 
 export interface FillCoreApi {
   /** The sites excluded by name, sealed in the vault; a locked core has none. */

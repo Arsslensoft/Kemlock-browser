@@ -276,7 +276,9 @@ describe('a passkey of a space', () => {
   it('says who can sign in as the person, and offers Delete to an editor', async () => {
     const root = await open(inSpace())
     await click(button(root, message('en', 'passkeys_openOf', ['Orbit Cloud'])))
-    expect(text(root)).toContain(message('en', 'passkeys_sharedNote', ['Family', 'orbit-cloud.com']))
+    expect(text(root)).toContain(
+      message('en', 'passkeys_sharedNote', ['Family', 'orbit-cloud.com']),
+    )
     expect(button(root, message('en', 'passkeys_deleteLabel'))).not.toBeNull()
     expect(text(root)).not.toContain(message('en', 'passkeys_cantUse'))
   })

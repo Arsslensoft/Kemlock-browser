@@ -238,7 +238,12 @@ function CodeForm(props: {
           {/* A code of a shared space this account may not change is never deleted, as the core would refuse */}
           {code.space?.canEdit !== false && (
             <div class="actions start">
-              <Button kind="danger" icon="trash" disabled={busy || removing} onClick={() => setAsking(true)}>
+              <Button
+                kind="danger"
+                icon="trash"
+                disabled={busy || removing}
+                onClick={() => setAsking(true)}
+              >
                 {t('extras_deleteCode')}
               </Button>
             </div>

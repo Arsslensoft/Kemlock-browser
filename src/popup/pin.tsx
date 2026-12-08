@@ -3,7 +3,15 @@
 // only, so a browser restart asks for the password, and five wrong tries wipe it. Nothing of the PIN is kept here.
 import { useState } from 'preact/hooks'
 import type { PinStatus } from '../shared/api'
-import { Button, Group, Notice, Section, TextField, useLoad, useToast } from '../shared/ui/components'
+import {
+  Button,
+  Group,
+  Notice,
+  Section,
+  TextField,
+  useLoad,
+  useToast,
+} from '../shared/ui/components'
 import { errorMessage, t } from '../shared/ui/i18n'
 import { pinMaxLength, pinMaxTries, pinMinLength } from '../shared/ui-api'
 import { PasswordInput, passwordErrorText } from './shell-settings'

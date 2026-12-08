@@ -164,9 +164,7 @@ export function SyncFooter(props: { status: SyncStatus | null | undefined; setti
       ) : (
         <span />
       )}
-      <span class="idle">
-        {minutes < 0 ? t('shell_locksNever') : t('popup_locksAfter', idle)}
-      </span>
+      <span class="idle">{minutes < 0 ? t('shell_locksNever') : t('popup_locksAfter', idle)}</span>
     </footer>
   )
 }

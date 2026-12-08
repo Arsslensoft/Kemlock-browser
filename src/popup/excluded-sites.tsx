@@ -36,9 +36,11 @@ export function ExcludedSitesSection() {
       setChanged(await work())
       return true
     } catch (failure) {
-      setError(failure instanceof Error && failure.message === 'badRequest'
-        ? t('fill_excluded_badAddress')
-        : errorMessage(failure))
+      setError(
+        failure instanceof Error && failure.message === 'badRequest'
+          ? t('fill_excluded_badAddress')
+          : errorMessage(failure),
+      )
       return false
     } finally {
       setBusy(false)
@@ -85,10 +87,7 @@ export function ExcludedSitesSection() {
         {held !== undefined && held.older > 0 && (
           <div class="row">
             <span class="grow">{tCount('fill_excluded_older', held.older)}</span>
-            <Button
-              disabled={busy}
-              onClick={() => void run(() => ask('clearOlderExclusions'))}
-            >
+            <Button disabled={busy} onClick={() => void run(() => ask('clearOlderExclusions'))}>
               {t('fill_excluded_clearAll')}
             </Button>
           </div>

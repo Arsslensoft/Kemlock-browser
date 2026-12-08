@@ -66,7 +66,9 @@ describe('a new vault password', () => {
   it('is checked against the current one, opens the vault afterwards, and the old one no longer does', async () => {
     await h.ok({ kind: 'changePassword', current: 'correct horse', next: 'a better horse battery' })
     await h.ok({ kind: 'lock' })
-    expect(await h.ok<{ ok: boolean }>({ kind: 'unlock', password: 'correct horse' })).toMatchObject({
+    expect(
+      await h.ok<{ ok: boolean }>({ kind: 'unlock', password: 'correct horse' }),
+    ).toMatchObject({
       ok: false,
     })
     expect(
@@ -76,10 +78,16 @@ describe('a new vault password', () => {
 
   it('says wrongPassword for a wrong current one and changes nothing', async () => {
     expect(
-      await h.send({ kind: 'changePassword', current: 'wrong horse', next: 'a better horse battery' }),
+      await h.send({
+        kind: 'changePassword',
+        current: 'wrong horse',
+        next: 'a better horse battery',
+      }),
     ).toEqual({ ok: false, error: 'wrongPassword' })
     await h.ok({ kind: 'lock' })
-    expect(await h.ok<{ ok: boolean }>({ kind: 'unlock', password: 'correct horse' })).toMatchObject({
+    expect(
+      await h.ok<{ ok: boolean }>({ kind: 'unlock', password: 'correct horse' }),
+    ).toMatchObject({
       ok: true,
     })
   })
@@ -141,7 +149,9 @@ describe('the PIN', () => {
     expect(await pinUnlock('246810')).toEqual({ ok: true, value: { ok: false, wiped: true } })
     expect(await unlocked()).toBe(false)
     expect(await h.ok<PinStatus>({ kind: 'pinStatus' })).toEqual({ available: true, set: false })
-    expect(await h.ok<{ ok: boolean }>({ kind: 'unlock', password: 'correct horse' })).toMatchObject({
+    expect(
+      await h.ok<{ ok: boolean }>({ kind: 'unlock', password: 'correct horse' }),
+    ).toMatchObject({
       ok: true,
     })
   })
@@ -152,9 +162,10 @@ describe('the PIN', () => {
     await pinUnlock('0000')
     await pinUnlock('0000')
     const woken = await h.restart()
-    expect(
-      await woken.send<PinResult>({ kind: 'pinUnlock', pin: '0000' }),
-    ).toEqual({ ok: true, value: { ok: false, left: 2 } })
+    expect(await woken.send<PinResult>({ kind: 'pinUnlock', pin: '0000' })).toEqual({
+      ok: true,
+      value: { ok: false, left: 2 },
+    })
   })
 
   it('is wiped without a try when the count was already at the limit, as a stopped worker leaves it', async () => {
@@ -208,7 +219,11 @@ describe('"never lock"', () => {
       error: 'invalid',
     })
     expect(
-      await h.send({ kind: 'saveSettings', settings: { autoLockMinutes: -1 }, password: 'wrong horse' }),
+      await h.send({
+        kind: 'saveSettings',
+        settings: { autoLockMinutes: -1 },
+        password: 'wrong horse',
+      }),
     ).toEqual({ ok: false, error: 'wrongPassword' })
     expect(
       await h.ok<{ autoLockMinutes: number }>({
@@ -218,7 +233,10 @@ describe('"never lock"', () => {
       }),
     ).toMatchObject({ autoLockMinutes: -1 })
     expect(
-      await h.ok<{ autoLockMinutes: number }>({ kind: 'saveSettings', settings: { autoLockMinutes: 15 } }),
+      await h.ok<{ autoLockMinutes: number }>({
+        kind: 'saveSettings',
+        settings: { autoLockMinutes: 15 },
+      }),
     ).toMatchObject({ autoLockMinutes: 15 })
   })
 
@@ -228,13 +246,18 @@ describe('"never lock"', () => {
     delete (mock.chrome.storage.session as { setAccessLevel?: unknown }).setAccessLevel
     h = await harness({ mock, unlocked: true })
     expect(
-      await h.send({ kind: 'saveSettings', settings: { autoLockMinutes: -1 }, password: 'correct horse' }),
+      await h.send({
+        kind: 'saveSettings',
+        settings: { autoLockMinutes: -1 },
+        password: 'correct horse',
+      }),
     ).toEqual({ ok: false, error: 'unsupported' })
   })
 })
 
 describe('a passkey’s label and note', () => {
-  const made = async () => (await h.core.createPasskey(creation(), 'https://orbit-cloud.com')).passkeyId
+  const made = async () =>
+    (await h.core.createPasskey(creation(), 'https://orbit-cloud.com')).passkeyId
 
   it('are edited, listed, kept by a patch that leaves them out, and taken away by an empty one', async () => {
     const id = await made()
@@ -244,8 +267,14 @@ describe('a passkey’s label and note', () => {
       label: 'Work account',
       note: 'Recovery on the fridge',
     })
-    expect(view).toMatchObject({ name: 'Work account', label: 'Work account', note: 'Recovery on the fridge' })
-    expect((await h.ok<PasskeyView[]>({ kind: 'passkeys' }))[0]).toMatchObject({ note: 'Recovery on the fridge' })
+    expect(view).toMatchObject({
+      name: 'Work account',
+      label: 'Work account',
+      note: 'Recovery on the fridge',
+    })
+    expect((await h.ok<PasskeyView[]>({ kind: 'passkeys' }))[0]).toMatchObject({
+      note: 'Recovery on the fridge',
+    })
     const kept = await h.ok<PasskeyView>({ kind: 'updatePasskey', id, label: 'Home account' })
     expect(kept).toMatchObject({ label: 'Home account', note: 'Recovery on the fridge' })
     const cleared = await h.ok<PasskeyView>({ kind: 'updatePasskey', id, label: '', note: '' })

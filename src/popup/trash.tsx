@@ -29,7 +29,8 @@ export const daysLeftText = (days: number): string =>
   days <= 0 ? t('trash_today') : tCount('trash_daysLeft', days)
 
 /** An item's name in the list; a name that is empty is "Untitled". */
-const nameOf = (item: TrashItem): string => (item.name.trim() === '' ? t('trash_untitled') : item.name)
+const nameOf = (item: TrashItem): string =>
+  item.name.trim() === '' ? t('trash_untitled') : item.name
 
 export function TrashPage(props: { vault: Vault; onBack: () => void }) {
   const say = useToast()

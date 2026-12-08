@@ -12,14 +12,18 @@ const readJson = async (path) => JSON.parse(await readText(path))
 
 const manifestOf = async (browser) =>
   applyRemovals(
-    mergeManifest(await readJson('manifests/base.json'), await readJson(`manifests/${browser}.json`)),
+    mergeManifest(
+      await readJson('manifests/base.json'),
+      await readJson(`manifests/${browser}.json`),
+    ),
   )
 
 const names = ['_execute_action', 'fill-login', 'fill-code', 'generate-password', 'lock-vault']
 const browsers = Object.keys(targets)
 const platforms = ['default', 'mac']
 // What a browser takes as a shortcut: modifiers, then one key
-const shape = /^(?:(?:Ctrl|Alt|Shift|Command|MacCtrl)\+)+(?:[A-Z0-9]|F(?:[1-9]|1[0-2])|Comma|Period|Home|End|PageUp|PageDown|Space|Insert|Delete|Up|Down|Left|Right)$/
+const shape =
+  /^(?:(?:Ctrl|Alt|Shift|Command|MacCtrl)\+)+(?:[A-Z0-9]|F(?:[1-9]|1[0-2])|Comma|Period|Home|End|PageUp|PageDown|Space|Insert|Delete|Up|Down|Left|Right)$/
 
 describe.each(browsers)('the %s manifest’s shortcuts', (browser) => {
   it('has the five commands, each with a description the locales have in both languages', async () => {
@@ -78,10 +82,18 @@ describe('Chrome and Edge', () => {
     const { commands } = await manifestOf('chrome')
     for (const command of Object.values(commands)) {
       if (command.suggested_key === undefined) continue
-      expect(command.suggested_key.mac).toBe(command.suggested_key.default.replace('Ctrl', 'Command'))
+      expect(command.suggested_key.mac).toBe(
+        command.suggested_key.default.replace('Ctrl', 'Command'),
+      )
     }
     // Chrome's own: new window and incognito (N), new tab (T), close (W), reopen (T), clear data (Delete)
-    const reserved = ['Ctrl+Shift+N', 'Ctrl+Shift+T', 'Ctrl+Shift+W', 'Ctrl+Shift+Delete', 'Ctrl+Shift+B']
+    const reserved = [
+      'Ctrl+Shift+N',
+      'Ctrl+Shift+T',
+      'Ctrl+Shift+W',
+      'Ctrl+Shift+Delete',
+      'Ctrl+Shift+B',
+    ]
     for (const command of Object.values(commands))
       expect(reserved).not.toContain(command.suggested_key?.default)
   })

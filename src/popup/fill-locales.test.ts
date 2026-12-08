@@ -71,7 +71,9 @@ describe('the strings of the autofill gaps', () => {
     const parts = readdirSync(join(root, 'locales', 'parts'))
       .filter((file) => file.endsWith('.en.json') && file !== 'fill.en.json')
       .flatMap((file) =>
-        Object.keys(JSON.parse(readFileSync(join(root, 'locales', 'parts', file), 'utf8')) as object),
+        Object.keys(
+          JSON.parse(readFileSync(join(root, 'locales', 'parts', file), 'utf8')) as object,
+        ),
       )
       .map((name) => name.toLowerCase())
     const names = Object.keys(fillEn).map((name) => name.toLowerCase())
@@ -92,8 +94,9 @@ describe('the strings of the autofill gaps', () => {
 
   it('names an MFA code as one, in both languages', () => {
     for (const [name, text] of Object.entries({ ...fillEn, ...fillFr }))
-      expect(text.replace(/(MFA codes?|codes? MFA|QR code|code QR|codes? PIN)/g, ''), name).not.toMatch(
-        /\bcodes?\b/i,
-      )
+      expect(
+        text.replace(/(MFA codes?|codes? MFA|QR code|code QR|codes? PIN)/g, ''),
+        name,
+      ).not.toMatch(/\bcodes?\b/i)
   })
 })

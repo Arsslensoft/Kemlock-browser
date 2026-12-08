@@ -49,7 +49,10 @@ describe('blobType', () => {
 
 describe('textOf', () => {
   it('decodes UTF-8 and says nothing was left out', () => {
-    expect(textOf(new TextEncoder().encode('café ☕'))).toEqual({ text: 'café ☕', truncated: false })
+    expect(textOf(new TextEncoder().encode('café ☕'))).toEqual({
+      text: 'café ☕',
+      truncated: false,
+    })
   })
 
   it('shows the first megabyte of a longer file and says so', () => {
@@ -76,7 +79,8 @@ describe('the address of a preview', () => {
 
   it('names nothing for any other hash', () => {
     const others = ['', '#', '#file/', '#file/a/b', '#note/a', '#note/a/b/c', '#file/a b']
-    for (const hash of [...others, '#x/y', '#file/../x']) expect(targetFromHash(hash), hash).toBeNull()
+    for (const hash of [...others, '#x/y', '#file/../x'])
+      expect(targetFromHash(hash), hash).toBeNull()
     expect(targetFromHash(`#file/${'a'.repeat(101)}`)).toBeNull()
   })
 })

@@ -775,7 +775,8 @@ export class Background {
         this.check(sender, pages)
         await this.needOpen()
         // "Never lock" leaves a copy of the vault's key on this device, which a browser that keeps nothing across a restart can't make safe
-        if (settings.autoLockMinutes === -1 && !this.d.vault.sessionTrusted) throw new BackgroundError('unsupported')
+        if (settings.autoLockMinutes === -1 && !this.d.vault.sessionTrusted)
+          throw new BackgroundError('unsupported')
         const saved = await core.saveSettings(settings, password)
         await mirrorPrefs(saved)
         await mirrorPasskeyPrefs(saved)
@@ -1525,7 +1526,11 @@ export class Background {
   }
 
   /** Asks the frame which field the right-click was on, giving it the script first if it has none. */
-  private async askTarget(tabId: number, frameId: number, kind: 'contextTarget' | 'focusTarget' = 'contextTarget') {
+  private async askTarget(
+    tabId: number,
+    frameId: number,
+    kind: 'contextTarget' | 'focusTarget' = 'contextTarget',
+  ) {
     const ask = async () =>
       parseContextTarget(
         await chrome.tabs.sendMessage(tabId, { kind } satisfies ToContent, {
@@ -1701,7 +1706,9 @@ export class Background {
   }
 
   /** The field the person is in, in whichever frame of the tab it is, with that frame. */
-  private async focusedField(tabId: number): Promise<{ frameId: number; target: ContextTarget } | null> {
+  private async focusedField(
+    tabId: number,
+  ): Promise<{ frameId: number; target: ContextTarget } | null> {
     const known = Object.keys((await this.d.tabs.get(tabId)).frames).map(Number)
     for (const frameId of [...new Set([0, ...known])]) {
       try {
@@ -1723,7 +1730,13 @@ export class Background {
     if (action === 'newPassword') {
       // A new password goes in the field the person is in, and nowhere else
       if (focused === null) return void (await this.sayCommand('bgCommand_noField'))
-      return this.applyTarget('newPassword', tabId, focused.frameId, await this.frameUrl(tabId, focused.frameId, tab), focused.target)
+      return this.applyTarget(
+        'newPassword',
+        tabId,
+        focused.frameId,
+        await this.frameUrl(tabId, focused.frameId, tab),
+        focused.target,
+      )
     }
     if (focused !== null)
       return this.applyTarget(

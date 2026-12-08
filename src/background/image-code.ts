@@ -50,8 +50,15 @@ export function base64Of(bytes: Uint8Array): string {
  * from the background, which could be made to reach what a page of a site can't.
  */
 export function isPrivateHost(host: string): boolean {
-  const name = host.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
-  if (name === '' || name === 'localhost' || /\.(?:localhost|local|internal|lan|home|corp|intranet)$/.test(name))
+  const name = host
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.$/, '')
+  if (
+    name === '' ||
+    name === 'localhost' ||
+    /\.(?:localhost|local|internal|lan|home|corp|intranet)$/.test(name)
+  )
     return true
   const v4 = /^(?:::ffff:)?(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(name)
   if (v4 !== null) {
@@ -112,7 +119,8 @@ interface Rect {
 /** The part of the screenshot [shot] the image [rect] covers, with a margin for the code's quiet zone; null when it can't be cut. */
 async function cropTo(shot: string, rect: Rect): Promise<string | null> {
   try {
-    if (typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap !== 'function') return null
+    if (typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap !== 'function')
+      return null
     const bitmap = await createImageBitmap(await (await fetch(shot)).blob())
     const margin = 8 * rect.ratio
     const x = Math.max(0, Math.floor(rect.box.x * rect.ratio - margin))
@@ -148,7 +156,10 @@ export class ImageCodes {
   }
 
   /** The right-click on an image was used. */
-  async fromMenu(info: chrome.contextMenus.OnClickData, tab: chrome.tabs.Tab | undefined): Promise<void> {
+  async fromMenu(
+    info: chrome.contextMenus.OnClickData,
+    tab: chrome.tabs.Tab | undefined,
+  ): Promise<void> {
     const tabId = tab?.id
     if (tabId === undefined) return
     let got: { image: string; screen: boolean } | null = null
@@ -229,7 +240,9 @@ export class ImageCodes {
       if (
         answer?.ok !== true ||
         box === undefined ||
-        ![box.x, box.y, box.width, box.height].every((n) => typeof n === 'number' && Number.isFinite(n)) ||
+        ![box.x, box.y, box.width, box.height].every(
+          (n) => typeof n === 'number' && Number.isFinite(n),
+        ) ||
         typeof answer.ratio !== 'number' ||
         !(answer.ratio > 0)
       )

@@ -82,7 +82,8 @@ export function liveAddress(upgrade: LiveUpgrade): URL | null {
   if (url.protocol !== 'wss:' || url.username !== '' || url.password !== '') return null
   if (url.search !== '' || url.hash !== '' || !url.pathname.endsWith('/kem/v1/live')) return null
   const { Authorization: auth, DPoP: proof } = upgrade.headers
-  if (typeof auth !== 'string' || !auth.startsWith('DPoP ') || typeof proof !== 'string') return null
+  if (typeof auth !== 'string' || !auth.startsWith('DPoP ') || typeof proof !== 'string')
+    return null
   if (/[\r\n]/.test(auth) || /[\r\n]/.test(proof)) return null
   return url
 }

@@ -31,13 +31,16 @@ const click = (info: Partial<chrome.contextMenus.OnClickData>) =>
     } as chrome.contextMenus.OnClickData,
     tab(),
   )
-const take = (which: 'link' | 'migration') => h.send<ImageCodeTaken | null>({ kind: 'takeImageCode', which })
+const take = (which: 'link' | 'migration') =>
+  h.send<ImageCodeTaken | null>({ kind: 'takeImageCode', which })
 const said = () => h.mock.notifications.get('kemlock-image-code')
 
 describe('an image that holds an MFA code', () => {
   it('opens the popup with the code to add, from a data address', async () => {
     await click({ srcUrl: fake(otpauth) })
-    expect(h.mock.createdTabs).toEqual(['chrome-extension://kemlockid/src/popup/index.html?tabId=7'])
+    expect(h.mock.createdTabs).toEqual([
+      'chrome-extension://kemlockid/src/popup/index.html?tabId=7',
+    ])
     expect(said()).toBeUndefined()
     const taken = await take('link')
     expect(taken).toMatchObject({
@@ -78,7 +81,10 @@ describe('an image that holds an MFA code', () => {
       (message as { kind: string }).kind === 'imageData'
         ? { ok: true, dataUrl: fake(otpauth) }
         : undefined
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 403 })))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('', { status: 403 })),
+    )
     await click({ srcUrl: 'blob:https://blog.example.com/1234', frameId: 3 })
     expect(h.mock.sentToTabs.at(-1)).toMatchObject({
       tabId: 7,
@@ -88,7 +94,10 @@ describe('an image that holds an MFA code', () => {
     expect(await take('link')).toMatchObject({ ok: true, value: { kind: 'link' } })
 
     // An http address the background could not fetch goes to the page the same way
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 403 })))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('', { status: 403 })),
+    )
     await click({ srcUrl: 'https://cdn.example.net/qr.png' })
     expect(h.mock.sentToTabs.at(-1)?.message).toMatchObject({ kind: 'imageData' })
   })
@@ -190,7 +199,9 @@ describe('an image that gives no code', () => {
 describe('a Google Authenticator export in an image', () => {
   it('opens the transfer tab, and is held for it, not for Add a code', async () => {
     await click({ srcUrl: fake('otpauth-migration://offline?data=CjEKCkhlbGxvId6tvu8') })
-    expect(h.mock.createdTabs).toEqual(['chrome-extension://kemlockid/src/transfer/index.html#import'])
+    expect(h.mock.createdTabs).toEqual([
+      'chrome-extension://kemlockid/src/transfer/index.html#import',
+    ])
     expect(await take('link')).toEqual({ ok: true, value: null })
   })
 })

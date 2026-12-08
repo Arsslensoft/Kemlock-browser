@@ -65,8 +65,12 @@ describe('the field in focus', () => {
   it('is not the field of the last right-click when the person has moved on', async () => {
     document.body.innerHTML = page
     await make().scan()
-    document.addEventListener('contextmenu', (event) => controller.contextMenu(event), { once: true })
-    $('[name=memorable]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true }))
+    document.addEventListener('contextmenu', (event) => controller.contextMenu(event), {
+      once: true,
+    })
+    $('[name=memorable]').dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, composed: true }),
+    )
     const rightClicked = controller.handle({ kind: 'contextTarget' })
     expect(rightClicked).not.toBeNull()
     ;(document.activeElement as HTMLElement | null)?.blur()
@@ -106,7 +110,12 @@ describe('custom fields', () => {
   it('leave the sign-in fields to the login', async () => {
     document.body.innerHTML = page
     await make().scan()
-    expect(send([{ name: 'email', value: 'x@y.z' }, { name: 'pw', value: 'secret' }])).toEqual({
+    expect(
+      send([
+        { name: 'email', value: 'x@y.z' },
+        { name: 'pw', value: 'secret' },
+      ]),
+    ).toEqual({
       ok: true,
       filled: 0,
     })
@@ -147,12 +156,21 @@ describe('an image for Add code to Kemlock', () => {
       'fetch',
       vi.fn(async () => new Response(new Blob(['x'], { type: 'image/png' }), { status: 200 })),
     )
-    const answer = await (controller.handle({ kind: 'imageData', src: 'blob:https://orbit.test/1' }) as Promise<unknown>)
+    const answer = await (controller.handle({
+      kind: 'imageData',
+      src: 'blob:https://orbit.test/1',
+    }) as Promise<unknown>)
     expect(answer).toMatchObject({ ok: true })
     expect((answer as { dataUrl: string }).dataUrl).toMatch(/^data:image\/png;base64,/)
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 404 })))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('', { status: 404 })),
+    )
     expect(
-      await (controller.handle({ kind: 'imageData', src: 'https://orbit.test/none.png' }) as Promise<unknown>),
+      await (controller.handle({
+        kind: 'imageData',
+        src: 'https://orbit.test/none.png',
+      }) as Promise<unknown>),
     ).toEqual({ ok: false })
     expect(controller.handle({ kind: 'imageData', src: 7 })).toEqual({ ok: false })
   })

@@ -169,7 +169,9 @@ describe('a word, a plus address or a catch-all address', () => {
       throw new Error('username_noBaseAddress')
     }
     await openScreen()
-    await vi.waitFor(() => expect(shown()).toContain(message('username_error_username_noBaseAddress')))
+    await vi.waitFor(() =>
+      expect(shown()).toContain(message('username_error_username_noBaseAddress')),
+    )
     expect(rows()).toHaveLength(0)
   })
 
@@ -236,7 +238,9 @@ describe('an alias', () => {
       expect(buttonWith(message('username_menuCreate', ['Firefox Relay']))).toBeDefined(),
     )
     buttonWith(message('username_menuCreate', ['Firefox Relay'])).click()
-    await vi.waitFor(() => expect(shown()).toContain(message('username_error_forwarder_rateLimited')))
+    await vi.waitFor(() =>
+      expect(shown()).toContain(message('username_error_forwarder_rateLimited')),
+    )
   })
 
   it('shows the menu’s own words for a failure it does not know', async () => {

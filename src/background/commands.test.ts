@@ -62,7 +62,11 @@ describe('fill login', () => {
     focused({ fieldId: 'u', kind: 'username' })
     await press('fill-login')
     expect(asked()[0]).toBe('focusTarget')
-    expect(fills().map((fill) => fill.fieldId).sort()).toEqual(['p', 'u'])
+    expect(
+      fills()
+        .map((fill) => fill.fieldId)
+        .sort(),
+    ).toEqual(['p', 'u'])
     expect(fills().find((fill) => fill.fieldId === 'u')?.value).toBe('sam@example.com')
     expect(h.mock.createdTabs).toEqual([])
   })
@@ -79,7 +83,12 @@ describe('fill login', () => {
     await h.ok({
       kind: 'saveLogin',
       id: null,
-      input: { name: 'Second', username: 'b', password: 'Another-Pass-9', websites: ['orbit-cloud.com'] },
+      input: {
+        name: 'Second',
+        username: 'b',
+        password: 'Another-Pass-9',
+        websites: ['orbit-cloud.com'],
+      },
     })
     await report(h, orbit, loginFields)
     focused(null)
@@ -105,7 +114,11 @@ describe('fill login', () => {
         ? { fieldId: 'f', kind: 'username' }
         : undefined
     await press('fill-login')
-    expect(fills().map((fill) => fill.fieldId).sort()).toEqual(['f', 'g'])
+    expect(
+      fills()
+        .map((fill) => fill.fieldId)
+        .sort(),
+    ).toEqual(['f', 'g'])
   })
 })
 

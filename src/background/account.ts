@@ -76,7 +76,8 @@ export class AccountManager {
 
   async handle(request: AccountRequest, sender: PageSender): Promise<AccountResult> {
     if (!allowed.includes(sender.page)) throw new BackgroundError('refused')
-    if (accountPageOnly.has(request.op) && sender.page !== 'account') throw new BackgroundError('refused')
+    if (accountPageOnly.has(request.op) && sender.page !== 'account')
+      throw new BackgroundError('refused')
     const state = await this.d.core.state()
     if (!state.exists) throw new BackgroundError('noVault')
     if (!state.unlocked) throw new BackgroundError('locked')

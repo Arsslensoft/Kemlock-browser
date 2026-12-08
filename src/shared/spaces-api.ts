@@ -10,14 +10,7 @@
 
 /** The kinds of item a space page lists. */
 export type SpaceItemKind =
-  | 'login'
-  | 'code'
-  | 'backupCodes'
-  | 'note'
-  | 'card'
-  | 'identity'
-  | 'key'
-  | 'passkey'
+  'login' | 'code' | 'backupCodes' | 'note' | 'card' | 'identity' | 'key' | 'passkey'
 
 /** What an item's view says of the space it is in. */
 export interface SpaceNote {

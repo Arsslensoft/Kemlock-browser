@@ -109,7 +109,9 @@ describe('filling custom fields on a page', () => {
       <input name="d" type="checkbox">
       <input name="e" type="submit">
       <input name="f" style="display:none">`)
-    expect(fill(entries(['a', '1'], ['b', '2'], ['c', '3'], ['d', '4'], ['e', '5'], ['f', '6']))).toBe(0)
+    expect(
+      fill(entries(['a', '1'], ['b', '2'], ['c', '3'], ['d', '4'], ['e', '5'], ['f', '6'])),
+    ).toBe(0)
     expect($('[name=c]').value).toBe('')
   })
 
@@ -128,7 +130,12 @@ describe('filling custom fields on a page', () => {
 
   it('gives each entry its field by index', () => {
     page(`<input name="a"><input name="b">`)
-    const found = targetsOf(document, entries(['b', '1'], ['zzz', '2'], ['a', '3']), new Set(), geometry)
+    const found = targetsOf(
+      document,
+      entries(['b', '1'], ['zzz', '2'], ['a', '3']),
+      new Set(),
+      geometry,
+    )
     expect([...found.keys()]).toEqual([0, 2])
     expect((found.get(0) as FieldElement).getAttribute('name')).toBe('b')
     expect((found.get(2) as FieldElement).getAttribute('name')).toBe('a')

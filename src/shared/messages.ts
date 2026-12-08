@@ -652,7 +652,11 @@ const pageSpecs: PageSpecs = {
   setLinks: { ref: req(itemRef), refs: req(list(itemRef, maxLinks)) },
   itemHistory: { ref: req(itemRef) },
   revealHistoryValue: { ref: req(itemRef), index: req(int(0, 9999)), key: req(text(200)) },
-  restoreHistory: { ref: req(itemRef), index: req(int(0, 9999)), at: req(int(0, 9007199254740991)) },
+  restoreHistory: {
+    ref: req(itemRef),
+    index: req(int(0, 9999)),
+    at: req(int(0, 9007199254740991)),
+  },
   saveCode: { id: req(id), input: req(codeInput) },
   deleteCode: { id: req(id) },
   saveBackupCodes: { serviceId: req(id), input: req(backupCodesInput) },

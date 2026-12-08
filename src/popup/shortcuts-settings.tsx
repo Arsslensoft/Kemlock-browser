@@ -28,7 +28,8 @@ const listCommands = async (): Promise<Command[]> => {
  * Chromium browsers without it have the extensions page, which a tab can open. Anything else gets no button, only the text.
  */
 const shortcutsPage = (): (() => void) | undefined => {
-  const api = chrome.commands as unknown as { openShortcutSettings?: () => Promise<void> } | undefined
+  const api = chrome.commands as unknown as
+    { openShortcutSettings?: () => Promise<void> } | undefined
   if (api !== undefined && typeof api.openShortcutSettings === 'function') {
     return () => void api.openShortcutSettings?.()
   }

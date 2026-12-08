@@ -65,11 +65,19 @@ export function SignInPanel() {
     void runner.run(async () => {
       const done = await account('changePassword', { current, next, signOutOthers, ...proofArg })
       open(null)
-      say(done.signedOutOthers ? t('account_signin_passwordDoneOthers') : t('account_signin_passwordDone'))
+      say(
+        done.signedOutOthers
+          ? t('account_signin_passwordDoneOthers')
+          : t('account_signin_passwordDone'),
+      )
     })
   const askEmail = () =>
     void runner.run(async () => {
-      const done = await account('emailChange', { newEmail: newEmail.trim(), password, ...proofArg })
+      const done = await account('emailChange', {
+        newEmail: newEmail.trim(),
+        password,
+        ...proofArg,
+      })
       open(null)
       say(t('account_signin_emailAsked', done.pendingEmail))
       await profile.reload()
@@ -161,7 +169,12 @@ export function SignInPanel() {
               mono
             />
             <div class="actions start">
-              <Button type="submit" kind="primary" busy={runner.busy} disabled={pasted.trim() === ''}>
+              <Button
+                type="submit"
+                kind="primary"
+                busy={runner.busy}
+                disabled={pasted.trim() === ''}
+              >
                 {t('account_steps_confirm')}
               </Button>
               <Button disabled={runner.busy} onClick={cancelEmail}>
@@ -205,7 +218,11 @@ export function SignInPanel() {
               autocomplete="new-password"
               invalid={problemText !== null}
             />
-            {problemText !== null ? <p class="muted small" role="alert">{problemText}</p> : null}
+            {problemText !== null ? (
+              <p class="muted small" role="alert">
+                {problemText}
+              </p>
+            ) : null}
             <Switch
               checked={signOutOthers}
               label={t('account_signin_others')}
@@ -218,7 +235,9 @@ export function SignInPanel() {
                 type="submit"
                 kind="primary"
                 busy={runner.busy}
-                disabled={current === '' || problem !== undefined || (second && proof.trim() === '')}
+                disabled={
+                  current === '' || problem !== undefined || (second && proof.trim() === '')
+                }
               >
                 {t('account_signin_changePassword')}
               </Button>
@@ -327,7 +346,9 @@ export function SignInPanel() {
                 kind="danger"
                 busy={runner.busy}
                 disabled={
-                  !confirmsEmail(typed, p.email) || password === '' || (second && proof.trim() === '')
+                  !confirmsEmail(typed, p.email) ||
+                  password === '' ||
+                  (second && proof.trim() === '')
                 }
               >
                 {t('account_signin_deleteGo')}

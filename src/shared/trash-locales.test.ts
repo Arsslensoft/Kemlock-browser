@@ -53,7 +53,8 @@ describe('the Trash strings', () => {
 
   it('give both forms of the days left, each with the count', () => {
     for (const strings of [trashEn, fr] as Record<string, string>[])
-      for (const form of ['one', 'other']) expect(strings[`trash_daysLeft_${form}`]).toContain('{count}')
+      for (const form of ['one', 'other'])
+        expect(strings[`trash_daysLeft_${form}`]).toContain('{count}')
   })
 
   it('include every name the code asks for, and every string is asked for', () => {

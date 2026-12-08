@@ -17,9 +17,16 @@ const kinds = [
 describe('the autofill gap requests', () => {
   it('keep their known fields and drop what a sender adds', () => {
     expect(
-      parsePageMessage({ kind: 'excludeSite', host: 'https://example.com/x', what: 'save', extra: 1 }),
+      parsePageMessage({
+        kind: 'excludeSite',
+        host: 'https://example.com/x',
+        what: 'save',
+        extra: 1,
+      }),
     ).toEqual({ kind: 'excludeSite', host: 'https://example.com/x', what: 'save' })
-    expect(parsePageMessage({ kind: 'includeSite', host: 'example.com', what: 'passkeys', x: 1 })).toEqual({
+    expect(
+      parsePageMessage({ kind: 'includeSite', host: 'example.com', what: 'passkeys', x: 1 }),
+    ).toEqual({
       kind: 'includeSite',
       host: 'example.com',
       what: 'passkeys',
@@ -29,7 +36,14 @@ describe('the autofill gap requests', () => {
       which: 'migration',
     })
     expect(
-      parsePageMessage({ kind: 'hideButtonHere', tabId: 7, frameId: 0, fieldId: 'f1', token: 't', x: 1 }),
+      parsePageMessage({
+        kind: 'hideButtonHere',
+        tabId: 7,
+        frameId: 0,
+        fieldId: 'f1',
+        token: 't',
+        x: 1,
+      }),
     ).toEqual({ kind: 'hideButtonHere', tabId: 7, frameId: 0, fieldId: 'f1', token: 't' })
     expect(parsePageMessage({ kind: 'fillPlan', tabId: 7, cardId: 'c1', x: 1 })).toEqual({
       kind: 'fillPlan',
@@ -70,14 +84,18 @@ describe('the autofill gap requests', () => {
   })
 
   it('accept the new fill argument and settings', () => {
-    expect(parsePageMessage({ kind: 'fill', tabId: 7, loginId: 'l1', frameId: 2, confirmed: true })).toMatchObject({
+    expect(
+      parsePageMessage({ kind: 'fill', tabId: 7, loginId: 'l1', frameId: 2, confirmed: true }),
+    ).toMatchObject({
       kind: 'fill',
       tabId: 7,
       frameId: 2,
       confirmed: true,
     })
     expect(parsePageMessage({ kind: 'fill', tabId: 7, loginId: 'l1', confirmed: 'yes' })).toBeNull()
-    expect(parsePageMessage({ kind: 'saveSettings', settings: { fillOnLoad: true, x: 1 } })).toEqual({
+    expect(
+      parsePageMessage({ kind: 'saveSettings', settings: { fillOnLoad: true, x: 1 } }),
+    ).toEqual({
       kind: 'saveSettings',
       settings: { fillOnLoad: true },
     })
@@ -116,11 +134,13 @@ describe('the new card and identity parts', () => {
   })
 
   it('are kept in the target of a right-click or a shortcut', () => {
-    expect(parseContextTarget({ fieldId: 'p', kind: 'card', part: 'cardPin', group: '1' })).toEqual({
-      fieldId: 'p',
-      kind: 'card',
-      part: 'cardPin',
-      group: '1',
-    })
+    expect(parseContextTarget({ fieldId: 'p', kind: 'card', part: 'cardPin', group: '1' })).toEqual(
+      {
+        fieldId: 'p',
+        kind: 'card',
+        part: 'cardPin',
+        group: '1',
+      },
+    )
   })
 })

@@ -61,7 +61,10 @@ describe('the username generator’s requests', () => {
       { forwarders: { addy: { token: 'x'.repeat(usernameLimits.token + 1) } } },
       { baseEmail: 'x'.repeat(usernameLimits.address + 1) },
     ])
-      expect(parsePageMessage({ kind: 'saveUsernameSettings', patch }), JSON.stringify(patch)).toBeNull()
+      expect(
+        parsePageMessage({ kind: 'saveUsernameSettings', patch }),
+        JSON.stringify(patch),
+      ).toBeNull()
     expect(parsePageMessage({ kind: 'saveUsernameSettings' })).toBeNull()
   })
 
@@ -108,7 +111,10 @@ describe('the username generator’s requests', () => {
       { value: 'jolly', what: 'note' },
       { value: 'jolly', what: 'username', site: '' },
     ])
-      expect(parsePageMessage({ kind: 'rememberGenerated', ...bad }), JSON.stringify(bad)).toBeNull()
+      expect(
+        parsePageMessage({ kind: 'rememberGenerated', ...bad }),
+        JSON.stringify(bad),
+      ).toBeNull()
   })
 
   it('reads a copy of a generated username', () => {

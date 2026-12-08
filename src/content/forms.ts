@@ -201,8 +201,7 @@ function wordsPart(field: FormDescription): { kind: 'card' | 'identity'; part: F
   const passwordOnly = field.type === 'password'
   // A document's number first: "ID card number" holds the words of a card number, and "card" would end the search below
   if (!passwordOnly && !notTheNumber.test(line))
-    for (const [part, test] of documentRules)
-      if (test.test(line)) return { kind: 'identity', part }
+    for (const [part, test] of documentRules) if (test.test(line)) return { kind: 'identity', part }
   for (const [part, test] of cardRules) {
     if (birth || (rejectCard && part === 'cardNumber')) continue
     if (passwordOnly && part !== 'cardCsc' && part !== 'cardPin') continue

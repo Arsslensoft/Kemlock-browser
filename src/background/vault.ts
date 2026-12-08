@@ -116,9 +116,9 @@ export class VaultSession {
       return
     }
     // "Never lock": the browser restarted, and the copy kept on this device opens the vault again
-    const kept = (await chrome.storage.local.get(neverKey).catch(() => ({})) as Record<string, unknown>)[
-      neverKey
-    ]
+    const kept = (
+      (await chrome.storage.local.get(neverKey).catch(() => ({}))) as Record<string, unknown>
+    )[neverKey]
     if (isNeverCopy(kept)) {
       try {
         // Where the session can't be kept (Safari), "never" is not offered, and a copy left from before opens nothing

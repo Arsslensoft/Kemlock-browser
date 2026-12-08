@@ -84,8 +84,7 @@ export function textOf(bytes: Uint8Array): { text: string; truncated: boolean } 
 
 /** What the preview tab's address names: a note's attachment, or a File item. */
 export type PreviewTarget =
-  | { kind: 'note'; id: string; attachmentId: string }
-  | { kind: 'file'; id: string }
+  { kind: 'note'; id: string; attachmentId: string } | { kind: 'file'; id: string }
 
 // An entry's id: a UUID or the app's own (base64url), never longer than the core takes
 const idPattern = '([A-Za-z0-9_.-]{1,100})'

@@ -28,13 +28,7 @@ const isRecord = (value: unknown): value is PinRecord =>
   typeof (value as PinRecord).blob === 'string' &&
   typeof (value as PinRecord).tries === 'number'
 
-type Kind =
-  | 'changePassword'
-  | 'pinStatus'
-  | 'pinSet'
-  | 'pinRemove'
-  | 'pinUnlock'
-  | 'updatePasskey'
+type Kind = 'changePassword' | 'pinStatus' | 'pinSet' | 'pinRemove' | 'pinUnlock' | 'updatePasskey'
 
 export type ShellHandlers = {
   [K in Kind]: (
@@ -93,7 +87,9 @@ export function shellHandlers(d: Deps, context: ShellContext): ShellHandlers {
       if (!d.vault.sessionTrusted) throw new BackgroundError('unsupported')
       return serial(async () => {
         const blob = await core.makePin(password, pin)
-        await chrome.storage.session.set({ [pinSessionKey]: { blob, tries: 0 } satisfies PinRecord })
+        await chrome.storage.session.set({
+          [pinSessionKey]: { blob, tries: 0 } satisfies PinRecord,
+        })
         return status()
       })
     },
@@ -122,10 +118,14 @@ export function shellHandlers(d: Deps, context: ShellContext): ShellHandlers {
         }
         const tries = record.tries + 1
         // Written before the answer is checked, so a try can't be taken back by stopping the worker
-        await chrome.storage.session.set({ [pinSessionKey]: { blob: record.blob, tries } satisfies PinRecord })
+        await chrome.storage.session.set({
+          [pinSessionKey]: { blob: record.blob, tries } satisfies PinRecord,
+        })
         const result = await core.unlockWithPin(pin, record.blob)
         if (result.ok) {
-          await chrome.storage.session.set({ [pinSessionKey]: { blob: record.blob, tries: 0 } satisfies PinRecord })
+          await chrome.storage.session.set({
+            [pinSessionKey]: { blob: record.blob, tries: 0 } satisfies PinRecord,
+          })
           await context.opened()
           return { ok: true }
         }

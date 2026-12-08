@@ -51,9 +51,15 @@ describe('the front tab', () => {
   })
 
   it('is none when another page of the extension, or a page of the browser, is in front', async () => {
-    const setup = browser({ 1: [web(10), { id: 13, url: `${base}src/setup/index.html`, active: true }] }, 1)
+    const setup = browser(
+      { 1: [web(10), { id: 13, url: `${base}src/setup/index.html`, active: true }] },
+      1,
+    )
     expect(await pickFrontTab(setup, 12, base)).toBeUndefined()
-    const settings = browser({ 1: [web(6, { lastAccessed: 1 }), { id: 5, url: 'chrome://settings/', active: true }] }, 1)
+    const settings = browser(
+      { 1: [web(6, { lastAccessed: 1 }), { id: 5, url: 'chrome://settings/', active: true }] },
+      1,
+    )
     expect(await pickFrontTab(settings, undefined, base)).toBeUndefined()
   })
 

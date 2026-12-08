@@ -170,7 +170,13 @@ describe('parseAccountRequest for the sign-in, the keys and the breach lookup', 
 
   it('lists every op once, with the new ones among them', () => {
     expect(new Set(accountOps).size).toBe(accountOps.length)
-    for (const op of ['changePassword', 'emailChange', 'deleteAccount', 'passkeyAdd', 'breachCheck'])
+    for (const op of [
+      'changePassword',
+      'emailChange',
+      'deleteAccount',
+      'passkeyAdd',
+      'breachCheck',
+    ])
       expect(accountOps).toContain(op)
   })
 })

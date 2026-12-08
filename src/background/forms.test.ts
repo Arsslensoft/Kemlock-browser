@@ -222,7 +222,11 @@ describe('the number of an identity’s document', () => {
     for (const part of ['passportNumber', 'licenceNumber', 'nationalId', 'taxId'] as const)
       expect(identityValue(person, part, shape('')), part).toBeUndefined()
     expect(
-      identityValue({ ...person, documents: [documents[0]!] } as IdentityFull, 'passportNumber', shape('')),
+      identityValue(
+        { ...person, documents: [documents[0]!] } as IdentityFull,
+        'passportNumber',
+        shape(''),
+      ),
     ).toBeUndefined()
   })
 })

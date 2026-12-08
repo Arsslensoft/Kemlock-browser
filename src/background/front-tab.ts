@@ -41,7 +41,9 @@ export async function pickFrontTab<T extends FrontTab>(
   const focused = await api.lastFocusedWindow()
   if (focused !== undefined) {
     const active = (await api.tabsOf(focused)).find((tab) => tab.active === true)
-    return active !== undefined && !isOwn(active, ownTab, extensionBase) && isWeb(active) ? active : undefined
+    return active !== undefined && !isOwn(active, ownTab, extensionBase) && isWeb(active)
+      ? active
+      : undefined
   }
   for (const windowId of new Set(await api.normalWindows())) {
     const tabs = (await api.tabsOf(windowId)).filter(

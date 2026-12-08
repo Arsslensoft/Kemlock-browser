@@ -65,8 +65,7 @@ const cardLine = (card: CardView): string =>
     .filter((part): part is string => part !== undefined && part !== '')
     .join(' ')
 
-const identityLine = (identity: IdentityView): string =>
-  identity.fullName ?? identity.email ?? ''
+const identityLine = (identity: IdentityView): string => identity.fullName ?? identity.email ?? ''
 
 export function SiteCards(props: {
   tab: TabView | undefined

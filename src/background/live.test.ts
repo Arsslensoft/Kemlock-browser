@@ -1,13 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LiveUpgrade } from '../shared/api'
-import {
-  delayAfter,
-  liveAddress,
-  liveRuleId,
-  LiveManager,
-  parseFrame,
-  type LiveDeps,
-} from './live'
+import { delayAfter, liveAddress, liveRuleId, LiveManager, parseFrame, type LiveDeps } from './live'
 
 const upgrade: LiveUpgrade = {
   url: 'wss://km.example/kem/v1/live',

@@ -366,7 +366,9 @@ describe('Settings › Lock after', () => {
     const stripped = globalThis.chrome as unknown as { storage: { session?: unknown } }
     delete stripped.storage.session
     const root = await openSettings()
-    const values = [...selectOf(root, message('en', 'popup_autoLock'))!.options].map((option) => option.value)
+    const values = [...selectOf(root, message('en', 'popup_autoLock'))!.options].map(
+      (option) => option.value,
+    )
     expect(values).not.toContain('-1')
   })
 
@@ -547,7 +549,9 @@ describe('a passkey’s name and note', () => {
       updatePasskey: ((args: { id: string; label?: string; note?: string }) => {
         held = {
           ...held,
-          ...(args.label === undefined ? {} : { label: args.label, name: args.label || 'Orbit Cloud' }),
+          ...(args.label === undefined
+            ? {}
+            : { label: args.label, name: args.label || 'Orbit Cloud' }),
           ...(args.note === undefined ? {} : { note: args.note }),
         }
         return held

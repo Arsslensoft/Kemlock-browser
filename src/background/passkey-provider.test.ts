@@ -681,7 +681,10 @@ describe('a sign-in with passkeys of a space', () => {
     share(shut.passkeyId, false, false)
     await begin({ type: 'get', conditional: true, options: assertion() })
     await report(h, site, [{ id: 'u', kind: 'username' }])
-    const { token } = await h.ok<{ token: string }>({ kind: 'openMenu', fieldId: 'u' }, content(site))
+    const { token } = await h.ok<{ token: string }>(
+      { kind: 'openMenu', fieldId: 'u' },
+      content(site),
+    )
     const view = await h.ok<MenuView>(
       { kind: 'menu', tabId: 7, frameId: 0, fieldId: 'u', token },
       menuFrame,

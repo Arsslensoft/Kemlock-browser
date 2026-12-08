@@ -40,12 +40,14 @@ describe('the browser shell requests', () => {
   })
 
   it('take a passkey’s label and note, either or both, empty to take one away', () => {
-    expect(parsePageMessage({ kind: 'updatePasskey', id: 'k1', label: 'Work', note: 'n' })).toEqual({
-      kind: 'updatePasskey',
-      id: 'k1',
-      label: 'Work',
-      note: 'n',
-    })
+    expect(parsePageMessage({ kind: 'updatePasskey', id: 'k1', label: 'Work', note: 'n' })).toEqual(
+      {
+        kind: 'updatePasskey',
+        id: 'k1',
+        label: 'Work',
+        note: 'n',
+      },
+    )
     expect(parsePageMessage({ kind: 'updatePasskey', id: 'k1', note: '' })).toEqual({
       kind: 'updatePasskey',
       id: 'k1',

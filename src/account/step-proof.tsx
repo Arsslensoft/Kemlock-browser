@@ -6,7 +6,10 @@ import { t } from '../shared/ui/i18n'
 import type { ProofState } from './model'
 import { ProofField } from './proof'
 
-export function FreshProofField(props: { value: ProofState; onChange: (value: ProofState) => void }) {
+export function FreshProofField(props: {
+  value: ProofState
+  onChange: (value: ProofState) => void
+}) {
   const { value, onChange } = props
   return value.mode === 'code' ? (
     <div class="stack-12">

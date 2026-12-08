@@ -579,14 +579,19 @@ describe('deleting a code', () => {
     await h.ok({ kind: 'deleteCode', id: before.id })
 
     expect(spy).toHaveBeenCalledTimes(1)
-    expect((await h.ok<CodeView[]>({ kind: 'codes' })).map((held) => held.id)).not.toContain(before.id)
+    expect((await h.ok<CodeView[]>({ kind: 'codes' })).map((held) => held.id)).not.toContain(
+      before.id,
+    )
     const trash = await h.ok<{ kind: string; id: string }[]>({ kind: 'trash' })
     expect(trash).toMatchObject([{ kind: 'code', id: before.id }])
 
     await h.ok({ kind: 'restoreFromTrash', ids: [before.id] })
 
     expect((await h.ok<CodeView[]>({ kind: 'codes' })).map((held) => held.id)).toContain(before.id)
-    expect(await h.send({ kind: 'deleteCode', id: 'nope' })).toEqual({ ok: false, error: 'notFound' })
+    expect(await h.send({ kind: 'deleteCode', id: 'nope' })).toEqual({
+      ok: false,
+      error: 'notFound',
+    })
   })
 })
 

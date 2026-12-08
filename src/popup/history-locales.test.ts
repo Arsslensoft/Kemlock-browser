@@ -49,9 +49,12 @@ describe('the strings of the item history', () => {
   })
 
   it('has no name the build would see twice, case aside', () => {
-    const others = [...Object.keys(baseEn), ...Object.keys(appEn), ...Object.keys(popupEn), ...Object.keys(itemsEn)].map(
-      (name) => name.toLowerCase(),
-    )
+    const others = [
+      ...Object.keys(baseEn),
+      ...Object.keys(appEn),
+      ...Object.keys(popupEn),
+      ...Object.keys(itemsEn),
+    ].map((name) => name.toLowerCase())
     const names = Object.keys(historyEn).map((name) => name.toLowerCase())
     expect(new Set(names).size).toBe(names.length)
     expect(names.filter((name) => others.includes(name))).toEqual([])

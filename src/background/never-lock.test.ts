@@ -82,7 +82,11 @@ function sessionOver(core: ReturnType<typeof stubCore>, store: WrapKeyStore = me
     tabs as never,
     wrapperOver(store),
   )
-  const autoLock = { isExpired: async () => false, unlocked: async () => undefined, locked: async () => undefined }
+  const autoLock = {
+    isExpired: async () => false,
+    unlocked: async () => undefined,
+    locked: async () => undefined,
+  }
   session.autoLock = autoLock as unknown as AutoLock
   return session
 }

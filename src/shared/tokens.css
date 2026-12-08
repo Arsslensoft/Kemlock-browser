@@ -100,7 +100,7 @@
   }
 }
 
-:root[data-theme="light"] {
+:root[data-theme='light'] {
   color-scheme: light;
   --ground: #f4f4f1;
   --primary: #1f6feb;
@@ -149,7 +149,7 @@
   --neon-hot: #5aa9ff;
 }
 
-:root[data-theme="dark"] {
+:root[data-theme='dark'] {
   color-scheme: dark;
   --ground: #0a0b0d;
   --primary: #5aa9ff;

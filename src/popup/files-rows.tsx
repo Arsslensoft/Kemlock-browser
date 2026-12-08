@@ -7,7 +7,11 @@ import { Icon } from '../shared/ui/icons'
 import { fileDetail, fileUploaded, filesWritable, openFilesTab } from './file-actions'
 import type { Route } from './route'
 
-function FileRow(props: { file: FileView; sync: FileSync | undefined; onOpen: (id: string) => void }) {
+function FileRow(props: {
+  file: FileView
+  sync: FileSync | undefined
+  onOpen: (id: string) => void
+}) {
   const { file } = props
   const line = [
     fileDetail({ name: file.fileName ?? file.name, type: file.type, size: file.size }),

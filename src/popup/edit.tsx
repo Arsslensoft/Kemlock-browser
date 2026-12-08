@@ -209,8 +209,12 @@ export function EditLogin(props: {
               <IconButton
                 icon={aliasService === undefined ? 'refresh' : 'link'}
                 size={16}
-                label={aliasService === undefined ? t('username_generateFor') : t('username_createAlias')}
-                onClick={() => (aliasService === undefined ? void generateUsername() : setConfirmAlias(true))}
+                label={
+                  aliasService === undefined ? t('username_generateFor') : t('username_createAlias')
+                }
+                onClick={() =>
+                  aliasService === undefined ? void generateUsername() : setConfirmAlias(true)
+                }
               />
             }
           />

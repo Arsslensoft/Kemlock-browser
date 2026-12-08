@@ -116,7 +116,9 @@ describe('the Trash page', () => {
     expect(content).toContain('Orbit Cloud')
     expect(content).toContain(`${t('trash_kind_login')} · ${t('trash_deleted', date(noon))}`)
     expect(content).toContain(`${t('trash_gone', date(noon + 30 * day))} · 30 days left`)
-    expect(content).toContain(`${t('trash_kind_note')} · ${t('trash_deleted', date(noon - 29 * day))}`)
+    expect(content).toContain(
+      `${t('trash_kind_note')} · ${t('trash_deleted', date(noon - 29 * day))}`,
+    )
     expect(content).toContain('1 day left')
     // A name that is empty is Untitled, and the last day is said as today
     expect(content).toContain(t('trash_untitled'))

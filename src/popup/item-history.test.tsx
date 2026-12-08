@@ -9,7 +9,16 @@ import type * as Send from './send'
 import type { ItemHistoryView, ItemRef } from '../shared/api'
 import { ToastProvider } from '../shared/ui/components'
 import { HistorySection, historyFieldName } from './item-history'
-import { background, button, click, installChrome, mount, settle, text, unmountAll } from './testing'
+import {
+  background,
+  button,
+  click,
+  installChrome,
+  mount,
+  settle,
+  text,
+  unmountAll,
+} from './testing'
 
 vi.mock('./send', async (importActual) => {
   const actual = await importActual<typeof Send>()
@@ -64,7 +73,13 @@ const history = (over: Partial<ItemHistoryView> = {}): ItemHistoryView => ({
       at: Date.UTC(2026, 11, 5, 9, 30),
       conflict: false,
       changes: [
-        { key: 'username', kind: 'changed', secret: false, before: 'ada@example.org', after: 'ada@work.example' },
+        {
+          key: 'username',
+          kind: 'changed',
+          secret: false,
+          before: 'ada@example.org',
+          after: 'ada@work.example',
+        },
         { key: 'password', kind: 'changed', secret: true },
         { key: 'fields:PIN', kind: 'removed', secret: true },
       ],
@@ -121,7 +136,11 @@ describe('the history section', () => {
     expect(background.of('revealHistoryValue')).toHaveLength(0)
 
     await click(button(root, t('itemhist_showSecret', t('itemhist_field_password'))))
-    expect(background.of('revealHistoryValue')[0]?.args).toEqual({ ref: loginRef, index: 0, key: 'password' })
+    expect(background.of('revealHistoryValue')[0]?.args).toEqual({
+      ref: loginRef,
+      index: 0,
+      key: 'password',
+    })
     expect(text(root)).toContain('old-secret')
 
     await click(button(root, t('itemhist_copySecret', t('itemhist_field_password'))))

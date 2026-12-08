@@ -35,7 +35,12 @@ function readAsDataUrl(blob: Blob): Promise<string | null> {
 }
 
 /** [element] drawn on a white canvas as a PNG data URL; null when the canvas is tainted or the picture isn't loaded. */
-function draw(doc: Document, element: CanvasImageSource, width: number, height: number): string | null {
+function draw(
+  doc: Document,
+  element: CanvasImageSource,
+  width: number,
+  height: number,
+): string | null {
   if (width < 1 || height < 1) return null
   try {
     const canvas = doc.createElement('canvas')

@@ -11,12 +11,7 @@ export const usernameKinds: readonly UsernameKind[] = ['word', 'plus', 'catchall
 
 /** The services that make an alias, by the id the settings carry. */
 export type ForwarderId =
-  | 'simplelogin'
-  | 'addy'
-  | 'relay'
-  | 'duckduckgo'
-  | 'fastmail'
-  | 'forwardemail'
+  'simplelogin' | 'addy' | 'relay' | 'duckduckgo' | 'fastmail' | 'forwardemail'
 
 /** What the popup needs to know of a service: its name (a brand, the same in every language) and what its settings ask for. */
 export interface ForwarderInfo {

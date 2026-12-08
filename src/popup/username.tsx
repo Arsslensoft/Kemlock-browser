@@ -343,9 +343,7 @@ export function UsernamePanel(props: { onRecent: () => void }) {
                         icon="trash"
                         size={16}
                         label={t('username_tokenRemove')}
-                        onClick={() =>
-                          change({ forwarders: { [service.id]: { token: '' } } })
-                        }
+                        onClick={() => change({ forwarders: { [service.id]: { token: '' } } })}
                       />
                     ) : undefined
                   }
@@ -391,11 +389,7 @@ export function UsernamePanel(props: { onRecent: () => void }) {
             {t('username_save')}
           </Button>
         )}
-        <Button
-          disabled={settings === null}
-          busy={busy}
-          onClick={() => void run('generate')}
-        >
+        <Button disabled={settings === null} busy={busy} onClick={() => void run('generate')}>
           {t(type === 'forwarded' ? 'username_createAlias' : 'username_generate')}
         </Button>
         <Button kind="primary" class="wide" onClick={props.onRecent}>

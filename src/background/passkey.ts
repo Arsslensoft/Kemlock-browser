@@ -226,7 +226,9 @@ export function creationAddress(server: string, asked: AskedCreation, state: str
     throw new BackgroundError('badRequest')
   }
   const fragment = new URLSearchParams({
-    options: base64url(new TextEncoder().encode(JSON.stringify({ ...asked.options, timeout: 120_000 }))),
+    options: base64url(
+      new TextEncoder().encode(JSON.stringify({ ...asked.options, timeout: 120_000 })),
+    ),
     state,
     redirect: browserRedirectUrl(),
     mode: 'create',

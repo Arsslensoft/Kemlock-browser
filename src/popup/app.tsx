@@ -107,7 +107,8 @@ function Unlocked(props: {
   // A page over Home, or Home itself for a route with none
   const page = (route: Route): ComponentChild => {
     // Added by tools: the vault tools' pages
-    if (isToolsRoute(route)) return <ToolsRouter route={route} vault={vault} onBack={back} go={go} />
+    if (isToolsRoute(route))
+      return <ToolsRouter route={route} vault={vault} onBack={back} go={go} />
 
     switch (route.name) {
       case 'login':
@@ -152,7 +153,9 @@ function Unlocked(props: {
       case 'generator':
         return <Generator onBack={back} onRecent={() => go({ name: 'recent' })} />
       case 'recent':
-        return <Recent onBack={back} onSave={(prefill) => go({ name: 'edit', id: null, prefill })} />
+        return (
+          <Recent onBack={back} onSave={(prefill) => go({ name: 'edit', id: null, prefill })} />
+        )
       case 'trash':
         return <TrashPage vault={vault} onBack={back} />
       case 'settings':
@@ -286,10 +289,11 @@ export function App() {
     useCallback(() => {
       const tabId = requestedTab()
       const where = surface()
-      ask('popup', { ...(tabId === undefined ? {} : { tabId }), surface: where, refresh: true }).then(
-        setView,
-        () => undefined,
-      )
+      ask('popup', {
+        ...(tabId === undefined ? {} : { tabId }),
+        surface: where,
+        refresh: true,
+      }).then(setView, () => undefined)
     }, []),
   )
 

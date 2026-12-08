@@ -2,7 +2,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CardView, LoginView } from '../shared/api'
 import type { FillPlan } from '../shared/fill-api'
-import { content, harness, menuFrame, popup, setup, until, useClock, type Harness } from './test/harness'
+import {
+  content,
+  harness,
+  menuFrame,
+  popup,
+  setup,
+  until,
+  useClock,
+  type Harness,
+} from './test/harness'
 
 const orbit = 'https://accounts.orbit-cloud.com/sign-in'
 const plain = 'http://accounts.orbit-cloud.com/sign-in'
@@ -55,7 +64,11 @@ describe('what the popup asks before it fills', () => {
     await report(orbit, loginFields)
     expect(await plan({ loginId: await loginId() })).toEqual({ confirm: null })
     await h.ok({ kind: 'fill', tabId: 7, loginId: await loginId() }, popup)
-    expect(fills().map((fill) => fill.fieldId).sort()).toEqual(['p', 'u'])
+    expect(
+      fills()
+        .map((fill) => fill.fieldId)
+        .sort(),
+    ).toEqual(['p', 'u'])
   })
 
   it('asks nothing when the page has no form to fill', async () => {
@@ -96,7 +109,11 @@ describe('what the popup asks before it fills', () => {
     const id = await loginId()
     expect(await plan({ loginId: id })).toEqual({ confirm: null })
     await h.ok({ kind: 'fill', tabId: 7, loginId: id }, popup)
-    expect(fills().map((fill) => fill.fieldId).sort()).toEqual(['p', 'u'])
+    expect(
+      fills()
+        .map((fill) => fill.fieldId)
+        .sort(),
+    ).toEqual(['p', 'u'])
     expect(fills().every((fill) => fill.origin === 'https://auth.orbit-cloud.com')).toBe(true)
   })
 
@@ -146,7 +163,9 @@ describe('what the popup asks before it fills', () => {
     await report(lookAlike, loginFields, 3)
     const id = await loginId()
     await h.ok({ kind: 'fill', tabId: 7, loginId: id, frameId: 3, confirmed: true }, popup)
-    expect(new Set(fills().map((fill) => fill.origin))).toEqual(new Set(['https://orbit-c1oud.com']))
+    expect(new Set(fills().map((fill) => fill.origin))).toEqual(
+      new Set(['https://orbit-c1oud.com']),
+    )
   })
 
   it('names a frame inside the page for a card, and fills it after the word and the top frame’s sight of it', async () => {
@@ -169,12 +188,20 @@ describe('what the popup asks before it fills', () => {
     h.mock.tabReply = (sent) =>
       (sent.message as { kind: string }).kind === 'frameVisible' ? { ok: true } : undefined
     await h.ok({ kind: 'fill', tabId: 7, cardId: card, frameId: 3, confirmed: true }, popup)
-    expect(fills().map((fill) => fill.fieldId).sort()).toEqual(['c', 'n'])
+    expect(
+      fills()
+        .map((fill) => fill.fieldId)
+        .sort(),
+    ).toEqual(['c', 'n'])
   })
 
   it('still refuses a confirmed card fill the top frame will not vouch for', async () => {
     const card = (
-      await h.ok<CardView>({ kind: 'saveCard', id: null, input: { name: 'Visa', number: '4111111111111111' } })
+      await h.ok<CardView>({
+        kind: 'saveCard',
+        id: null,
+        input: { name: 'Visa', number: '4111111111111111' },
+      })
     ).id
     await report(shop, cardFields, 3)
     h.mock.tabReply = () => ({ ok: false })
@@ -296,7 +323,9 @@ describe('fill on page load', () => {
   const waits = () => until(() => false, 150)
 
   it('is off until it is turned on', async () => {
-    expect((await h.ok<{ fillOnLoad?: boolean }>({ kind: 'saveSettings', settings: {} })).fillOnLoad).not.toBe(true)
+    expect(
+      (await h.ok<{ fillOnLoad?: boolean }>({ kind: 'saveSettings', settings: {} })).fillOnLoad,
+    ).not.toBe(true)
     await report(orbit, loginFields)
     await waits()
     expect(fills()).toEqual([])
@@ -366,7 +395,12 @@ describe('fill on page load', () => {
     await h.ok({
       kind: 'saveLogin',
       id: null,
-      input: { name: 'Second', username: 'b', password: 'Another-Pass-9', websites: ['orbit-cloud.com'] },
+      input: {
+        name: 'Second',
+        username: 'b',
+        password: 'Another-Pass-9',
+        websites: ['orbit-cloud.com'],
+      },
     })
     await on()
     await report(orbit, loginFields)
@@ -411,10 +445,19 @@ describe('fill on page load', () => {
   })
 
   it('is a setting the vault keeps, and the popup alone changes', async () => {
-    expect(await h.send({ kind: 'saveSettings', settings: { fillOnLoad: true } }, content(orbit))).toEqual({
+    expect(
+      await h.send({ kind: 'saveSettings', settings: { fillOnLoad: true } }, content(orbit)),
+    ).toEqual({
       ok: false,
       error: 'refused',
     })
-    expect((await h.ok<{ fillOnLoad?: boolean }>({ kind: 'saveSettings', settings: { fillOnLoad: true } })).fillOnLoad).toBe(true)
+    expect(
+      (
+        await h.ok<{ fillOnLoad?: boolean }>({
+          kind: 'saveSettings',
+          settings: { fillOnLoad: true },
+        })
+      ).fillOnLoad,
+    ).toBe(true)
   })
 })
