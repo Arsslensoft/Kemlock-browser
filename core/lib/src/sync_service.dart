@@ -294,6 +294,12 @@ class SyncService implements SpacesHost {
   /// Called after a run that merged (item_files.dart takes out the entry of a file that never went up, which only a merge can say),
   /// and, after any run, once the loop is over (custom_fields.dart reads the admin's fields again). Set by the core service.
   Future<void> Function()? afterMerge;
+
+  /// Purges what the Trash holds past its 30 days; run after a merge and after a run of spaces that sync no personal entries.
+  Future<void> Function()? afterMergePurge;
+
+  /// Whether the vault's own entries or a space's sync with a place: its Trash is purged after a merge, not when the vault opens.
+  bool get syncsAnywhere => _settings.syncsOwnEntries || _settings.spaces.isNotEmpty;
   void Function()? afterRun;
 
   /// What the popup says once about the place the vault synced with before (`syncRemoved`), until the vault locks or a place is set up.
@@ -974,6 +980,9 @@ class SyncService implements SpacesHost {
           // A file entry that couldn't be settled is tried again after the next merge
         }
       }
+      // A merge of the vault's own entries is the moment to purge them; a vault that syncs spaces alone has no merge of its own, and
+      // its run is the next best
+      if (_merged || (!_settings.syncsOwnEntries && _settings.spaces.isNotEmpty)) await afterMergePurge?.call();
       afterRun?.call();
     } finally {
       _running = false;

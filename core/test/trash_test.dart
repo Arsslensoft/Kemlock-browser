@@ -350,14 +350,31 @@ void main() {
       expect(ids(core.vault.lists.logins), ['newer', 'live']);
     });
 
-    test('runs when a sync brought what it brought, and is a change made here', () async {
+    test('is not run by a sync that applied its lists, only after a merge, and is a change made here', () async {
       await seed(core, logins: [login('live')]);
       final revision = core.vault.revision;
 
       await seed(core, logins: [login('gone', trashedAt: _time - 31 * day), login('kept', trashedAt: _time - 1 * day)]);
+      // What a sync applies is taken as it is: a device may have restored what is due, and the merge has just brought that (TH-C1)
+      expect(ids(core.vault.lists.logins), ['live', 'gone', 'kept']);
+
+      await core.vault.purgeIfDue();
 
       expect(ids(core.vault.lists.logins), ['live', 'kept']);
       expect(core.vault.revision, greaterThan(revision));
+    });
+
+    test('is skipped while the clock is behind what the vault holds (TH-L2)', () async {
+      final due = login('gone', trashedAt: _time - 31 * day);
+      await seed(core, logins: [due, login('recent').copyWith(updatedAt: _time + 5 * day)]);
+
+      expect(await core.vault.purgeExpired(), 0);
+      expect(ids(core.vault.lists.logins), ['gone', 'recent']);
+
+      _time += 6 * day;
+
+      expect(await core.vault.purgeExpired(), 1);
+      expect(ids(core.vault.lists.logins), ['recent']);
     });
 
     test('writes nothing when nothing is due', () async {

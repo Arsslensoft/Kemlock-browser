@@ -147,15 +147,21 @@ extension VaultTrashing on VaultService {
   /// server can't see which items are old. The deletions are an ordinary change, so the next sync carries them to the other devices.
   Future<int> purgeExpired() => _locked(_purgeNow);
 
+  /// [purgeExpired] for the moments that must not fail because of it: a vault that opens and does not sync, a sync that merged. A vault
+  /// that syncs is purged only after a merge, on the merged lists: an item another device restored is back by then (TH-C1).
+  Future<void> purgeIfDue() => _locked(_purgeQuietly);
+
   Future<int> _purgeNow() async {
     if (_session == null) return 0;
     final now = nowMs;
+    // A clock set behind what the vault already holds would make everything due: nothing is purged until it is right (TH-L2)
+    if (entriesOf(_lists).any((entry) => entry.changedAt > now)) return 0;
     // Nothing is written unless something is due
     if (_trashLists.purgeExpired(now).isEmpty) return 0;
     return _changeTrash((trash) => trash.purgeExpired(now), skipReadOnly: true);
   }
 
-  /// [_purgeNow] for the moments that must not fail because of it: a vault that opens, a sync that merged.
+  /// [_purgeNow] for the moments that must not fail because of it.
   Future<void> _purgeQuietly() async {
     try {
       await _purgeNow();

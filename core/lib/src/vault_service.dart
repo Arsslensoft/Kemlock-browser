@@ -629,8 +629,8 @@ class VaultService {
     _session = session;
     _revision = 0;
     _healthKey = '';
-    // What was trashed 30 days ago goes when the vault opens, in silence
-    await _locked(_purgeQuietly);
+    // Nothing is purged here: a vault that syncs must merge first (a device may have restored what is due), so the core service purges
+    // once it knows the sync settings, and a sync purges after it merged (TH-C1)
   }
 
   void _forget() {
@@ -978,8 +978,6 @@ class VaultService {
     if (ifRevision != null && ifRevision != _revision) return false;
     final session = requireSession();
     await _writeLists(next, session);
-    // What was trashed 30 days ago goes now, whichever device trashed it: a deletion the sync brought is already gone from `next`
-    if (identical(_session, session)) await _purgeQuietly();
     return true;
   });
 
