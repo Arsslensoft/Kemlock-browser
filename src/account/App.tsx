@@ -13,9 +13,18 @@ import { describe, gateCodes } from './errors'
 import { MovePanel, openSetup } from './move'
 import { RecoveryPanel } from './recovery'
 import { SecondStepsPanel } from './second-steps'
+import { SignInPanel } from './sign-in'
 import { account, codeOf, vaultIsOpen } from './send'
 
-export const tabIds = ['approvals', 'devices', 'emergency', 'recovery', 'steps', 'move'] as const
+export const tabIds = [
+  'approvals',
+  'devices',
+  'emergency',
+  'recovery',
+  'steps',
+  'signin',
+  'move',
+] as const
 export type TabId = (typeof tabIds)[number]
 
 /** How often the open requests are read while the page is open, in milliseconds. */
@@ -69,6 +78,8 @@ function Panel({
       return <RecoveryPanel />
     case 'steps':
       return <SecondStepsPanel />
+    case 'signin':
+      return <SignInPanel />
     case 'move':
       return <MovePanel />
   }
@@ -142,6 +153,7 @@ export function App() {
                   { id: 'emergency', label: t('account_tab_emergency') },
                   { id: 'recovery', label: t('account_tab_recovery') },
                   { id: 'steps', label: t('account_tab_steps') },
+                  { id: 'signin', label: t('account_tab_signin') },
                   { id: 'move', label: t('account_tab_move') },
                 ]}
               />

@@ -97,3 +97,80 @@ describe('the account page message', () => {
     ).not.toBeNull()
   })
 })
+
+describe('parseAccountRequest for the sign-in, the keys and the breach lookup', () => {
+  it('reads a change of password with its optional fields, and drops the rest', () => {
+    expect(
+      parseAccountRequest({
+        op: 'changePassword',
+        current: 'old password',
+        next: 'new password!!',
+        signOutOthers: false,
+        proof: '123456',
+        stray: 1,
+      }),
+    ).toEqual({
+      op: 'changePassword',
+      current: 'old password',
+      next: 'new password!!',
+      signOutOthers: false,
+      proof: '123456',
+    })
+    expect(parseAccountRequest({ op: 'changePassword', current: 'a', next: 'b' })).toEqual({
+      op: 'changePassword',
+      current: 'a',
+      next: 'b',
+    })
+    expect(parseAccountRequest({ op: 'changePassword', current: 'a' })).toBeNull()
+    expect(
+      parseAccountRequest({ op: 'changePassword', current: 'a', next: 'b', signOutOthers: 'yes' }),
+    ).toBeNull()
+  })
+
+  it('wants the address typed and the password for the erasing of an account', () => {
+    expect(
+      parseAccountRequest({ op: 'deleteAccount', typed: 'sam@example.com', password: 'pw' }),
+    ).toEqual({ op: 'deleteAccount', typed: 'sam@example.com', password: 'pw' })
+    expect(parseAccountRequest({ op: 'deleteAccount', typed: 'sam@example.com' })).toBeNull()
+    expect(parseAccountRequest({ op: 'deleteAccount', password: 'pw' })).toBeNull()
+  })
+
+  it('keeps a security key slot to 1 to 5', () => {
+    expect(parseAccountRequest({ op: 'securityKeyRemove', slot: 5, password: 'pw' })).toEqual({
+      op: 'securityKeyRemove',
+      slot: 5,
+      password: 'pw',
+    })
+    for (const slot of [0, 6, 1.5, '1'])
+      expect(parseAccountRequest({ op: 'securityKeyRemove', slot }), String(slot)).toBeNull()
+  })
+
+  it('takes a key or passkey name of 1 to 100 characters', () => {
+    expect(parseAccountRequest({ op: 'securityKeyAdd', name: 'YubiKey' })).toEqual({
+      op: 'securityKeyAdd',
+      name: 'YubiKey',
+    })
+    expect(parseAccountRequest({ op: 'passkeyAdd', name: '' })).toBeNull()
+    expect(parseAccountRequest({ op: 'passkeyAdd', name: 'x'.repeat(101) })).toBeNull()
+  })
+
+  it('reads the breach lookup', () => {
+    expect(parseAccountRequest({ op: 'breachConfig', extra: 1 })).toEqual({ op: 'breachConfig' })
+    expect(parseAccountRequest({ op: 'breachCheck', email: 'sam@example.com' })).toEqual({
+      op: 'breachCheck',
+      email: 'sam@example.com',
+    })
+    expect(parseAccountRequest({ op: 'breachCheck', email: 'x' })).toBeNull()
+    expect(parseAccountRequest({ op: 'breachProofFinish', code: '246810' })).toEqual({
+      op: 'breachProofFinish',
+      code: '246810',
+    })
+    expect(parseAccountRequest({ op: 'breachProofFinish', code: '' })).toBeNull()
+  })
+
+  it('lists every op once, with the new ones among them', () => {
+    expect(new Set(accountOps).size).toBe(accountOps.length)
+    for (const op of ['changePassword', 'emailChange', 'deleteAccount', 'passkeyAdd', 'breachCheck'])
+      expect(accountOps).toContain(op)
+  })
+})

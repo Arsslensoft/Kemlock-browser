@@ -52,19 +52,60 @@ the phone.
 - **Core.** Kemlock-core's second-step calls now go to the server's own routes (email, recovery code)
   and a sign-in can ask for the email code to be mailed.
 
+- **Security keys and passkeys of the account.** The account page lists, adds and removes them
+  (`/account/two-factor/webauthn*`, `/account/passkeys*`). A WebAuthn creation is bound to the origin
+  of the page that asks, and an extension page is not the server's origin, so the credential is made
+  by the server's own connector page (`/kem/v1/webauthn`, the one passkey sign-in already uses),
+  opened in the browser's sign-in window. The page is asked with `mode=create` in the fragment: its
+  `options` are the server's creation options (binary values base64url), it answers
+  `{ state, credential, prf? }` with the credential as `PublicKeyCredential.toJSON()` writes it, and
+  `prf=0` leaves the PRF extension out. The PRF output goes to the core, which wraps the root key with
+  it (`wrapRootWithPrf`) and wipes it; the page and the background see only the credential. A server
+  whose connector page still only asks (`credentials.get`) answers a creation with an assertion or
+  an invalid request, which the extension reports as `connectorOld`. **This needs a server change:**
+  `mode=create` in the connector page. A security key is never asked for a PRF output.
+- **A fresh proof beside a second step.** Changes that the server asks a fresh proof for take a code
+  (mailed, authenticator, recovery) or the master password, which the core turns into a fresh OPAQUE
+  login (`{ password: { loginState, finalization } }`). That is the way for an account whose only second
+  step is a security key, or on a server that can't mail.
+- **Master password, sign-in address, erasing the account.** All three take the password again and a
+  fresh code when a second step is on. A password change and an address change make a new OPAQUE record
+  (`opaque1` with the default Argon2id settings, as the web vault does) and wrap the open root key under
+  the new master key, so the vault's items are untouched; the address is changed by a link mailed to
+  the new one (the page takes the link or its token). An account on another protocol version or with a
+  secret key stops with `passwordProtocol` before anything is sent. Erasing the account asks for the
+  address typed back, the password, and a last question, then signs the browser out.
+- **The live socket.** `/kem/v1/live` authenticates its upgrade with `Authorization: DPoP` and a
+  `DPoP` proof, which a browser's `WebSocket` can't set. The background sets them with a
+  `declarativeNetRequest` session rule that names the exact `wss` address, only extension requests
+  (`tabIds: [-1]`) and the `websocket` resource type, and removes it as soon as the socket is open or
+  the attempt failed. The core makes the token and a fresh proof for each attempt (`liveUpgrade`).
+  A frame is only `sync` or `approval`: a sync runs at once (a frame during a run asks for one more
+  after it), or the approvals are read. A worker the browser stops takes its socket with it, so the
+  one-minute alarm and every wake that restores the vault ask the socket to start again; while the
+  socket is open a cheap API call every 25 seconds keeps the idle timer from stopping the worker. A
+  failed attempt backs off from 2 seconds to 5 minutes. The five-minute sync alarm stays as the floor,
+  so a socket that never opens (Safari has no such rule API, or the server refuses) only costs the
+  speed. New permission: `declarativeNetRequestWithHostAccess`.
+- **Email breach monitoring.** The Security hub's report page has a card that asks the server's
+  `/reports/breached-account` for the account's address, and for the addresses of the vault's logins
+  when the operator allows them. It says that the server and Have I Been Pwned see the address, sends
+  nothing until Check is pressed, and, on a server that mails, proves the account's address with a
+  mailed code first (`/reports/email-proof/start` and `/finish`). It shows nothing when the vault
+  doesn't sync with Kemlock Server or the operator left the lookup off.
+
 Not in this plan:
 
-- **The live socket.** `/kem/v1/live` authenticates its upgrade with `Authorization` and `DPoP`
-  headers, which a browser's `WebSocket` can't set, and the web vault doesn't use it either. The
-  extension polls: the alarm, each sync run, and the page while it is open.
 - **Push.** Browsers have no APNs or UnifiedPush channel for an extension; the notification comes from
-  the poll.
+  the live socket or the poll.
 - **Viewing or taking over another account.** The server's part of emergency access ends at releasing
   the sealed key: it has no route to read the other account's items or to set its password, and the
   web vault stops there too. The extension fetches the key and says whether it opens.
-- **Security keys, YubiKey and Duo as second steps, and passkeys of the account.** Registering a
-  security key is a WebAuthn creation on the server's own address, which an extension page can't make
-  (design 13 of `add-browser-extension`); the web vault makes them.
+- **Duo and YubiKey codes as second steps.** Kemlock Server has no Duo routes (nothing under
+  `/auth/two-factor` or `/account/two-factor` takes one) and never asks for a Duo or Yubico OTP row
+  left over from an import, and the owner dropped Yubico OTP on purpose (a YubiKey is a security key).
+  There is nothing for the extension to call, so the account page says so instead of sending people
+  to the web vault.
 - **Moving files.** The browser keeps no attached files, so a vault whose notes have them is not
   moved from here: the phone moves it (`km_files.dart` needs the files on the device).
 - **Going back to WebDAV** after a move: the browser syncs one place, so after a move it syncs Kemlock
@@ -116,6 +157,12 @@ Verified by the one combined run the owner's process asks for; no run is made wh
 
 ## Risks
 
+- **The live socket's rule and `wss`.** The rule is allowed by the server's `https` host permission
+  (asked when sync is set up); whether the browser counts that grant for the `wss` address of the
+  same host was not tried. If it doesn't, the attempt fails and the extension polls as before; the
+  fix would be to ask for the `wss` pattern with the server's address.
+- **The connector page's `mode=create`** is a change on the server that this repository can't make;
+  until it ships, adding a security key or a passkey says `connectorOld`.
 - **Nothing here was run.** The code was written against the engines' types without a build, so the
   combined pass is the first compile.
 - **The move is the phone's engine in a new host.** Its steps are the app's; the wiring around them

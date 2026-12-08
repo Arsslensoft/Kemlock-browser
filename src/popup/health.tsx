@@ -27,6 +27,7 @@ import {
 import { errorMessage, formatUtcDay, t } from '../shared/ui/i18n'
 import { Icon } from '../shared/ui/icons'
 import type { Vault } from './data'
+import { EmailBreach } from './email-breach'
 import { loadKeys } from './keys/data'
 import type { KeysRoute } from './keys/route'
 import { DocsLink, SiteActions, SwitchToHttps, useDismissFinding } from './finding-actions'
@@ -465,6 +466,7 @@ export function HealthPage(props: {
               </div>
             )}
             <SpaceReports onOpenLogin={props.onOpenLogin} />
+            <EmailBreach />
             {data.dismissed > 0 && (
               <p class="note-faint">{t('reports_dismissedCount', data.dismissed)}</p>
             )}

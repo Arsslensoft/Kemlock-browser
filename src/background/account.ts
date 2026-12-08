@@ -5,9 +5,9 @@
 // a recovery code are each the person's own click on an extension page: the phone asks its owner to show it is them, and this is what
 // the browser has in its place.
 //
-// Watcher: the account's other devices ask to sign in at any time. The live socket can't carry that to a browser (it authenticates its
-// upgrade with headers that a browser's WebSocket can't set), so an alarm reads the open requests every minute while the vault is open,
-// and each request the person hasn't been told of raises a notification that opens the account page.
+// Watcher: the account's other devices ask to sign in at any time. An alarm reads the open requests every minute while the vault is
+// open (the live socket, live.ts, tells of one sooner while it is up, and this is its floor), and each request the person hasn't been
+// told of raises a notification that opens the account page.
 import type {
   AccountOp,
   AccountRequest,
@@ -27,6 +27,23 @@ const notificationPrefix = 'kemlock-approval:'
 
 /** The pages that may use the account's calls: the popup, setup (making an account, the move) and the account page. */
 const allowed: readonly ExtensionPage[] = ['popup', 'setup', 'account']
+
+/**
+ * Ops that change how the account signs in or what protects it: the account page alone may ask them, each from the person's own
+ * click, never the popup or setup (which take only what they show: approvals, the move, the breach lookup).
+ */
+const accountPageOnly: ReadonlySet<AccountOp> = new Set([
+  'totpOff',
+  'securityKeyAdd',
+  'securityKeyRemove',
+  'passkeyAdd',
+  'passkeyRemove',
+  'changePassword',
+  'emailChange',
+  'emailChangeCancel',
+  'emailChangeConfirm',
+  'deleteAccount',
+])
 
 /** Ops that change what the first sync does, so the toolbar's icon is read again after them. */
 const changesSync: ReadonlySet<AccountOp> = new Set(['register', 'moveCancel'])
@@ -59,6 +76,7 @@ export class AccountManager {
 
   async handle(request: AccountRequest, sender: PageSender): Promise<AccountResult> {
     if (!allowed.includes(sender.page)) throw new BackgroundError('refused')
+    if (accountPageOnly.has(request.op) && sender.page !== 'account') throw new BackgroundError('refused')
     const state = await this.d.core.state()
     if (!state.exists) throw new BackgroundError('noVault')
     if (!state.unlocked) throw new BackgroundError('locked')
@@ -71,6 +89,11 @@ export class AccountManager {
       case 'approve':
       case 'deny':
         await this.forget(request.id)
+        return answer
+      case 'deleteAccount':
+        // The account is gone and this browser signed out of it: no socket, no more runs
+        await this.d.sync.live?.stop()
+        await this.d.sync.showIcon()
         return answer
       default:
         if (changesSync.has(request.op)) await this.d.sync.showIcon()

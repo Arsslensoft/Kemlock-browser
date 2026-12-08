@@ -6,11 +6,14 @@ import '../failure.dart';
 import '../sync_service.dart';
 import '../vault_service.dart';
 import 'account_context.dart';
+import 'breach.dart';
+import 'credentials.dart';
 import 'devices.dart';
 import 'emergency.dart';
 import 'kit.dart';
 import 'kit_service.dart';
 import 'two_step.dart';
+import 'webauthn.dart';
 
 class AccountService {
   AccountService(this._sync, this._vault);
@@ -44,6 +47,14 @@ class AccountService {
     return value;
   }
 
+  /// A bool argument, [fallback] when it is absent.
+  bool _flag(Map<String, Object?> args, String name, {required bool fallback}) {
+    final value = args[name];
+    if (value == null) return fallback;
+    if (value is! bool) throw CoreFailure(CoreFailure.invalid, '$name is not true or false');
+    return value;
+  }
+
   String? _optional(Map<String, Object?> args, String name) {
     final value = args[name];
     if (value == null) return null;
@@ -66,6 +77,23 @@ class AccountService {
       target,
       (connection, account) => run(AccountContext(connection: connection, account: account, words: words, clock: _vault.platform.clock)),
     );
+  }
+
+  /// The upgrade request of the live socket, `/kem/v1/live`: its `wss` address, and the access token and a fresh DPoP proof as the
+  /// headers of the upgrade. Only the background asks (it is no op of the pages: the answer holds a token), and each answer is good for
+  /// one attempt. Null when the vault doesn't sync with Kemlock Server.
+  Future<Object?> liveUpgrade() async {
+    _vault.requireSession();
+    final target = _sync.kemlockTarget;
+    if (target == null) return null;
+    try {
+      final upgrade = await _sync.kemlockHost().liveUpgrade(target);
+      return {'url': upgrade.url.toString(), 'headers': upgrade.headers};
+    } catch (error) {
+      final failure = accountFailure(error);
+      if (identical(failure, error)) rethrow;
+      throw failure;
+    }
   }
 
   Future<Object?> _dispatch(String op, Map<String, Object?> a) {
@@ -144,7 +172,70 @@ class AccountService {
         return _withAccount((c) => emailOff(c, _text(a, 'proof')));
       case 'recoveryCode':
         return _withAccount((c) => recoveryCode(c, _optional(a, 'proof')));
+      case 'totpOff':
+        return _withAccount((c) => totpOff(c, code: _code(a), password: _pw(a)));
+      // Security keys and passkeys
+      case 'securityKeys':
+        return _withAccount(securityKeyList);
+      case 'securityKeyAdd':
+        return _withAccount((c) => securityKeyAdd(c, _vault.platform.passkeyCreator, _text(a, 'name'), code: _code(a), password: _pw(a)));
+      case 'securityKeyRemove':
+        return _withAccount((c) => securityKeyRemove(c, _number(a, 'slot'), code: _code(a), password: _pw(a)));
+      case 'passkeys':
+        return _withAccount(passkeyList);
+      case 'passkeyAdd':
+        return _withAccount((c) => passkeyAdd(c, _vault.platform.passkeyCreator, _text(a, 'name'), code: _code(a), password: _pw(a)));
+      case 'passkeyRemove':
+        return _withAccount((c) => passkeyRemove(c, _text(a, 'id')));
+      // The master password, the sign-in address and erasing the account
+      case 'profile':
+        return _withAccount(profileView);
+      case 'changePassword':
+        return _changePassword(a);
+      case 'emailChange':
+        return _withAccount((c) => requestEmailChange(c, newEmail: _text(a, 'newEmail'), password: _text(a, 'password'), code: _code(a)));
+      case 'emailChangeCancel':
+        return _withAccount(cancelEmailChange);
+      case 'emailChangeConfirm':
+        return _withAccount((c) => confirmEmailChange(c, _text(a, 'token')));
+      case 'deleteAccount':
+        return _deleteAccount(a);
+      // Data breach by email
+      case 'breachConfig':
+        return _breachConfig();
+      case 'breachCheck':
+        return _withAccount((c) => breachCheck(c, _text(a, 'email')));
+      case 'breachProofStart':
+        return _withAccount(breachProofStart);
+      case 'breachProofFinish':
+        return _withAccount((c) => breachProofFinish(c, _text(a, 'code')));
     }
     throw CoreFailure(CoreFailure.invalid, 'no such op: $op');
+  }
+
+  /// The fresh proof's code and the master password, as a request that takes one carries them.
+  String? _code(Map<String, Object?> a) => _optional(a, 'proof');
+  String? _pw(Map<String, Object?> a) => _optional(a, 'password');
+
+  Future<Object?> _changePassword(Map<String, Object?> a) {
+    final current = _text(a, 'current');
+    final next = _text(a, 'next');
+    final others = _flag(a, 'signOutOthers', fallback: true);
+    return _withAccount((c) => changePassword(c, current: current, next: next, signOutOthers: others, code: _code(a)));
+  }
+
+  /// The breach lookup's settings, with the addresses of the vault's logins to offer.
+  Future<Object?> _breachConfig() {
+    final usernames = [for (final login in _vault.lists.logins) login.username];
+    return _withAccount((c) => breachConfig(c, _sync.kemlockTarget?.email ?? '', usernames));
+  }
+
+  /// Erases the account on the server, then signs this browser out of Kemlock Server (its session ended with the account).
+  Future<Object?> _deleteAccount(Map<String, Object?> a) async {
+    final typed = _text(a, 'typed');
+    final password = _text(a, 'password');
+    await _withAccount((c) => deleteAccount(c, typed: typed, password: password, code: _code(a)));
+    await _sync.signOut();
+    return const <String, Object?>{};
   }
 }

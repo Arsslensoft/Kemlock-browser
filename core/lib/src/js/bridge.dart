@@ -65,6 +65,7 @@ class CoreBridge {
         deviceKeys: WebCryptoDeviceKeys(),
         browserAuth: IdentityBrowserAuth(host),
         passkeys: host.has('passkeyAssertion') ? PagePasskeys(host) : null,
+        passkeyCreator: host.has('passkeyCreation') ? PagePasskeyCreator(host) : null,
         ssoRedirect: redirect == null || redirect.isEmpty ? null : Uri.tryParse(redirect),
         browser: Browser.named(host.string('browser')) ?? Browser.fromUserAgent(userAgent()),
         sessionKey: unb64(key),

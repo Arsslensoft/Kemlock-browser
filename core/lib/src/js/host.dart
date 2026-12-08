@@ -13,6 +13,7 @@ import 'package:kemlock_core/features/sync/kemlock/km_signin.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_sso.dart';
 import 'package:web/web.dart' as web;
 
+import '../failure.dart';
 import '../platform.dart';
 import '../qr.dart';
 
@@ -106,6 +107,38 @@ class PagePasskeys implements KmPasskeyAsserter {
       userHandle: json['userHandle'] is String ? bytes('userHandle') : null,
       prfOutput: json['prfOutput'] is String ? bytes('prfOutput') : null,
     );
+  }
+}
+
+/// A passkey or security key made by the background in the connector page of the server (`passkeyCreation`). The options go as JSON
+/// beside whether to ask for the PRF output, and the answer comes back as JSON: `{credential, prf?}` with every binary value base64url,
+/// or `{error}` with `cancelled`, `connectorOld`, `unavailable` or `failed`.
+class PagePasskeyCreator implements PasskeyCreator {
+  PagePasskeyCreator(this._host);
+
+  final Host _host;
+
+  @override
+  Future<NewCredential?> create(Map<String, Object?> options, Uri server, {required bool prf}) async {
+    final String? answer;
+    try {
+      answer = await _host.call('passkeyCreation', [jsonEncode({'options': options, 'prf': prf}), server.toString()]);
+    } catch (_) {
+      throw const CoreFailure('failed', 'the passkey page failed');
+    }
+    // The person closed the page or dismissed the prompt
+    if (answer == null) return null;
+    final json = jsonDecode(answer);
+    if (json is! Map<String, Object?>) throw const CoreFailure('failed', 'the passkey page gave no credential');
+    final error = json['error'];
+    if (error is String) {
+      if (error == 'cancelled') return null;
+      throw CoreFailure(const {'connectorOld', 'unavailable'}.contains(error) ? error : 'failed', 'the passkey page said $error');
+    }
+    final credential = json['credential'];
+    if (credential is! Map<String, Object?>) throw const CoreFailure('failed', 'the passkey page gave no credential');
+    final output = json['prf'];
+    return (credential: credential, prfOutput: output is String ? unb64url(output) : null);
   }
 }
 

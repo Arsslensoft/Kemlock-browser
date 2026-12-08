@@ -1093,6 +1093,17 @@ export interface CoreApi extends ToolsCoreApi, ReportsCoreApi, TrashCoreApi {
   // End of added by transfer
   // Added by account: the account's own calls (src/shared/account.ts lists the ops).
   account?(request: AccountRequest): Promise<AccountResult>
+  /**
+   * The upgrade request of the live socket (`/kem/v1/live`): its `wss` address and the headers of the upgrade (the access token and
+   * a fresh DPoP proof, good for one attempt). Only the background asks; null when the vault doesn't sync with Kemlock Server.
+   */
+  liveUpgrade?(): Promise<LiveUpgrade | null>
+}
+
+/** What opening the live socket takes (the core's `liveUpgrade`). */
+export interface LiveUpgrade {
+  url: string
+  headers: { Authorization: string; DPoP: string }
 }
 
 export type StepAnswer =
