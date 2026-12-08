@@ -17,6 +17,13 @@ enum Browser {
   /// The device type number the server records for the browser's extension.
   final int deviceType;
 
+  /// The device type number to send Kemlock Server, or null to leave it out. Kemlock Server before the release that accepts 4 and 20
+  /// refuses them (a 400 at sign-in); the device's name already says the browser, so Opera and Safari send none.
+  int? get sentDeviceType => switch (this) {
+    chrome || firefox || edge => deviceType,
+    opera || safari => null,
+  };
+
   /// How the account's device list names this browser's extension: "Kemlock · Chrome".
   String get deviceName => 'Kemlock · $label';
 

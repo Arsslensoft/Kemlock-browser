@@ -318,7 +318,7 @@ class SyncService implements SpacesHost {
   VaultStore get _store => _vault.vault;
 
   KmDeviceInfo _deviceInfo() =>
-      KmDeviceInfo(name: _vault.platform.browser.deviceName, kind: 'kemlock-browser', deviceType: _vault.platform.browser.deviceType);
+      KmDeviceInfo(name: _vault.platform.browser.deviceName, kind: 'kemlock-browser', deviceType: _vault.platform.browser.sentDeviceType);
 
   // ─── Loading ────────────────────────────────────────────────────────
 

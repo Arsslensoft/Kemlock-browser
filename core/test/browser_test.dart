@@ -24,10 +24,9 @@ void main() {
         'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) '
         'Chrome/131.0.0.0 Safari/537.36 OPR/116.0.0.0';
     expect(Browser.fromUserAgent(operaOnMac), Browser.opera);
-    // the others that share Opera's engine, unchanged
+    // the others that share Opera's engine, unchanged; Vivaldi and Brave send Chrome's
     expect(Browser.fromUserAgent(chrome), Browser.chrome);
     expect(Browser.fromUserAgent('$chrome Edg/131.0.0.0'), Browser.edge);
-    expect(Browser.fromUserAgent('$chrome Vivaldi/7.0.3495.18'), Browser.chrome);
     // Edge first: a user agent that said both is Edge
     expect(Browser.fromUserAgent('$chrome Edg/131.0.0.0 OPR/116.0.0.0'), Browser.edge);
   });
@@ -47,6 +46,17 @@ void main() {
     const chromeOnIphone =
         'Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/158.0.0.0 Mobile/15E148 Safari/604.1';
     expect(Browser.fromUserAgent(chromeOnIphone), Browser.chrome);
+  });
+
+  test('Opera and Safari send no device type, which a Kemlock Server before the release that accepts 4 and 20 refuses', () {
+    expect(Browser.chrome.sentDeviceType, 2);
+    expect(Browser.firefox.sentDeviceType, 3);
+    expect(Browser.edge.sentDeviceType, 5);
+    expect(Browser.opera.sentDeviceType, isNull);
+    expect(Browser.safari.sentDeviceType, isNull);
+    // the name still says which browser it is
+    expect(Browser.opera.deviceName, contains('Opera'));
+    expect(Browser.safari.deviceName, contains('Safari'));
   });
 
   test('each has a device type and a device name', () {
