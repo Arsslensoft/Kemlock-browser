@@ -307,6 +307,39 @@ export interface LinkedItemView {
   space?: Record<string, unknown>
 }
 
+/** How a field of an item stands now compared with a version of it (kemlock-core `ChangeKind`). */
+export type HistoryChangeKind = 'added' | 'removed' | 'changed'
+
+/** One field that differs between an earlier version of an item and the item now. A secret's text is never here: `revealHistoryValue` gives it. */
+export interface HistoryChangeView {
+  /** The body's key (`password`, `note`), or `fields:<name>` for a custom field. */
+  key: string
+  kind: HistoryChangeKind
+  /** A password, a card number or code, a hidden custom field: shown only on request. */
+  secret: boolean
+  /** The value in the version, and the value now (cut at 2000 characters); absent for a secret and where there is none. */
+  before?: string
+  after?: string
+}
+
+/** An earlier version of an item. */
+export interface HistoryVersionView {
+  /** Its place in the list, newest first: what `revealHistoryValue` and `restoreHistory` name it by. */
+  index: number
+  /** Epoch ms the version was saved. */
+  at: number
+  /** The version lost a sync: the item was changed on two devices at once. */
+  conflict: boolean
+  changes: HistoryChangeView[]
+}
+
+/** The earlier versions an item keeps (kemlock-core docs/item-history.md), newest first. */
+export interface ItemHistoryView {
+  /** The item's space hides passwords from this account: no secret of a version can be shown. */
+  passwordsHidden: boolean
+  versions: HistoryVersionView[]
+}
+
 /** What every item's view carries of the format's additions. */
 export interface ItemExtras {
   fields: FieldView[]
@@ -902,6 +935,12 @@ export interface CoreApi extends ToolsCoreApi, ReportsCoreApi {
   linkCandidates(ref: ItemRef | null, query: string): Promise<LinkedItemView[]>
   /** Makes the item's links these, writing both ends. */
   setLinks(ref: ItemRef, refs: ItemRef[]): Promise<{ linkFailures: string[] }>
+  /** The earlier versions of a login, note, card, identity, contact or file item, newest first, with what differs from it now. No secret is in it. */
+  itemHistory(ref: ItemRef): Promise<ItemHistoryView>
+  /** The value a secret field had in a version (`HistoryChangeView.key`, `secret`). Fails when the item's space hides passwords. */
+  revealHistoryValue(ref: ItemRef, index: number, key: string): Promise<string>
+  /** Makes version `index`, saved at `at`, the item again; fails `stale` when the history has moved. What it replaces is kept. */
+  restoreHistory(ref: ItemRef, index: number, at: number): Promise<void>
   /** Changes a code's account (name, websites, note, fields, links), never its secret. */
   saveCode(id: string, input: CodeInput): Promise<CodeView>
   saveBackupCodes(serviceId: string, input: BackupCodesInput): Promise<BackupCodeView>
@@ -1130,13 +1169,16 @@ export interface PageApi extends ToolsPageApi, ReportsPageApi {
       | 'noteText'
       // Added by item format: one custom field of the item `ref`, by its index (`id` is the ref's id)
       | 'field'
+      // Added by item history: a secret of an earlier version of the item `ref` (`index` is the version, `key` the field)
+      | 'history'
     id: string
     value?: string
     /** With `documentNumber`: the document of the identity. */
     documentId?: string
-    /** With `field`: the item, and the field's `FieldView.index`. */
+    /** With `field`: the item, and the field's `FieldView.index`. With `history`: the item, the version's index, and the field's `key`. */
     ref?: ItemRef
     index?: number
+    key?: string
   }): Promise<void>
   /** Fills the tab in front, its frame that holds the field, after the site check (decision 4). */
   fill(args: {
@@ -1201,6 +1243,9 @@ export interface PageApi extends ToolsPageApi, ReportsPageApi {
   linkedItems(args: { ref: ItemRef }): Promise<LinkedItemView[]>
   linkCandidates(args: { ref: ItemRef | null; query: string }): Promise<LinkedItemView[]>
   setLinks(args: { ref: ItemRef; refs: ItemRef[] }): Promise<{ linkFailures: string[] }>
+  itemHistory(args: { ref: ItemRef }): Promise<ItemHistoryView>
+  revealHistoryValue(args: { ref: ItemRef; index: number; key: string }): Promise<string>
+  restoreHistory(args: { ref: ItemRef; index: number; at: number }): Promise<void>
   saveCode(args: { id: string; input: CodeInput }): Promise<CodeView>
   saveBackupCodes(args: { serviceId: string; input: BackupCodesInput }): Promise<BackupCodeView>
   files(): Promise<FileView[]>
