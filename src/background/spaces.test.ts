@@ -159,6 +159,65 @@ describe('the spaces’ requests', () => {
   })
 })
 
+describe('replacing keys and moving a WebDAV space', () => {
+  it('ask the core for the space named, and a change makes a sync follow', async () => {
+    const spaceReplaceKeys = vi.fn(async () => ({ rotated: 1, rewritten: 4, held: 0 }))
+    const moveDavSpace = vi.fn(async () => undefined)
+    const closeDavCopy = vi.fn(async () => undefined)
+    const mergeDavSpace = vi.fn(async () => undefined)
+    const deleteDavFile = vi.fn(async () => undefined)
+    const shared = steps()
+    const handlers = handlersOf(
+      coreWith({ spaceReplaceKeys, moveDavSpace, closeDavCopy, mergeDavSpace, deleteDavFile }),
+      shared,
+    )
+    expect(await route({ kind: 'spaceReplaceKeys', id: 's1' }, popup, self, handlers)).toEqual({
+      ok: true,
+      value: { rotated: 1, rewritten: 4, held: 0 },
+    })
+    for (const kind of ['moveDavSpace', 'closeDavCopy', 'mergeDavSpace', 'deleteDavFile']) {
+      expect(await route({ kind, id: 'd1' }, popup, self, handlers)).toEqual({
+        ok: true,
+        value: undefined,
+      })
+    }
+    expect(spaceReplaceKeys).toHaveBeenCalledWith('s1')
+    for (const call of [moveDavSpace, closeDavCopy, mergeDavSpace, deleteDavFile]) {
+      expect(call).toHaveBeenCalledOnce()
+      expect(call).toHaveBeenCalledWith('d1')
+    }
+    expect(shared.changed).toHaveBeenCalledTimes(5)
+  })
+
+  it('are refused to the in-page menu and to a page of a site', async () => {
+    const spaceReplaceKeys = vi.fn(async () => ({ rotated: 0, rewritten: 0, held: 0 }))
+    const moveDavSpace = vi.fn(async () => undefined)
+    const handlers = handlersOf(coreWith({ spaceReplaceKeys, moveDavSpace }))
+    for (const sender of [menu, site]) {
+      for (const kind of ['spaceReplaceKeys', 'moveDavSpace']) {
+        expect(await route({ kind, id: 's1' }, sender, self, handlers)).toEqual({
+          ok: false,
+          error: 'refused',
+        })
+      }
+    }
+    expect(spaceReplaceKeys).not.toHaveBeenCalled()
+    expect(moveDavSpace).not.toHaveBeenCalled()
+  })
+
+  it('are malformed without a space, and unsupported by a core without them', async () => {
+    const handlers = handlersOf(coreWith({}))
+    expect(await route({ kind: 'closeDavCopy' }, popup, self, handlers)).toEqual({
+      ok: false,
+      error: 'malformed',
+    })
+    expect(await route({ kind: 'moveDavSpace', id: 'd1' }, popup, self, handlers)).toEqual({
+      ok: false,
+      error: 'unsupported',
+    })
+  })
+})
+
 describe('a password a grant hides', () => {
   it('is refused to Show and Copy, and any other login goes on', async () => {
     const core = coreWith({ hiddenLoginIds: async () => ['l1'] })
