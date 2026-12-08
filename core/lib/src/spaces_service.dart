@@ -1459,18 +1459,26 @@ class SpacesService {
 
   // ─── The sync run ───────────────────────────────────────────────────
 
+  /// Whether the last [runAll] went through in every scope and applied what it merged: the moment the deletions it dated are carried.
+  bool lastRunClean = false;
+
   /// Syncs every space once, after the vault's own scope: the account's confirmed spaces on Kemlock Server, then the WebDAV ones, each
   /// by where its Kemlock Server copy stands (`bridgeStepFor`, the app's scheduler): a WebDAV space that moved syncs both, each way,
   /// while its copy is open. A space that fails shows its problem on its row and leaves the others going. Answers true when the person
-  /// changed something meanwhile, so the run is made again.
-  Future<bool> runAll({RemovalChoice? choice}) async {
+  /// changed something meanwhile, so the run is made again. [deletedAt] dates the deletions from the Trash in every scope
+  /// (`mergeScope`'s `deletedAt`); [lastRunClean] then says whether every scope of the run went through and was applied.
+  Future<bool> runAll({RemovalChoice? choice, Map<String, int> deletedAt = const {}}) async {
+    lastRunClean = false;
     final settings = _host.syncSettings;
     final target = settings.kemlock;
     final davSpaces = [
       for (final space in settings.spaces)
         if (isSpaceId(space.id)) space,
     ];
-    if (target == null && davSpaces.isEmpty) return false;
+    if (target == null && davSpaces.isEmpty) {
+      lastRunClean = true;
+      return false;
+    }
     final revision = _vault.revision;
     final session = _vault.session;
     var lists = _vault.lists;
@@ -1489,7 +1497,11 @@ class SpacesService {
     /// Runs one scope; true when it went through with nothing of it failing on either side (a bridged run's failed side is a failure).
     Future<bool> scope(String key, Future<_ScopeRun> Function(Lists, ScopeState) sync) async {
       try {
-        final result = await sync(scopeLists(lists, key), states[key] ?? const ScopeState(known: []));
+        final held = states[key] ?? const ScopeState(known: []);
+        final result = await sync(
+          scopeLists(lists, key),
+          deletedAt.isEmpty ? held : ScopeState(known: held.known, lastSyncAt: held.lastSyncAt, extra: held.extra, deletedAt: deletedAt),
+        );
         // What the document holds under the id of an entry kept in another scope stays out of this one, and out of what it held
         final keptOut = heldElsewhere(lists, key, result.doc);
         lists = applyScope(lists, key, result.doc);
@@ -1728,6 +1740,7 @@ class SpacesService {
     }
     await _host.saveScopeStates();
     await _keepNotes(noted, startNotes);
+    lastRunClean = problems.values.every((problem) => problem == null);
     // A request whose login's password changed since is taken back (a `DELETE` an edit missed), now that the logins are the run's
     await clearRequestsByDate();
     return false;

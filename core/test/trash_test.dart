@@ -341,6 +341,51 @@ void main() {
     });
   });
 
+  group('the dates a sync gives the deletions (TH-C1b)', () {
+    test('delete forever and Empty Trash note when each item was trashed, and a restore or a live item notes nothing', () async {
+      final a = await addLogin(core, 'A');
+      final b = await addLogin(core, 'B');
+      final live = await addLogin(core, 'Live');
+      await core.call('deleteLogin', [a]);
+      _time += day;
+      await core.call('deleteLogin', [b]);
+      final trashedA = core.vault.lists.logins.firstWhere((item) => item.id == a).changedAt;
+      final trashedB = core.vault.lists.logins.firstWhere((item) => item.id == b).changedAt;
+      expect(trashedB, greaterThan(trashedA));
+
+      await core.call('deleteFromTrash', [
+        [a, live],
+      ]);
+      expect(core.vault.pendingDeletions.dates, {a: trashedA});
+
+      await core.call('emptyTrash');
+      expect(core.vault.pendingDeletions.dates, {a: trashedA, b: trashedB});
+
+      core.vault.pendingDeletions.settle([a]);
+      expect(core.vault.pendingDeletions.dates, {b: trashedB});
+    });
+
+    test('the purge notes what it deleted, at its trash time', () async {
+      await seed(core, logins: [login('old', trashedAt: _time - 31 * day), login('kept', trashedAt: _time - day)]);
+      final old = core.vault.lists.logins.firstWhere((item) => item.id == 'old').changedAt;
+
+      expect(await core.vault.purgeExpired(), 1);
+
+      expect(core.vault.pendingDeletions.dates, {'old': old});
+    });
+
+    test('an id noted twice keeps the earlier time, and locking forgets them', () async {
+      core.vault.pendingDeletions
+        ..record({'x': 50})
+        ..record({'x': 70, 'y': 9});
+      expect(core.vault.pendingDeletions.dates, {'x': 50, 'y': 9});
+
+      await core.call('lock');
+
+      expect(core.vault.pendingDeletions.dates, isEmpty);
+    });
+  });
+
   group('the page', () {
     test('flags an item that holds a version a sync kept aside, and no other (TH-M2)', () async {
       final kept = withVersions(login('kept', trashedAt: _time - day), [
@@ -445,6 +490,8 @@ void main() {
 
       expect({for (final item in await list(core, 'trash')) item['id']: item['canChange']}, {'shared': false, 'own': true});
       expect(await object(core, 'emptyTrash'), {'count': 1});
+      // Only what was deleted is noted: the shared item stayed in the Trash
+      expect(core.vault.pendingDeletions.dates.keys, ['own']);
       _time += 40 * day;
       expect(await core.vault.purgeExpired(), 0);
       await expectLater(

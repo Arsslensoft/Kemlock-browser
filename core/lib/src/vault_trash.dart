@@ -177,6 +177,7 @@ extension VaultTrashing on VaultService {
   /// [skipReadOnly] leaves out the entries of a space this account may not change instead of refusing the whole change.
   Future<int> _changeTrash(TrashChange Function(TrashLists held) op, {bool skipReadOnly = false}) async {
     var count = 0;
+    var removedAt = const <String, int>{};
     await _saveChangedNow((held) {
       final change = op(_trashOf(held));
       if (change.isEmpty) return held;
@@ -192,8 +193,17 @@ extension VaultTrashing on VaultService {
       } else {
         count = change.changed.length + change.removed.length;
       }
+      // What the guard kept in the Trash is not deleted, and has no date to settle
+      final left = next.ids.toSet();
+      removedAt = {
+        for (final id in change.removed)
+          if (!left.contains(id))
+            if (change.removedAt[id] case final at?) id: at,
+      };
       return next;
     }, null);
+    // The sync dates each deletion when the item was trashed, so a restore made elsewhere since outlives it
+    pendingDeletions.record(removedAt);
     return count;
   }
 }

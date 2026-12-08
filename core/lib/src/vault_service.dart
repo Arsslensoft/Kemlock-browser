@@ -64,6 +64,7 @@ import 'item_extras.dart';
 import 'item_views.dart';
 import 'matching.dart';
 import 'passkey_unlock.dart';
+import 'pending_deletions.dart';
 import 'platform.dart';
 import 'pwned.dart';
 import 'qr.dart';
@@ -211,6 +212,9 @@ class VaultService {
   final KeyValueStore store;
   final VaultRegistry registry;
   final VaultStore vault;
+
+  /// When the items deleted from the Trash were trashed, until a sync carries their deletions (the merge dates the tombstones then).
+  final PendingDeletions pendingDeletions = PendingDeletions();
 
   /// The passkeys, Windows Hello and security keys that open the vault beside its password (docs/plans/add-passkey-unlock.md).
   late final PasskeyUnlock passkeyUnlock = PasskeyUnlock(store, registry, platform.clock);
@@ -636,6 +640,7 @@ class VaultService {
   void _forget() {
     _confirmFailures = 0;
     _session = null;
+    pendingDeletions.clear();
     _generated = [];
     _picks = {};
     _exclusions = {};
