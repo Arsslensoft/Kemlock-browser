@@ -1,0 +1,129 @@
+# Opera checklist
+
+Opera runs the Chrome build (`dist/chrome`, or the release's `kemlock-<version>-chrome.zip`), and the
+end-to-end tests (`npm run test:e2e`) run it in Chromium, not in Opera. What differs in Opera is not
+confirmed: it may lack `chrome.sidePanel`, `chrome.offscreen` or `chrome.identity`, which the code
+feature-detects (`src/shared/capabilities.ts`, the clipboard fallback in `src/background/index.ts`,
+`useSidePanel` in `src/popup/surface.ts`). So this is checked by hand, in the way of
+[firefox-checklist.md](firefox-checklist.md) and [safari-checklist.md](safari-checklist.md), and each
+step that depends on one of the three says what to expect with it and without it. Write down which
+the Opera you tried has.
+
+Run it on a current Opera, in a new profile, and record the run at the end.
+
+## What you need
+
+- A build (`npm ci`, `cd core && dart pub get --enforce-lockfile`, `npm run build`, then `dist/chrome`), or
+  the release's `kemlock-<version>-chrome.zip` unzipped.
+- A Kemlock Server account, its master password, and a site with a sign-in form and one that asks for
+  a one-time code. A second tab to paste into. A passkey site (webauthn.io) and, for step 8, a device
+  with a platform authenticator.
+
+## 1. Load unpacked
+
+1. Open `opera://extensions`, turn on Developer mode, Load unpacked, pick `dist/chrome`.
+2. Expect: Kemlock listed with no error, the icon in the toolbar (pin it if it isn't) and the setup tab.
+   Note its id (for step 10). Opera shows "Errors" on the card when the manifest has a key it doesn't know:
+   copy any such message into the record.
+
+## 2. The toolbar popup
+
+1. Set up with a Kemlock Server. Click the icon. Expect: the popup with the codes.
+2. Lock, unlock, close and open it. Expect: the same as on Chrome.
+
+## 3. The device
+
+1. In Kemlock Server's account (or the extension's Account and devices), open the device list.
+2. Expect: one device named "Kemlock · Opera", not "Kemlock · Chrome".
+
+## 4. Copy a code
+
+1. Copy a code from the popup, paste in the second tab. Expect: the code.
+2. Wait the clipboard time (30 seconds) and paste again. Expect: nothing.
+3. Note whether the copy went through the offscreen page or the fallback: the service worker's
+   inspector (the card's "service worker" link) shows `offscreen` in the extension's pages when it is
+   used. Either way the copy and the clear must work.
+
+## 5. Autofill and the in-page menu
+
+1. Allow all sites (Settings › Site access), open the sign-in page. Expect: Kemlock's button in the fields,
+   and the menu in a frame the page can't read.
+2. Pick the login. Expect: both fields filled. On the code page, pick the code: the digits in the field.
+3. The popup's Fill on a page without the all-sites access still fills the tab in front.
+
+## 6. Passkeys
+
+1. Settings › Passkeys on, grant the access asked for. On webauthn.io register a passkey, then sign
+   in with it. Expect: Kemlock answers both, and the passkey is in the vault.
+2. A cross-site frame that asks for a passkey is not answered, or is answered with a warning.
+
+## 7. Passkey and biometric unlock
+
+1. Settings › Security, turn on unlocking with a passkey, Windows Hello or a security key. Lock, unlock with it.
+2. Expect: it opens with the authenticator's prompt, as on Chrome. If Opera has no platform
+   authenticator for extensions, write what it says.
+
+## 8. The side panel
+
+1. Look for the side panel button in the popup. Expect: with `chrome.sidePanel` it is there, and opens
+   the vault beside the page; without it, the button is hidden and nothing else is missing.
+2. Write which it was. Check the console of the popup for errors either way.
+
+## 9. Single sign-on
+
+1. Add the id from step 1 to the server's `KEMLOCK_BROWSER_EXTENSION_IDS`, restart it.
+2. Sign in with SSO from setup. Expect: with `chrome.identity` a sign-in window opens and the account
+   is signed in; without it, the SSO option is hidden or says it isn't available here, and the
+   password sign-in still works.
+
+## 10. The context menu
+
+1. Right-click an editable field. Expect: Kemlock › Fill login, Fill code, New password.
+2. Right-click a setup QR image. Expect: "Add MFA code to Kemlock".
+
+## 11. Keyboard shortcuts
+
+1. `opera://extensions/shortcuts` lists Kemlock's commands (open, Fill login, Fill code, New password,
+   Lock). Press Fill login's keys in a sign-in field. Expect: fields filled.
+2. Note a shortcut Opera keeps for itself (it takes some Chrome doesn't): then change it there.
+
+## 12. Auto-lock on a locked screen
+
+1. With Settings › Auto-lock on, lock the computer's screen, wait a minute, unlock the screen.
+   Expect: the vault is locked (the `idle` API).
+2. Auto-lock after 1 minute idle, with the browser in front and untouched. Expect: locked.
+
+## 13. Live sync
+
+1. With a Kemlock Server, add a code on the phone. Expect: it shows in the open vault within moments,
+   with no click on Sync now. This is the live connection, which the extension keeps with
+   a `declarativeNetRequest` session rule (the Authorization and DPoP headers of the upgrade); if the code only shows after Sync now, live sync
+   isn't working: write it down.
+
+## Record
+
+```
+Date:
+Opera version:     (Help › About Opera; the Chromium version it says)
+Installed from:    unpacked / Chrome Web Store / Opera Add-ons
+Build:             (commit or release)
+chrome.sidePanel / chrome.offscreen / chrome.identity present:  yes/no, yes/no, yes/no
+1 Load unpacked:
+2 The toolbar popup:
+3 The device:
+4 Copy a code:
+5 Autofill and the in-page menu:
+6 Passkeys:
+7 Passkey and biometric unlock:
+8 The side panel:
+9 Single sign-on:
+10 The context menu:
+11 Keyboard shortcuts:
+12 Auto-lock on a locked screen:
+13 Live sync:
+Problems found (and the issue for each):
+```
+
+### Runs
+
+- Not run yet.

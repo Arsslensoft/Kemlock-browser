@@ -1,7 +1,7 @@
 # Chrome Web Store listing
 
-Everything the store's dashboard asks for, in the order it asks. The same zip goes to Chrome and
-Edge (`kemlock-<version>-chrome.zip`). Fill in what is in `< >` at submission time. The privacy
+Everything the store's dashboard asks for, in the order it asks. The same zip goes to Chrome,
+Edge and Opera (`kemlock-<version>-chrome.zip`; [edge.md](edge.md) and [opera.md](opera.md) hold what differs). Fill in what is in `< >` at submission time. The privacy
 statement the answers rest on is the README's
 [What the extension keeps, and where it goes](../../README.md#what-the-extension-keeps-and-where-it-goes):
 keep the two the same.
