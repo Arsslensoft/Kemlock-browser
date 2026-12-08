@@ -18,6 +18,8 @@ export interface PasskeyView {
   userDisplayName?: string
   /** A name the person gave the passkey on the phone. */
   label?: string
+  /** A note the person wrote on the passkey. */
+  note?: string
   /** The tags the person gave it (a passkey holds tags like any other item). */
   tags?: string[]
   /** What it is listed as: its label, the site's name, or its domain. */

@@ -20,6 +20,7 @@ import { spacePageSpecs } from './spaces-messages'
 import { keysPageSpecs } from './keys-messages'
 import { toolsPageSpecs } from './tools-messages'
 import { reportsPageSpecs } from './reports-messages'
+import { uiPageSpecs } from './ui-messages'
 import type { PasskeyOutcome } from './passkeys'
 import { parseAccountRequest } from './account'
 
@@ -406,7 +407,7 @@ const generatorOptions = obj({
 })
 
 const settingsPatch = obj({
-  autoLockMinutes: opt(oneOf(1, 5, 15, 60)),
+  autoLockMinutes: opt(oneOf(1, 5, 15, 60, 240, 480, 0, -1)),
   lockOnSleep: opt(bool),
   codeAfterPassword: opt(bool),
   buttonsOnPages: opt(bool),
@@ -523,7 +524,11 @@ const transferToken = text(128, 1)
 /** Each page request's arguments, as a spec. A method with none has `{}`. */
 type PageSpecs = { [K in keyof PageApi]: Record<string, Field> }
 const pageSpecs: PageSpecs = {
-  popup: { tabId: opt(browserId) },
+  popup: {
+    tabId: opt(browserId),
+    surface: opt(oneOf('popup', 'tab', 'panel')),
+    refresh: opt(bool),
+  },
   pageState: {},
   createVault: { password: req(password) },
   unlock: { password: req(password), token: opt(menuToken) },
@@ -702,6 +707,8 @@ const pageSpecs: PageSpecs = {
   ...toolsPageSpecs({ bad, text, id, bool, int, oneOf, list, obj, req, opt }),
   // The security reports' requests (src/shared/reports-messages.ts)
   ...reportsPageSpecs({ bad, text, id, bool, int, oneOf, list, obj, req, opt }),
+  // The browser shell's requests (src/shared/ui-messages.ts)
+  ...uiPageSpecs({ bad, text, id, bool, int, oneOf, list, obj, req, opt }),
   // Added by passkeys (docs/plans/add-passkeys.md)
   passkeys: {},
   deletePasskey: { id: req(id) },

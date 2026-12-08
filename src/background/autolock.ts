@@ -3,9 +3,19 @@
 // the computer sleeps. Times live in storage.session, so a background that
 // the browser stopped and woke again still knows them (design decision 5).
 
-/** The idle times the person can choose, in minutes. */
-export const idleChoices = [1, 5, 15, 60] as const
+/**
+ * The idle times the person can choose, in minutes, then the two that have none: `lockOnRestart` (the vault stays open until the
+ * browser closes, which ends the session it is kept in) and `lockNever` (no idle time, and the vault is reopened after a restart too:
+ * see `VaultSession.keepOnDisk`).
+ */
+export const lockOnRestart = 0
+export const lockNever = -1
+export const idleChoices = [1, 5, 15, 60, 240, 480, lockOnRestart, lockNever] as const
 export type IdleMinutes = (typeof idleChoices)[number]
+
+/** How long the vault may sit unused, in milliseconds; infinite for "when the browser restarts" and "never". */
+export const idleLimit = (idleMinutes: IdleMinutes): number =>
+  idleMinutes > 0 ? idleMinutes * 60_000 : Number.POSITIVE_INFINITY
 export const defaultIdleMinutes: IdleMinutes = 5
 
 export interface AutoLockSettings {
@@ -87,8 +97,14 @@ export class AutoLock {
         lockOnSleep,
       } satisfies Times)
       await this.host.setAlarm(beatAlarm, { periodInMinutes: 1 })
-      await this.host.setAlarm(idleAlarm, { when: now + idleMinutes * minute })
+      await this.setIdle(now + idleLimit(idleMinutes))
     })
+  }
+
+  /** The alarm for the idle time, or none when there is no idle time. */
+  private async setIdle(when: number): Promise<void> {
+    if (Number.isFinite(when)) await this.host.setAlarm(idleAlarm, { when })
+    else await this.host.clearAlarm(idleAlarm)
   }
 
   /**
@@ -121,7 +137,7 @@ export class AutoLock {
         idleMinutes,
         lockOnSleep,
       } satisfies Times)
-      await this.host.setAlarm(idleAlarm, { when: now + idleMinutes * minute })
+      await this.setIdle(now + idleLimit(idleMinutes))
       return null
     })
     if (reason !== null) await this.lock(reason)
@@ -155,12 +171,11 @@ export class AutoLock {
           lockOnSleep,
         } satisfies Times)
       }
-      if (now - times.lastUse >= idleMinutes * minute) {
+      if (now - times.lastUse >= idleLimit(idleMinutes)) {
         await this.clearState()
         return 'idle'
       }
-      if (name === idleAlarm)
-        await this.host.setAlarm(idleAlarm, { when: times.lastUse + idleMinutes * minute })
+      if (name === idleAlarm) await this.setIdle(times.lastUse + idleLimit(idleMinutes))
       return null
     })
     if (reason !== null) await this.lock(reason)
@@ -188,7 +203,7 @@ export class AutoLock {
     }
     if (lockOnSleep && now - times.lastBeat > sleepGap) return 'sleep'
     if (lockOnSleep && (await this.screenIsLocked())) return 'screen'
-    if (now - times.lastUse >= idleMinutes * minute) return 'idle'
+    if (now - times.lastUse >= idleLimit(idleMinutes)) return 'idle'
     return null
   }
 
