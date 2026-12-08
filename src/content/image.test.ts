@@ -11,7 +11,7 @@ afterEach(() => {
 })
 
 const answer = (body: BlobPart, type: string, status = 200) =>
-  vi.fn(async () => new Response(new Blob([body], { type }), { status }))
+  vi.fn(async () => new Response(body, { status, headers: { 'content-type': type } }))
 
 describe('finding the image', () => {
   it('is the img whose address the menu named, as written or as resolved', () => {

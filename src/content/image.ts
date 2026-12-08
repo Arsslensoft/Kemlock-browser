@@ -25,13 +25,18 @@ export function findImage(root: Document | ShadowRoot, src: string): HTMLImageEl
   return null
 }
 
-function readAsDataUrl(blob: Blob): Promise<string | null> {
-  return new Promise((resolve) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null)
-    reader.onerror = () => resolve(null)
-    reader.readAsDataURL(blob)
-  })
+/** [blob] as a data URL (its own type, base64); null when it is longer than the limit or can't be read. */
+async function readAsDataUrl(blob: Blob): Promise<string | null> {
+  if (Math.ceil(blob.size / 3) * 4 > longestImage) return null
+  try {
+    const bytes = new Uint8Array(await blob.arrayBuffer())
+    let binary = ''
+    for (let at = 0; at < bytes.length; at += 0x8000)
+      binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
+    return `data:${blob.type};base64,${btoa(binary)}`
+  } catch {
+    return null
+  }
 }
 
 /** [element] drawn on a white canvas as a PNG data URL; null when the canvas is tainted or the picture isn't loaded. */

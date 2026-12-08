@@ -154,7 +154,9 @@ describe('an image for Add code to Kemlock', () => {
     await make().scan()
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => new Response(new Blob(['x'], { type: 'image/png' }), { status: 200 })),
+      vi.fn(
+        async () => new Response('x', { status: 200, headers: { 'content-type': 'image/png' } }),
+      ),
     )
     const answer = await (controller.handle({
       kind: 'imageData',
