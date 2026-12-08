@@ -338,6 +338,88 @@ describe('import', () => {
     expect(text()).not.toContain('This file is encrypted')
   })
 
+  describe('with a KeePass database', () => {
+    /** Chooses [file] in the key file input of the password step. */
+    async function chooseKeyFile(file: File) {
+      const input = container.querySelector<HTMLInputElement>('input[type="file"]')!
+      Object.defineProperty(input, 'files', { value: [file], configurable: true })
+      await act(() => {
+        input.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      await settle()
+    }
+
+    it('is a source of its own, and asks for the password and an optional key file', async () => {
+      handlers.transferOpen = () => opened({ format: 'keepass', encrypted: true })
+      handlers.transferPreview = ({ password, keyFile }) => {
+        if (password !== 'secret' || keyFile !== btoa('key bytes'))
+          throw new AskError('importKdbxWrongCredentials')
+        return preview({ format: 'keepass' })
+      }
+      handlers.transferPlan = () => plan()
+      await open()
+      expect(button('KeePass database (.kdbx)').disabled).toBe(false)
+
+      await chooseFile(new File(['x'], 'vault.kdbx'))
+      expect(text()).toContain('KeePass database')
+      expect(text()).toContain('Windows user account')
+      expect(button('Open').disabled).toBe(true)
+
+      // The password alone is not it: the database needs its key file too
+      await type('Password of the file', 'secret')
+      await click(button('Open'))
+      expect(text()).toContain('does not open this database')
+      expect(text()).toContain('This file is encrypted')
+
+      await click(button('Choose a key file…'))
+      await chooseKeyFile(new File(['key bytes'], 'db.keyx'))
+      expect(text()).toContain('Key file: db.keyx')
+      await click(button('Open'))
+      expect(calls('transferPreview')[1]![1]).toEqual({
+        token: 'tok',
+        password: 'secret',
+        keyFile: btoa('key bytes'),
+      })
+      expect(text()).toContain('What it holds')
+      // A KeePass file only adds: no choice to replace the vault's codes
+      expect(text()).not.toContain('Replace')
+    })
+
+    it('opens with a key file and no password', async () => {
+      handlers.transferOpen = () => opened({ format: 'keepass', encrypted: true })
+      handlers.transferPreview = () => preview({ format: 'keepass' })
+      handlers.transferPlan = () => plan()
+      await open()
+      await chooseFile(new File(['x'], 'vault.kdbx'))
+      await chooseKeyFile(new File(['k'], 'db.key'))
+      await click(button('Open'))
+      expect(calls('transferPreview')[0]![1]).toEqual({ token: 'tok', keyFile: btoa('k') })
+    })
+
+    it('reads the unencrypted XML export at once', async () => {
+      handlers.transferOpen = () => opened({ format: 'keepass', encrypted: false })
+      handlers.transferPreview = () => preview({ format: 'keepass' })
+      handlers.transferPlan = () => plan()
+      await open()
+      await chooseFile(new File(['<KeePassFile/>'], 'export.xml'))
+      expect(calls('transferPreview')[0]![1]).toEqual({ token: 'tok' })
+      expect(text()).toContain('What it holds')
+    })
+
+    it('says what is wrong with a database Kemlock cannot read, and starts again', async () => {
+      handlers.transferOpen = () => opened({ format: 'keepass', encrypted: true })
+      handlers.transferPreview = () => {
+        throw new AskError('importKdbxCipher')
+      }
+      await open()
+      await chooseFile(new File(['x'], 'vault.kdbx'))
+      await type('Password of the file', 'secret')
+      await click(button('Open'))
+      expect(text()).toContain('cipher Kemlock does not have')
+      expect(text()).toContain('Choose what to import')
+    })
+  })
+
   describe('with a Recovery Kit', () => {
     const encrypted = () => {
       handlers.transferOpen = () => opened({ format: 'kemlock', encrypted: true })
