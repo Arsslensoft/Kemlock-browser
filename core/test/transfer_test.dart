@@ -346,7 +346,7 @@ void main() {
       final preview = await object(into, 'transferPreview', [token]);
       expect((preview['held']! as Map<String, Object?>)['logins'], 1);
 
-      const proton = '{"version":"1.0.0","encrypted":true,"salt":"c2FsdA==","vaults":"-----BEGIN PGP MESSAGE-----"}';
+      const proton = '{"version":"1.0.0","encrypted":true,"salt":"c2FsdA==","content":"-----BEGIN PGP MESSAGE-----"}';
       final locked = await object(into, 'transferOpen', [file(proton)]);
       expect(locked['format'], 'protonPass');
       await expectLater(into.call('transferPreview', [locked['token']]), failure('importProtonEncrypted'));
@@ -576,6 +576,9 @@ void main() {
       Future<void> sweeping() async {
         while (importing) {
           await into.itemFiles.sweep();
+          // A sweep of a memory store finishes in microtasks alone: without a turn of the event loop, the import (which waits for
+          // timers and isolates) would never be given one, and the test would hang
+          await Future<void>.delayed(Duration.zero);
         }
       }
 

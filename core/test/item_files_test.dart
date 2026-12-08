@@ -247,7 +247,7 @@ void main() {
       expect(core.vault.lists.notes.single.files.map((f) => f.id), ['a1']);
     });
 
-    test('a new File item keeps its file here, a replacement takes the old one out, and a deleted item takes its file', () async {
+    test('a new File item keeps its file here, a replacement takes the old one out, and an item deleted for good takes its file', () async {
       final first = await stage(plain);
       final made = await object(core, 'saveFile', [
         null,
@@ -278,8 +278,14 @@ void main() {
       expect(await kept(item.file.id), isFalse);
       expect(await kept(replaced.file.id), isTrue);
 
+      // Delete moves the item to the Trash, which keeps its file for Restore; Delete for good takes it
       await core.call('deleteFile', [item.id]);
+      expect(core.vault.live.files, isEmpty);
+      expect(await kept(replaced.file.id), isTrue);
 
+      await core.call('deleteFromTrash', [
+        [item.id],
+      ]);
       expect(core.vault.lists.files, isEmpty);
       expect(await kept(replaced.file.id), isFalse);
     });

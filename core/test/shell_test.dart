@@ -188,8 +188,10 @@ void main() {
   group('the auto-lock times', () {
     test('take the longer ones, "when the browser restarts" (0) and "never" (-1), and no other', () async {
       for (final minutes in [240, 480, 0, -1, 15]) {
+        // "Never" keeps the vault's key on this device, so turning it on asks for the password
         final saved = await object(core, 'saveSettings', [
           {'autoLockMinutes': minutes},
+          if (minutes == -1) password,
         ]);
         expect(saved['autoLockMinutes'], minutes);
       }

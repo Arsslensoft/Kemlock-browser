@@ -151,7 +151,8 @@ void main() {
 
     test('a member with no grant of its collection gets nothing', () async {
       await inSpace();
-      spaces.report(space, alice.id, open, collections: {id: everyone});
+      // The Owner made the first collection, so holds a grant of it: a member who holds a grant of another collection only has none here
+      spaces.report(space, erin.id, open, collections: {id: uuid(0xe1)});
       expect(await found(), isEmpty);
     });
   });
