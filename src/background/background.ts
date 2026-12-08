@@ -167,7 +167,7 @@ export class Background {
     void this.passkeys.requests.setSessionTrusted(d.vault.sessionTrusted)
     this.account = new AccountManager(d)
     // The live socket nudges a sync (and a look at the approvals) at once; the alarms stay as the floor
-    d.sync.live = new LiveManager({
+    const live = new LiveManager({
       upgrade: async () => (await d.core.liveUpgrade?.()) ?? null,
       onSync: async () => {
         await d.sync.run()
@@ -178,6 +178,9 @@ export class Background {
       now: () => d.now(),
       ping: () => void chrome.runtime.getPlatformInfo().catch(() => undefined),
     })
+    d.sync.live = live
+    // A rule that outlived the last worker would still set the headers of the next socket it matches
+    void live.clearStale()
     this.images = new ImageCodes({ d, say: (problem) => this.sayImage(problem) })
     this.fileHandles = new ItemFileHandles(d.core)
     this.handlers = { content: this.contentHandlers(), page: this.pageHandlers() }
