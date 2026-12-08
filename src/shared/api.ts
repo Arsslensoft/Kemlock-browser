@@ -22,6 +22,7 @@ import type {
 
 import type { ToolsCoreApi, ToolsPageApi } from './tools-api'
 import type { ReportsCoreApi, ReportsPageApi } from './reports-api'
+import type { TrashCoreApi, TrashPageApi } from './trash-api'
 import type {
   CreatedPasskey,
   PasskeyAction,
@@ -826,7 +827,7 @@ export interface PasskeyUnlockResult {
  * The Dart core, as the background sees it (src/background/core/). Implemented by core/ through
  * dart2wasm; `FakeCore` (src/background/core/fake.ts) stands in for it in tests.
  */
-export interface CoreApi extends ToolsCoreApi, ReportsCoreApi {
+export interface CoreApi extends ToolsCoreApi, ReportsCoreApi, TrashCoreApi {
   // The vault (browser-vault spec)
   state(): Promise<VaultState>
   createVault(password: string): Promise<void>
@@ -1086,7 +1087,7 @@ export type ServerCheck = { ok: true } | { ok: false; problem: SyncProblem }
  * The extension's own pages' requests. Each is `{ kind, ...args }` on the wire
  * (`PageRequest`), and the answer is the method's result, or `{ error }`.
  */
-export interface PageApi extends ToolsPageApi, ReportsPageApi {
+export interface PageApi extends ToolsPageApi, ReportsPageApi, TrashPageApi {
   /** The tab in front, or the one named (the e2e tests open the popup as a tab with ?tabId=). */
   popup(args?: { tabId?: number }): Promise<PopupView>
   /**

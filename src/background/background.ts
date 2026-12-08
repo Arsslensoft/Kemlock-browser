@@ -62,6 +62,7 @@ import { keepMs, TabStore, type PendingLogin } from './tabs'
 import { Toolbar } from './toolbar'
 import { toolsHandlers } from './tools'
 import { reportsHandlers } from './reports'
+import { trashHandlers } from './trash'
 import { transferHandlers } from './transfer'
 import { VaultSession } from './vault'
 
@@ -800,6 +801,14 @@ export class Background {
       }),
       // The security reports (src/background/reports.ts)
       ...reportsHandlers({
+        d: this.d,
+        check: (sender, allowed) => this.check(sender, allowed),
+        needOpen: () => this.needOpen(),
+        touch: () => this.touch(),
+        changed: () => this.changed(),
+      }),
+      // The Trash (src/background/trash.ts)
+      ...trashHandlers({
         d: this.d,
         check: (sender, allowed) => this.check(sender, allowed),
         needOpen: () => this.needOpen(),

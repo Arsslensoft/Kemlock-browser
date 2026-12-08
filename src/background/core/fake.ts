@@ -58,6 +58,8 @@ import type {
   WebsiteRuleView,
 } from '../../shared/api'
 import { FakeSends } from './fake-sends'
+import { FakeTrash } from './fake-trash'
+import type { TrashCount, TrashEntry } from '../../shared/trash-api'
 import type {
   NewSendInput,
   ReceivedSendView,
@@ -88,7 +90,7 @@ import type {
 import * as fakePasskeys from './fake-passkeys'
 import type { StoredPasskey } from './fake-passkeys'
 import { FakeTransfer } from './fake-transfer'
-import { emptyItems, FakeItems, type ItemsDisk } from './fake-items'
+import { blobsOf, emptyItems, FakeItems, type ItemsDisk } from './fake-items'
 import { FakeExtras } from './fake-extras'
 import { FakeFiles } from './fake-files'
 
@@ -551,6 +553,9 @@ export class FakeCore implements CoreApi {
     (word) => new FakeError(word),
   )
 
+  /** What was deleted in the last 30 days (src/background/core/fake-trash.ts). */
+  readonly trashStore = new FakeTrash(() => this.now())
+
   /** File items and note attachments (src/background/core/fake-files.ts). */
   readonly fileStore = new FakeFiles({
     need: () => void this.need(),
@@ -702,6 +707,8 @@ export class FakeCore implements CoreApi {
       this.disk.wrongPasswords = 0
       this.unlocked = true
       passkeysOf(this.disk, this.now).passwordUsed()
+      // What was trashed 30 days ago goes as the vault opens
+      this.trashStore.purge()
       return { ok: true, wrongPasswords: before }
     }
     this.disk.wrongPasswords = before + 1
@@ -722,6 +729,7 @@ export class FakeCore implements CoreApi {
     this.log('removeVault')
     forgetPasskeys(this.disk)
     Object.assign(this.disk, emptyDisk())
+    this.trashStore.clear()
     this.unlocked = false
   }
 
@@ -952,12 +960,24 @@ export class FakeCore implements CoreApi {
     return this.loginView(login, this.extras.apply({ kind: 'login', id: login.id }, input))
   }
 
+  /** Moves a login to the Trash: its code stays, unlinked until the login is restored. */
   async deleteLogin(id: string): Promise<void> {
     const disk = this.need()
     const login = this.findLogin(id)
-    this.extras.forget({ kind: 'login', id })
+    const at = disk.logins.indexOf(login)
+    const linked = disk.codes.filter((code) => code.loginId === id)
     disk.logins = disk.logins.filter((l) => l !== login)
-    for (const code of disk.codes) if (code.loginId === id) code.loginId = undefined
+    for (const code of linked) code.loginId = undefined
+    this.trashStore.add({
+      kind: 'login',
+      id,
+      name: login.name,
+      put: () => {
+        disk.logins.splice(Math.min(at, disk.logins.length), 0, login)
+        for (const code of linked) code.loginId = id
+      },
+      drop: () => this.extras.forget({ kind: 'login', id }),
+    })
   }
 
   /** A service's backup codes as a view shows them (the tools' calls answer with it too). */
@@ -1058,7 +1078,23 @@ export class FakeCore implements CoreApi {
 
   async deleteNote(id: string): Promise<void> {
     this.log('deleteNote')
-    return this.items().deleteNote(id)
+    const items = this.need().items
+    const note = items.notes.find((held) => held.id === id)
+    if (note === undefined) throw new FakeError('notFound')
+    const at = items.notes.indexOf(note)
+    items.notes = items.notes.filter((held) => held !== note)
+    this.trashStore.add({
+      kind: 'note',
+      id,
+      name: note.title,
+      put: () => {
+        items.notes.splice(Math.min(at, items.notes.length), 0, note)
+      },
+      drop: () => {
+        for (const file of note.attachments) blobsOf(items).delete(file.id)
+        this.extras.forget({ kind: 'note', id })
+      },
+    })
   }
 
   async cards(): Promise<CardView[]> {
@@ -1077,7 +1113,20 @@ export class FakeCore implements CoreApi {
 
   async deleteCard(id: string): Promise<void> {
     this.log('deleteCard')
-    return this.items().deleteCard(id)
+    const items = this.need().items
+    const card = items.cards.find((held) => held.id === id)
+    if (card === undefined) throw new FakeError('notFound')
+    const at = items.cards.indexOf(card)
+    items.cards = items.cards.filter((held) => held !== card)
+    this.trashStore.add({
+      kind: 'card',
+      id,
+      name: card.name,
+      put: () => {
+        items.cards.splice(Math.min(at, items.cards.length), 0, card)
+      },
+      drop: () => this.extras.forget({ kind: 'card', id }),
+    })
   }
 
   async identities(): Promise<IdentityView[]> {
@@ -1096,7 +1145,20 @@ export class FakeCore implements CoreApi {
 
   async deleteIdentity(id: string): Promise<void> {
     this.log('deleteIdentity')
-    return this.items().deleteIdentity(id)
+    const items = this.need().items
+    const identity = items.identities.find((held) => held.id === id)
+    if (identity === undefined) throw new FakeError('notFound')
+    const at = items.identities.indexOf(identity)
+    items.identities = items.identities.filter((held) => held !== identity)
+    this.trashStore.add({
+      kind: 'identity',
+      id,
+      name: identity.name,
+      put: () => {
+        items.identities.splice(Math.min(at, items.identities.length), 0, identity)
+      },
+      drop: () => this.extras.forget({ kind: 'identity', id }),
+    })
   }
 
   /* Remembered picks, recent passwords (the optional parts of CoreApi) ----------------------- */
@@ -1137,9 +1199,22 @@ export class FakeCore implements CoreApi {
 
   async deletePasskey(id: string): Promise<void> {
     this.log('deletePasskey')
+    const disk = this.disk
     const list = this.passkeyList()
-    if (!list.some((passkey) => passkey.id === id)) throw new FakeError('notFound')
-    this.disk.passkeys = list.filter((passkey) => passkey.id !== id)
+    const passkey = list.find((held) => held.id === id)
+    if (passkey === undefined) throw new FakeError('notFound')
+    const at = list.indexOf(passkey)
+    disk.passkeys = list.filter((held) => held !== passkey)
+    this.trashStore.add({
+      kind: 'passkey',
+      id,
+      name: fakePasskeys.view(passkey, at).name,
+      put: () => {
+        const held = this.passkeyList()
+        held.splice(Math.min(at, held.length), 0, passkey)
+      },
+      drop: () => {},
+    })
   }
 
   async checkPasskeyRp(origin: string, rpId?: string): Promise<string> {
@@ -1688,9 +1763,34 @@ export class FakeCore implements CoreApi {
     return this.fileStore.revealFile(id)
   }
 
-  deleteFile(id: string): Promise<void> {
+  async deleteFile(id: string): Promise<void> {
     this.log('deleteFile')
-    return this.fileStore.deleteFile(id)
+    this.trashStore.add({ kind: 'file', id, ...this.fileStore.trashFile(id) })
+  }
+
+  /* The Trash (src/background/core/fake-trash.ts) ------------------------------------------------ */
+
+  async trash(): Promise<TrashEntry[]> {
+    this.need()
+    return this.trashStore.list()
+  }
+
+  async restoreFromTrash(ids: string[]): Promise<TrashCount> {
+    this.log('restoreFromTrash')
+    this.need()
+    return this.trashStore.restore(ids)
+  }
+
+  async deleteFromTrash(ids: string[]): Promise<TrashCount> {
+    this.log('deleteFromTrash')
+    this.need()
+    return this.trashStore.deleteForever(ids)
+  }
+
+  async emptyTrash(): Promise<TrashCount> {
+    this.log('emptyTrash')
+    this.need()
+    return this.trashStore.empty()
   }
 
   saveFile(id: string | null, input: FileInput): Promise<FileView> {
@@ -1743,7 +1843,10 @@ export class FakeCore implements CoreApi {
   keyPublic: CoreApi['keyPublic'] = (id) => this.keysFake.keyPublic(id)
   exportKey: CoreApi['exportKey'] = (args) => this.keysFake.exportKey(args)
   saveKey: CoreApi['saveKey'] = (args) => this.keysFake.saveKey(args)
-  deleteKey: CoreApi['deleteKey'] = (id) => this.keysFake.deleteKey(id)
+  deleteKey: CoreApi['deleteKey'] = async (id) => {
+    const taken = this.keysFake.trashKey(id)
+    this.trashStore.add({ kind: 'key', id, name: taken.name, put: taken.put, drop: () => {} })
+  }
   generateKey: CoreApi['generateKey'] = (args) => this.keysFake.generateKey(args)
   previewKey: CoreApi['previewKey'] = (args) => this.keysFake.previewKey(args)
   importKey: CoreApi['importKey'] = (args) => this.keysFake.importKey(args)
