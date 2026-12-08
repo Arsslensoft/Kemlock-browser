@@ -1,6 +1,6 @@
 // The preview tab's page: it asks the background to open the file the address names, reads it a piece at a time, and shows it as an
-// image (from a blob address that is let go when the page goes or the vault locks), as a PDF (the browser's own viewer, in this tab, from
-// a blob), or as plain text. Download stays: it is the only way to read any other kind. Nothing is kept: the file is closed in the
+// image or as a PDF (each from a blob address that is let go when the page goes or the vault locks; a PDF is in the browser's own viewer,
+// in a frame of this page, so that the page stays here to take it away on a lock), or as plain text. Download stays: it is the only way to read any other kind. Nothing is kept: the file is closed in the
 // core as soon as it is read, and what the page holds goes when the vault locks.
 import { useCallback, useEffect, useState } from 'preact/hooks'
 import type { Opened } from '../shared/api'
@@ -14,7 +14,6 @@ import { ask, lockedEvent } from '../popup/send'
 import { fileNameOnly } from '../sends/links'
 import { fromBase64, saveBlob } from '../sends/files'
 import { blobType, previewKind, targetFromHash, textOf, type PreviewTarget } from './kind'
-import { showHere } from './navigate'
 
 /** What the page shows once the file is open. */
 type Shown =
@@ -24,7 +23,7 @@ type Shown =
   | { phase: 'failed'; message: string }
   | { phase: 'unsupported'; name: string; blob: Blob }
   | { phase: 'image'; name: string; url: string; blob: Blob }
-  | { phase: 'pdf'; name: string; blob: Blob }
+  | { phase: 'pdf'; name: string; url: string; blob: Blob }
   | { phase: 'text'; name: string; text: string; truncated: boolean; blob: Blob }
 
 const argsOf = (target: PreviewTarget) =>
@@ -82,9 +81,9 @@ export function PreviewTab() {
   const [shown, setShown] = useState<Shown>({ phase: 'loading' })
   const [target, setTarget] = useState<PreviewTarget | null>(() => targetFromHash(location.hash))
 
-  // The blob address of a shown image is let go whenever what is shown changes, and when the page goes
+  // The blob address of a shown image or PDF is let go whenever what is shown changes (a lock, another file), and when the page goes
   useEffect(() => {
-    const url = shown.phase === 'image' ? shown.url : undefined
+    const url = shown.phase === 'image' || shown.phase === 'pdf' ? shown.url : undefined
     return () => {
       if (url !== undefined) URL.revokeObjectURL(url)
     }
@@ -99,9 +98,7 @@ export function PreviewTab() {
       if (kind === 'image') {
         setShown({ phase: 'image', name, url: URL.createObjectURL(bytes), blob: bytes })
       } else if (kind === 'pdf') {
-        setShown({ phase: 'pdf', name, blob: bytes })
-        // The browser's own viewer takes the tab: the address it was made for goes with this page when it unloads
-        showHere(URL.createObjectURL(bytes))
+        setShown({ phase: 'pdf', name, url: URL.createObjectURL(bytes), blob: bytes })
       } else if (kind === 'text') {
         const { text, truncated } = textOf(joined(parts))
         setShown({ phase: 'text', name, text, truncated, blob: bytes })
@@ -168,7 +165,12 @@ export function PreviewTab() {
       {shown.phase === 'image' && (
         <img class="preview-image" src={shown.url} alt={shown.name} draggable={false} />
       )}
-      {shown.phase === 'pdf' && <p class="muted">{t('files_previewPdf')}</p>}
+      {shown.phase === 'pdf' && (
+        <>
+          <p class="muted">{t('files_previewPdf')}</p>
+          <iframe class="preview-pdf" src={shown.url} title={shown.name} />
+        </>
+      )}
       {shown.phase === 'text' && (
         <>
           {shown.truncated && <Notice kind="info">{t('files_previewTruncated')}</Notice>}

@@ -83,7 +83,7 @@
   "files_previewLoading": "Ouverture du fichier…",
   "files_previewLocked": "Le coffre s’est verrouillé : le fichier a été fermé. Déverrouillez-le dans la barre d’outils et rouvrez le fichier.",
   "files_previewBadAddress": "Cette adresse ne désigne aucun fichier. Ouvrez un fichier depuis sa page dans Kemlock.",
-  "files_previewPdf": "Le PDF s’ouvre dans cet onglet avec la visionneuse du navigateur.",
+  "files_previewPdf": "Le PDF est affiché avec la visionneuse du navigateur.",
   "files_previewTruncated": "Seul le premier mégaoctet du fichier est affiché. Téléchargez le fichier pour lire la suite.",
   "files_previewUnsupported": "Ce type de fichier ne peut pas être affiché ici. Téléchargez-le pour l’ouvrir avec une autre application."
 }
