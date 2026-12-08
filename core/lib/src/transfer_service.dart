@@ -21,6 +21,7 @@ import 'package:kemlock_core/features/export/csv_export.dart';
 import 'package:kemlock_core/features/export/export_scope.dart';
 import 'package:kemlock_core/features/import/formats/cxf_writer.dart';
 import 'package:kemlock_core/features/import/formats/google_migration.dart';
+import 'package:kemlock_core/features/import/formats/keepass/kdbx_container.dart' show Argon2Kdf;
 import 'package:kemlock_core/features/import/formats/keepass/keepass_import.dart';
 import 'package:kemlock_core/features/import/import_destinations.dart';
 import 'package:kemlock_core/features/import/import_file.dart';
@@ -205,6 +206,20 @@ CoreFailure _kdbxFailure(KdbxException error) => switch (error.problem) {
   KdbxProblem.tooLarge => const CoreFailure('importTooLarge'),
   final problem => CoreFailure('importKdbx${problem.name[0].toUpperCase()}${problem.name.substring(1)}'),
 };
+
+/// The most memory (KiB) a KeePass database's Argon2 may ask for here: 256 MiB, a quarter of what the app reads.
+const _kdfMemoryKiB = 256 * 1024;
+
+/// The most work (memory in KiB times passes) a database's Argon2 may ask for here: about 1 GiB of memory passes.
+const _kdfWork = 1024 * 1024;
+
+/// Runs a KeePass key derivation as the core does everywhere, after checking it fits what the browser can do on one thread.
+Future<Uint8List> runBoundedKdf(Uint8List key, KdbxKdf kdf) {
+  if (kdf is Argon2Kdf && (kdf.memoryKiB > _kdfMemoryKiB || kdf.memoryKiB * kdf.iterations > _kdfWork)) {
+    throw const KdbxException(KdbxProblem.tooHeavy, 'browser');
+  }
+  return runKdfInBackground(key, kdf);
+}
 
 /// The browser's import and export.
 class TransferService {
@@ -417,8 +432,10 @@ class TransferService {
     return _previewOf(opened, read);
   }
 
-  /// A KeePass file read as a preview. The browser keeps no file items, so attachments are left out (the preview lists them as skipped);
-  /// the key derivation runs in the core, which is a worker of its own, off every page.
+  /// A KeePass file read as a preview. The browser keeps no file items, so attachments are left out (the preview lists them as skipped).
+  /// The key derivation runs on the core's own thread (dart2wasm has no isolates), which is the extension's background context: it is
+  /// off every page but it stops everything else there while it runs, so a database asking for more than the browser can give
+  /// ([_kdfMemoryKiB], [_kdfWork]) is refused as `tooHeavy` before any of it runs.
   Future<ImportPreview> _readKeePass(Uint8List bytes, String? password, String? keyFile) async {
     Uint8List? key;
     if (keyFile != null && keyFile.isNotEmpty) {
@@ -435,6 +452,7 @@ class TransferService {
         keyFile: key,
         now: vault.nowMs,
         attachments: false,
+        runKdf: runBoundedKdf,
       );
       return result.toPreview();
     } finally {

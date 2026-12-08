@@ -311,6 +311,12 @@ class SpacesService {
       if (space.movedToServer) ?serverSpaceUuidOrNull(space.id),
   };
 
+  /// The id this device keeps the WebDAV space under whose server UUID is [uuid], or null when no WebDAV space has it.
+  String? _davIdOf(String uuid) => [
+    for (final space in _host.syncSettings.spaces)
+      if (serverSpaceUuidOrNull(space.id) == uuid) space.id,
+  ].firstOrNull;
+
   /// The name the chain's commitment opened for [id] (this session's, or the one its last run kept in its scope state), or null.
   String? _knownName(String id) {
     final name = _names[id] ?? _host.scopeStates[id]?.extra['name'];
@@ -1331,7 +1337,8 @@ class SpacesService {
 
   KmSpaceMover _mover() => KmSpaceMover(
     run: _host.withAccount,
-    syncOf: (space, connection, account) => _sync(space, connection, account),
+    // The mover is given the server UUID; the chains it verifies are the WebDAV space's here, so they are reported under its id
+    syncOf: (space, connection, account) => _sync(space, connection, account, asSpace: _davIdOf(space)),
     listedState: (connection, space) async {
       for (final listed in await _listed(connection)) {
         if (listed.id == space) return listed.state;
@@ -1449,7 +1456,7 @@ class SpacesService {
     final noted = <String, SpaceOnServer>{};
     final startNotes = {for (final space in settings.spaces) space.id: space.onServer};
 
-    /// Runs one scope; true when it went through (whatever one side of a bridged run said).
+    /// Runs one scope; true when it went through with nothing of it failing on either side (a bridged run's failed side is a failure).
     Future<bool> scope(String key, Future<_ScopeRun> Function(Lists, ScopeState) sync) async {
       try {
         final result = await sync(scopeLists(lists, key), states[key] ?? const ScopeState(known: []));
@@ -1461,7 +1468,7 @@ class SpacesService {
         learned.add(key);
         final failure = result.failure;
         problems[key] = failure == null ? null : problemOf(failure).name;
-        return true;
+        return failure == null;
       } catch (error) {
         problems[key] = problemOf(error).name;
         return false;
@@ -1481,7 +1488,21 @@ class SpacesService {
       // ignore the deletions other members made
       final syncer = _sync(space, connection, account, joining: joining, bridged: bridged, asSpace: asSpace);
       final run = await syncer.sync(local, state, now: now);
-      return (doc: run.doc, known: run.known, state: run.state, skipped: run.skipped, failure: null);
+      // The names the chain's commitments open, as the plain server runs keep them, under the id the device keeps the space under
+      final id = asSpace ?? space;
+      var name = _knownName(id);
+      if (run.confirmed) {
+        try {
+          final names = await syncer.openNames(run.chain);
+          name = names.space ?? name;
+          _collectionNames[id] = names.collections;
+          _groupNames[id] = names.groups;
+        } catch (_) {
+          // The names stay as they were
+        }
+      }
+      if (name != null) _names[id] = name;
+      return (doc: run.doc, known: run.known, state: {...run.state, 'name': ?name}, skipped: run.skipped, failure: null);
     });
 
     List<ListedSpace>? listed;

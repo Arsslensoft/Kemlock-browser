@@ -122,6 +122,18 @@ describe('what the popup asks before it fills', () => {
     expect(fills()).toHaveLength(2)
   })
 
+  it('asks nothing when an offered https frame holds the form, whatever other frames are', async () => {
+    await report(orbit, loginFields)
+    await report(lookAlike, loginFields, 3)
+    await report(plain.replace('accounts.orbit-cloud.com', 'ads.example.net'), loginFields, 4)
+    const id = await loginId()
+    expect(await plan({ loginId: id })).toEqual({ confirm: null })
+    await h.ok({ kind: 'fill', tabId: 7, loginId: id }, popup)
+    expect(new Set(fills().map((fill) => fill.origin))).toEqual(
+      new Set(['https://accounts.orbit-cloud.com']),
+    )
+  })
+
   it('names another site than the login’s', async () => {
     await report(elsewhere, loginFields)
     expect(await plan({ loginId: await loginId() })).toMatchObject({
@@ -239,6 +251,37 @@ describe('a login’s custom fields', () => {
     })
   })
 
+  it('are left to a site the login is offered for, and hidden ones to the whole-form fill', async () => {
+    const id = await loginId()
+    await h.ok({
+      kind: 'saveLogin',
+      id,
+      input: {
+        name: 'Orbit Cloud',
+        username: 'sam@example.com',
+        password: 'Orbit-Cloud-7731!',
+        websites: ['orbit-cloud.com'],
+        fields: [
+          { name: 'Customer number', kind: 'text', value: '0042' },
+          { name: 'Memorable word', kind: 'hidden', value: 'tangerine' },
+        ],
+      },
+    })
+    const customs = () =>
+      h.mock.sentToTabs.filter((entry) => (entry.message as { kind: string }).kind === 'fillCustom')
+    // A pick of the person's on another site gets the username and password only
+    await report(elsewhere, loginFields)
+    await h.ok({ kind: 'fill', tabId: 7, loginId: id, frameId: 0, confirmed: true }, popup)
+    expect(customs()).toEqual([])
+    // One field the person named takes no hidden custom field
+    h.mock.sentToTabs.length = 0
+    await report(orbit, loginFields)
+    await h.ok({ kind: 'fill', tabId: 7, loginId: id, frameId: 0, fieldId: 'u' }, popup)
+    expect(customs().map((entry) => (entry.message as { fields: object[] }).fields)).toEqual([
+      [{ name: 'Customer number', value: '0042' }],
+    ])
+  })
+
   it('send nothing when the login has none', async () => {
     await report(orbit, loginFields)
     await h.ok({ kind: 'fill', tabId: 7, loginId: await loginId() }, popup)
@@ -265,6 +308,35 @@ describe('fill on page load', () => {
     await until(() => fills().length === 2)
     expect(fills().find((fill) => fill.fieldId === 'u')?.value).toBe('sam@example.com')
     expect(fills().find((fill) => fill.fieldId === 'p')?.value).toBe('Orbit-Cloud-7731!')
+  })
+
+  it('puts no hidden custom field on the page', async () => {
+    await h.ok({
+      kind: 'saveLogin',
+      id: await loginId(),
+      input: {
+        name: 'Orbit Cloud',
+        username: 'sam@example.com',
+        password: 'Orbit-Cloud-7731!',
+        websites: ['orbit-cloud.com'],
+        fields: [
+          { name: 'Customer number', kind: 'text', value: '0042' },
+          { name: 'Memorable word', kind: 'hidden', value: 'tangerine' },
+        ],
+      },
+    })
+    await on()
+    await report(orbit, loginFields)
+    await until(() => fills().length === 2)
+    await until(() =>
+      h.mock.sentToTabs.some((entry) => (entry.message as { kind: string }).kind === 'fillCustom'),
+    )
+    const sent = h.mock.sentToTabs.find(
+      (entry) => (entry.message as { kind: string }).kind === 'fillCustom',
+    )
+    expect((sent?.message as { fields: object[] }).fields).toEqual([
+      { name: 'Customer number', value: '0042' },
+    ])
   })
 
   it('fills once for a page, again for another', async () => {

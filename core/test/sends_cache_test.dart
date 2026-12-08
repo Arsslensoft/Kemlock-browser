@@ -57,6 +57,27 @@ void main() {
       expect(kept.sends, sends);
     });
 
+    test('is written again only when it changed, or when the kept one is old', () async {
+      var saved = 0;
+      Object? value;
+      final cache = SendsCache(
+        load: () async => value == null ? null : jsonDecode(jsonEncode(value)),
+        save: (next) async {
+          saved++;
+          value = jsonDecode(jsonEncode(next));
+        },
+      );
+      await cache.store(account, now, [view('a')]);
+      await cache.store(account, now + 1000, [view('a')]);
+      expect(saved, 1);
+      await cache.store(account, now + 2000, [view('a'), view('b')]);
+      expect(saved, 2);
+      await cache.store(account, now + 2000 + 11 * 60 * 1000, [view('a'), view('b')]);
+      expect(saved, 3);
+      await cache.store('another-account', now + 2000 + 11 * 60 * 1000, [view('a'), view('b')]);
+      expect(saved, 4);
+    });
+
     test('is nothing when nothing was kept, or what was kept is not a list', () async {
       final held = Held();
       expect(await held.cache.read(account, now), isNull);

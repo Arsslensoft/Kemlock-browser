@@ -33,6 +33,15 @@ const originOf = (address: string | null | undefined): string | null => {
   }
 }
 
+/** The parts a block fill leaves out: they are put only into the field the person targets. */
+const guardedParts = new Set<string>([
+  'cardPin',
+  'passportNumber',
+  'licenceNumber',
+  'nationalId',
+  'taxId',
+])
+
 /** How long a tab just given the script is waited for to report its fields. */
 const reportWaitMs = 1500
 
@@ -50,9 +59,10 @@ export class Filler {
    * Fills. `confirmed` is the person's own pick in the menu after seeing the address (the picker
    * and the look-alike guard), which may fill an item the site doesn't match; otherwise the
    * item must be one the frame's site offers. `strict` is the popup's: a login or a code is not put on an `http` page (`insecure`)
-   * without that confirmation either, as a card and an identity never are.
+   * without that confirmation either, as a card and an identity never are. `onLoad` is the fill on page load: it puts no hidden
+   * custom field on the page either.
    */
-  async fill(args: FillArgs, confirmed: boolean, strict = false): Promise<void> {
+  async fill(args: FillArgs, confirmed: boolean, strict = false, onLoad = false): Promise<void> {
     if (args.newPassword !== undefined) await this.fillNewPassword(args)
     else if (args.newUsername !== undefined) await this.fillNewUsername(args)
     else if (args.cardId !== undefined || args.identityId !== undefined)
@@ -62,7 +72,7 @@ export class Filler {
     else {
       const entries = await this.entries(args)
       if (args.loginId !== undefined)
-        await this.fillLogin(args, args.loginId, entries, confirmed, strict)
+        await this.fillLogin(args, args.loginId, entries, confirmed, strict, onLoad)
       if (args.codeId !== undefined)
         await this.fillCode(args, args.codeId, entries, confirmed, strict)
     }
@@ -157,6 +167,7 @@ export class Filler {
     entries: Entry[],
     confirmed: boolean,
     strict: boolean,
+    onLoad: boolean,
   ): Promise<void> {
     const { core } = this.d
     let filled = 0
@@ -190,9 +201,13 @@ export class Filler {
         await this.send(args.tabId, entry, username.id, secret.username)
       if (password !== undefined) await this.send(args.tabId, entry, password.id, secret.password)
       filled++
-      // The login's own fields (a customer number, a memorable word) go where the page names them
-      custom ??= await this.customValues(loginId)
-      await this.sendCustom(args.tabId, entry, custom)
+      // The login's own fields (a customer number, a memorable word) go where the page names them, only on a site the login is offered
+      // for (a pick of the person's on another site gets the username and password alone), and hidden ones only on the popup's fill
+      // of the whole form (not on page load, nor into one field the person named)
+      if (offered) {
+        custom ??= await this.customValues(loginId, args.fieldId === undefined && !onLoad)
+        await this.sendCustom(args.tabId, entry, custom)
+      }
       const host = hostOf(entry.frame.address)
       if (!offered && args.remember === true && host !== null)
         await rememberPick(core, host, loginId)
@@ -205,15 +220,17 @@ export class Filler {
   }
 
   /**
-   * The text and hidden custom fields of a login that have a value, by name: what the page fields named like them take. A yes-or-no
-   * field and a field that follows another item have no page field to fill. Nothing that can't be had stops the fill.
+   * The text and, when [withHidden], hidden custom fields of a login that have a value, by name: what the page fields named like
+   * them take. A yes-or-no field and a field that follows another item have no page field to fill. Nothing that can't be had stops
+   * the fill.
    */
-  private async customValues(loginId: string): Promise<CustomValue[]> {
+  private async customValues(loginId: string, withHidden: boolean): Promise<CustomValue[]> {
     const { core } = this.d
     try {
       const login = (await core.logins()).find((l) => l.id === loginId)
       const wanted = (login?.fields ?? []).filter(
-        (field) => (field.kind === 'text' || field.kind === 'hidden') && field.hasValue,
+        (field) =>
+          (field.kind === 'text' || (withHidden && field.kind === 'hidden')) && field.hasValue,
       )
       if (wanted.length === 0) return []
       const values = new Map(
@@ -304,7 +321,7 @@ export class Filler {
   /**
    * What a fill from the popup of this item would need the person to say yes to, before it is made: the first frame with fields for it
    * that is `http`, is another site than the login's (or looks like one), or, for a card or an identity, is inside the page. Null
-   * when every frame would fill as it is. Fills nothing.
+   * when some frame would fill as it is (the fill takes that one and leaves the others). Fills nothing.
    */
   async plan(args: FillArgs): Promise<FillPlan['confirm']> {
     const { core } = this.d
@@ -322,6 +339,8 @@ export class Filler {
     } catch {
       return null
     }
+    // The first frame that would need a yes; a frame that fills as it is makes the question needless (the others are left alone)
+    let first: FillPlan['confirm'] | undefined
     for (const entry of entries) {
       const address = entry.frame.address
       const origin = originOf(address)
@@ -346,15 +365,24 @@ export class Filler {
           kind === 'login'
             ? match.logins.includes(args.loginId ?? '')
             : match.codes.includes(args.codeId ?? '')
-        if (!offered)
-          return match.lookAlikeOf === undefined
-            ? ask('site')
-            : ask('lookAlike', match.lookAlikeOf)
+        if (!offered) {
+          first ??=
+            match.lookAlikeOf === undefined ? ask('site') : ask('lookAlike', match.lookAlikeOf)
+          continue
+        }
       }
-      if (!address.startsWith('https://')) return ask('insecure')
-      if ((kind === 'card' || kind === 'identity') && entry.frameId !== 0) return ask('frame')
+      if (!address.startsWith('https://')) {
+        first ??= ask('insecure')
+        continue
+      }
+      if ((kind === 'card' || kind === 'identity') && entry.frameId !== 0) {
+        first ??= ask('frame')
+        continue
+      }
+      // This frame fills as it is
+      return null
     }
-    return null
+    return first ?? null
   }
 
   /**
@@ -383,7 +411,12 @@ export class Filler {
       // One block: the field named's, else the one the person is in, else the first (never every block of the frame)
       const block =
         target?.group ?? (ofKind.find((field) => field.focus === true) ?? ofKind[0])?.group
-      const fields = ofKind.filter((field) => field.group === block)
+      // A card's PIN and a document's number are filled only into the field the person named: a block fill never reaches them
+      const fields = ofKind.filter(
+        (field) =>
+          field.group === block &&
+          (args.fieldId === field.id || field.part === undefined || !guardedParts.has(field.part)),
+      )
       if (fields.length === 0) continue
       const secure = address.startsWith('https://')
       if (!confirmed && !(entry.frameId === 0 && secure)) {

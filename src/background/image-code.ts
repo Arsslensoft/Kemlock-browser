@@ -31,7 +31,7 @@ type Held =
   | { kind: 'migration'; image: string; at: number }
 
 /** Why an image gave no code, as the notification says it. */
-export type ImageProblem = 'unreadable' | 'noQr' | 'notOtp'
+export type ImageProblem = 'unreadable' | 'noQr' | 'notOtp' | 'screen'
 
 const isSvgUrl = (address: string): boolean =>
   /^data:image\/svg/i.test(address) || /^https?:[^#?]*\.svg(?:[?#]|$)/i.test(address)
@@ -44,16 +44,88 @@ export function base64Of(bytes: Uint8Array): string {
   return btoa(text)
 }
 
+/**
+ * Whether [host] (a URL's `hostname`) is this machine's or a private network's: `localhost`, a name that only a local network
+ * resolves, a loopback, private, link-local or carrier-grade address (IPv4, IPv6 and IPv4-mapped IPv6). An image there is never fetched
+ * from the background, which could be made to reach what a page of a site can't.
+ */
+export function isPrivateHost(host: string): boolean {
+  const name = host.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
+  if (name === '' || name === 'localhost' || /\.(?:localhost|local|internal|lan|home|corp|intranet)$/.test(name))
+    return true
+  const v4 = /^(?:::ffff:)?(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(name)
+  if (v4 !== null) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])]
+    return (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      a >= 224
+    )
+  }
+  if (name.includes(':')) {
+    // IPv6: the unspecified and loopback addresses, unique-local (fc00::/7), link-local (fe80::/10), and IPv4-mapped in hex
+    return (
+      name === '::' ||
+      name === '::1' ||
+      /^f[cd][0-9a-f]{2}:/.test(name) ||
+      /^fe[89ab][0-9a-f]:/.test(name) ||
+      /^::ffff:[0-9a-f]{1,4}:[0-9a-f]{1,4}$/.test(name)
+    )
+  }
+  // A bare number or a hex address (http://2130706433/) is an IPv4 address written another way
+  return /^(?:0x[0-9a-f]+|\d+)$/.test(name)
+}
+
 /** The picture at an `http(s)` address as a data URL, or null when it can't be had, isn't a bitmap or is too long. */
 export async function fetchImage(address: string): Promise<string | null> {
   try {
-    const response = await fetch(address, { credentials: 'omit', referrerPolicy: 'no-referrer' })
+    const url = new URL(address)
+    if (isPrivateHost(url.hostname)) return null
+    // A redirect is refused: it could lead anywhere, the private network included
+    const response = await fetch(address, {
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      redirect: 'error',
+    })
     if (!response.ok) return null
     const type = (response.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase()
     if (!type.startsWith('image/') || type.includes('svg')) return null
     const bytes = new Uint8Array(await response.arrayBuffer())
     if (bytes.length === 0 || bytes.length * 1.4 > longestImage) return null
     return `data:${type};base64,${base64Of(bytes)}`
+  } catch {
+    return null
+  }
+}
+
+/** Where an image is drawn in the tab, in CSS pixels, and how many screenshot pixels are one of them. */
+interface Rect {
+  box: { x: number; y: number; width: number; height: number }
+  ratio: number
+}
+
+/** The part of the screenshot [shot] the image [rect] covers, with a margin for the code's quiet zone; null when it can't be cut. */
+async function cropTo(shot: string, rect: Rect): Promise<string | null> {
+  try {
+    if (typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap !== 'function') return null
+    const bitmap = await createImageBitmap(await (await fetch(shot)).blob())
+    const margin = 8 * rect.ratio
+    const x = Math.max(0, Math.floor(rect.box.x * rect.ratio - margin))
+    const y = Math.max(0, Math.floor(rect.box.y * rect.ratio - margin))
+    const width = Math.min(bitmap.width - x, Math.ceil(rect.box.width * rect.ratio + 2 * margin))
+    const height = Math.min(bitmap.height - y, Math.ceil(rect.box.height * rect.ratio + 2 * margin))
+    if (width < 8 || height < 8) return null
+    const canvas = new OffscreenCanvas(width, height)
+    const context = canvas.getContext('2d')
+    if (context === null) return null
+    context.drawImage(bitmap, x, y, width, height, 0, 0, width, height)
+    const blob = await canvas.convertToBlob({ type: 'image/png' })
+    return `data:image/png;base64,${base64Of(new Uint8Array(await blob.arrayBuffer()))}`
   } catch {
     return null
   }
@@ -79,13 +151,16 @@ export class ImageCodes {
   async fromMenu(info: chrome.contextMenus.OnClickData, tab: chrome.tabs.Tab | undefined): Promise<void> {
     const tabId = tab?.id
     if (tabId === undefined) return
-    let image: string | null = null
+    let got: { image: string; screen: boolean } | null = null
     try {
-      image = await this.imageOf(info, tab)
+      got = await this.imageOf(info, tab)
     } catch {
-      image = null
+      got = null
     }
-    if (image === null) return this.host.say('unreadable')
+    if (got === null) return this.host.say('unreadable')
+    const image = got.image
+    // The whole visible page was looked at, not the picture that was clicked: the person is told, whatever comes of it
+    if (got.screen) await this.host.say('screen')
     let text: string | null
     try {
       text = await this.d.core.readQr(image)
@@ -110,23 +185,56 @@ export class ImageCodes {
     } else return this.host.say('notOtp')
   }
 
-  /** The picture of the image that was clicked, by the ways in the file's header; null when none works. */
+  /**
+   * The picture of the image that was clicked, by the ways in the file's header; null when none works. The last way is the tab's
+   * screenshot, cropped to the clicked image when the top frame says where it is drawn; otherwise it is the whole visible page
+   * (`screen`), which the person is told.
+   */
   private async imageOf(
     info: chrome.contextMenus.OnClickData,
     tab: chrome.tabs.Tab,
-  ): Promise<string | null> {
+  ): Promise<{ image: string; screen: boolean } | null> {
     const src = info.srcUrl
     if (src !== undefined && src !== '') {
-      if (/^data:image\//i.test(src) && !isSvgUrl(src)) return src.length <= longestImage ? src : null
+      if (/^data:image\//i.test(src) && !isSvgUrl(src))
+        return src.length <= longestImage ? { image: src, screen: false } : null
       if (/^https?:/i.test(src) && !isSvgUrl(src)) {
         const fetched = await fetchImage(src)
-        if (fetched !== null) return fetched
+        if (fetched !== null) return { image: fetched, screen: false }
       }
       const drawn = await this.viaPage(tab.id!, info.frameId ?? 0, src)
-      if (drawn !== null) return drawn
+      if (drawn !== null) return { image: drawn, screen: false }
     }
+    let shot: string
     try {
-      return await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' })
+      shot = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'png' })
+    } catch {
+      return null
+    }
+    if (src !== undefined && src !== '' && (info.frameId ?? 0) === 0 && tab.id !== undefined) {
+      const rect = await this.rectOf(tab.id, src)
+      const cropped = rect === null ? null : await cropTo(shot, rect)
+      if (cropped !== null) return { image: cropped, screen: false }
+    }
+    return { image: shot, screen: true }
+  }
+
+  /** Where the top frame draws the `<img>` at [src], in CSS pixels, and the screen's pixel ratio; null when it can't say. */
+  private async rectOf(tabId: number, src: string): Promise<Rect | null> {
+    try {
+      const message: ToContent = { kind: 'imageRect', src }
+      const answer = (await chrome.tabs.sendMessage(tabId, message, { frameId: 0 })) as
+        { ok?: unknown; rect?: Partial<Rect['box']>; ratio?: unknown } | undefined
+      const box = answer?.rect
+      if (
+        answer?.ok !== true ||
+        box === undefined ||
+        ![box.x, box.y, box.width, box.height].every((n) => typeof n === 'number' && Number.isFinite(n)) ||
+        typeof answer.ratio !== 'number' ||
+        !(answer.ratio > 0)
+      )
+        return null
+      return { box: box as Rect['box'], ratio: answer.ratio }
     } catch {
       return null
     }

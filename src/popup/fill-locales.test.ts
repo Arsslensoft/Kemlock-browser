@@ -37,7 +37,7 @@ const dynamic = [
     `fill_confirm_${reason}`,
     `fill_confirm_${reason}_title`,
   ]),
-  ...['unreadable', 'noQr', 'notOtp'].map((problem) => `bgImage_${problem}`),
+  ...['unreadable', 'noQr', 'notOtp', 'screen'].map((problem) => `bgImage_${problem}`),
   // A count's two forms (tCount)
   'fill_excluded_older_one',
   'fill_excluded_older_other',

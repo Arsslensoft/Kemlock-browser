@@ -13,7 +13,7 @@ import { fillEntry, longestValue } from './fill'
 import { CardCapture, IdentityCapture } from './form-capture'
 import { fillFormEntry, longestAlternative, mostAlternatives } from './form-fill'
 import { MenuFrame, type FrameMode } from './frame'
-import { imageDataUrl } from './image'
+import { findImage, imageDataUrl } from './image'
 import { plainAt } from './gate'
 import { boundsOf, placeBadge, type Box } from './place'
 import { siteRulesOf } from './rules'
@@ -34,6 +34,7 @@ export type Incoming =
   | { kind: 'focusTarget' }
   | { kind: 'hideButtons' }
   | { kind: 'imageData'; src: string }
+  | { kind: 'imageRect'; src: string }
   | { kind: 'fillCustom'; fields: unknown; origin?: string }
 
 /** What a frame answers `contextTarget` with: the field the right-click was on. */
@@ -414,6 +415,8 @@ export class Controller {
    * becomes fillable (spec "Any field fills from the right-click menu"). Null when it was on none.
    */
   contextTarget(focusOnly = false): ContextTarget | null {
+    // A shortcut is answered by the frame the person is in: another frame of the page, whose own field has focus, says nothing
+    if (focusOnly && !this.doc.hasFocus()) return null
     // A shortcut asks about the field the person is in, never about the last right-click
     const element =
       (focusOnly ? null : this.lastContext) ??
@@ -492,6 +495,18 @@ export class Controller {
         return imageDataUrl(this.doc, src).then((dataUrl) =>
           dataUrl === null ? { ok: false } : { ok: true, dataUrl },
         )
+      }
+      case 'imageRect': {
+        // Only the top frame's pictures: a frame's own coordinates are not the screenshot's
+        const { src } = message as Incoming & { kind: 'imageRect' }
+        if (typeof src !== 'string' || !this.deps.isTop) return { ok: false }
+        const found = findImage(this.doc, src)
+        if (found === null) return { ok: false }
+        const box = found.getBoundingClientRect()
+        const ratio = this.doc.defaultView?.devicePixelRatio ?? 1
+        return box.width < 1 || box.height < 1
+          ? { ok: false }
+          : { ok: true, rect: { x: box.left, y: box.top, width: box.width, height: box.height }, ratio }
       }
       case 'fillCustom': {
         const { fields, origin } = message as Incoming & { kind: 'fillCustom' }

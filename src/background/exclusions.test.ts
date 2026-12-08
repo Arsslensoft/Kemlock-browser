@@ -2,7 +2,7 @@
 // refused to every page but the popup and setup, and honoured while the vault is locked.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ExcludedSites } from '../shared/fill-api'
-import { isButtonHidden, isExcludedAnywhere, normalizeHost } from './exclusions'
+import { isButtonHidden, isExcludedAnywhere, neverOffer, normalizeHost } from './exclusions'
 import { isOffHere } from './passkey-prefs'
 import { isNeverSave, neverKey } from './prefs'
 import { content, harness, menuFrame, report, type Harness } from './test/harness'
@@ -32,6 +32,16 @@ describe('the host an address names', () => {
 
   it.each(['', '   ', 'two words', 'https://', 'a/b c', 'exa mple.com'])('is none for %j', (typed) => {
     expect(normalizeHost(typed)).toBeNull()
+  })
+})
+
+describe('the prompt’s Never', () => {
+  it('is kept for a host the list can name, and by digest for one it cannot', async () => {
+    await neverOffer(h.core, 'shop.example.com')
+    expect(await isNeverSave('shop.example.com')).toBe(true)
+    expect((await list()).sites.map((site) => site.host)).toContain('shop.example.com')
+    await neverOffer(h.core, 'two words')
+    expect(await isNeverSave('two words')).toBe(true)
   })
 })
 

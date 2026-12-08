@@ -39,7 +39,7 @@ import { offerForCard, pendingCardOf, saveCard } from './cards'
 import { offerForIdentity, pendingIdentityOf, saveIdentityFrom } from './identities'
 import { ClipboardManager, directBackend, type ClipboardBackend } from './clipboard'
 import { commandActions, commandWaitMs, type CommandAction, type WaitingCommand } from './commands'
-import { isButtonHidden, isExcludedAnywhere, setExclusion } from './exclusions'
+import { isButtonHidden, isExcludedAnywhere, neverOffer, setExclusion } from './exclusions'
 import type { Deps } from './deps'
 import { BackgroundError } from './errors'
 import { Filler } from './fill'
@@ -179,6 +179,8 @@ export class Background {
       ping: () => void chrome.runtime.getPlatformInfo().catch(() => undefined),
     })
     this.images = new ImageCodes({ d, say: (problem) => this.sayImage(problem) })
+    // A code an image gave (or a migration's picture) is not kept past a lock
+    d.vault.forgetters.add(() => void this.images.drop())
     this.fileHandles = new ItemFileHandles(d.core)
     this.handlers = { content: this.contentHandlers(), page: this.pageHandlers() }
   }
@@ -808,7 +810,7 @@ export class Background {
             delete state.pendingCard
             delete state.savePrompt
           })
-          if (offered && never === true) await setExclusion(core, sent.host, 'save', true)
+          if (offered && never === true) await neverOffer(core, sent.host)
           if (offered && save) {
             await this.needOpen()
             await saveCard(core, sent)
@@ -824,7 +826,7 @@ export class Background {
             delete state.pendingIdentity
             delete state.savePrompt
           })
-          if (offered && never === true) await setExclusion(core, sent.host, 'save', true)
+          if (offered && never === true) await neverOffer(core, sent.host)
           if (offered && save) {
             await this.needOpen()
             await saveIdentityFrom(core, sent)
@@ -838,7 +840,7 @@ export class Background {
           delete state.pending
           delete state.savePrompt
         })
-        if (never === true) await setExclusion(core, pending.host, 'save', true)
+        if (never === true) await neverOffer(core, pending.host)
         if (save) await this.save(pending)
       },
 
@@ -1219,14 +1221,22 @@ export class Background {
     address: string | null,
     fields: { id: string; kind: string }[],
   ): Promise<void> {
+    let key: string | undefined
+    let filling = false
     try {
       if (sender.frameId !== 0 || address === null || !address.startsWith('https://')) return
       if (!fields.some((field) => field.kind === 'password')) return
       if (fields.some((field) => field.kind === 'newPassword')) return
+      // The page is claimed before anything is awaited: two reports of the same document must not both fill it
+      key = `${sender.tabId}:${sender.documentId ?? address}`
+      if (this.autoFilled.has(key)) {
+        key = undefined
+        return
+      }
+      if (this.autoFilled.size > 200) this.autoFilled.clear()
+      this.autoFilled.add(key)
       const { core } = this.d
       if (!(await core.state()).unlocked || (await core.settings()).fillOnLoad !== true) return
-      const key = `${sender.tabId}:${sender.documentId ?? address}`
-      if (this.autoFilled.has(key)) return
       const host = hostOf(address)
       if (host === null || (await isExcludedAnywhere(host))) return
       // The login's own rule, not what "Always suggest here" added: exactly one login matches
@@ -1236,11 +1246,13 @@ export class Background {
         return
       const tab = await chrome.tabs.get(sender.tabId).catch(() => undefined)
       if (tab?.active !== true) return
-      if (this.autoFilled.size > 200) this.autoFilled.clear()
-      this.autoFilled.add(key)
-      await this.filler.fill({ tabId: sender.tabId, frameId: 0, loginId }, false)
+      filling = true
+      await this.filler.fill({ tabId: sender.tabId, frameId: 0, loginId }, false, false, true)
     } catch {
       // The page went on, or the fill refused: the person fills it by hand as before
+    } finally {
+      // A page that was not filled (locked, off, a tab behind another, no single login) is looked at again at its next report
+      if (key !== undefined && !filling) this.autoFilled.delete(key)
     }
   }
 

@@ -93,6 +93,8 @@ export type ToContent =
   | { kind: 'hideButtons' }
   /** Added by fill: the picture of the image at `src`, drawn as the page can (for "Add code to Kemlock"); `{ ok, dataUrl }`. */
   | { kind: 'imageData'; src: string }
+  /** Added by fill: where the `<img>` at `src` is drawn in the top frame, in CSS pixels, for cropping a screenshot to it; `{ ok, rect }`. */
+  | { kind: 'imageRect'; src: string }
   /** Added by fill: a login's custom fields, by name, to put into the page fields that name them; `{ ok, filled }`. */
   | { kind: 'fillCustom'; fields: { name: string; value: string }[]; origin: string }
 
