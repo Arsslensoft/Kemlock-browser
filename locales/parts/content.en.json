@@ -7,6 +7,7 @@
   "menu_empty_codes": "No MFA code for this site.",
   "menu_pick_another": "Pick another item…",
   "menu_kept_on_key": "Kept on a security key. It can't be filled.",
+  "menu_in_space": "In the shared space {name}",
   "menu_unknown_site": "Kemlock doesn't know this site for these logins",
   "menu_search": "Search",
   "menu_picker_none": "Nothing matches your search.",

@@ -243,6 +243,23 @@ p.muted {
   overflow-wrap: anywhere;
 }
 
+/* The shared space an item is in */
+.row .space {
+  align-self: flex-start;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin-top: 2px;
+  padding: 0 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 11px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Text boxes: the mockups' field */
 .field {
   display: flex;
