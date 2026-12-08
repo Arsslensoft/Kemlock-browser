@@ -506,9 +506,9 @@ export class Background {
         this.fileHandles,
       ),
 
-      copy: async ({ what, id, value, documentId, ref, index }, sender) => {
-        // A custom field of a contact is copied from the keys tab too
-        this.check(sender, what === 'field' ? [...pages, 'keys'] : pages)
+      copy: async ({ what, id, value, documentId, ref, index, key }, sender) => {
+        // A custom field of a contact, and a secret of a contact's earlier version, are copied from the keys tab too
+        this.check(sender, what === 'field' || what === 'history' ? [...pages, 'keys'] : pages)
         await this.needOpen()
         await this.touch()
         let text: string | undefined
@@ -519,7 +519,11 @@ export class Background {
         } else if (what === 'code') text = (await core.liveCodes([id], now()))[0]?.code
         else if (what === 'backupCode') text = await this.backupCode(id)
         else if (itemCopies.has(what))
-          text = await copyText(core, what, id, documentId, { ref, index })
+          text = await copyText(core, what, id, documentId, {
+            ref,
+            index,
+            key,
+          })
         else text = value
         if (text === undefined || text === '') throw new BackgroundError('failed')
         await this.d.clipboard.copy(text, await this.clipboardSeconds())

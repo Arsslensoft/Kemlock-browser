@@ -27,6 +27,9 @@ export type ItemRequestKind =
   | 'linkedItems'
   | 'linkCandidates'
   | 'setLinks'
+  | 'itemHistory'
+  | 'revealHistoryValue'
+  | 'restoreHistory'
   | 'saveCode'
   | 'saveBackupCodes'
 
@@ -172,6 +175,19 @@ export function itemHandlers(a: ItemAccess): ItemHandlers {
       await a.changed()
       return saved
     },
+    itemHistory: async ({ ref }, sender) => {
+      await readExtra(sender)
+      return core.itemHistory(ref)
+    },
+    revealHistoryValue: async ({ ref, index, key }, sender) => {
+      await readExtra(sender)
+      return core.revealHistoryValue(ref, index, key)
+    },
+    restoreHistory: async ({ ref, index, at }, sender) => {
+      await writeExtra(sender)
+      await core.restoreHistory(ref, index, at)
+      await a.changed()
+    },
     saveCode: async ({ id, input }, sender) => {
       await writeExtra(sender)
       const saved = await core.saveCode(id, input)
@@ -208,9 +224,14 @@ export async function copyText(
   what: string,
   id: string,
   documentId?: string,
-  field?: { ref?: ItemRef; index?: number },
+  field?: { ref?: ItemRef; index?: number; key?: string },
 ): Promise<string | undefined> {
   switch (what) {
+    case 'history':
+      // A secret of an earlier version: named by its item, the version's place and the field's key; copied and not shown
+      if (field?.ref === undefined || field.index === undefined || field.key === undefined)
+        throw new BackgroundError('badRequest')
+      return core.revealHistoryValue(field.ref, field.index, field.key)
     case 'field':
       // A field is named by its item and its place in the item's list: one value, copied and not shown
       if (field?.ref === undefined || field.index === undefined)
@@ -245,4 +266,5 @@ export const itemCopies: ReadonlySet<string> = new Set([
   'documentNumber',
   'noteText',
   'field',
+  'history',
 ])

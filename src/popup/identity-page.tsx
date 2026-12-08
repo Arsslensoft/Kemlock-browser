@@ -31,6 +31,7 @@ import type { Vault } from './data'
 import { allTags } from './format'
 import { addressLines, dateOk, dateText } from './items-data'
 import { FieldsEditor, FieldsSection, LinkPicker, LinksSection, useItemExtras } from './item-extras'
+import { HistorySection } from './item-history'
 import { DeleteQuestion, DetailRow, ItemBar, SecretRow, uiLanguage, useFillForm } from './items-ui'
 import type { Route } from './route'
 import { ask } from './send'
@@ -229,6 +230,11 @@ export function IdentityPage(props: {
         <LinksSection
           item={{ kind: 'identity', id: identity.id }}
           onRoute={props.onRoute}
+          onChanged={() => void vault.reload()}
+          readOnly={identity.space?.canEdit === false}
+        />
+        <HistorySection
+          item={{ kind: 'identity', id: identity.id }}
           onChanged={() => void vault.reload()}
           readOnly={identity.space?.canEdit === false}
         />

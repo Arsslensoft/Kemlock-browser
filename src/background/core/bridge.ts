@@ -233,6 +233,9 @@ export const methods = [
   'linkedItems',
   'linkCandidates',
   'setLinks',
+  'itemHistory',
+  'revealHistoryValue',
+  'restoreHistory',
   'saveCode',
   'saveBackupCodes',
   'files',
@@ -297,6 +300,7 @@ const answersNothing = new Set<string>([
   'deleteCard',
   'deleteIdentity',
   // Added by item format
+  'restoreHistory',
   'deleteFile',
   'releaseStaged',
   'closeOpened',

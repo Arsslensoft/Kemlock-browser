@@ -17,6 +17,7 @@ import { errorMessage, t } from '../shared/ui/i18n'
 import { fileKind, fileSize, openFilesTab, useDownload, useFileSync } from './file-actions'
 import { DeleteQuestion, DetailRow } from './items-ui'
 import { LinksSection } from './item-extras'
+import { HistorySection } from './item-history'
 import type { Route } from './route'
 import { ask } from './send'
 
@@ -147,6 +148,11 @@ export function FilePage(props: {
         <LinksSection
           item={ref}
           onRoute={props.onRoute}
+          onChanged={() => void full.reload()}
+          readOnly={file.space?.canEdit === false}
+        />
+        <HistorySection
+          item={ref}
           onChanged={() => void full.reload()}
           readOnly={file.space?.canEdit === false}
         />

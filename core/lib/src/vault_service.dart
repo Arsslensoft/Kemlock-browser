@@ -37,6 +37,7 @@ import 'package:kemlock_core/models/custom_field.dart';
 import 'package:kemlock_core/models/generated_password.dart';
 import 'package:kemlock_core/models/health_ignore.dart';
 import 'package:kemlock_core/models/identity.dart';
+import 'package:kemlock_core/models/item_history.dart';
 import 'package:kemlock_core/models/json.dart';
 import 'package:kemlock_core/models/key_account.dart';
 import 'package:kemlock_core/models/login.dart';
@@ -68,6 +69,7 @@ import 'qr.dart';
 import 'session_seal.dart';
 import 'views.dart';
 
+part 'vault_history.dart';
 part 'vault_items.dart';
 part 'vault_links.dart';
 part 'vault_reports.dart';

@@ -255,3 +255,50 @@ button.extras-linked-main {
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
+
+/* The history of an item (kemlock-core docs/item-history.md): its versions, each opening to what differs from the item now */
+.history-version + .history-version {
+  border-top: 1px solid var(--line);
+}
+
+.history-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.history-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+
+.history-change {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.history-change .detail-label,
+.history-change .password-line .lead-label {
+  width: 56px;
+}
+
+.history-change .item-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.history-field {
+  font-weight: 600;
+}
+
+.history-intro {
+  padding: 0 4px 6px;
+}

@@ -35,6 +35,7 @@ import { useCopy } from './copy'
 import type { Vault } from './data'
 import { allTags } from './format'
 import { FieldsEditor, FieldsSection, LinkPicker, LinksSection, useItemExtras } from './item-extras'
+import { HistorySection } from './item-history'
 import { DeleteQuestion, DetailRow, ItemBar, SecretRow, useFillForm } from './items-ui'
 import type { Route } from './route'
 import { ask } from './send'
@@ -196,6 +197,11 @@ export function CardPage(props: {
         <LinksSection
           item={{ kind: 'card', id: card.id }}
           onRoute={props.onRoute}
+          onChanged={() => void vault.reload()}
+          readOnly={card.space?.canEdit === false}
+        />
+        <HistorySection
+          item={{ kind: 'card', id: card.id }}
           onChanged={() => void vault.reload()}
           readOnly={card.space?.canEdit === false}
         />

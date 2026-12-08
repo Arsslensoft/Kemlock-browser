@@ -16,6 +16,7 @@ import type {
   CodeView,
   CoreApi,
   CustomFieldDefs,
+  ItemHistoryView,
   FileFull,
   FileInput,
   FileSync,
@@ -92,6 +93,7 @@ import type { StoredPasskey } from './fake-passkeys'
 import { FakeTransfer } from './fake-transfer'
 import { blobsOf, emptyItems, FakeItems, type ItemsDisk } from './fake-items'
 import { FakeExtras } from './fake-extras'
+import { FakeHistory } from './fake-history'
 import { FakeFiles } from './fake-files'
 
 /* ----------------------------------------------------------------------------------------------- */
@@ -537,6 +539,8 @@ export class FakeCore implements CoreApi {
   allowOwn = true
   /** Set it to make files go up and down (`kemlock`) or not (`readOnly`), whatever the vault syncs with. */
   fileSync: FileSync | undefined
+  /** The earlier versions of items (src/background/core/fake-history.ts), as a test plants them. */
+  readonly history = new FakeHistory((word) => new FakeError(word))
   /** Items whose end of a link can't be written (a space that is read only), by `refKey` (`login:login-1`). */
   readonly unwritable = new Set<string>()
 
@@ -1707,6 +1711,21 @@ export class FakeCore implements CoreApi {
   async setLinks(ref: ItemRef, refs: ItemRef[]): Promise<{ linkFailures: string[] }> {
     this.log('setLinks')
     return { linkFailures: this.extras.setLinks(this.itemOf(ref), refs) }
+  }
+
+  async itemHistory(ref: ItemRef): Promise<ItemHistoryView> {
+    this.log('itemHistory')
+    return this.history.view(this.itemOf(ref))
+  }
+
+  async revealHistoryValue(ref: ItemRef, index: number, key: string): Promise<string> {
+    this.log('revealHistoryValue')
+    return this.history.reveal(this.itemOf(ref), index, key)
+  }
+
+  async restoreHistory(ref: ItemRef, index: number, at: number): Promise<void> {
+    this.log('restoreHistory')
+    this.history.restore(this.itemOf(ref), index, at)
   }
 
   private findCode(id: string): StoredCode {
