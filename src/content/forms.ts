@@ -102,6 +102,8 @@ const cardRules: [CardPart, RegExp][] = [
     'cardCsc',
     /\b(?:cvv2?|cvc2?|csc|cid|cvn|security code|security number|verification (?:code|value|number)|card (?:security|verification) |card code|code de s[eé]curit[eé]|cryptogramme|crypto visuel)\b/,
   ],
+  // The PIN is the card's own, plainly labelled; a lone one is no card form (a card form needs more, see `qualifies`)
+  ['cardPin', /\b(?:pin|nip|pin code|code pin|code secret|personal identification number)\b/],
   // MM/YY in one field says so in its placeholder or its label
   ['cardExp', /\b(?:mm|mois)\s*(?:yy|yyyy|aa|aaaa)\b/],
   [
@@ -167,6 +169,26 @@ const identityRules: [IdentityPart, RegExp][] = [
   ],
 ]
 
+// The number of a document, for a field that says which document it is. No `autocomplete` token names these, and a field is one only by
+// its words; a date, a country or a place of the document is not its number.
+const documentRules: [IdentityPart, RegExp][] = [
+  ['passportNumber', /\b(?:passport|passeport)\b/],
+  [
+    'licenceNumber',
+    /\b(?:driver['’]?s? licen[cs]e|driving licen[cs]e|permis de conduire|num[eé]ro de permis)\b/,
+  ],
+  [
+    'nationalId',
+    /\b(?:national (?:id|identity)|identity card|id card|carte (?:nationale )?d identit[eé]|cni|dni)\b/,
+  ],
+  [
+    'taxId',
+    /\b(?:ssn|social security|tax (?:id|number|identification)|taxpayer|num[eé]ro fiscal|s[eé]curit[eé] sociale|nif)\b/,
+  ],
+]
+const notTheNumber =
+  /\b(?:expir\w*|issu\w*|date|country|pays|place|lieu|valid\w*|d[eé]livr\w*|upload|scan|photo|file)\b/
+
 /** What a field's words ask for when no `autocomplete` token says. */
 function wordsPart(field: FormDescription): { kind: 'card' | 'identity'; part: FormPart } | null {
   const line = lineOf(field)
@@ -176,9 +198,13 @@ function wordsPart(field: FormDescription): { kind: 'card' | 'identity'; part: F
   const birth = /\b(?:birth|dob|bday|born|naissance)/.test(line)
   // A password field only ever asks for a security code
   const passwordOnly = field.type === 'password'
+  // A document's number first: "ID card number" holds the words of a card number, and "card" would end the search below
+  if (!passwordOnly && !notTheNumber.test(line))
+    for (const [part, test] of documentRules)
+      if (test.test(line)) return { kind: 'identity', part }
   for (const [part, test] of cardRules) {
     if (birth || (rejectCard && part === 'cardNumber')) continue
-    if (passwordOnly && part !== 'cardCsc') continue
+    if (passwordOnly && part !== 'cardCsc' && part !== 'cardPin') continue
     if (test.test(line)) return { kind: 'card', part }
   }
   if (passwordOnly) return null
@@ -235,13 +261,16 @@ function plausible(field: FormDescription, part: FormPart): boolean {
   const max = field.maxLength
   if (max === undefined) return true
   if (part === 'cardNumber') return max >= 12
-  if (part === 'cardCsc') return max <= 8
+  if (part === 'cardCsc' || part === 'cardPin') return max <= 8
   return true
 }
 
 /* ----------------------------------------------------------------------------------------------- */
 /* The forms of a frame                                                                              */
 /* ----------------------------------------------------------------------------------------------- */
+
+/** The parts that ask for a document's number: a field that says so makes an identity form on its own. */
+const documentParts = new Set<FormPart>(['passportNumber', 'licenceNumber', 'nationalId', 'taxId'])
 
 /** The explicit identity parts that make an identity form on their own: an address or a name, not a lone email or a title. */
 const plainlyIdentity = new Set<FormPart>([
@@ -309,6 +338,7 @@ function qualifies(block: FormField[]): boolean {
   }
   const strong = block.filter((field) => field.explicit && plainlyIdentity.has(field.part))
   if (strong.length > 0) return true
+  if (block.some((field) => documentParts.has(field.part))) return true
   return (
     block.length >= 2 &&
     block.some((field) => plainlyIdentity.has(field.part) || field.part === 'fullName')
