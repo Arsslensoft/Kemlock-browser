@@ -55,6 +55,11 @@
   "account_error_addressMismatch": "That isn't the address of this account.",
   "account_error_connectorOld": "This server's connector page can't make security keys or passkeys yet. Update the server, or add one in the web vault.",
   "account_error_cancelled": "Nothing was added: the prompt was closed or refused.",
+  "account_error_breachOff": "The email breach lookup is off on this server.",
+  "account_error_breachUnavailable": "Have I Been Pwned can't be reached through the server right now. Try again later.",
+  "account_error_emailNotAllowed": "The server only looks up the address of your account.",
+  "account_error_emailProofRequired": "Prove the address of your account first.",
+  "account_error_noMail": "This server can't send mail, so it can't send a code.",
 
   "account_kind_android": "Kemlock for Android",
   "account_kind_ios": "Kemlock for iOS",
@@ -396,5 +401,13 @@
   "account_signin_sureTitle": "Delete the account for good?",
   "account_signin_sureBody": "The server erases everything of this account and ends every session. This browser signs out.",
   "account_signin_sureGo": "Delete for good",
-  "account_signin_deleted": "The account was deleted"
+  "account_signin_deleted": "The account was deleted",
+
+  "account_breach_title": "Email breach check",
+  "account_breach_lead": "Check whether an address was in a known data breach. Your server asks Have I Been Pwned on its operator's key, so the server and Have I Been Pwned see the address you check. Nothing is sent until you press Check.",
+  "account_breach_check": "Check",
+  "account_breach_proofBody": "Your server wants the address of your account proven first. It mails you a code.",
+  "account_breach_proofGo": "Confirm the code",
+  "account_breach_none": "{email} is in no known breach.",
+  "account_breach_found": "{email} was found in known breaches: {count}."
 }

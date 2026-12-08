@@ -55,6 +55,11 @@
   "account_error_addressMismatch": "Ce n'est pas l'adresse de ce compte.",
   "account_error_connectorOld": "La page de connexion de ce serveur ne sait pas encore créer de clés de sécurité ni de clés d'accès. Mettez le serveur à jour, ou ajoutez-en une dans le coffre web.",
   "account_error_cancelled": "Rien n'a été ajouté : la demande a été fermée ou refusée.",
+  "account_error_breachOff": "La recherche de fuites par e-mail est désactivée sur ce serveur.",
+  "account_error_breachUnavailable": "Have I Been Pwned n'est pas joignable par le serveur pour l'instant. Réessayez plus tard.",
+  "account_error_emailNotAllowed": "Le serveur ne recherche que l'adresse de votre compte.",
+  "account_error_emailProofRequired": "Prouvez d'abord l'adresse de votre compte.",
+  "account_error_noMail": "Ce serveur ne peut pas envoyer de courrier, il ne peut donc pas envoyer de code.",
 
   "account_kind_android": "Kemlock pour Android",
   "account_kind_ios": "Kemlock pour iOS",
@@ -396,5 +401,13 @@
   "account_signin_sureTitle": "Supprimer définitivement le compte ?",
   "account_signin_sureBody": "Le serveur efface tout ce compte et met fin à toutes les sessions. Ce navigateur se déconnecte.",
   "account_signin_sureGo": "Supprimer définitivement",
-  "account_signin_deleted": "Le compte a été supprimé"
+  "account_signin_deleted": "Le compte a été supprimé",
+
+  "account_breach_title": "Recherche de fuites par e-mail",
+  "account_breach_lead": "Vérifiez si une adresse figure dans une fuite de données connue. Votre serveur interroge Have I Been Pwned avec la clé de son opérateur : le serveur et Have I Been Pwned voient donc l'adresse vérifiée. Rien n'est envoyé avant que vous n'appuyiez sur Vérifier.",
+  "account_breach_check": "Vérifier",
+  "account_breach_proofBody": "Votre serveur veut d'abord une preuve de l'adresse de votre compte. Il vous envoie un code par courriel.",
+  "account_breach_proofGo": "Confirmer le code",
+  "account_breach_none": "{email} ne figure dans aucune fuite connue.",
+  "account_breach_found": "{email} figure dans des fuites connues : {count}."
 }
