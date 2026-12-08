@@ -177,6 +177,7 @@ class CoreService {
     'signPasskey',
     ...TransferService.methods,
     'account',
+    'liveUpgrade',
     // Custom fields, links, MFA code and backup codes members (item_extras.dart, vault_links.dart)
     'customFieldDefs',
     'revealField',
@@ -535,6 +536,8 @@ class CoreService {
         return passkeys.sign(_string(args, 0), _string(args, 1), _string(args, 2), _optionalString(args, 3));
       case 'account':
         return account.call(_object(args, 0));
+      case 'liveUpgrade':
+        return account.liveUpgrade();
       // Custom fields, links, MFA code and backup codes (item_extras.dart, vault_links.dart)
       case 'customFieldDefs':
         vault.requireSession();

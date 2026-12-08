@@ -1,0 +1,262 @@
+// The account's sign-in credentials (crates/kemlock-api-kem/src/routes/profile.rs and account.rs, and the web vault's
+// `features/account/profileModel.ts`, `reauth.ts`): changing the master password, changing the sign-in address, and erasing the
+// account. Each takes the password again as a fresh OPAQUE login (the last two messages of it), and a change makes the OPAQUE record
+// again under the new password (or the new address, which OPAQUE binds the record to) and wraps the open root key under it; the root
+// key itself does not change, so nothing else in the vault is touched. The password goes nowhere but into the key derivation.
+//
+// Only an account on the first OPAQUE protocol with no secret key can be re-keyed from here, as the web vault does: the web vault
+// registers `opaque1` with the default key settings and the server refuses a downgrade, so for any other account the calls stop
+// with `passwordProtocol` before anything is sent.
+import 'dart:typed_data';
+
+import 'package:kemlock_core/crypto/account/argon2id.dart';
+import 'package:kemlock_core/crypto/account/encoding.dart';
+import 'package:kemlock_core/crypto/account/password_wrap.dart';
+import 'package:kemlock_core/crypto/bytes.dart';
+import 'package:kemlock_core/crypto/opaque/opaque_client.dart' show OpaqueException, OpaqueFailure;
+import 'package:kemlock_core/features/sync/kemlock/km_auth_api.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_session.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_signin.dart';
+
+import '../failure.dart';
+import 'account_context.dart';
+
+const _credentialsRoute = '/account/credentials/start';
+
+/// What `GET /account/profile` says, as the pages read it.
+Future<Object?> profileView(AccountContext c) async {
+  final profile = objectOf(await c.call('GET', '/account/profile'), 'a profile');
+  return {
+    'email': textOf(profile['email']) ?? '',
+    'name': textOf(profile['name']),
+    'sso': profile['sso'] == true,
+    'hasPassword': profile['hasPassword'] != false,
+    'pendingEmail': textOf(profile['pendingEmail']),
+    'twoStep': profile['twoStep'] == true,
+    'mail': profile['mail'] == true,
+  };
+}
+
+/// The address the server holds for the account now (a change of address leaves the one the session was opened with behind).
+Future<({String email, bool hasPassword, bool sso})> _profile(AccountContext c) async {
+  final profile = objectOf(await c.call('GET', '/account/profile'), 'a profile');
+  final email = textOf(profile['email']);
+  if (email == null || email.isEmpty) throw const CoreFailure(CoreFailure.failed, 'a profile with no address');
+  return (email: email, hasPassword: profile['hasPassword'] != false, sso: profile['sso'] == true);
+}
+
+/// The password again, as a fresh OPAQUE login for [email]: the master key from the server's key settings, KE1, KE2, and KE3 as the
+/// proof. A wrong password fails here, in the client, as at sign-in (`wrongPassword`). The export key the login makes is wiped.
+Future<Map<String, Object?>> passwordProof(
+  AccountContext c,
+  String email,
+  String password, {
+  Argon2idRunner argon2 = isolateArgon2id,
+  KmOpaque? opaque,
+}) async {
+  if (password.isEmpty) throw const CoreFailure('proofNeeded');
+  final auth = KmAuthApi(c.api, clock: c.clock);
+  final prelogin = await auth.prelogin(c.server, email);
+  if (prelogin.authProtocolVersion != 1 || prelogin.secretKeyVersion != 0) throw const CoreFailure('passwordProtocol');
+  final settings = prelogin.settings;
+  final salt = prelogin.salt;
+  if (settings == null || salt == null) throw const CoreFailure('noPassword');
+  checkArgon2Bounds(settings, salt);
+  final masterKey = await deriveMasterKey(password, salt, settings: settings, runner: argon2);
+  try {
+    final protocol = opaque ?? OpaqueKmOpaque();
+    final started = protocol.start(masterKey);
+    final first = await auth.opaqueStart(c.server, email, started.request);
+    final ({Uint8List finalization, Uint8List exportKey}) finished;
+    try {
+      finished = protocol.finish(started.state, first.response);
+    } on OpaqueException catch (error) {
+      if (error.failure == OpaqueFailure.authentication) throw const CoreFailure('wrongPassword');
+      throw const CoreFailure('passwordProtocol');
+    }
+    wipe(finished.exportKey);
+    return {'loginState': first.loginState, 'finalization': b64urlEncode(finished.finalization)};
+  } finally {
+    wipe(masterKey);
+  }
+}
+
+/// The fresh proof a request that takes one carries: the password as the wire proof `{password: {loginState, finalization}}`, else the
+/// code typed (a mailed code, an authenticator code or the recovery code), else null. A password wins when both are given.
+Future<Object?> freshProof(AccountContext c, {String? code, String? password, Argon2idRunner argon2 = isolateArgon2id}) async {
+  if (password != null && password.isNotEmpty) {
+    final profile = await _profile(c);
+    return {'password': await passwordProof(c, profile.email, password, argon2: argon2)};
+  }
+  final typed = code?.trim();
+  return typed == null || typed.isEmpty ? null : typed;
+}
+
+/// The record that replaces the account's password record: a master key from [password] and a new salt, OPAQUE registered again
+/// (under [email] when the address is changing), the registration's ticket, and the open root key wrapped under both keys.
+Future<Map<String, Object?>> _newCredential(
+  AccountContext c,
+  String password, {
+  String? email,
+  Argon2idRunner argon2 = isolateArgon2id,
+  Uint8List Function(int)? random,
+  KmOpaque? opaque,
+}) async {
+  const settings = Argon2idSettings();
+  final salt = (random ?? randomBytes)(Argon2idSettings.saltLength);
+  final masterKey = await deriveMasterKey(password, salt, settings: settings, runner: argon2);
+  Uint8List? exportKey;
+  try {
+    final protocol = opaque ?? OpaqueKmOpaque();
+    final first = protocol.registerStart(masterKey);
+    final started = objectOf(
+      await c.call('POST', _credentialsRoute, body: {'request': b64urlEncode(first.request), 'email': ?email}),
+      'a registration answer',
+    );
+    final response = started['response'];
+    final ticket = started['ticket'];
+    if (response is! String || ticket is! String) throw const CoreFailure(CoreFailure.failed, 'a registration answer');
+    final second = protocol.registerFinish(first.state, b64urlDecode(response));
+    exportKey = second.exportKey;
+    final wrapped = await wrapRootWithPassword(
+      masterKey: masterKey,
+      exportKey: exportKey,
+      accountId: uuidBytes(c.account.accountId),
+      keyVersion: c.account.keyVersion,
+      rootKey: c.account.rootKey,
+    );
+    return {
+      'ticket': ticket,
+      'upload': b64urlEncode(second.upload),
+      'kdf': {
+        'memoryKib': settings.memoryKiB,
+        'iterations': settings.iterations,
+        'parallelism': settings.parallelism,
+        'salt': b64urlEncode(salt),
+      },
+      'wrappedRootKey': b64urlEncode(wrapped),
+    };
+  } finally {
+    wipe(masterKey);
+    if (exportKey != null) wipe(exportKey);
+  }
+}
+
+/// A server answer of 401 to a request that carried a password proof is a wrong password the client could not see.
+Future<T> _asWrongPassword<T>(Future<T> Function() request) async {
+  try {
+    return await request();
+  } on CoreFailure {
+    rethrow;
+  } on Object catch (error) {
+    final failure = accountFailure(error);
+    if (failure is CoreFailure && failure.code == 'auth') throw const CoreFailure('wrongPassword');
+    rethrow;
+  }
+}
+
+/// Changes the master password. With [signOutOthers] the other devices' sessions end at once and the server gives this device new
+/// tokens, which are stored here: the old ones stopped working with the others.
+Future<Object?> changePassword(
+  AccountContext c, {
+  required String current,
+  required String next,
+  bool signOutOthers = true,
+  String? code,
+  Argon2idRunner argon2 = isolateArgon2id,
+}) async {
+  if (next.isEmpty || next == current) throw const CoreFailure(CoreFailure.invalid, 'the new password is the old one or empty');
+  final profile = await _profile(c);
+  if (profile.sso && !profile.hasPassword) throw const CoreFailure('noPassword');
+  final proof = await passwordProof(c, profile.email, current, argon2: argon2);
+  final second = code == null || code.trim().isEmpty ? null : code.trim();
+  final credential = await _newCredential(c, next, argon2: argon2);
+  final answer = await _asWrongPassword(
+    () async => objectOf(
+      await c.call('PUT', '/account/password', body: {...proof, ...credential, 'signOutOthers': signOutOthers, 'proof': ?second}),
+      'an answer',
+    ),
+  );
+  final tokens = answer['tokens'];
+  if (tokens is Map<String, Object?>) {
+    final fresh = KmTokens.fromResponse(tokens, c.clock().millisecondsSinceEpoch);
+    await c.connection.save(c.connection.session.withTokens(fresh));
+  }
+  return {'signedOutOthers': tokens is Map<String, Object?>};
+}
+
+/// Asks to change the sign-in address. The server mails a link to the new one and changes nothing until it is opened; the password is
+/// the same, and its record is made again because OPAQUE binds the record to the address.
+Future<Object?> requestEmailChange(
+  AccountContext c, {
+  required String newEmail,
+  required String password,
+  String? code,
+  Argon2idRunner argon2 = isolateArgon2id,
+}) async {
+  final wanted = newEmail.trim().toLowerCase();
+  if (!wanted.contains('@')) throw const CoreFailure(CoreFailure.invalid, 'not an address');
+  final profile = await _profile(c);
+  if (profile.sso) throw const CoreFailure('forbidden');
+  if (profile.email.trim().toLowerCase() == wanted) throw const CoreFailure(CoreFailure.invalid, 'the address is the same');
+  final proof = await passwordProof(c, profile.email, password, argon2: argon2);
+  final second = code == null || code.trim().isEmpty ? null : code.trim();
+  final credential = await _newCredential(c, password, email: wanted, argon2: argon2);
+  final body = {...proof, ...credential, 'email': wanted, 'proof': ?second};
+  final answer = await _asWrongPassword(() async => objectOf(await c.call('POST', '/account/email', body: body), 'an answer'));
+  return {'pendingEmail': textOf(answer['pendingEmail']) ?? wanted, 'expiresAt': textOf(answer['expiresAt'])};
+}
+
+/// Takes the pending change of address back.
+Future<Object?> cancelEmailChange(AccountContext c) async {
+  await c.call('DELETE', '/account/email');
+  return const <String, Object?>{};
+}
+
+/// Opens the mailed link: [token] is the proof, so no session is needed. Accepts the whole link or the token alone. The sessions end
+/// with a new address, so this browser signs in again afterwards.
+Future<Object?> confirmEmailChange(AccountContext c, String linkOrToken) async {
+  final token = emailTokenOf(linkOrToken);
+  if (token == null) throw const CoreFailure(CoreFailure.invalid, 'no token');
+  final answer = objectOf(await c.api.call('POST', c.server, '/account/email/confirm', body: {'token': token}, proof: false), 'an answer');
+  return {'email': textOf(answer['email']) ?? ''};
+}
+
+/// The token of what was pasted: the `token` of a link's query or fragment, or the text itself when it is none.
+String? emailTokenOf(String pasted) {
+  final text = pasted.trim();
+  if (text.isEmpty) return null;
+  final uri = Uri.tryParse(text);
+  if (uri != null && uri.hasScheme) {
+    final fromQuery = uri.queryParameters['token'];
+    if (fromQuery != null && fromQuery.isNotEmpty) return fromQuery;
+    final fragment = uri.fragment;
+    final at = fragment.indexOf('token=');
+    if (at >= 0) {
+      final rest = fragment.substring(at + 6);
+      final end = rest.indexOf('&');
+      final value = end < 0 ? rest : rest.substring(0, end);
+      return value.isEmpty ? null : Uri.decodeComponent(value);
+    }
+    return null;
+  }
+  return RegExp(r'^[A-Za-z0-9_.~-]{8,}$').hasMatch(text) ? text : null;
+}
+
+/// Erases the account, its vault, files, Sends and devices, after the address was typed back (the page checks that; the core checks it
+/// again) and the password given. [code] is the second step's fresh proof when one is on. The server answers 204, or 202 when deleted
+/// accounts get a grace period; either way the sessions are over, and the caller signs this browser out of Kemlock Server.
+Future<Object?> deleteAccount(
+  AccountContext c, {
+  required String typed,
+  required String password,
+  String? code,
+  Argon2idRunner argon2 = isolateArgon2id,
+}) async {
+  final profile = await _profile(c);
+  if (typed.trim().toLowerCase() != profile.email.trim().toLowerCase()) throw const CoreFailure('addressMismatch');
+  final proof = await passwordProof(c, profile.email, password, argon2: argon2);
+  final second = code == null || code.trim().isEmpty ? null : code.trim();
+  await _asWrongPassword(() => c.call('DELETE', '/account', body: {...proof, 'proof': ?second}));
+  return const <String, Object?>{};
+}

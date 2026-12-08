@@ -87,6 +87,72 @@ export interface TwoStepView {
   emailOffered: boolean
 }
 
+/** The account's profile (`GET /kem/v1/account/profile`). */
+export interface ProfileView {
+  /** The address the account signs in with now. */
+  email: string
+  name: string | null
+  /** An identity provider owns the name and the address: they are read-only. */
+  sso: boolean
+  /** The account has a master password; one that signs in through SSO only may not. */
+  hasPassword: boolean
+  /** An address change waits for its link to be opened. */
+  pendingEmail: string | null
+  /** A second step is on: a change asks a fresh proof of it beside the password. */
+  twoStep: boolean
+  /** The server can send mail: without it a new address can't be checked, so it can't be changed. */
+  mail: boolean
+}
+
+/** One security key: its slot (1 to 5) and the name it was given. */
+export interface SecurityKeyView {
+  id: number
+  name: string
+}
+
+/** One of the account's passkeys. */
+export interface PasskeyView {
+  id: string
+  name: string
+  /** It holds a wrap of the root key, so it opens the vault at sign-in. */
+  prf: boolean
+  createdAt: string | null
+  lastUsedAt: string | null
+}
+
+/** One breach of an address, as the server cut Have I Been Pwned's answer down. */
+export interface BreachView {
+  name: string
+  title: string
+  domain: string
+  /** `YYYY-MM-DD`. */
+  breachDate: string
+  dataClasses: string[]
+  isVerified: boolean
+}
+
+/** What the operator turned on for the email lookup, what this account proved, and the addresses the page may offer. */
+export interface BreachConfigView {
+  enabled: boolean
+  /** Addresses of the vault may be looked up, not only the account's. */
+  vaultEmails: boolean
+  /** The server can mail a code, and the account's address has to be proven first. */
+  proofRequired: boolean
+  proven: boolean
+  accountEmail: string
+  /** The vault's logins' usernames that look like addresses, each once, when `vaultEmails` allows them. */
+  emails: string[]
+}
+
+/**
+ * The fresh proof a request that takes one carries: a code typed (a mailed code, an authenticator code, the recovery code), or the
+ * master password, which the core turns into a fresh OPAQUE login. A password wins when both are given.
+ */
+export interface FreshProof {
+  proof?: string
+  password?: string
+}
+
 export type MoveSource = 'webdav'
 export type MoveStep = 'sync' | 'copy' | 'files' | 'check' | 'oldStore' | 'done'
 
@@ -195,6 +261,40 @@ export interface AccountOps {
   emailOff: { args: { proof: string }; result: None }
   /** The account's recovery code, or null when it has none; `proof` is a fresh proof that isn't the code. */
   recoveryCode: { args: { proof?: string }; result: { code: string | null } }
+  /** Turns the authenticator app off, on a fresh proof. */
+  totpOff: { args: FreshProof; result: None }
+
+  /** The security keys, a second step. */
+  securityKeys: { args: None; result: { keys: SecurityKeyView[] } }
+  /** Makes a security key in the server's own connector page and turns the method on; beside another step a fresh proof is needed. */
+  securityKeyAdd: { args: { name: string } & FreshProof; result: { keys: SecurityKeyView[] } }
+  securityKeyRemove: { args: { slot: number } & FreshProof; result: { keys: SecurityKeyView[] } }
+  /** The passkeys of the account. */
+  passkeys: { args: None; result: { passkeys: PasskeyView[] } }
+  passkeyAdd: { args: { name: string } & FreshProof; result: { passkey: PasskeyView } }
+  passkeyRemove: { args: { id: string }; result: None }
+
+  profile: { args: None; result: ProfileView }
+  /** Changes the master password; `signOutOthers` (default true) ends the other devices' sessions. */
+  changePassword: {
+    args: { current: string; next: string; signOutOthers?: boolean; proof?: string }
+    result: { signedOutOthers: boolean }
+  }
+  /** Asks to change the sign-in address: the server mails a link to the new one. */
+  emailChange: {
+    args: { newEmail: string; password: string; proof?: string }
+    result: { pendingEmail: string; expiresAt: string | null }
+  }
+  emailChangeCancel: { args: None; result: None }
+  /** Opens the mailed link (or its token). */
+  emailChangeConfirm: { args: { token: string }; result: { email: string } }
+  /** Erases the account; `typed` is the address typed back. */
+  deleteAccount: { args: { typed: string; password: string; proof?: string }; result: None }
+
+  breachConfig: { args: None; result: BreachConfigView }
+  breachCheck: { args: { email: string }; result: { breaches: BreachView[] } }
+  breachProofStart: { args: None; result: None }
+  breachProofFinish: { args: { code: string }; result: None }
 }
 
 export type AccountOp = keyof AccountOps
@@ -223,6 +323,7 @@ const int =
   (min: number, max: number): Check =>
   (value) =>
     typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
+const bool: Check = (value) => typeof value === 'boolean'
 /** An id the server or the core made: a UUID, or a kit's id. */
 const id = text(64, 1)
 /** A server address: an http or https URL; the core refuses http before anything is sent. */
@@ -240,6 +341,9 @@ const opt = (check: Check): Field => ({ check, optional: true })
 
 /** A proof or a code a person types: short, and never empty when it is asked for. */
 const proof = text(256, 1)
+/** A password as typed: not empty, and as long as a master password may be. */
+const password = text(4096, 1)
+const freshProof = { proof: opt(proof), password: opt(password) }
 
 const specs: { [K in AccountOp]: Record<string, Field> } = {
   register: {
@@ -281,6 +385,28 @@ const specs: { [K in AccountOp]: Record<string, Field> } = {
   emailConfirm: { address: req(text(320, 3)), code: req(text(16, 1)), proof: opt(proof) },
   emailOff: { proof: req(proof) },
   recoveryCode: { proof: opt(proof) },
+  totpOff: { ...freshProof },
+  securityKeys: {},
+  securityKeyAdd: { name: req(text(100, 1)), ...freshProof },
+  securityKeyRemove: { slot: req(int(1, 5)), ...freshProof },
+  passkeys: {},
+  passkeyAdd: { name: req(text(100, 1)), ...freshProof },
+  passkeyRemove: { id: req(id) },
+  profile: {},
+  changePassword: {
+    current: req(password),
+    next: req(password),
+    signOutOthers: opt(bool),
+    proof: opt(proof),
+  },
+  emailChange: { newEmail: req(text(320, 3)), password: req(password), proof: opt(proof) },
+  emailChangeCancel: {},
+  emailChangeConfirm: { token: req(text(2048, 8)) },
+  deleteAccount: { typed: req(text(320, 1)), password: req(password), proof: opt(proof) },
+  breachConfig: {},
+  breachCheck: { email: req(text(320, 3)) },
+  breachProofStart: {},
+  breachProofFinish: { code: req(text(16, 1)) },
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

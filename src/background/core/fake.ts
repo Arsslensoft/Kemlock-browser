@@ -51,6 +51,7 @@ import type {
   SiteMatch,
   StepAnswer,
   SyncPlace,
+  LiveUpgrade,
   SyncStatus,
   UnlockResult,
   VaultState,
@@ -1341,6 +1342,15 @@ export class FakeCore implements CoreApi {
     this.log(`account:${request.op}`)
     this.need()
     return this.accounts.call(request)
+  }
+
+  /** What `liveUpgrade` answers: null (no Kemlock Server) until a test sets it. */
+  liveUpgradeAnswer: LiveUpgrade | null = null
+
+  async liveUpgrade(): Promise<LiveUpgrade | null> {
+    this.log('liveUpgrade')
+    this.need()
+    return this.liveUpgradeAnswer
   }
 
   async syncNow(): Promise<SyncStatus> {

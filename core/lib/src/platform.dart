@@ -25,6 +25,17 @@ abstract interface class DeviceKeyStore {
   Future<void> delete(String tag);
 }
 
+/// A credential made by the browser: `PublicKeyCredential.toJSON()` of the new credential, and the PRF output when asked for and given.
+typedef NewCredential = ({Map<String, Object?> credential, Uint8List? prfOutput});
+
+/// Makes a passkey or security key from the server's creation options (design 13 of add-browser-extension: WebAuthn binds an answer
+/// to the origin of the page that asks, so the server's own connector page does it).
+abstract interface class PasskeyCreator {
+  /// The new credential, or null when the person dismissed the prompt. Throws a [CoreFailure] whose code says why it can't
+  /// (`connectorOld`: the server's connector page can't make credentials yet; `unavailable`; `failed`).
+  Future<NewCredential?> create(Map<String, Object?> options, Uri server, {required bool prf});
+}
+
 /// Everything the core takes from the browser. The background gives the JavaScript sides of it when it loads the core.
 class CorePlatform {
   CorePlatform({
@@ -35,6 +46,7 @@ class CorePlatform {
     required this.browser,
     required this.sessionKey,
     this.passkeys,
+    this.passkeyCreator,
     this.ssoRedirect,
     this.decodeImage,
     this.version = '0.0.0',
@@ -54,6 +66,9 @@ class CorePlatform {
 
   /// A passkey or security key with its PRF, asked in a page of the extension.
   final KmPasskeyAsserter? passkeys;
+
+  /// A passkey or security key made, in a page of the extension on the server's own address; null where the browser can't.
+  final PasskeyCreator? passkeyCreator;
 
   /// Where the browser's identity API ends an SSO trip (`https://<id>.chromiumapp.org/`); null where it has none.
   final Uri? ssoRedirect;

@@ -213,6 +213,7 @@ export const methods = [
   'transferExport',
   'transferExportQr',
   'account',
+  'liveUpgrade',
   // Notes, cards and identities
   'notes',
   'revealNote',
