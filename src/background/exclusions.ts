@@ -97,6 +97,19 @@ export async function setExclusion(
   }
 }
 
+/**
+ * "Never offer to save" for the host of a page that sent a form, as the prompt's "Never" asks. A host that can't be named for the
+ * list (it is not a plain host) is still kept by its digest, so the answer is not lost with the save.
+ */
+export async function neverOffer(core: CoreApi, host: string): Promise<void> {
+  try {
+    await setExclusion(core, host, 'save', true)
+  } catch (error) {
+    if (!(error instanceof BackgroundError) || error.code !== 'badRequest') throw error
+    await neverSave(host)
+  }
+}
+
 /** The digests the named sites hold, by kind. */
 async function covered(core: CoreApi): Promise<Record<ExclusionKind, Set<string>>> {
   const out: Record<ExclusionKind, Set<string>> = {
