@@ -1054,7 +1054,7 @@ class VaultService {
   BackupService? backupFor(OtpAccount account) {
     final name = serviceOf(account);
     if (name.trim().isEmpty) return null;
-    for (final service in _lists.backupServices) {
+    for (final service in live.backupServices) {
       if (sameService(name, service.serviceName)) return service;
     }
     return null;
@@ -1190,12 +1190,12 @@ class VaultService {
 
   List<Map<String, Object?>> backupCodes() {
     requireSession();
-    return [for (final service in _lists.backupServices) VaultLinks(this).backupViewOf(service)];
+    return [for (final service in live.backupServices) VaultLinks(this).backupViewOf(service)];
   }
 
   Future<String> useBackupCode(String serviceId) async {
     requireSession();
-    final service = _lists.backupServices.where((s) => s.id == serviceId).firstOrNull;
+    final service = live.backupServices.where((s) => s.id == serviceId).firstOrNull;
     if (service == null) throw const CoreFailure(CoreFailure.notFound, 'no such service');
     editGuard?.call(service.spaceId, service.id);
     // The code taken is the first unused one the service holds once the write has the lock, so two presses never take the same code
