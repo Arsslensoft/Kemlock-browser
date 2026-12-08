@@ -192,6 +192,10 @@ class VaultService {
   /// breach check, as the app does.
   bool Function(String? space, String entryId)? passwordHides;
 
+  /// Whether this account may sign in with the passkey [entryId] of [space] (set by the core service): the space's verified chain, its
+  /// grants and its policy "Members can use shared passkeys". Without it a passkey of a space can't be used (fail closed).
+  bool Function(String? space, String entryId)? passkeyUse;
+
   /// Tells the spaces that a login of theirs was edited, so the change-password request on it can be taken back when the edit changed
   /// its password (set by the core service). It never fails the save: the spaces keep what goes wrong.
   Future<void> Function(Login before, Login after)? loginEdited;

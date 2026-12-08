@@ -28,8 +28,9 @@ CoreFailure passkeyFailure(PasskeyRequestError error) => CoreFailure(switch (err
   PasskeyFailure.notAllowed => PasskeyFailures.notAllowed,
 }, error.detail);
 
-/// [passkey] as a `PasskeyView` (src/shared/api.ts): what the popup lists, never the key.
-Map<String, Object?> passkeyView(Passkey passkey, {required int order}) => {
+/// [passkey] as a `PasskeyView` (src/shared/api.ts): what the popup lists, never the key. [space] says where a passkey of a space is
+/// (`SpaceNote`), and [canUse] whether this account may sign in with it (always true for the vault's own).
+Map<String, Object?> passkeyView(Passkey passkey, {required int order, Map<String, Object?>? space, bool canUse = true}) => {
   'id': passkey.id,
   'credentialId': passkey.credentialId,
   'rpId': passkey.rpId,
@@ -42,6 +43,8 @@ Map<String, Object?> passkeyView(Passkey passkey, {required int order}) => {
   'createdAt': passkey.addedAt,
   'changedAt': passkey.changedAt,
   'order': order,
+  'space': ?space,
+  if (passkey.spaceId != null && passkey.spaceId!.isNotEmpty) 'canUse': canUse,
 };
 
 /// Whether a page at [host] is the site of a passkey for [rpId]: the host is the relying party, or under it.
@@ -59,9 +62,21 @@ class PasskeyService {
     throw const CoreFailure(CoreFailure.notFound, 'no such passkey');
   }
 
+  /// Whether this account may sign in with [passkey]: always for the vault's own; for one of a space, as the space's verified chain, the
+  /// account's grants and the policy "Members can use shared passkeys" say (the core's `mayUseSpacePasskey`), and no when nothing says.
+  bool _mayUse(Passkey passkey) {
+    final space = passkey.spaceId;
+    if (space == null || space.isEmpty) return true;
+    return vault.passkeyUse?.call(space, passkey.id) ?? false;
+  }
+
+  Map<String, Object?> _view(Passkey passkey, int order) =>
+      passkeyView(passkey, order: order, space: vault.spaceNote?.call(passkey.spaceId, passkey.id), canUse: _mayUse(passkey));
+
+  /// Every passkey of the vault and of its spaces, those this account may not sign in with included (they say so in `canUse`).
   List<Map<String, Object?>> list() {
     vault.requireSession();
-    return [for (final (i, passkey) in vault.lists.passkeys.indexed) passkeyView(passkey, order: i)];
+    return [for (final (i, passkey) in vault.lists.passkeys.indexed) _view(passkey, i)];
   }
 
   Future<void> delete(String id) async {
@@ -86,7 +101,7 @@ class PasskeyService {
   }
 
   /// The passkeys that answer a sign-in at [rpId]: exactly that relying party's, and only the credentials in [allowed] (base64url)
-  /// when it names any.
+  /// when it names any. A passkey of a space this account may not sign in with is not among them, so no provider offers it.
   List<Map<String, Object?>> find(String rpId, List<String> allowed) {
     vault.requireSession();
     final ids = <Uint8List>[];
@@ -97,10 +112,10 @@ class PasskeyService {
         continue;
       }
     }
-    final wanted = matchingPasskeys(rpId, ids, vault.lists.passkeys).map((passkey) => passkey.id).toSet();
+    final wanted = matchingPasskeys(rpId, ids, vault.lists.passkeys.where(_mayUse).toList()).map((passkey) => passkey.id).toSet();
     return [
       for (final (i, passkey) in vault.lists.passkeys.indexed)
-        if (wanted.contains(passkey.id)) passkeyView(passkey, order: i),
+        if (wanted.contains(passkey.id)) _view(passkey, i),
     ];
   }
 
@@ -132,6 +147,8 @@ class PasskeyService {
   Future<Map<String, Object?>> sign(String id, String challenge, String origin, String? topOrigin) async {
     vault.requireSession();
     final passkey = _passkey(id);
+    // A passkey of a space is signed with only while the space lets this account (the sign counter stays 0, so nothing is written)
+    if (!_mayUse(passkey)) throw const CoreFailure(PasskeyFailures.notAllowed, 'this account may not sign in with the passkey');
     if (checkRp(origin, passkey.rpId) != passkey.rpId) {
       throw const CoreFailure(PasskeyFailures.security, 'the passkey is for another site');
     }
