@@ -697,7 +697,11 @@ class VaultService {
     final previous = registry.active;
     try {
       registry.active = sealed.vault;
-      await _open(VaultSession.holding(sealed.secretKey, authenticated: sealed.authenticated));
+      final session = VaultSession.holding(sealed.secretKey, authenticated: sealed.authenticated);
+      // Keys of another vault open nothing of a vault that holds no value yet: its key info, sealed when it was made, says they are not its
+      // own (it throws for a key that doesn't open it)
+      await vault.loadKeyInfo(session);
+      await _open(session);
       return true;
     } catch (_) {
       registry.active = previous;
