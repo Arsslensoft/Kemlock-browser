@@ -218,6 +218,40 @@ describe('importing', () => {
     expect(result.added.codes).toBe(2)
   })
 
+  it('opens a KeePass database with its password and key file, and merges its logins', async () => {
+    const database = (keyFile?: string) =>
+      file(
+        `KDBX-FAKE\n${JSON.stringify({
+          password: 'db pw',
+          ...(keyFile === undefined ? {} : { keyFile }),
+          logins: [{ name: 'Fixture', username: 'u', password: 'p', websites: [] }],
+        })}`,
+      )
+    const first = await ask<TransferOpened>({ kind: 'transferOpen', data: database('the key') })
+    expect(first).toMatchObject({ format: 'keepass', encrypted: true })
+    for (const wrong of [
+      { password: 'db pw' },
+      { password: 'wrong', keyFile: btoa('the key') },
+      { keyFile: btoa('the key') },
+    ])
+      expect(
+        await h.send({ kind: 'transferPreview', token: first.token, ...wrong }, transfer),
+      ).toMatchObject({ ok: false })
+    expect(await h.send({ kind: 'transferPreview', token: first.token }, transfer)).toEqual({
+      ok: false,
+      error: 'importKdbxCredentialsMissing',
+    })
+    const preview = await ask<TransferPreview>({
+      kind: 'transferPreview',
+      token: first.token,
+      password: 'db pw',
+      keyFile: btoa('the key'),
+    })
+    expect(preview.format).toBe('keepass')
+    await ask({ kind: 'transferApply', token: first.token, options: {} })
+    expect((await logins()).map((login) => login.name)).toContain('Fixture')
+  })
+
   it('opens an encrypted export only with its password, and the wrong one leaves the file open', async () => {
     const exported = await ask<ExportedFile>({
       kind: 'transferExport',

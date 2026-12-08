@@ -41,6 +41,16 @@ type Step =
   | { name: 'review'; opened: TransferOpened; preview: TransferPreview; source: string }
   | { name: 'done'; result: TransferResult }
 
+/** The most a KeePass key file may be: 16 MiB, as the core reads. */
+const maxKeyFileBytes = 16 * 1024 * 1024
+
+/** What a KeePass database asks the person to try again with: its password or key file is wrong, missing or can't be read. */
+const keePassRetry = new Set([
+  'importKdbxWrongCredentials',
+  'importKdbxCredentialsMissing',
+  'importKdbxKeyFile',
+])
+
 /** The most skipped items listed by name before "and more". */
 const listedSkips = 8
 
@@ -63,10 +73,14 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
   const [understood, setUnderstood] = useState(false)
   const [plan, setPlan] = useState<TransferPlan | undefined>()
   const [dragging, setDragging] = useState(false)
+  // A KeePass database's key file: its name for the page, its bytes as base64 for the core, never kept past the import
+  const [keyFile, setKeyFile] = useState<{ name: string; data: string } | undefined>()
   const token = useRef<string | undefined>(undefined)
   const planned = useRef(0)
   const fileInput = useRef<HTMLInputElement>(null)
   const imageInput = useRef<HTMLInputElement>(null)
+  const keePassInput = useRef<HTMLInputElement>(null)
+  const keyFileInput = useRef<HTMLInputElement>(null)
 
   const fail = (failure: unknown) => {
     if (failure instanceof AskError && failure.code === 'locked') props.onLocked()
@@ -115,6 +129,7 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
     setColumnFor({})
     setFirst('')
     setSecond('')
+    setKeyFile(undefined)
     setMode('merge')
     setExcluded([])
     setKeepChecks(false)
@@ -136,13 +151,18 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
         token: opened.token,
         ...(secret === undefined || secret === '' ? {} : { password: secret }),
         ...(mapping === undefined ? {} : { mapping }),
+        ...(keyFile === undefined ? {} : { keyFile: keyFile.data }),
       })
       setPassword('')
+      setKeyFile(undefined)
       setPlan(undefined)
       setStep({ name: 'review', opened, preview, source })
     } catch (failure) {
       // A wrong password leaves the file open for another try
-      if (failure instanceof AskError && failure.code === 'importBadPassword') {
+      if (
+        failure instanceof AskError &&
+        (failure.code === 'importBadPassword' || keePassRetry.has(failure.code))
+      ) {
         setStep({ name: 'password', opened, source })
         setError(errorLine(failure))
       } else {
@@ -211,6 +231,17 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
     }
   }
 
+  /** A KeePass database's key file, read here and sent with the password; the core wipes it once the database has opened. */
+  const chooseKeyFile = async (file: File) => {
+    if (file.size > maxKeyFileBytes) return setError(t('transfer_error_fileTooLarge'))
+    setError(undefined)
+    try {
+      setKeyFile({ name: file.name, data: await readBase64(file) })
+    } catch (failure) {
+      fail(failure)
+    }
+  }
+
   const chooseImages = async (files: File[]) => {
     const total = files.reduce((sum, file) => sum + file.size, 0)
     if (
@@ -275,7 +306,8 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
     if (step.name !== 'password') return
     if (kitMode) {
       if (first.trim() !== '' && second.trim() !== '') void readKit(step.opened, step.source)
-    } else if (password !== '') void read(step.opened, step.source, password)
+    } else if (password !== '' || (step.opened.format === 'keepass' && keyFile !== undefined))
+      void read(step.opened, step.source, password)
   }
 
   return (
@@ -311,6 +343,9 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
               <Button icon="scan" busy={busy} onClick={() => imageInput.current?.click()}>
                 {t('transfer_import_images')}
               </Button>
+              <Button icon="key" busy={busy} onClick={() => keePassInput.current?.click()}>
+                {t('transfer_import_keepass')}
+              </Button>
             </div>
             <input
               ref={fileInput}
@@ -339,10 +374,24 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
                 choose(files)
               }}
             />
+            <input
+              ref={keePassInput}
+              class="visually-hidden"
+              type="file"
+              tabIndex={-1}
+              aria-hidden="true"
+              accept=".kdbx,.xml,application/xml,text/xml"
+              onChange={(event) => {
+                const files = [...(event.currentTarget.files ?? [])]
+                event.currentTarget.value = ''
+                choose(files)
+              }}
+            />
             <p class="muted small">{t('transfer_import_paste')}</p>
           </div>
           <p class="muted small">{t('transfer_import_formats')}</p>
           <p class="muted small">{t('transfer_import_google')}</p>
+          <p class="muted small">{t('transfer_import_keepassNote')}</p>
         </Section>
       )}
 
@@ -360,8 +409,47 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
             autofocus
             onInput={setPassword}
           />
+          {step.opened.format === 'keepass' && (
+            <>
+              <div class="actions start">
+                <Button icon="key" onClick={() => keyFileInput.current?.click()}>
+                  {t('transfer_keepass_keyFile')}
+                </Button>
+                {keyFile !== undefined && (
+                  <>
+                    <span class="muted small">
+                      {t('transfer_keepass_keyFileChosen', keyFile.name)}
+                    </span>
+                    <Button kind="ghost" onClick={() => setKeyFile(undefined)}>
+                      {t('transfer_keepass_keyFileRemove')}
+                    </Button>
+                  </>
+                )}
+              </div>
+              <input
+                ref={keyFileInput}
+                class="visually-hidden"
+                type="file"
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0]
+                  event.currentTarget.value = ''
+                  if (file !== undefined) void chooseKeyFile(file)
+                }}
+              />
+              <p class="muted small">{t('transfer_keepass_keyFileHint')}</p>
+            </>
+          )}
           <div class="actions start">
-            <Button kind="primary" type="submit" busy={busy} disabled={password === ''}>
+            <Button
+              kind="primary"
+              type="submit"
+              busy={busy}
+              disabled={
+                password === '' && !(step.opened.format === 'keepass' && keyFile !== undefined)
+              }
+            >
               {t('transfer_password_open')}
             </Button>
             {/* Only Kemlock's own encrypted file can carry a kit's wrap: another app's export and the QR codes have none */}
@@ -591,7 +679,8 @@ function Review(props: {
         </Section>
       )}
 
-      {hasCodes && (
+      {/* A KeePass file only adds: it is no backup of the codes to put in place of the vault's */}
+      {hasCodes && preview.format !== 'keepass' && (
         <Section title={t('transfer_mode_title')}>
           <fieldset class="kind" aria-label={t('transfer_mode_title')}>
             {(['merge', 'replace'] as const).map((value) => (

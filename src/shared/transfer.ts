@@ -18,6 +18,7 @@ export type TransferFormat =
   | 'protonPass'
   | 'enpass'
   | 'genericCsv'
+  | 'keepass'
   | 'qr'
   | 'kemlockQr'
 

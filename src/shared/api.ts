@@ -1078,9 +1078,10 @@ export interface CoreApi extends ToolsCoreApi, ReportsCoreApi, TrashCoreApi, Use
   transferOpenQr(images: string[]): Promise<TransferOpened>
   /**
    * Reads the opened file, with its password when it needs one, and says what it holds. A `genericCsv` file is read by the column
-   * mapping the person chose (the core's guess when none is given).
+   * mapping the person chose (the core's guess when none is given). A KeePass database also takes its key file's bytes as base64
+   * (`keyFile`), with the password or alone.
    */
-  transferPreview(token: string, password?: string, mapping?: CsvMapping): Promise<TransferPreview>
+  transferPreview(token: string, password?: string, mapping?: CsvMapping, keyFile?: string): Promise<TransferPreview>
   /**
    * The same for an encrypted Kemlock export opened with pieces of its vault's Recovery Kit (two of the three) in place of the export
    * password. The core puts the pieces together, opens the file's kit wrap with the key they rebuild, and wipes the key at once.
@@ -1423,6 +1424,7 @@ export interface PageApi extends ToolsPageApi, ReportsPageApi, TrashPageApi, Use
     token: string
     password?: string
     mapping?: CsvMapping
+    keyFile?: string
   }): Promise<TransferPreview>
   transferPreviewKit(args: { token: string; pieces: string[] }): Promise<TransferPreview>
   transferPlan(args: { token: string; options: TransferOptions }): Promise<TransferPlan>

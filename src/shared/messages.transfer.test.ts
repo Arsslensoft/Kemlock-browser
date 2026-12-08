@@ -74,6 +74,8 @@ describe('the transfer requests', () => {
         images: Array.from({ length: 41 }, () => 'data:image/png;base64,AA'),
       },
       { kind: 'transferPreview', token: 't', password: 5 },
+      { kind: 'transferPreview', token: 't', keyFile: 5 },
+      { kind: 'transferPreview', token: 't', keyFile: '' },
     ]
     for (const message of bad)
       expect(parsePageMessage(message), JSON.stringify(message).slice(0, 80)).toBeNull()
