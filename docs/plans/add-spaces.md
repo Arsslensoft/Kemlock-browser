@@ -35,7 +35,7 @@ a space is one more scope of the same run (`KmSpaceSync`), with the same chain c
 - **Popup.** A Spaces section (name, member count, the person's role, a problem or "Compare fingerprint" / "Waiting to be
   confirmed" / "Invited"), and a space page: the items by kind, the members with their roles and states, the collections with
   grants, the policies the chain records, the keys, and the items the server holds back. Space logins and codes appear in
-  the normal lists and in the "site in front" block with a space badge, and fill on pages like the personal ones: the matcher
+  the normal lists, in the "site in front" block and in the in-page menu with a space badge (the space's name after the item's), and fill on pages like the personal ones: the matcher
   already matches every login and code of the vault, and a space's are in it.
 - **Hidden passwords, fail closed.** A grant of "view, hide passwords" or "edit, hide passwords" hides a space login's password
   from the person (no Show, no Copy), while filling still works, as on the phone. A login of a space whose chain has not been
@@ -49,18 +49,29 @@ a space is one more scope of the same run (`KmSpaceSync`), with the same chain c
   alone. While the home is away the actions wait and say so.
 - **WebDAV spaces.** The WebDAV spaces the person joined (`SyncSettings.spaces`) are listed and synced as the app's
   scheduler syncs them (`runWebDavScope`): join with an invite and its one-time code, leave, items as for server spaces
-  without roles. A space that has moved to the server (it carries a `SpaceOnServer` note) is left to the phone, which
-  holds the bridge and its WebDAV key; the browser lists it as "Moved to Kemlock Server" and leaves it alone, so its entries stay
-  as they are and hidden, as the phone hides them until their chain is read. A vault that syncs nowhere else has no alarm to run
-  its WebDAV spaces: they sync when the person refreshes the Spaces page.
+  without roles. A vault that syncs nowhere else has no alarm to run its WebDAV spaces: they sync when the person refreshes the
+  Spaces page.
+- **Moving a WebDAV space to the server, and its two copies.** The space's page offers "Move to Kemlock Server" (the app's
+  design 7): the browser makes the space on the server with "Everyone" and this account as Owner, puts every entry in, reads the
+  server's copy back and compares it, and only then marks the space moved. The space keeps its WebDAV id on this device, so its
+  chain is held under that id and the hold, hidden-password and edit rules work for it. The scheduler's decisions are
+  Kemlock-core's (`bridgeStepFor`, `noteAfterRun`, `noteAfterJoin` in `space_bridge_plan.dart`, which the app can adopt too) and
+  the move itself is `KmSpaceMover` (`space_mover.dart`): while the WebDAV copy is open the browser syncs both, each way; the
+  Owner can close it; a copy that closed by itself (a member removed, keys replaced, a second collection, a grant that hides
+  passwords) says why; a server space found under the same id is merged into only on the person's word, naming its Owner; and
+  the file of a closed copy is deleted only when asked. A moved space is listed once, as the WebDAV space it was, and no
+  item is put into it from the popup (its entries are written through its chain).
+- **Replacing keys after a removal.** An Owner or Admin whom the chain lets (`canReplace`) sees "Replace keys" on the space's
+  page, which runs `KmSpaceSync.replaceKeys` with the names opened from the chain's commitments (below): the same record and
+  the same chain entries as the app's. A run that stops (items kept changing, a read-back that differs) carries on where it stopped
+  when run again.
+- **Names.** A space's, a collection's and a group's names are sealed and committed to by the chain, which the server serves
+  with the space (`GET /kem/v1/spaces/{id}`): `KmServerSpaces.openNames` (`space_names.dart`) shows a name only when its hash
+  matches the chain's commitment and its key version is the one in force. The page shows a collection by name where there is one,
+  and the start of its id until then.
 
 ## Not in this plan
 
-- **Replacing keys after a removal** (`KmSpaceSync.replaceKeys`). The app doesn't wire it either: it needs the text of every
-  name, which the server has no route for yet. The space shows "Keys need replacing" and writes pause (`spaceKeysPending`)
-  until a phone does it.
-- **Moving a WebDAV space to the server and the bridge** (design 7 of the app's plan), and closing the WebDAV copy. They
-  hold the WebDAV key and need the phone's move screens; the browser leaves any space with a move note alone.
 - **A camera scan of a fingerprint's QR code.** A popup has no reliable camera; the digits are compared by eye.
 - **Changes queued by outside clients** (`SpacePendingClient`) and **account recovery enrolment**: the Admin's approval of a
   queued change and "Agree" to recovery stay on the phone and the web vault. The space page says when either is waiting.
@@ -71,9 +82,9 @@ a space is one more scope of the same run (`KmSpaceSync`), with the same chain c
   generator and the password field are not offered.
 - **Items of kinds other parts add** (notes, cards, identities, keys): a space page lists and moves them, and the core refuses any
   change to one the chain doesn't let this account edit (`VaultService.editGuard`); the parts that save those kinds call it.
-- **The in-page menu** does not show the space badge: it lists names only.
-- **Naming collections.** Their names are sealed items the server has no route for yet; the page shows a collection by the
-  start of its id, as the app does.
+- **Putting an item into a space that moved to the server.** Its entries are a server space's now, written through its chain
+  and its collections; the popup's pickers leave it out and the core refuses (`space_readOnly`). The server space's own page,
+  for managing its members and grants, is opened from the app or the web vault.
 
 ## Decisions
 
@@ -103,6 +114,11 @@ lint`, `typecheck`, `test` and `test:e2e`).
       by the vault's sync, the hidden-passwords holds. Verify: `core/test/spaces_test.dart` (the WebDAV scopes), `tests/e2e/spaces.spec.ts`.
 - [x] 1.4 Items: `space` on the views, moves into and out of a space, `hiddenLoginIds`, `editGuard`, `keepPassword`.
 - [x] 1.5 WebDAV spaces: join with an invite, sync, leave. Verify: `core/test/spaces_test.dart`.
+- [x] 1.6 Names through the chain's commitments, key replacement, and moving a WebDAV space with its bridge (`replaceKeys`,
+      `moveDav`, `closeDavCopy`, `mergeDav`, `deleteDavFile`; the sync run follows `bridgeStepFor`). Kemlock-core carries
+      `space_names.dart`, `space_mover.dart` and `space_bridge_plan.dart` with their tests. Verify: `core/test/spaces_test.dart`,
+      and `test/features/spaces/{space_names,space_bridge_plan}_test.dart` in Kemlock-core. `KmSpaceMover` itself has no Dart test:
+      the harness that fakes the server's spaces is the app's.
 
 ### 2. Contract and background (TypeScript)
 
@@ -118,3 +134,6 @@ lint`, `typecheck`, `test` and `test:e2e`).
 - [x] 3.3 Space badge on logins and codes (lists and the site block); where an item lives on a login's page and in a new login's form;
       "Add one of yours" for codes and backup codes on the space page; a hidden password hides Show and Copy.
 - [x] 3.4 Strings: `locales/parts/spaces.en.json` and `.fr.json`. Verify: `src/popup/spaces.test.tsx`, `tests/e2e/spaces.spec.ts`.
+- [x] 3.5 Replace keys, collection names, and the WebDAV space's copy (move, close, merge, delete the file) on the pages; the
+      space badge in the in-page menu (`src/menu/App.tsx`). Verify: `src/popup/spaces.test.tsx`, `src/background/spaces.test.ts`,
+      `src/menu/App.test.tsx`.
