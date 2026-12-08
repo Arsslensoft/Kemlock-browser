@@ -635,8 +635,8 @@ class TransferService {
     );
     final placed = placeImport(preview, destinations).where((part) => part.destination == vaultPlace).map((part) => part.preview);
     final part = placed.firstOrNull ?? const ImportPreview(accounts: [], backupServices: []);
-    // What is in the Trash is not held: an item of the file that the Trash holds comes back with the file's content (TH-M3)
-    final lists = vault.live;
+    // The matchers count only the live items as held: an item of the file whose id the Trash holds comes back (TH-M3, `addingImported`)
+    final lists = vault.lists;
     final sites = siteResolver(suffixes: vault.matcher.suffixes);
     final merged = mergeImport(
       part,
@@ -717,7 +717,7 @@ class TransferService {
     if (replace ? !hasCodes : merged.total == 0) throw const CoreFailure('importNothing');
     final now = vault.nowMs;
     // What the vault held when the file was read: an item added since (by a save or a sync that went first) is not the file's to take away
-    final before = vault.live;
+    final before = vault.lists;
     final keyPlan = await _planKeys(before.keys, merged.keys);
 
     List<T> stamped<T extends VaultEntry<T>>(List<T> next, List<T> was) => stampChanged(next, was, now: now);
@@ -744,21 +744,12 @@ class TransferService {
             archive,
             plain: !opened.encrypted,
           );
-    /// [held] with the items of [incoming] that it does not hold added, and each that the Trash holds put in its place, as it is in
-    /// the file: the import brings back what was deleted (TH-M3). An item the vault holds live is left as it is.
-    List<T> bringing<T extends Trashable<T>>(List<T> held, Iterable<T> incoming) {
-      final ids = {for (final item in held) item.id};
-      final trashed = {for (final item in held) if (item.isTrashed) item.id};
-      final replacing = <String, T>{};
-      final added = <T>[];
-      for (final item in incoming) {
-        if (trashed.contains(item.id)) {
-          replacing[item.id] = item;
-        } else if (ids.add(item.id)) {
-          added.add(item);
-        }
-      }
-      return [for (final item in held) replacing[item.id] ?? item, ...added];
+    /// [held] with the items of [incoming] that it does not hold live added, each that the Trash holds put in its place with the file's
+    /// content: the import brings back what was deleted (TH-M3). An item the vault holds live, as a save or a sync may have just
+    /// brought it, is left as it is.
+    List<T> bringing<T extends Trashable<T>>(List<T> held, List<T> incoming) {
+      final live = {for (final item in held) if (!item.isTrashed) item.id};
+      return addingImported(held, [for (final item in incoming) if (live.add(item.id)) item], at: now);
     }
 
     var skipped = 0;
