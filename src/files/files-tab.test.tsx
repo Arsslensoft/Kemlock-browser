@@ -60,7 +60,7 @@ afterEach(() => {
 /** The handlers of a tab over Kemlock Server (or not), with the staging and the saves a test cares about. */
 function handlers(
   over: Record<string, unknown> = {},
-  fileSync: 'kemlock' | 'readOnly' = 'kemlock',
+  fileSync: 'kemlock' | 'webdav' | 'local' | 'readOnly' = 'kemlock',
 ) {
   return {
     pageState: () => vaultState({ fileSync }),
@@ -143,6 +143,16 @@ describe('the files tab', () => {
     await settle()
     expect(text(root)).toContain(t('files_lockedTitle'))
     expect(text(root)).not.toContain('lease.pdf')
+  })
+
+  it('shows the form where the vault keeps files in the WebDAV folder or in this browser', async () => {
+    for (const sync of ['webdav', 'local'] as const) {
+      background.reset(handlers({}, sync))
+      const root = await mountTab()
+      expect(text(root)).not.toContain(t('files_needSync'))
+      expect(root.querySelector('form')).not.toBeNull()
+      unmountAll()
+    }
   })
 
   it('says what files need with another sync, and shows no form', async () => {
