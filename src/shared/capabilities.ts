@@ -19,6 +19,11 @@ export interface Capabilities {
   registerContentScripts: boolean
   /** `chrome.storage.session.setAccessLevel`: keeps content scripts out of the session storage. */
   sessionAccessLevel: boolean
+  /**
+   * `chrome.declarativeNetRequest.updateSessionRules`: sets the headers of the live socket's upgrade, which a `WebSocket` can't
+   * (the server authenticates the upgrade with `Authorization` and `DPoP`). Without it the extension polls.
+   */
+  liveHeaders: boolean
 }
 
 /** Whether `path` leads, from `root`, to a function; an object or a missing link on the way is a no. */
@@ -48,6 +53,9 @@ export function detect(api: unknown = (globalThis as { chrome?: unknown }).chrom
       hasFunction(api, 'scripting', 'getRegisteredContentScripts') &&
       hasFunction(api, 'scripting', 'unregisterContentScripts'),
     sessionAccessLevel: hasFunction(api, 'storage', 'session', 'setAccessLevel'),
+    liveHeaders:
+      hasFunction(api, 'declarativeNetRequest', 'updateSessionRules') &&
+      typeof (globalThis as { WebSocket?: unknown }).WebSocket === 'function',
   }
 }
 

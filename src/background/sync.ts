@@ -13,8 +13,16 @@ const afterChangeMs = 10_000
 /** Problems that may pass by themselves, so the five-minute run tries again; the others wait for the person. */
 const passing = new Set(['network', 'server'])
 
+/** The live socket (live.ts), which the scheduler starts and stops with the open vault. */
+export interface LiveSocketControl {
+  start(): void
+  stop(): Promise<void>
+}
+
 export class SyncScheduler {
   private running: Promise<SyncStatus | null> | undefined
+  /** Set by the background: the socket that nudges a sync at once, with the alarms as the floor. */
+  live: LiveSocketControl | undefined
 
   constructor(
     private readonly core: CoreApi,
@@ -26,6 +34,7 @@ export class SyncScheduler {
   async opened(): Promise<void> {
     await chrome.alarms.create(syncAlarm, { periodInMinutes: everyMinutes })
     await chrome.alarms.create(approvalsAlarm, { periodInMinutes: 1 })
+    this.live?.start()
     void this.run()
   }
 
@@ -33,6 +42,7 @@ export class SyncScheduler {
   async restored(): Promise<void> {
     await chrome.alarms.create(syncAlarm, { periodInMinutes: everyMinutes })
     await chrome.alarms.create(approvalsAlarm, { periodInMinutes: 1 })
+    this.live?.start()
     await this.showIcon()
   }
 
@@ -42,6 +52,7 @@ export class SyncScheduler {
     await chrome.alarms.clear(syncSoonAlarm)
     await chrome.alarms.clear(approvalsAlarm)
     await chrome.storage.session.remove(dueKey)
+    await this.live?.stop()
   }
 
   /** Something changed in the browser: sync in ten seconds. */
@@ -57,6 +68,8 @@ export class SyncScheduler {
   async alarm(name: string): Promise<void> {
     if (name === syncAlarm) await this.run()
     else if (name === syncSoonAlarm) await this.runDue()
+    // The one-minute alarm also brings back a socket the browser took with a stopped worker
+    else if (name === approvalsAlarm) this.live?.start()
   }
 
   private async runDue(): Promise<void> {

@@ -101,6 +101,7 @@ Logiciel libre (GPL-3.0-or-later) : https://github.com/Arsslensoft/Kemlock-brows
   - Optional host permission, the sync server: Asked for the one address the person types, before any request to it. Browsers send an extension no CORS headers, so the server can't be reached without it.
   - `identity` (with Kemlock Server single sign-on): Opens the browser's own sign-in window for the server's SSO (`identity.launchWebAuthFlow`).
   - `notifications`: Tells the person that another device is waiting to sign in to their Kemlock account, to approve or deny it. No other notification is shown.
+  - `declarativeNetRequestWithHostAccess`: Sets the two sign-in headers of the one live connection to the person's own Kemlock Server, only for that exact address and only while it opens (a browser can't set them on a WebSocket itself). The rule is removed as soon as the connection is open. It touches no other request.
   - `web_accessible_resources` (the menu page): Shows the in-page menu as an extension page in a frame, at an address that changes each browser session, so a page can't read it.
 
 - **Remote code**: No. All code is in the package. The Dart core is compiled to WebAssembly and bundled

@@ -34,6 +34,7 @@ import {
   beatAlarm,
 } from './autolock'
 import { AccountManager } from './account'
+import { LiveManager } from './live'
 import { offerForCard, pendingCardOf, saveCard } from './cards'
 import { offerForIdentity, pendingIdentityOf, saveIdentityFrom } from './identities'
 import { ClipboardManager, directBackend, type ClipboardBackend } from './clipboard'
@@ -42,6 +43,7 @@ import { BackgroundError } from './errors'
 import { Filler } from './fill'
 import { browserExtensionId } from './identity'
 import { copyText, itemCopies, itemHandlers } from './items'
+import { detect } from '../shared/capabilities'
 import { ItemFileHandles, itemFileHandlers } from './item-files'
 import { createMenus, menuItems, type MenuAction } from './menus'
 import { passkeyUnlockHandlers } from './passkey-unlock'
@@ -148,6 +150,18 @@ export class Background {
     })
     void this.passkeys.requests.setSessionTrusted(d.vault.sessionTrusted)
     this.account = new AccountManager(d)
+    // The live socket nudges a sync (and a look at the approvals) at once; the alarms stay as the floor
+    d.sync.live = new LiveManager({
+      upgrade: async () => (await d.core.liveUpgrade?.()) ?? null,
+      onSync: async () => {
+        await d.sync.run()
+        await d.sync.showIcon()
+      },
+      onApproval: () => this.account.check(),
+      capable: () => detect().liveHeaders && d.core.liveUpgrade !== undefined,
+      now: () => d.now(),
+      ping: () => void chrome.runtime.getPlatformInfo().catch(() => undefined),
+    })
     this.fileHandles = new ItemFileHandles(d.core)
     this.handlers = { content: this.contentHandlers(), page: this.pageHandlers() }
   }
