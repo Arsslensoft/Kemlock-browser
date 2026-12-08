@@ -3,10 +3,15 @@
 // (written by its tool/fixtures/keepass_fixtures.py; the database password is "fixture password").
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:kemlock_core/crypto/argon2.dart' show Argon2Type;
+import 'package:kemlock_core/features/import/formats/keepass/kdbx_container.dart' show Argon2Kdf, AesKdf;
+import 'package:kemlock_core/features/import/formats/keepass/keepass_import.dart' show KdbxException, KdbxProblem;
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
 import 'package:kemlock_extension_core/src/storage_area.dart';
+import 'package:kemlock_extension_core/src/transfer_service.dart' show runBoundedKdf;
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -103,6 +108,28 @@ void main() {
       <String, Object?>{'mode': 'replace'},
     ]);
     expect(core.vault.lists.logins.single.name, 'Plain');
+  });
+
+  test('refuses a key derivation that asks for more than the browser can do on one thread, before it runs', () async {
+    Argon2Kdf argon({required int memoryKiB, required int iterations}) => Argon2Kdf(
+      type: Argon2Type.id,
+      salt: Uint8List(16),
+      parallelism: 1,
+      memoryKiB: memoryKiB,
+      iterations: iterations,
+      version: 0x13,
+      secret: Uint8List(0),
+      associatedData: Uint8List(0),
+    );
+    final key = Uint8List(32);
+    Matcher tooHeavy() => throwsA(isA<KdbxException>().having((e) => e.problem, 'problem', KdbxProblem.tooHeavy));
+    // 300 MiB of memory is over 256 MiB, and 512 MiB for two passes is over a million KiB-passes
+    await expectLater(runBoundedKdf(key, argon(memoryKiB: 300 * 1024, iterations: 1)), tooHeavy());
+    await expectLater(runBoundedKdf(key, argon(memoryKiB: 200 * 1024, iterations: 6)), tooHeavy());
+    // A derivation within the limits runs (a small one here, to keep the test quick), and so does an AES-KDF
+    final small = await runBoundedKdf(key, argon(memoryKiB: 64, iterations: 1));
+    expect(small, hasLength(32));
+    expect(await runBoundedKdf(key, AesKdf(Uint8List(32), 10)), hasLength(32));
   });
 
   test('says a file that is not KeePass is not supported', () async {
