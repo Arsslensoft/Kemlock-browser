@@ -51,13 +51,7 @@ Map<String, Object?> _optionsOf(Map<String, Object?> answer) {
 }
 
 /// Makes a security key and turns it on as a second step. Beside a second step that is on, [code] or [password] is the fresh proof.
-Future<Object?> securityKeyAdd(
-  AccountContext c,
-  PasskeyCreator? creator,
-  String name, {
-  String? code,
-  String? password,
-}) async {
+Future<Object?> securityKeyAdd(AccountContext c, PasskeyCreator? creator, String name, {String? code, String? password}) async {
   final asker = _creator(creator);
   // The proof first: a wrong password fails before the person is asked to touch a key
   final proof = await freshProof(c, code: code, password: password);
@@ -102,13 +96,7 @@ Future<Object?> passkeyList(AccountContext c) async {
 
 /// Makes a passkey and stores it. An authenticator that gives a PRF output also stores a wrap of the open account's root key, which
 /// opens the vault at sign-in; one that doesn't stores a passkey that only proves who is asking.
-Future<Object?> passkeyAdd(
-  AccountContext c,
-  PasskeyCreator? creator,
-  String name, {
-  String? code,
-  String? password,
-}) async {
+Future<Object?> passkeyAdd(AccountContext c, PasskeyCreator? creator, String name, {String? code, String? password}) async {
   final asker = _creator(creator);
   // The proof first: a wrong password fails before the person is asked to make a credential
   final proof = await freshProof(c, code: code, password: password);

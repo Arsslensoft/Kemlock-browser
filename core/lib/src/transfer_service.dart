@@ -598,14 +598,13 @@ class TransferService {
     bool held(NoteAttachment file) => archive?.files.containsKey(file.id) ?? false;
 
     SecureNote note(SecureNote item) {
-      final kept = [for (final file in item.files) if (held(file)) file];
+      final kept = [
+        for (final file in item.files)
+          if (held(file)) file,
+      ];
       final same = kept.length == item.files.length;
       // A note with files that are left out is changed even when it is the person's own (an empty id counts for no space)
-      return own(
-        item,
-        item.spaceId ?? (same ? null : ''),
-        () => item.copyWith(spaceId: unset, attachments: kept.isEmpty ? unset : kept),
-      );
+      return own(item, item.spaceId ?? (same ? null : ''), () => item.copyWith(spaceId: unset, attachments: kept.isEmpty ? unset : kept));
     }
 
     final preview = ImportPreview(
@@ -634,9 +633,8 @@ class TransferService {
   }
 
   /// How many files [read]'s notes and File items name that [archive] doesn't hold.
-  int _filesLeftOut(ImportPreview read, ExportArchive? archive) => [
-    ...attachedFiles(notes: read.notes, files: read.files),
-  ].where((file) => !(archive?.files.containsKey(file.id) ?? false)).length;
+  int _filesLeftOut(ImportPreview read, ExportArchive? archive) =>
+      [...attachedFiles(notes: read.notes, files: read.files)].where((file) => !(archive?.files.containsKey(file.id) ?? false)).length;
 
   List<Map<String, Object?>> _samples(ImportPreview read) => [
     for (final account in read.accounts.take(_sampleSize))
@@ -799,12 +797,19 @@ class TransferService {
             archive,
             plain: !opened.encrypted,
           );
+
     /// [held] with the items of [incoming] that it does not hold live added, each that the Trash holds put in its place with the file's
     /// content: the import brings back what was deleted (TH-M3). An item the vault holds live, as a save or a sync may have just
     /// brought it, is left as it is.
     List<T> bringing<T extends Trashable<T>>(List<T> held, List<T> incoming) {
-      final live = {for (final item in held) if (!item.isTrashed) item.id};
-      return addingImported(held, [for (final item in incoming) if (live.add(item.id)) item], at: now);
+      final live = {
+        for (final item in held)
+          if (!item.isTrashed) item.id,
+      };
+      return addingImported(held, [
+        for (final item in incoming)
+          if (live.add(item.id)) item,
+      ], at: now);
     }
 
     var skipped = 0;
@@ -913,9 +918,8 @@ class TransferService {
       // The files its notes name and its File items hold: an encrypted export may carry them (`includeFiles`), up to `filesLimit` bytes
       'attachedFiles': attachedFiles(notes: lists.notes, files: lists.files).length,
       // Sealed, once each: the size [_archiveOf] holds against `filesLimit`
-      'fileBytes': {
-        for (final file in attachedFiles(notes: lists.notes, files: lists.files)) file.id: file,
-      }.values.fold<int>(0, (sum, file) => sum + (file.size > 0 ? kma1Length(file.size) : 0)),
+      'fileBytes': {for (final file in attachedFiles(notes: lists.notes, files: lists.files)) file.id: file}.values
+          .fold<int>(0, (sum, file) => sum + (file.size > 0 ? kma1Length(file.size) : 0)),
       'filesLimit': maxExportFileBytes,
       'cxf': {
         'sendable': {for (final kind in ExportKind.values) kind.name: plan.sendable(kind)},

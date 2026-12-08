@@ -146,11 +146,10 @@ class UsernameTools {
     final forwarded = settings.type == UsernameType.forwarded;
     final client = forwarded ? vault.platform.clientFor(null) : null;
     try {
-      final made = await UsernameService(source: SecureByteSource(), client: client).generate(
-        settings,
-        words: CoreDataAccess(vault).wordList ?? const [],
-        website: website,
-      );
+      final made = await UsernameService(
+        source: SecureByteSource(),
+        client: client,
+      ).generate(settings, words: CoreDataAccess(vault).wordList ?? const [], website: website);
       if (forwarded) {
         await vault.addRecentPassword({
           'value': made.value,

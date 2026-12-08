@@ -191,7 +191,9 @@ void main() {
         expect(await list(core, method), isEmpty, reason: method);
       }
       expect(await list(core, 'findPasskeys', ['orbit.test', <String>[]]), isEmpty);
-      expect([for (final item in await list(core, 'trash')) item['kind']], unorderedEquals(['note', 'card', 'identity', 'key', 'passkey', 'file']));
+      expect([
+        for (final item in await list(core, 'trash')) item['kind'],
+      ], unorderedEquals(['note', 'card', 'identity', 'key', 'passkey', 'file']));
       // Everything is still held, with its trashedAt
       expect(core.vault.lists.notes.single.trashedAt, _time);
       expect(core.vault.lists.keys.single.trashedAt, _time);
@@ -366,7 +368,13 @@ void main() {
     });
 
     test('the purge notes what it deleted, at its trash time', () async {
-      await seed(core, logins: [login('old', trashedAt: _time - 31 * day), login('kept', trashedAt: _time - day)]);
+      await seed(
+        core,
+        logins: [
+          login('old', trashedAt: _time - 31 * day),
+          login('kept', trashedAt: _time - day),
+        ],
+      );
       final old = core.vault.lists.logins.firstWhere((item) => item.id == 'old').changedAt;
 
       expect(await core.vault.purgeExpired(), 1);
@@ -391,7 +399,13 @@ void main() {
       final kept = withVersions(login('kept', trashedAt: _time - day), [
         ItemVersion(at: _time - 3 * day, data: const {'name': 'Other copy'}, conflict: true),
       ]);
-      await seed(core, logins: [kept, login('plain', trashedAt: _time - day)]);
+      await seed(
+        core,
+        logins: [
+          kept,
+          login('plain', trashedAt: _time - day),
+        ],
+      );
 
       final view = {for (final item in await list(core, 'trash')) item['id']: item['conflict']};
 
@@ -400,13 +414,8 @@ void main() {
   });
 
   group('a kind the web vault can trash that this Trash page does not list (TH-M1)', () {
-    BackupService backup(String id, {int? trashedAt}) => BackupService.fromJson({
-      'id': id,
-      'serviceName': 'Orbit',
-      'codes': const <Object?>[],
-      'addedAt': 1,
-      'trashedAt': ?trashedAt,
-    });
+    BackupService backup(String id, {int? trashedAt}) =>
+        BackupService.fromJson({'id': id, 'serviceName': 'Orbit', 'codes': const <Object?>[], 'addedAt': 1, 'trashedAt': ?trashedAt});
 
     Future<void> seedBackups(List<BackupService> services) {
       final held = core.vault.lists;
@@ -441,7 +450,14 @@ void main() {
 
   group('the purge', () {
     test('runs as the vault opens: 30 days go, 29 stay', () async {
-      await seed(core, logins: [login('old', trashedAt: _time - 29 * day), login('newer', trashedAt: _time - 20 * day), login('live')]);
+      await seed(
+        core,
+        logins: [
+          login('old', trashedAt: _time - 29 * day),
+          login('newer', trashedAt: _time - 20 * day),
+          login('live'),
+        ],
+      );
       _time += 2 * day;
 
       await core.call('lock');
@@ -454,7 +470,13 @@ void main() {
       await seed(core, logins: [login('live')]);
       final revision = core.vault.revision;
 
-      await seed(core, logins: [login('gone', trashedAt: _time - 31 * day), login('kept', trashedAt: _time - 1 * day)]);
+      await seed(
+        core,
+        logins: [
+          login('gone', trashedAt: _time - 31 * day),
+          login('kept', trashedAt: _time - 1 * day),
+        ],
+      );
       // What a sync applies is taken as it is: a device may have restored what is due, and the merge has just brought that (TH-C1)
       expect(ids(core.vault.lists.logins), ['live', 'gone', 'kept']);
 
@@ -478,7 +500,10 @@ void main() {
     setUp(() async {
       await seed(
         core,
-        logins: [login('shared', trashedAt: _time - 5 * day, spaceId: 's1'), login('own', trashedAt: _time - 5 * day)],
+        logins: [
+          login('shared', trashedAt: _time - 5 * day, spaceId: 's1'),
+          login('own', trashedAt: _time - 5 * day),
+        ],
       );
     });
 

@@ -476,7 +476,8 @@ extension VaultItems on VaultService {
       saved = edit(current);
       await _saveIdentities((held) {
         // Deleted, or moved to the Trash, while the write waited: there is nothing to save
-        if (!held.any((identity) => identity.id == id && !identity.isTrashed)) throw const CoreFailure(CoreFailure.notFound, 'no such identity');
+        if (!held.any((identity) => identity.id == id && !identity.isTrashed))
+          throw const CoreFailure(CoreFailure.notFound, 'no such identity');
         return [for (final identity in held) identity.id == id ? edit(identity) : identity];
       });
     }

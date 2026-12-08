@@ -1395,13 +1395,7 @@ class VaultService {
     requireSession();
     return [
       for (final item in _generated.reversed)
-        {
-          'value': item.password,
-          'at': item.at,
-          'site': ?item.site,
-          if (item.isUsername) 'kind': 'username',
-          'via': ?item.via,
-        },
+        {'value': item.password, 'at': item.at, 'site': ?item.site, if (item.isUsername) 'kind': 'username', 'via': ?item.via},
     ];
   }
 
@@ -1432,7 +1426,9 @@ class VaultService {
   /// none or a stored value won't open.
   Future<UsernameSettings> usernameSettings() async {
     final session = requireSession();
-    return vault.loadUsernameSettings(session).then<UsernameSettings>((settings) => settings, onError: (Object _) => const UsernameSettings());
+    return vault
+        .loadUsernameSettings(session)
+        .then<UsernameSettings>((settings) => settings, onError: (Object _) => const UsernameSettings());
   }
 
   /// Keeps [settings], the whole value.
@@ -1512,7 +1508,11 @@ class VaultService {
   List<Map<String, Object?>> siteExclusions() {
     requireSession();
     return [
-      for (final host in _exclusions.keys.toList()..sort()) {'host': host, 'kinds': [..._exclusions[host]!]},
+      for (final host in _exclusions.keys.toList()..sort())
+        {
+          'host': host,
+          'kinds': [..._exclusions[host]!],
+        },
     ];
   }
 

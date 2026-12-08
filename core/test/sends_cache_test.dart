@@ -96,18 +96,21 @@ void main() {
       expect(await held.cache.read(account, now), isNotNull);
     });
 
-    test('keeps no more than the list shows: an extra field, such as a link or a key, is dropped on the way in and on the way out', () async {
-      final held = Held();
-      final risky = {...view('a'), 'link': 'https://kem.example/#/send/x/secretkey', 'key': 'secretkey', 'password': 'hunter2'};
-      await held.cache.store(account, now, [risky]);
-      expect(jsonEncode(held.value), isNot(contains('secretkey')));
-      expect(jsonEncode(held.value), isNot(contains('hunter2')));
-      // A stored value some other version wrote with more in it reads without it
-      final stored = held.value! as Map<String, Object?>;
-      ((stored['sends']! as List<Object?>).first! as Map<String, Object?>)['link'] = 'https://kem.example/#/send/x/secretkey';
-      final kept = await held.cache.read(account, now);
-      expect(kept!.sends.single.keys, isNot(contains('link')));
-    });
+    test(
+      'keeps no more than the list shows: an extra field, such as a link or a key, is dropped on the way in and on the way out',
+      () async {
+        final held = Held();
+        final risky = {...view('a'), 'link': 'https://kem.example/#/send/x/secretkey', 'key': 'secretkey', 'password': 'hunter2'};
+        await held.cache.store(account, now, [risky]);
+        expect(jsonEncode(held.value), isNot(contains('secretkey')));
+        expect(jsonEncode(held.value), isNot(contains('hunter2')));
+        // A stored value some other version wrote with more in it reads without it
+        final stored = held.value! as Map<String, Object?>;
+        ((stored['sends']! as List<Object?>).first! as Map<String, Object?>)['link'] = 'https://kem.example/#/send/x/secretkey';
+        final kept = await held.cache.read(account, now);
+        expect(kept!.sends.single.keys, isNot(contains('link')));
+      },
+    );
 
     test('leaves out a Send the server has deleted by now, and calls one that expired since expired', () async {
       final held = Held();

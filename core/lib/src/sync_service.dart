@@ -1025,7 +1025,9 @@ class SyncService implements SpacesHost {
       final revision = _vault.revision;
       var lists = _vault.lists;
       final state = _states[key] ?? const ScopeState(known: []);
-      final held = deletedAt.isEmpty ? state : ScopeState(known: state.known, lastSyncAt: state.lastSyncAt, extra: state.extra, deletedAt: deletedAt);
+      final held = deletedAt.isEmpty
+          ? state
+          : ScopeState(known: state.known, lastSyncAt: state.lastSyncAt, extra: state.extra, deletedAt: deletedAt);
       final ({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped}) result;
       try {
         result = await run(scopeLists(lists, null), held, _clock().millisecondsSinceEpoch);

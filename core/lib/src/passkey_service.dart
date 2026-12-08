@@ -102,10 +102,12 @@ class PasskeyService {
     final held = _passkey(id);
     vault.editGuard?.call(held.spaceId, held.id);
     final details = passkeyDetails(patch);
-    await vault.updatePasskeys((list) => [
-      for (final passkey in list)
-        if (passkey.id == id) passkey.copyWith(label: details.label ?? keep, note: details.note ?? keep) else passkey,
-    ]);
+    await vault.updatePasskeys(
+      (list) => [
+        for (final passkey in list)
+          if (passkey.id == id) passkey.copyWith(label: details.label ?? keep, note: details.note ?? keep) else passkey,
+      ],
+    );
     final at = vault.live.passkeys.indexWhere((passkey) => passkey.id == id);
     if (at < 0) throw const CoreFailure(CoreFailure.notFound, 'no such passkey');
     return _view(vault.live.passkeys[at], at);

@@ -379,49 +379,49 @@ void main() {
       await folderCore.call('lock');
     });
 
-    test('a file only the folder holds is brought into the store for a note that moves into a WebDAV space, and one nothing holds refuses', () async {
-      final sealed = await sealAttachment(plain, name: 'far.bin', now: 1);
-      final folderCore = await CoreService.start(
-        fakePlatform(
-          MemoryArea(),
-          clientFor: (_) => MockClient((request) async {
-            if (request.method == 'GET' && request.url.path == '/Kemlock/backmycodes-file-${sealed.entry.id}') {
-              return http.Response.bytes(sealed.sealed, 200);
-            }
-            return http.Response('', 404);
-          }),
-        ),
-        const CoreData(),
-      );
-      await folderCore.call('createVault', [password]);
-      await folderCore.sync.saveSyncSettings(
-        folderCore.sync.syncSettings.copyWith(
-          personal: const SyncTarget(
-            dav: DavAccount(url: 'https://dav.example.com/Kemlock/', username: 'me', password: 'pw'),
-            file: 'backmycodes-sync.json',
-            key: 'AAAA',
+    test(
+      'a file only the folder holds is brought into the store for a note that moves into a WebDAV space, and one nothing holds refuses',
+      () async {
+        final sealed = await sealAttachment(plain, name: 'far.bin', now: 1);
+        final folderCore = await CoreService.start(
+          fakePlatform(
+            MemoryArea(),
+            clientFor: (_) => MockClient((request) async {
+              if (request.method == 'GET' && request.url.path == '/Kemlock/backmycodes-file-${sealed.entry.id}') {
+                return http.Response.bytes(sealed.sealed, 200);
+              }
+              return http.Response('', 404);
+            }),
           ),
-        ),
-      );
-      final id = folderCore.vault.registry.active;
-      expect(await folderCore.sync.fileBlobs.exists(id, sealed.entry.id), isFalse);
+          const CoreData(),
+        );
+        await folderCore.call('createVault', [password]);
+        await folderCore.sync.saveSyncSettings(
+          folderCore.sync.syncSettings.copyWith(
+            personal: const SyncTarget(
+              dav: DavAccount(url: 'https://dav.example.com/Kemlock/', username: 'me', password: 'pw'),
+              file: 'backmycodes-sync.json',
+              key: 'AAAA',
+            ),
+          ),
+        );
+        final id = folderCore.vault.registry.active;
+        expect(await folderCore.sync.fileBlobs.exists(id, sealed.entry.id), isFalse);
 
-      await folderCore.itemFiles.bringHere(null, [sealed.entry]);
+        await folderCore.itemFiles.bringHere(null, [sealed.entry]);
 
-      expect(await folderCore.sync.fileBlobs.readSealed(id, sealed.entry.id), sealed.sealed);
-      final lost = await sealAttachment(plain, name: 'lost.bin', now: 1);
-      await expectLater(folderCore.itemFiles.bringHere(null, [lost.entry]), failure(CoreFailure.failed));
-      await folderCore.call('lock');
-    });
+        expect(await folderCore.sync.fileBlobs.readSealed(id, sealed.entry.id), sealed.sealed);
+        final lost = await sealAttachment(plain, name: 'lost.bin', now: 1);
+        await expectLater(folderCore.itemFiles.bringHere(null, [lost.entry]), failure(CoreFailure.failed));
+        await folderCore.call('lock');
+      },
+    );
 
     test('a file the folder holds that is not the one the entry names does not open and is not kept', () async {
       final sealed = await sealAttachment(plain, name: 'far.bin', now: 1);
       final other = await sealAttachment(plain, name: 'far.bin', now: 1);
       final folderCore = await CoreService.start(
-        fakePlatform(
-          MemoryArea(),
-          clientFor: (_) => MockClient((request) async => http.Response.bytes(other.sealed, 200)),
-        ),
+        fakePlatform(MemoryArea(), clientFor: (_) => MockClient((request) async => http.Response.bytes(other.sealed, 200))),
         const CoreData(),
       );
       await folderCore.call('createVault', [password]);

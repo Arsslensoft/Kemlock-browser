@@ -122,7 +122,9 @@ class UiService {
     } on FormatException {
       throw const CoreFailure(CoreFailure.invalid, 'the PIN wrap is not JSON');
     }
-    final salt = parsed is Map<String, Object?> && parsed['v'] == _pinVersion && parsed['salt'] is String ? parsed['salt']! as String : null;
+    final salt = parsed is Map<String, Object?> && parsed['v'] == _pinVersion && parsed['salt'] is String
+        ? parsed['salt']! as String
+        : null;
     final sealed = parsed is Map<String, Object?> && parsed['sealed'] is String ? parsed['sealed']! as String : null;
     if (salt == null || sealed == null) throw const CoreFailure(CoreFailure.invalid, 'the PIN wrap is not one');
     final Uint8List saltBytes;

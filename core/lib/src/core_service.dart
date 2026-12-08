@@ -86,6 +86,7 @@ class CoreService {
 
   /// The username generator and its settings (username_tools.dart).
   final UsernameTools usernames;
+
   /// A new password, the PIN's wrap and a passkey's details (ui_service.dart).
   late final UiService ui;
 
@@ -505,9 +506,7 @@ class CoreService {
         vault.requireSession();
         final page = Page.parse(_string(args, 0));
         if (page == null) return const SiteMatches(site: '').toJson();
-        return vault.matcher
-            .match(page, logins: vault.live.logins, accounts: vault.live.accounts, passkeys: vault.live.passkeys)
-            .toJson();
+        return vault.matcher.match(page, logins: vault.live.logins, accounts: vault.live.accounts, passkeys: vault.live.passkeys).toJson();
       case 'generate':
         return generate(_object(args, 0), words: CoreDataAccess(vault).wordList);
       case 'syncStatus':

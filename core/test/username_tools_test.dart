@@ -58,7 +58,14 @@ void main() {
       final settings = await object(core, 'usernameSettings');
       expect(settings['type'], 'word');
       expect(settings['forwarder'], isNull);
-      expect((settings['forwarders']! as Map<String, Object?>).keys, ['simplelogin', 'addy', 'relay', 'duckduckgo', 'fastmail', 'forwardemail']);
+      expect((settings['forwarders']! as Map<String, Object?>).keys, [
+        'simplelogin',
+        'addy',
+        'relay',
+        'duckduckgo',
+        'fastmail',
+        'forwardemail',
+      ]);
       expect(((settings['forwarders']! as Map<String, Object?>)['relay']! as Map<String, Object?>)['hasToken'], false);
     });
 
@@ -209,7 +216,13 @@ void main() {
       expect(request.headers['Authorization'], 'Token $token');
       expect(jsonDecode(request.body), containsPair('generated_for', 'shop.example.com'));
       final recent = (await core.call('recentPasswords'))! as List<Object?>;
-      expect(recent.single, {'value': 'abc123@mozmail.com', 'at': 1700000000000, 'site': 'shop.example.com', 'kind': 'username', 'via': 'Firefox Relay'});
+      expect(recent.single, {
+        'value': 'abc123@mozmail.com',
+        'at': 1700000000000,
+        'site': 'shop.example.com',
+        'kind': 'username',
+        'via': 'Firefox Relay',
+      });
     });
 
     test('says in a code why a service refused, and leaves the token out of it', () async {

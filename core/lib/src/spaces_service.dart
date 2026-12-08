@@ -1578,34 +1578,28 @@ class SpacesService {
     }
 
     /// The server space [space] once, under [asSpace] on this device when that isn't the server's id.
-    Future<_ScopeRun> server(
-      String space,
-      Lists local,
-      ScopeState state, {
-      bool joining = false,
-      bool bridged = false,
-      String? asSpace,
-    }) => _host.withAccount((connection, account) async {
-      // No removal choice: it is for the vault's own entries, and a "keep" that stopped the vault's run would make a space's run
-      // ignore the deletions other members made
-      final syncer = _sync(space, connection, account, joining: joining, bridged: bridged, asSpace: asSpace);
-      final run = await syncer.sync(local, state, now: now);
-      // The names the chain's commitments open, as the plain server runs keep them, under the id the device keeps the space under
-      final id = asSpace ?? space;
-      var name = _knownName(id);
-      if (run.confirmed) {
-        try {
-          final names = await syncer.openNames(run.chain);
-          name = names.space ?? name;
-          _collectionNames[id] = names.collections;
-          _groupNames[id] = names.groups;
-        } catch (_) {
-          // The names stay as they were
-        }
-      }
-      if (name != null) _names[id] = name;
-      return (doc: run.doc, known: run.known, state: {...run.state, 'name': ?name}, skipped: run.skipped, failure: null);
-    });
+    Future<_ScopeRun> server(String space, Lists local, ScopeState state, {bool joining = false, bool bridged = false, String? asSpace}) =>
+        _host.withAccount((connection, account) async {
+          // No removal choice: it is for the vault's own entries, and a "keep" that stopped the vault's run would make a space's run
+          // ignore the deletions other members made
+          final syncer = _sync(space, connection, account, joining: joining, bridged: bridged, asSpace: asSpace);
+          final run = await syncer.sync(local, state, now: now);
+          // The names the chain's commitments open, as the plain server runs keep them, under the id the device keeps the space under
+          final id = asSpace ?? space;
+          var name = _knownName(id);
+          if (run.confirmed) {
+            try {
+              final names = await syncer.openNames(run.chain);
+              name = names.space ?? name;
+              _collectionNames[id] = names.collections;
+              _groupNames[id] = names.groups;
+            } catch (_) {
+              // The names stay as they were
+            }
+          }
+          if (name != null) _names[id] = name;
+          return (doc: run.doc, known: run.known, state: {...run.state, 'name': ?name}, skipped: run.skipped, failure: null);
+        });
 
     List<ListedSpace>? listed;
     if (target != null) {

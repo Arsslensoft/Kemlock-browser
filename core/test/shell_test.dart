@@ -175,7 +175,13 @@ void main() {
     test('is refused for a passkey the vault does not have, and for a label that is not text', () async {
       await expectLater(core.call('updatePasskey', ['nope', <String, Object?>{}]), failure(CoreFailure.notFound));
       final id = await made();
-      await expectLater(core.call('updatePasskey', [id, {'label': 3}]), failure(CoreFailure.invalid));
+      await expectLater(
+        core.call('updatePasskey', [
+          id,
+          {'label': 3},
+        ]),
+        failure(CoreFailure.invalid),
+      );
     });
   });
 

@@ -258,7 +258,8 @@ void main() {
     });
 
     test("reads a LastPass CSV as LastPass's, with its secure notes", () async {
-      const csv = 'url,username,password,totp,extra,name,grouping,fav\n'
+      const csv =
+          'url,username,password,totp,extra,name,grouping,fav\n'
           'https://github.com,me,hunter2,,,GitHub,Work,0\n'
           'http://sn,,,,"NoteType:Secure Note\nNotes:the safe code is 1234",Safe,Home,0\n';
       final opened = await object(into, 'transferOpen', [file(csv)]);
@@ -522,7 +523,11 @@ void main() {
 
     Future<CoreService> vaultWithFiles() async {
       final core = await vaultWithItems();
-      await core.vault.applySynced(Lists(notes: [const SecureNote(id: 'n1', title: 'Papers', text: 't', addedAt: 1)]));
+      await core.vault.applySynced(
+        Lists(
+          notes: [const SecureNote(id: 'n1', title: 'Papers', text: 't', addedAt: 1)],
+        ),
+      );
       final staged = await object(core, 'stageItemFile', [base64Encode(plain), null]);
       await core.call('addAttachments', [
         'n1',
@@ -530,7 +535,10 @@ void main() {
           {'handle': staged['handle'], 'name': 'scan.pdf', 'type': 'application/pdf'},
         ],
       ]);
-      final second = await object(core, 'stageItemFile', [base64Encode([1, 2, 3]), null]);
+      final second = await object(core, 'stageItemFile', [
+        base64Encode([1, 2, 3]),
+        null,
+      ]);
       await core.call('saveFile', [
         null,
         {
@@ -786,11 +794,21 @@ void main() {
       final id = core.vault.lists.logins.single.id;
       await core.call('saveLogin', [
         id,
-        {'name': 'Orbit', 'username': 'changed', 'password': 'p4ss', 'websites': ['orbit-cloud.com']},
+        {
+          'name': 'Orbit',
+          'username': 'changed',
+          'password': 'p4ss',
+          'websites': ['orbit-cloud.com'],
+        },
       ]);
       await core.call('saveLogin', [
         null,
-        {'name': 'Harbor', 'username': 'sam', 'password': 'harbor-pw', 'websites': ['harbor.example']},
+        {
+          'name': 'Harbor',
+          'username': 'sam',
+          'password': 'harbor-pw',
+          'websites': ['harbor.example'],
+        },
       ]);
       expect(core.vault.lists.logins.first.extra, contains('history'));
       await core.call('deleteLogin', [core.vault.lists.logins.last.id]);

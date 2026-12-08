@@ -122,7 +122,10 @@ class PagePasskeyCreator implements PasskeyCreator {
   Future<NewCredential?> create(Map<String, Object?> options, Uri server, {required bool prf}) async {
     final String? answer;
     try {
-      answer = await _host.call('passkeyCreation', [jsonEncode({'options': options, 'prf': prf}), server.toString()]);
+      answer = await _host.call('passkeyCreation', [
+        jsonEncode({'options': options, 'prf': prf}),
+        server.toString(),
+      ]);
     } catch (_) {
       throw const CoreFailure('failed', 'the passkey page failed');
     }
