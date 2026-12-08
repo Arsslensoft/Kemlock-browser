@@ -839,7 +839,7 @@ describe('the right-click menu', () => {
       (sent.message as { kind: string }).kind === 'contextTarget' ? target : undefined
   })
 
-  it('is made with Fill login, Fill code, New password, Fill card and Fill identity under Kemlock, for editable fields', async () => {
+  it('is made with Fill login, Fill code, New password, Fill card and Fill identity under Kemlock, for editable fields, and Add code on images', async () => {
     await h.bg.setup()
     expect([...h.mock.menus.values()].map((m) => [m.id, m.parentId, m.title, m.contexts])).toEqual([
       ['kemlock', undefined, 'extName', ['editable']],
@@ -848,6 +848,7 @@ describe('the right-click menu', () => {
       ['kemlock-new-password', 'kemlock', 'bgMenuNewPassword', ['editable']],
       ['kemlock-fill-card', 'kemlock', 'bgMenuFillCard', ['editable']],
       ['kemlock-fill-identity', 'kemlock', 'bgMenuFillIdentity', ['editable']],
+      ['kemlock-add-code', undefined, 'bgMenuAddCode', ['image']],
     ])
   })
 
@@ -1299,8 +1300,8 @@ describe("the browser's events", () => {
   it('make the menu and register the script held by the access on install', async () => {
     h.mock.granted.add('<all_urls>')
     await h.bg.setup()
-    // The parent and its five entries: login, code, new password, card and identity
-    expect(h.mock.menus.size).toBe(6)
+    // The parent and its five entries (login, code, new password, card and identity), and the image item
+    expect(h.mock.menus.size).toBe(7)
     // Only the content script: the passkey provider's two want webNavigation too (docs/plans/add-passkeys.md)
     expect([...h.mock.registered.keys()]).toEqual(['kemlock-content'])
   })
