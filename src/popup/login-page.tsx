@@ -18,6 +18,7 @@ import {
   useToastBottom,
 } from '../shared/ui/components'
 import { errorMessage, formatDate, t } from '../shared/ui/i18n'
+import { sendProblemText } from '../shared/sends-text'
 import { Icon } from '../shared/ui/icons'
 import { CodeLine, codeName } from './codes'
 import { useCopy } from './copy'
@@ -32,10 +33,12 @@ import { LoginPasskeys, usePasskeys } from './passkeys'
 import { PasswordLine } from './logins'
 import type { Route } from './route'
 import { ask } from './send'
+import { openSendsTab } from './sends'
 import { useFill } from './site'
 import { SiteRuleLine } from './site-rules'
 import { RequestChange } from './space-report'
 import { SpaceDetail } from './spaces'
+import { useSyncStatus } from './sync-state'
 import { TagEditor } from './tools/tag-editor'
 
 export function LoginPage(props: {
@@ -60,6 +63,7 @@ export function LoginPage(props: {
   const [busy, setBusy] = useState(false)
   const remembered = useLoad(() => ask('rememberedSites', { loginId: props.id }), [props.id])
   const passkeys = usePasskeys()
+  const [sync] = useSyncStatus()
   useToastBottom(tab === undefined ? 16 : 76)
 
   if (login === undefined) {
@@ -95,6 +99,26 @@ export function LoginPage(props: {
       ? undefined
       : t(`popup_strength${Math.max(0, Math.min(4, login.strength))}`)
   const backup = backups[0]
+  // A Send is Kemlock Server's, and a password a space hides is never sent: the button is there only where it can work
+  const canSend =
+    login.hasPassword &&
+    login.space?.passwordHidden !== true &&
+    sync !== undefined &&
+    sync !== null &&
+    sync.place === 'kemlock'
+  // The background reads the password and keeps it for the Sends tab; the tab is opened with a token, never with the password
+  const sendPassword = async () => {
+    try {
+      const made = await ask('sendFromLogin', { id: login.id })
+      if (!made.ok) {
+        say(sendProblemText(made))
+        return
+      }
+      openSendsTab('new', made.value.token)
+    } catch (error) {
+      say(errorMessage(error))
+    }
+  }
   const toGenerator = () => props.onRoute({ name: 'generator' })
 
   return (
@@ -186,6 +210,13 @@ export function LoginPage(props: {
             onMoved={() => void vault.reload()}
           />
         </Group>
+        {canSend && (
+          <div class="actions start">
+            <Button icon="link" onClick={() => void sendPassword()}>
+              {t('sends_sendPassword')}
+            </Button>
+          </div>
+        )}
         {login.space?.canEdit === true && login.space.passwordRequest !== undefined && (
           <div class="login-note" role="note">
             <Icon name="warning" size={15} weight={2} />

@@ -245,6 +245,8 @@ export function Row(props: {
   detail?: string
   /** The detail is a secret or an address: shown in the monospace face. */
   mono?: boolean
+  /** The name of the shared space the item is in, as a badge after its name. */
+  space?: string
   disabled?: boolean
   onClick: (event: MouseEvent) => void
 }) {
@@ -262,6 +264,11 @@ export function Row(props: {
       <Tile name={props.title} />
       <span class="words">
         <span class="name">{props.title}</span>
+        {props.space !== undefined ? (
+          <span class="space" title={t('menu_in_space', props.space)}>
+            {props.space}
+          </span>
+        ) : null}
         {props.detail !== undefined && props.detail !== '' ? (
           <span class={props.mono === true ? 'detail mono' : 'detail'}>{props.detail}</span>
         ) : null}
@@ -274,6 +281,7 @@ const loginTitle = (login: LoginView) => login.name || login.username
 const loginDetail = (login: LoginView) => (login.name ? login.username : '')
 const codeTitle = (code: CodeView) => code.issuer || code.account
 const codeDetail = (code: CodeView) => (code.issuer ? code.account : '')
+const spaceOf = (item: { space?: { name: string } }) => item.space?.name
 
 /** Focuses the first row once, so Enter and the arrows work in a menu opened from the keyboard. */
 export function useFirstFocus(ready: boolean) {
@@ -340,6 +348,7 @@ function List({ channel, init, view }: AppProps & { view: MenuView }) {
                 key={c.id}
                 title={codeTitle(c)}
                 detail={c.onSecurityKey ? t('menu_kept_on_key') : codeDetail(c)}
+                space={spaceOf(c)}
                 disabled={c.onSecurityKey}
                 onClick={(event) => void fill(pressOf(event), { codeId: c.id })}
               />
@@ -357,6 +366,7 @@ function List({ channel, init, view }: AppProps & { view: MenuView }) {
               key={l.id}
               title={loginTitle(l)}
               detail={loginDetail(l)}
+              space={spaceOf(l)}
               onClick={(event) => void fill(pressOf(event), { loginId: l.id })}
             />
           ))}
@@ -421,6 +431,7 @@ function Picker({
                 key={c.id}
                 title={codeTitle(c)}
                 detail={c.onSecurityKey ? t('menu_kept_on_key') : codeDetail(c)}
+                space={spaceOf(c)}
                 disabled={c.onSecurityKey}
                 onClick={() => setChosen({ code: c })}
               />
@@ -430,6 +441,7 @@ function Picker({
                 key={l.id}
                 title={loginTitle(l)}
                 detail={loginDetail(l)}
+                space={spaceOf(l)}
                 onClick={() => setChosen({ login: l })}
               />
             ))}

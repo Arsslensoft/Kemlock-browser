@@ -90,7 +90,7 @@ const spaceView = (over: Partial<SpaceView> = {}): SpaceView => ({
   ],
   policies: { flags: [] },
   accountRecovery: false,
-  keys: { spaceKeyVersion: 1, needReplacing: false },
+  keys: { spaceKeyVersion: 1, needReplacing: false, canReplace: false },
   canInvite: true,
   canLeave: true,
   onlyOwner: false,
@@ -304,14 +304,244 @@ describe('a space’s page', () => {
 
   it('leaves after a question, and says when the keys need replacing', async () => {
     const leave = vi.fn()
-    const root = await open(spaceView({ keys: { spaceKeyVersion: 2, needReplacing: true } }), {
-      spaceLeave: leave as never,
-    })
+    const root = await open(
+      spaceView({ keys: { spaceKeyVersion: 2, needReplacing: true, canReplace: false } }),
+      { spaceLeave: leave as never },
+    )
     expect(text(root)).toContain('Keys need replacing')
+    expect(button(root, 'Replace keys')).toBeNull()
     await click(button(root, 'Leave the space'))
     expect(leave).not.toHaveBeenCalled()
     await click([...root.querySelectorAll<HTMLButtonElement>('.confirm .btn.danger')][0] ?? null)
     expect(leave).toHaveBeenCalledWith({ id: 's1' })
+  })
+})
+
+describe('replacing the keys of a space', () => {
+  const open = async (view: SpaceView, extra: Parameters<typeof background.set>[0] = {}) => {
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([row()]),
+      space: () => view,
+      ...extra,
+    })
+    const root = await openPopup()
+    await openList(root)
+    await click([...root.querySelectorAll<HTMLElement>('.item-main')][0] ?? null)
+    return root
+  }
+
+  it('offers it to who may, runs it once, and says it is done', async () => {
+    const replace = vi.fn(() => ({ rotated: 1, rewritten: 3, held: 0 }))
+    const root = await open(
+      spaceView({ keys: { spaceKeyVersion: 2, needReplacing: true, canReplace: true } }),
+      { spaceReplaceKeys: replace as never },
+    )
+    expect(text(root)).toContain('you may do it')
+    await click(button(root, 'Replace keys'))
+    expect(replace).toHaveBeenCalledOnce()
+    expect(replace).toHaveBeenCalledWith({ id: 's1' })
+    expect(text(root)).toContain('The keys were replaced.')
+  })
+
+  it('says why a stopped run stopped, and that running it again carries on', async () => {
+    const root = await open(
+      spaceView({ keys: { spaceKeyVersion: 2, needReplacing: true, canReplace: true } }),
+      {
+        spaceReplaceKeys: (() => {
+          throw new Error('space_keys_busy')
+        }) as never,
+      },
+    )
+    await click(button(root, 'Replace keys'))
+    expect(text(root)).toContain('The space kept changing')
+    expect(text(root)).toContain('carries on where it stopped')
+    expect(button(root, 'Replace keys')).not.toBeNull()
+  })
+
+  it('offers nothing when no key waits', async () => {
+    const root = await open(spaceView())
+    expect(button(root, 'Replace keys')).toBeNull()
+  })
+})
+
+describe('the names of collections', () => {
+  const open = async (view: SpaceView) => {
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([row()]),
+      space: () => view,
+    })
+    const root = await openPopup()
+    await openList(root)
+    await click([...root.querySelectorAll<HTMLElement>('.item-main')][0] ?? null)
+    return root
+  }
+  const collection = (id: string, name?: string) => ({
+    id,
+    ...(name === undefined ? {} : { name }),
+    keyVersion: 1,
+    marked: false,
+    myAccess: 'manage',
+    canGrant: false,
+    grants: [],
+    withoutGrant: [],
+  })
+
+  it('shows the name the chain opened, and the start of the id for one it didn’t', async () => {
+    const root = await open(
+      spaceView({
+        collections: [collection('c0ffee00-aaaa', 'Finance'), collection('deadbeef-bbbb')],
+        items: [
+          {
+            id: 'l1',
+            kind: 'login',
+            name: 'Orbit',
+            canEdit: true,
+            collection: 'c0ffee00-aaaa',
+            collectionName: 'Finance',
+          },
+        ],
+      }),
+    )
+    const cards = [...root.querySelectorAll('.collection .name')].map((el) => el.textContent)
+    expect(cards).toEqual(['Finance', 'deadbeef'])
+    expect(text(root.querySelector('.space-kind')!)).toContain('Finance')
+  })
+
+  it('names the collections a login can be added to', async () => {
+    const root = await open(
+      spaceView({
+        collections: [collection('c0ffee00-aaaa', 'Finance'), collection('deadbeef-bbbb', 'Ops')],
+      }),
+    )
+    await click(button(root, 'Add one of yours'))
+    const options = [...root.querySelectorAll('select option')].map((el) => el.textContent)
+    expect(options).toContain('Finance')
+    expect(options).toContain('Ops')
+  })
+})
+
+describe('a WebDAV space and its copy on Kemlock Server', () => {
+  const dav = (over: Partial<SpaceRow> = {}): SpaceRow => ({
+    id: 'd1',
+    kind: 'webdav',
+    name: 'Shared folder',
+    status: 'webdav',
+    compared: true,
+    items: 2,
+    ...over,
+  })
+  const open = async (
+    rows: SpaceRow[],
+    extra: Parameters<typeof background.set>[0] = {},
+    over: Partial<SpacesView> = {},
+  ) => {
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([], { webdav: rows, ...over }),
+      ...extra,
+    })
+    const root = await openPopup()
+    await openList(root)
+    await click([...root.querySelectorAll<HTMLElement>('.item-main')][0] ?? null)
+    return root
+  }
+  /** The Confirm's own button, which is the last of the page's. */
+  const confirm = (root: HTMLElement) =>
+    [...root.querySelectorAll<HTMLButtonElement>('.confirm .btn')].at(-1) ?? null
+
+  it('moves after a question, and only when there is an account on the server', async () => {
+    const move = vi.fn()
+    const root = await open([dav()], { moveDavSpace: move as never })
+    await click(button(root, 'Move to Kemlock Server'))
+    expect(move).not.toHaveBeenCalled()
+    await click(confirm(root))
+    expect(move).toHaveBeenCalledWith({ id: 'd1' })
+  })
+
+  it('offers no move without an account on Kemlock Server', async () => {
+    const root = await open([dav()], {}, { available: false })
+    expect(button(root, 'Move to Kemlock Server')).toBeNull()
+    expect(text(root)).not.toContain('Kemlock Server')
+  })
+
+  it('closes the WebDAV copy of a bridged space only after a question', async () => {
+    const close = vi.fn()
+    const root = await open(
+      [
+        dav({
+          status: 'moved',
+          copy: { state: 'bridged', serverId: 'a1b2', fileDeleted: false },
+        }),
+      ],
+      { closeDavCopy: close as never },
+    )
+    expect(text(root)).toContain('On Kemlock Server, and still through WebDAV')
+    expect(button(root, 'Move to Kemlock Server')).toBeNull()
+    await click(button(root, 'Close WebDAV copy'))
+    expect(close).not.toHaveBeenCalled()
+    await click(confirm(root))
+    expect(close).toHaveBeenCalledWith({ id: 'd1' })
+  })
+
+  it('merges into the server space found for it, naming its owner, only on the person’s word', async () => {
+    const merge = vi.fn()
+    const root = await open(
+      [
+        dav({
+          copy: { state: 'offered', serverId: 'a1b2', owner: 'Sam', fileDeleted: false },
+        }),
+      ],
+      { mergeDavSpace: merge as never },
+    )
+    expect(text(root)).toContain('Its Owner is Sam')
+    expect(button(root, 'Move to Kemlock Server')).toBeNull()
+    await click(button(root, 'Merge into it'))
+    expect(text(root)).toContain('Sam owns that space')
+    expect(merge).not.toHaveBeenCalled()
+    await click(confirm(root))
+    expect(merge).toHaveBeenCalledWith({ id: 'd1' })
+  })
+
+  it('says why a copy closed, and deletes its file after a question', async () => {
+    const remove = vi.fn()
+    const root = await open(
+      [
+        dav({
+          status: 'moved',
+          copy: { state: 'closed', serverId: 'a1b2', reason: 'removal', fileDeleted: false },
+        }),
+      ],
+      { deleteDavFile: remove as never },
+    )
+    expect(text(root)).toContain('A member was removed, so the WebDAV copy is closed.')
+    await click(button(root, 'Delete the file'))
+    expect(remove).not.toHaveBeenCalled()
+    await click(confirm(root))
+    expect(remove).toHaveBeenCalledWith({ id: 'd1' })
+  })
+
+  it('offers no deletion once the file is gone', async () => {
+    const root = await open([
+      dav({
+        status: 'moved',
+        copy: { state: 'closed', serverId: 'a1b2', reason: 'owner', fileDeleted: true },
+      }),
+    ])
+    expect(button(root, 'Delete the file')).toBeNull()
+    expect(text(root)).toContain('The file was deleted from the folder.')
+  })
+
+  it('words a refused move', async () => {
+    const root = await open([dav()], {
+      moveDavSpace: (() => {
+        throw new Error('space_move_notOwner')
+      }) as never,
+    })
+    await click(button(root, 'Move to Kemlock Server'))
+    await click(confirm(root))
+    expect(text(root)).toContain('Only the space’s Owner can move it.')
   })
 })
 

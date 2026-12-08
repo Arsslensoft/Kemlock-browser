@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:kemlock_core/features/spaces/space_bridge.dart';
 import 'package:kemlock_core/features/sync/sync.dart';
 import 'package:kemlock_core/features/sync/sync_crypto.dart';
 import 'package:kemlock_core/features/sync/sync_merge.dart';
@@ -57,6 +58,10 @@ class Folder {
       writes++;
       return http.Response('', 201);
     }
+    if (request.method == 'DELETE') {
+      body = null;
+      return http.Response('', 204);
+    }
     return http.Response('no', 405);
   });
 }
@@ -99,7 +104,21 @@ void main() {
   test('the spaces’ methods are listed for the bridge', () {
     expect(
       CoreService.methods,
-      containsAll(['spaces', 'space', 'spaceContact', 'spaceTrust', 'spaceAnswer', 'moveItem', 'hiddenLoginIds', 'joinDavSpace']),
+      containsAll([
+        'spaces',
+        'space',
+        'spaceContact',
+        'spaceTrust',
+        'spaceAnswer',
+        'moveItem',
+        'hiddenLoginIds',
+        'joinDavSpace',
+        'spaceReplaceKeys',
+        'moveDavSpace',
+        'closeDavCopy',
+        'mergeDavSpace',
+        'deleteDavFile',
+      ]),
     );
   });
 
@@ -114,6 +133,13 @@ void main() {
     test('takes no request about a server space', () async {
       await expectLater(core.call('space', [serverSpace]), failure(CoreFailure.invalid));
       await expectLater(core.call('spaceMake', ['Team']), failure(CoreFailure.invalid));
+    });
+
+    test('takes no key replacement, and no move of a WebDAV space', () async {
+      await expectLater(core.call('spaceReplaceKeys', [serverSpace]), failure(CoreFailure.invalid));
+      await join();
+      await expectLater(core.call('moveDavSpace', ['team']), failure(CoreFailure.invalid));
+      expect(core.sync.syncSettings.spaces.single.onServer, isNull);
     });
   });
 
@@ -220,6 +246,98 @@ void main() {
       await core.call('moveItem', ['login', id, 'team', null]);
       await core.call('leaveDavSpace', ['team']);
       expect((await list(core, 'logins')).map((login) => login['name']), ['keep']);
+      expect((await object(core, 'spaces'))['webdav'], isEmpty);
+    });
+  });
+
+  group('a WebDAV space and its copy on Kemlock Server', () {
+    Future<void> note(SpaceCopy state, {int at = 5, SpaceCopyClosed? reason, String? owner}) async {
+      final settings = core.sync.syncSettings;
+      await core.sync.saveSyncSettings(
+        settings.copyWith(
+          spaces: [
+            for (final space in settings.spaces)
+              space.withOnServer(SpaceOnServer(state: state, uuid: serverSpace, at: at, reason: reason, owner: owner)),
+          ],
+        ),
+      );
+    }
+
+    Future<Map<String, Object?>> row() async =>
+        ((await object(core, 'spaces'))['webdav']! as List<Object?>).single! as Map<String, Object?>;
+
+    test('a row says where its copies stand, and a space that moved is listed as moved', () async {
+      await join();
+      expect((await row()).containsKey('copy'), isFalse);
+      await note(SpaceCopy.offered, owner: 'Ada');
+      expect(await row(), containsPair('status', 'webdav'));
+      expect((await row())['copy'], {'state': 'offered', 'serverId': serverSpace, 'owner': 'Ada', 'fileDeleted': false});
+      await note(SpaceCopy.bridged);
+      expect(await row(), containsPair('status', 'moved'));
+      expect(((await row())['copy']! as Map<String, Object?>)['state'], 'bridged');
+      await note(SpaceCopy.closed, reason: SpaceCopyClosed.removal);
+      expect((await row())['copy'], containsPair('reason', 'removal'));
+    });
+
+    test('the person agrees to merge into the space that was found, and only then', () async {
+      await join();
+      await expectLater(core.call('mergeDavSpace', ['team']), failure(CoreFailure.invalid));
+      await note(SpaceCopy.offered, owner: 'Ada');
+      await core.call('mergeDavSpace', ['team']);
+      expect(core.sync.syncSettings.spaces.single.onServer!.state, SpaceCopy.joining);
+      expect(await row(), containsPair('status', 'moved'));
+    });
+
+    test('a move and a close need the account, and a copy to close', () async {
+      await join();
+      await expectLater(core.call('closeDavCopy', ['team']), failure(CoreFailure.invalid));
+      await note(SpaceCopy.offered, owner: 'Ada');
+      await expectLater(core.call('moveDavSpace', ['team']), failure(CoreFailure.invalid));
+      await expectLater(core.call('moveDavSpace', ['nowhere']), failure(CoreFailure.invalid));
+    });
+
+    test('the file of a closed copy is deleted from its folder, and only that of a closed one', () async {
+      await join();
+      await expectLater(core.call('deleteDavFile', ['team']), failure(CoreFailure.invalid));
+      await note(SpaceCopy.bridged);
+      await expectLater(core.call('deleteDavFile', ['team']), failure(CoreFailure.invalid));
+      expect(dav.body, isNotNull);
+      await note(SpaceCopy.closed, reason: SpaceCopyClosed.owner);
+      await core.call('deleteDavFile', ['team']);
+      expect(dav.body, isNull);
+      expect(((await row())['copy']! as Map<String, Object?>)['fileDeleted'], true);
+    });
+
+    test('a bridged space whose server cannot be asked is read and never written', () async {
+      await join();
+      final id = await addLogin('orbit');
+      await core.call('moveItem', ['login', id, 'team', null]);
+      await core.call('syncSpaces');
+      final written = dav.writes;
+      await note(SpaceCopy.bridged);
+      expect(await core.sync.spaces.runAll(), isFalse);
+      expect(dav.writes, written);
+    });
+
+    test('a space that moved hides its logins and keeps them where they are until its chain has been read', () async {
+      await join();
+      final id = await addLogin('orbit');
+      await core.call('moveItem', ['login', id, 'team', null]);
+      await note(SpaceCopy.bridged);
+      expect(await core.call('hiddenLoginIds'), [id]);
+      await expectLater(core.call('moveItem', ['login', id, null, null]), failure('space_hidden'));
+      // Nothing can be put in it from here
+      final other = await addLogin('docs');
+      await expectLater(core.call('moveItem', ['login', other, 'team', null]), failure('space_readOnly'));
+    });
+
+    test('is left with its items even after it moved', () async {
+      await join();
+      final id = await addLogin('orbit');
+      await core.call('moveItem', ['login', id, 'team', null]);
+      await note(SpaceCopy.closed, reason: SpaceCopyClosed.keys);
+      await core.call('leaveDavSpace', ['team']);
+      expect(await list(core, 'logins'), isEmpty);
       expect((await object(core, 'spaces'))['webdav'], isEmpty);
     });
   });

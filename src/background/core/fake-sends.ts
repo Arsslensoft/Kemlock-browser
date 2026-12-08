@@ -2,6 +2,7 @@
 // memory. It follows `CoreApi`'s contract (src/shared/sends.ts), not the formats: the "link" is `https://fake.example/#/send/<id>/<key>`
 // with an id of 22 characters and a key of 43.
 import type { SyncPlace } from '../../shared/api'
+import type { QrModules } from '../../shared/transfer'
 import {
   sendChunkBytes,
   sendFileLimit,
@@ -89,6 +90,10 @@ export class FakeSends {
   /** The Sends being received, by handle. */
   private readonly received = new Map<string, { send: StoredSend; downloaded?: Uint8Array }>()
   private handles = 0
+  /** False while the server can't be reached: the list answers what it last read, and every other call says `network`. */
+  reachable = true
+  /** The list as it was last read, and when. */
+  private cached: { at: number; sends: SendView[] } | undefined
   /** How many wrong passwords the next open takes before it says "too many tries"; 3 by default. */
   triesBeforeLimit = 3
   private tries = 0
@@ -166,18 +171,22 @@ export class FakeSends {
     this.owned()
     const place = this.host.place()
     if (place !== 'kemlock') return { ok: true, value: { available: false, place } }
-    return {
-      ok: true,
-      value: {
-        available: true,
-        sends: this.sends.map((send) => this.view(send)),
-      },
+    if (!this.reachable) {
+      if (this.cached === undefined) return fail('network')
+      return {
+        ok: true,
+        value: { available: true, sends: this.cached.sends, offline: { at: this.cached.at } },
+      }
     }
+    const sends = this.sends.map((send) => this.view(send))
+    this.cached = { at: this.host.now(), sends }
+    return { ok: true, value: { available: true, sends } }
   }
 
   private requireKemlock(): SendResult<never> | undefined {
     const place = this.host.place()
-    return place === 'kemlock' ? undefined : fail('noSync', { place })
+    if (place !== 'kemlock') return fail('noSync', { place })
+    return this.reachable ? undefined : fail('network')
   }
 
   async get(id: string): Promise<SendResult<SendDetail>> {
@@ -202,6 +211,17 @@ export class FakeSends {
     if (refused) return refused
     const send = this.find(id)
     return send === undefined ? fail('notFound') : { ok: true, value: this.linkOf(send) }
+  }
+
+  /** The link's QR code. The modules are made from the link, so each Send has its own and a page can't tell the link from them by eye. */
+  async qr(id: string): Promise<SendResult<QrModules>> {
+    const link = await this.link(id)
+    if (!link.ok) return link
+    const size = 21
+    let modules = ''
+    for (let i = 0; i < size * size; i += 1)
+      modules += (link.value.charCodeAt(i % link.value.length) + i) % 2 === 0 ? '1' : '0'
+    return { ok: true, value: { size, modules } }
   }
 
   async stageFile(
@@ -311,6 +331,9 @@ export class FakeSends {
     if (refused) return refused
     const at = this.sends.findIndex((send) => send.id === id)
     if (at >= 0) this.sends.splice(at, 1)
+    // An offline list must not bring a deleted Send back
+    if (this.cached !== undefined)
+      this.cached = { ...this.cached, sends: this.cached.sends.filter((send) => send.id !== id) }
     return { ok: true, value: null }
   }
 

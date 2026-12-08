@@ -5,10 +5,13 @@
 // - Sends live on Kemlock Server only. Any other place (a WebDAV folder) or none answers `available: false`, naming it,
 //   and the pages say so where Sends would be. Opening a link needs no place at all.
 // - A link, the key in it and the password never leave the core except as the link the background copies through the clipboard
-//   (`sendsLink`). A file's bytes cross in chunks, since a message is JSON: the page stages a file to make a Send in pieces, and reads
+//   (`sendsLink`), and as the modules of its QR code (`sendsQr`), which the popup draws and holds for a minute: the text of the link
+//   never reaches a page. A file's bytes cross in chunks, since a message is JSON: the page stages a file to make a Send in pieces, and reads
 //   a received file in pieces.
 // - Every call answers a result, `{ok: true, value}` or `{ok: false, problem, ...}`, so the pages get the server's own words (a policy's
 //   reason, the biggest file, the wait after too many tries) with no secret in them. What isn't a Send's failure (a locked vault) throws.
+// - The owner's list is kept, encrypted, each time it is read (`sends_cache.dart`), and answers in place of a server out of reach, saying
+//   so (`offline`): with no link, key or password in it, and with nothing to act on until the server answers again.
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -24,6 +27,8 @@ import 'package:kemlock_core/features/sync/kemlock/km_failover.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_sends_api.dart';
 
 import 'failure.dart';
+import 'qr.dart';
+import 'sends_cache.dart';
 import 'sync_service.dart';
 import 'vault_service.dart';
 
@@ -32,6 +37,7 @@ const sendsMethods = {
   'sendsList',
   'sendsGet',
   'sendsLink',
+  'sendsQr',
   'sendsStageFile',
   'sendsMake',
   'sendsUpdate',
@@ -67,6 +73,15 @@ class SendsApi {
 
   final VaultService _vault;
   final SyncService _sync;
+
+  /// The owner's list as it was last read, for when the server can't be reached.
+  late final SendsCache _cache = SendsCache(
+    load: () => _vault.vault.loadEncryptedValue(keyExtensionSendsCache, _vault.requireSession()),
+    save: (value) async {
+      await _vault.vault.saveEncryptedValue(keyExtensionSendsCache, value, _vault.requireSession());
+      await _vault.store.flush();
+    },
+  );
 
   /// The largest file a Send is made from.
   final int fileLimit;
@@ -111,6 +126,8 @@ class SendsApi {
         return _guard(() => _get(_string(args, 0)));
       case 'sendsLink':
         return _guard(() => _link(_string(args, 0)));
+      case 'sendsQr':
+        return _guard(() => _qr(_string(args, 0)));
       case 'sendsStageFile':
         return _guard(() async => _stage(_string(args, 0), args.length > 1 && args[1] is String ? args[1]! as String : null));
       case 'sendsMake':
@@ -232,11 +249,43 @@ class SendsApi {
   Future<Object?> _list() async {
     final place = _sync.kemlockPlace;
     if (place == null) return {'available': false, 'place': _sync.syncPlace};
-    final owned = await _service().list();
-    return {
-      'available': true,
-      'sends': [for (final send in owned) _viewOf(send)],
-    };
+    final account = place.target.accountId;
+    final List<OwnedSend> owned;
+    try {
+      owned = await _service().list();
+    } catch (error) {
+      // A server out of reach: the list as it was last read, said to be that, when there is one
+      if (!unreachable(error)) rethrow;
+      final kept = await _readCache(account);
+      if (kept == null) rethrow;
+      return {
+        'available': true,
+        'sends': kept.sends,
+        'offline': {'at': kept.at},
+      };
+    }
+    final views = [for (final send in owned) _viewOf(send)];
+    await _keep(account, views);
+    return {'available': true, 'sends': views};
+  }
+
+  int get _millis => _vault.platform.clock().millisecondsSinceEpoch;
+
+  /// Keeps the list just read. A cache that can't be written costs the offline list and nothing else.
+  Future<void> _keep(String account, List<Map<String, Object?>> views) async {
+    try {
+      await _cache.store(account, _millis, views);
+    } catch (_) {
+      // Not kept
+    }
+  }
+
+  Future<CachedSends?> _readCache(String account) async {
+    try {
+      return await _cache.read(account, _millis);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// The Send [id] as the owner's list has it. Not there is `notFound`.
@@ -256,12 +305,20 @@ class SendsApi {
     return {...view, 'notes': owned.meta!.notes, 'text': ?text};
   }
 
-  /// The Send's link, rebuilt from its sealed key. It goes to the clipboard in the background and nowhere else.
+  /// The Send's link, rebuilt from its sealed key. It goes to the clipboard in the background, and as a QR code ([_qr]), and nowhere else.
   Future<Object?> _link(String id) async {
     final service = _service();
     final owned = await _find(service, id);
     if (!owned.readable) throw const SendsError(SendsProblem.notFound);
     return service.linkOf(owned);
+  }
+
+  /// The Send's link as the modules of its QR code, for the popup to draw: the text of the link goes to no page. Built from the same sealed
+  /// key as the link, which is what the owner's link on the clipboard is.
+  Future<Object?> _qr(String id) async {
+    final link = (await _link(id))! as String;
+    final code = qrModules(link);
+    return {'size': code.size, 'modules': code.modules};
   }
 
   // ─── Making ───────────────────────────────────────────────────────────
@@ -384,6 +441,15 @@ class SendsApi {
 
   Future<Object?> _delete(String id) async {
     await _service().deleteById(id);
+    // An offline list must not bring a deleted Send back
+    final account = _sync.kemlockPlace?.target.accountId;
+    if (account != null) {
+      try {
+        await _cache.forget(account, id);
+      } catch (_) {
+        // The next read of the list replaces it
+      }
+    }
     return null;
   }
 

@@ -22,6 +22,8 @@ export interface SpaceNote {
   passwordHidden?: boolean
   /** The collection of a server space it is in. */
   collection?: string
+  /** The collection's name, when the chain's commitment opened it (the start of `collection` stands in until it does). */
+  collectionName?: string
   /** A login only: this account manages its collection, so it may ask the editors to change the password. */
   canRequestChange?: boolean
   /** A login only: a request to change its password stands. `at` is when the server took it, in Unix seconds. */
@@ -46,6 +48,26 @@ export type SpaceStatus =
   | 'webdav'
   | 'moved'
 
+/**
+ * Where the copies of a WebDAV space stand once a Kemlock Server copy is involved (`SpaceOnServer` of Kemlock-core): `moving` (a move
+ * began here and is not verified; the file alone syncs), `bridged` (this browser made the server space and syncs both, each way),
+ * `offered` (a server space was found for this one and waits for the person to merge into it), `joining`, `joined`, and `closed`
+ * (the WebDAV copy is closed; `reason` says why).
+ */
+export type SpaceCopyState = 'moving' | 'bridged' | 'offered' | 'joining' | 'joined' | 'closed'
+
+export interface SpaceCopyView {
+  state: SpaceCopyState
+  /** The id the server knows the space by, which opens its server space. */
+  serverId: string
+  /** For a closed copy: the Owner closed it, a member was removed, the keys were replaced, the space grew restrictions, or this account left. */
+  reason?: 'owner' | 'removal' | 'keys' | 'restricted' | 'left'
+  /** For an offered space: who owns the server space, as the person is shown it. */
+  owner?: string
+  /** The file of the closed copy was deleted from its folder. */
+  fileDeleted: boolean
+}
+
 export interface SpaceRow {
   id: string
   kind: 'server' | 'webdav'
@@ -62,6 +84,8 @@ export interface SpaceRow {
   lastSync?: number
   /** The sync problem of its last run (`sync_problem_*`). */
   problem?: string
+  /** A WebDAV space that has, or may have, a copy on Kemlock Server. */
+  copy?: SpaceCopyView
 }
 
 export interface SpacesView {
@@ -98,6 +122,8 @@ export type CollectionPermission =
 
 export interface SpaceCollectionView {
   id: string
+  /** Its name, when the chain's commitment opened it; the start of `id` stands in for it. */
+  name?: string
   keyVersion: number
   /** Its key waits for a replacement. */
   marked: boolean
@@ -117,6 +143,7 @@ export interface SpaceItemView {
   /** A login whose password a grant hides: it can't be moved out. */
   passwordHidden?: boolean
   collection?: string
+  collectionName?: string
 }
 
 export interface SpaceView {
@@ -133,7 +160,8 @@ export interface SpaceView {
   policies: { flags: string[]; minLength?: number }
   /** Account recovery is on: the space's admins could reset a member's master password. */
   accountRecovery: boolean
-  keys: { spaceKeyVersion: number; needReplacing: boolean }
+  /** `canReplace`: keys wait for a replacement and this account may make it (the chain's authority check decides again). */
+  keys: { spaceKeyVersion: number; needReplacing: boolean; canReplace: boolean }
   canInvite: boolean
   canLeave: boolean
   onlyOwner: boolean
@@ -155,6 +183,13 @@ export interface SpaceContactView {
   ownKeyMismatch: boolean
   members: number
   accountRecovery: boolean
+}
+
+/** What a key replacement did: the keys replaced, the items written again under them, and the live items it left held. */
+export interface KeysReplaced {
+  rotated: number
+  rewritten: number
+  held: number
 }
 
 export interface HeldItemView {
@@ -201,6 +236,11 @@ export const spacePageKinds = [
   'syncSpaces',
   'joinDavSpace',
   'leaveDavSpace',
+  'spaceReplaceKeys',
+  'moveDavSpace',
+  'closeDavCopy',
+  'mergeDavSpace',
+  'deleteDavFile',
 ] as const
 
 export type SpacePageKind = (typeof spacePageKinds)[number]
@@ -244,6 +284,16 @@ declare module './api' {
     leaveDavSpace?(id: string): Promise<void>
     /** Runs the spaces' scopes alone (a vault that syncs nowhere else, or "Refresh"), then lists them. */
     syncSpaces?(): Promise<SpacesView>
+    /** Replaces the keys the chain marks after a removal, and writes the items of the replaced collections again under them. */
+    spaceReplaceKeys?(id: string): Promise<KeysReplaced>
+    /** Moves a WebDAV space to Kemlock Server: made there, filled, read back and compared before it counts as moved. */
+    moveDavSpace?(id: string): Promise<void>
+    /** The Owner closes the WebDAV copy of a moved space. */
+    closeDavCopy?(id: string): Promise<void>
+    /** The person agrees to merge a WebDAV space into the server space found for it. */
+    mergeDavSpace?(id: string): Promise<void>
+    /** Deletes the file of a closed WebDAV copy from its folder. */
+    deleteDavFile?(id: string): Promise<void>
   }
 
   /** What the extension's own pages may ask the background about spaces. */
@@ -291,6 +341,11 @@ declare module './api' {
     syncSpaces(): Promise<SpacesView>
     joinDavSpace(args: DavSpaceJoin): Promise<{ id: string; name: string }>
     leaveDavSpace(args: { id: string }): Promise<void>
+    spaceReplaceKeys(args: { id: string }): Promise<KeysReplaced>
+    moveDavSpace(args: { id: string }): Promise<void>
+    closeDavCopy(args: { id: string }): Promise<void>
+    mergeDavSpace(args: { id: string }): Promise<void>
+    deleteDavFile(args: { id: string }): Promise<void>
   }
 
   interface CodeView {

@@ -140,5 +140,10 @@
   "sends_accessRefused": "Kemlock needs your permission to ask {host} for this Send. Nothing was requested.",
   "sends_lostReceived": "Kemlock no longer holds this Send, because its background stopped while the page was idle. Open the link again.",
   "sends_lostFile": "Kemlock no longer holds the file, because its background stopped. Choose the file again and make the Send again.",
-  "sends_inputTooLong": "That is too long for a Send link. Paste only the link."
+  "sends_inputTooLong": "That is too long for a Send link. Paste only the link.",
+  "sends_showQr": "Show QR code",
+  "sends_qrLabel": "QR code of the link to {name}",
+  "sends_qrWarning": "Anyone who scans this opens the Send. It hides again after a minute.",
+  "sends_sendPassword": "Send the password",
+  "sends_offlineNotice": "The server can’t be reached. This is the list as it was on {time}: nothing can be opened, changed or made until the server answers."
 }

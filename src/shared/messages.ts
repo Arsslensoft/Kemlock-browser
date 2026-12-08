@@ -701,6 +701,7 @@ const pageSpecs: PageSpecs = {
   sends: {},
   sendGet: { id: req(id) },
   sendCopyLink: { id: req(id) },
+  sendQr: { id: req(id) },
   sendStageFile: { data: req(sendChunk), handle: opt(sendHandle) },
   sendMake: { input: req(sendInput) },
   sendUpdate: { id: req(id), patch: req(sendPatch) },
@@ -711,6 +712,7 @@ const pageSpecs: PageSpecs = {
   sendCopyText: { handle: req(sendHandle) },
   sendClose: { handle: req(sendHandle) },
   sendFromNote: { id: req(id) },
+  sendFromLogin: { id: req(id) },
   sendTakeDraft: { token: req(text(64, 1)) },
   sendSaveAsNote: { handle: req(sendHandle) },
   // Added by sends (end)

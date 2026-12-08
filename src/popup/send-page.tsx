@@ -1,7 +1,7 @@
 // A Send's page (docs/plans/add-sends.md): its state, Copy link through the clipboard that clears itself, the on and off switch, Edit
 // and Delete. The link is rebuilt by the core from the Send's sealed key and goes to the clipboard in the background: this page never
 // holds it.
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { KemlockIcon } from '../shared/brand/brand'
 import {
   Button,
@@ -19,8 +19,10 @@ import {
 import { errorMessage, formatDate, t } from '../shared/ui/i18n'
 import { SendOptionsFields } from '../shared/sends-fields'
 import { draftOf, sendPatch, type OptionsDraft } from '../shared/sends-options'
-import type { SendDetail, SendPatch } from '../shared/sends'
+import { sendQrShowMs, type SendDetail, type SendPatch } from '../shared/sends'
 import { sendKindText, sendOpensText, sendProblemText, sendStatusText } from '../shared/sends-text'
+import type { QrModules } from '../shared/transfer'
+import { QrImage } from '../transfer/qr'
 import type { Vault } from './data'
 import { ask } from './send'
 import './sends.css'
@@ -119,6 +121,13 @@ export function SendPage(props: { id: string; vault: Vault; onBack: () => void }
   const [busy, setBusy] = useState(false)
   // The switch shows what was asked at once, not the Send's state until the server answers, so it doesn't spring back
   const [onAsked, setOnAsked] = useState<boolean | undefined>(undefined)
+  // The link's QR code, shown for a minute and then taken away: it is the link, drawn
+  const [qr, setQr] = useState<QrModules | undefined>(undefined)
+  useEffect(() => {
+    if (qr === undefined) return
+    const timer = setTimeout(() => setQr(undefined), sendQrShowMs)
+    return () => clearTimeout(timer)
+  }, [qr])
   const result = loaded.value
 
   if (result === undefined || !result.ok) {
@@ -181,6 +190,16 @@ export function SendPage(props: { id: string; vault: Vault; onBack: () => void }
           t('sends_linkCopied'),
           t('popup_clipboardClears', props.vault.settings.clipboardSeconds),
         )
+    } catch (failure) {
+      say(errorMessage(failure))
+    }
+  }
+
+  const showQr = async () => {
+    try {
+      const done = await ask('sendQr', { id: send.id })
+      if (!done.ok) say(sendProblemText(done))
+      else setQr(done.value)
     } catch (failure) {
       say(errorMessage(failure))
     }
@@ -296,7 +315,21 @@ export function SendPage(props: { id: string; vault: Vault; onBack: () => void }
               <Button kind="primary" icon="copy" tall onClick={() => void copyLink()}>
                 {t('sends_copyLink')}
               </Button>
+              {qr === undefined && (
+                <Button icon="scan" tall onClick={() => void showQr()}>
+                  {t('sends_showQr')}
+                </Button>
+              )}
             </div>
+            {qr !== undefined && (
+              <Group pad>
+                <div class="qr-frame">
+                  <QrImage code={qr} label={t('sends_qrLabel', name)} px={200} />
+                  <p class="muted">{t('sends_qrWarning')}</p>
+                  <Button onClick={() => setQr(undefined)}>{t('popup_hide')}</Button>
+                </div>
+              </Group>
+            )}
           </>
         )}
       </div>

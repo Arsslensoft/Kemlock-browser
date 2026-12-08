@@ -42,6 +42,7 @@ import type {
   ExportRequest,
   QrExport,
   QrExportRequest,
+  QrModules,
   TransferOpened,
   TransferOptions,
   TransferPlan,
@@ -1019,6 +1020,8 @@ export interface CoreApi extends ToolsCoreApi, ReportsCoreApi, TrashCoreApi {
   sendsGet(id: string): Promise<SendResult<SendDetail>>
   /** The Send's link, rebuilt from its sealed key. For the clipboard in the background, never for a page. */
   sendsLink(id: string): Promise<SendResult<string>>
+  /** The same link as the modules of its QR code, for the popup to draw: the text of the link goes to no page. */
+  sendsQr(id: string): Promise<SendResult<QrModules>>
   /**
    * Adds a piece of a file (base64) for a new Send: to the file under `handle`, or, with null, to a new one. Answers the handle,
    * which the tab that started the file alone has, and how many bytes are staged.
@@ -1342,6 +1345,8 @@ export interface PageApi extends ToolsPageApi, ReportsPageApi, TrashPageApi {
   sends(): Promise<SendResult<SendsListing>>
   sendGet(args: { id: string }): Promise<SendResult<SendDetail>>
   sendCopyLink(args: { id: string }): Promise<SendResult<null>>
+  /** From the popup: the link's QR code, as modules to draw. It is shown for a minute and not kept. */
+  sendQr(args: { id: string }): Promise<SendResult<QrModules>>
   /** A piece of a file for a new Send, base64 (at most the chunk size): the first has no handle and is answered one, the others name it. */
   sendStageFile(args: {
     data: string
@@ -1362,6 +1367,11 @@ export interface PageApi extends ToolsPageApi, ReportsPageApi, TrashPageApi {
    * them once with the token this answers (the text is in no address). Needs Sends: the vault syncs with Kemlock Server.
    */
   sendFromNote(args: { id: string }): Promise<SendResult<{ token: string }>>
+  /**
+   * From the popup: "Send the password". The same as `sendFromNote` for a login's password, named after the login. Refused for a
+   * password a space hides, as Show and Copy are.
+   */
+  sendFromLogin(args: { id: string }): Promise<SendResult<{ token: string }>>
   /** From the Sends tab: the draft the token names, once; null when there is none (taken, kept too long, or the vault locked). */
   sendTakeDraft(args: { token: string }): Promise<SendDraft | null>
   /** From the Sends tab: the received text Send under `handle` as a new note named after the Send (the background knows its name); answers the note's id. */

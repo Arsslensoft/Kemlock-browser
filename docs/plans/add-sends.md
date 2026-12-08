@@ -70,15 +70,16 @@ someone a password or a file by a link that ends has to take the phone out.
   server the sender uses, so no content script, `externally_connectable` or context-menu pattern
   can name it in advance: a match pattern has no fragment, and a menu on every link would be noise.
   The person pastes the link. (The web vault's own recipient page opens it in the browser anyway.)
-- **Saving a received text as a note, and making a Send from a login or a note.** The extension
-  shows and edits logins and codes only; notes and the owner check come with the items work.
 - **The app's share sheet and its pending-link hand-over**, which have no browser counterpart.
-- **Sends owned by a space, email-verified recipients, a QR code of a link.** The app's plan
-  leaves them out too.
+- **Sends owned by a space, and email-verified recipients.** The app's plan leaves them out, and Kemlock Server has no such thing
+  yet: its Send routes (`crates/kemlock-api-kem/src/routes/sends.rs`) take a Send for the account that makes it, with a password,
+  an open limit and "hide my email", and the web vault's Send page (`web/src/features/send`) offers the same. Nothing here can
+  be built before the server grows them.
 - **Streaming a file.** A file is held whole in the core (up to 50 MiB, plus its sealed copy)
   while it is made or opened, and dropped, zeroed, when the Send is made, the page goes, or the
   vault locks. Bytes reach no disk until the person's browser saves the download.
-- **Offline mode.** The extension has none; a Send request that can't reach the server says so.
+- **An offline mode.** The extension has none (the app's is a setting that stops every request). A server that can't be
+  reached is told apart: see "Added later" below.
 
 ## Design
 
@@ -120,6 +121,23 @@ problem, ...}`, so the server's words reach the page (`SendResult`). A locked va
   or locked; the file is put together once, for the Send.
 - **Locking** zeroes every received Send, its file and every staged file (`SendsApi.unload`).
 
+## Added later
+
+- **Send the password.** A login's page offers it where the vault syncs with Kemlock Server and the password isn't one a space
+  hides (`sendFromLogin`, which refuses such a password as Show and Copy do). The background reads the password and holds it
+  two minutes for the Sends tab to take once under a token, as a note's text; the Send is a copy named after the login, and the
+  password is in no address. The app asks the owner to confirm first; the extension has no such check on Show or Copy either, so
+  it asks none here. "Any text" is New Send's own text field, which has always taken typed or pasted text.
+- **A QR code of a link.** A Send's page draws its link as a QR code (`sendQr`): the core makes the modules from the same sealed
+  key the copied link comes from, so the link's text reaches no page, and the popup draws them black on white and takes them
+  away after a minute or on Hide. What the popup holds for that minute is the link, drawn; it is the one place a link shows.
+- **Offline.** The core keeps each owner's list it reads in the vault's encrypted storage (`backmycodes_extension_sends_cache`,
+  `sends_cache.dart`), cut to what the list shows: no link, key or password. When the server can't be reached (no network, no
+  answer; not a refused session or a server error) it answers that list marked `offline` with when it was read, and the popup
+  shows it under a notice, with every row and New Send disabled and Try again. A Send deleted since is dropped, one the server
+  deleted by now is left out, and one that expired reads as expired. With nothing kept, the failure is told as before.
+- **Space-owned Sends and email-verified recipients.** Not built: the server has neither (see "Not in this plan").
+
 ## Tasks
 
 ### 1. Kemlock-core
@@ -155,6 +173,12 @@ problem, ...}`, so the server's words reach the page (`SendResult`). A locked va
       tab has one, the one link found sent on, expiry choices counted from what is left of a kept
       deletion date, staged pieces zeroed, file names without a backslash or a bidi control, and
       the core's decoding errors answered as `server`. Verify: Vitest and `dart test`.
+
+### 3b. Added later
+
+- [x] 3.8 Send the password, the QR code and the offline list (`sendFromLogin`, `sendQr`, `SendsListing.offline`; the core's
+      `sends_cache.dart` and `sendsQr`). Verify: `core/test/sends_cache_test.dart`, `src/background/sends-login.test.ts`,
+      `src/popup/send-login.test.tsx`, `src/popup/sends.test.tsx`.
 
 ### 4. Left to the main session
 

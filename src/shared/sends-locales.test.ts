@@ -18,6 +18,7 @@ function sources(): string[] {
     'popup/sends.tsx',
     'popup/send-page.tsx',
     'popup/note-page.tsx',
+    'popup/login-page.tsx',
     'background/sends.ts',
   ]
   const tab = readdirSync(join(src, 'sends'))
