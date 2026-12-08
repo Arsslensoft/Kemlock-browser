@@ -1,5 +1,5 @@
 // What the pages of files share: how a file is described (size, kind), saving one to the downloads, opening the files tab, and what is
-// said when the core refuses. Files are Kemlock Server's: with another sync they are listed and left alone (`fileSync`).
+// said when the core refuses. Files are kept by Kemlock Server, by the WebDAV folder or by this browser alone (`fileSync`).
 import { useState } from 'preact/hooks'
 import type { FileSync, ItemRef, SyncStatus } from '../shared/api'
 import { holdBackground } from '../files/keepalive'
@@ -109,12 +109,23 @@ export function openFilesTab(hash: string): void {
   void chrome.tabs.create({ url: chrome.runtime.getURL(`src/files/index.html#${hash}`) })
 }
 
-/** What files can do under [sync] (the sync status; null when the vault doesn't sync): 'kemlock' only with Kemlock Server. */
+/** What files can do under [sync] (the sync status; null when the vault doesn't sync): where they are kept, or 'readOnly'. */
 export const fileSyncOf = (sync: SyncStatus | null): FileSync => sync?.fileSync ?? 'readOnly'
 
+/** Whether files can be added, downloaded and removed: anywhere they are kept, which is every place but a locked vault's. */
+export const filesWritable = (sync: FileSync | undefined): boolean =>
+  sync !== undefined && sync !== 'readOnly'
+
 /**
- * Whether files can be changed from here: 'kemlock' when the vault syncs with Kemlock Server, 'readOnly' otherwise (a file is listed
- * and left alone). Undefined while it is still being asked.
+ * Whether a file can be read now. With Kemlock Server it has to be on the server (`onServer`); in the browser's own store or the WebDAV
+ * folder, the core finds it when it is opened (and says so if it cannot).
+ */
+export const fileReady = (sync: FileSync | undefined, onServer: boolean): boolean =>
+  sync === 'kemlock' ? onServer : filesWritable(sync)
+
+/**
+ * Where files can be changed from here: 'kemlock', 'webdav' or 'local' by where the vault keeps them, 'readOnly' for a locked vault.
+ * Undefined while it is still being asked.
  */
 export function useFileSync(): FileSync | undefined {
   const [sync] = useSyncStatus()

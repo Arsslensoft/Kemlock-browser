@@ -15,7 +15,7 @@ import { Icon } from '../shared/ui/icons'
 import { CodeRow } from './codes'
 import { useCopy } from './copy'
 import { computable, type Vault } from './data'
-import { fileSyncOf } from './file-actions'
+import { fileSyncOf, filesWritable } from './file-actions'
 import { FilesPanel } from './files-rows'
 import { allTags, codeMatches, healthCounts, hostOf, loginMatches } from './format'
 import { fileMatches } from './items-data'
@@ -173,7 +173,7 @@ export function Home(props: {
   // The last passkey went: its tab with it, and the list falls back to the codes
   // The Files tab is there where files can be added (Kemlock Server sync) or once the vault holds one
   const fileSync = sync === undefined ? undefined : fileSyncOf(sync)
-  const hasFilesTab = fileSync === 'kemlock' || allFiles.length > 0
+  const hasFilesTab = filesWritable(fileSync) || allFiles.length > 0
   const shownList =
     (list === 'passkeys' && !hasPasskeys) || (list === 'files' && !hasFilesTab) ? 'codes' : list
   const showFiles = searching ? files.length > 0 : shownList === 'files'

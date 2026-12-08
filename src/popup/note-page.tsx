@@ -23,7 +23,9 @@ import type { Vault } from './data'
 import {
   fileDetail,
   fileError,
+  fileReady,
   fileSyncOf,
+  filesWritable,
   noteFileLimit,
   openFilesTab,
   useDownload,
@@ -85,9 +87,9 @@ export function NotePage(props: {
   }
   const text: NoteFull | undefined = full.value
   const ref = { kind: 'note' as const, id: note.id }
-  // Files come and go only where the vault syncs with Kemlock Server, and are added or removed in a space the account may write to
+  // Files are kept wherever the vault syncs (or nowhere), and are added or removed in a space the account may write to
   const fileSync = sync === undefined ? undefined : fileSyncOf(sync)
-  const canDownload = fileSync === 'kemlock'
+  const canDownload = filesWritable(fileSync)
   const canChange = canDownload && note.space?.canEdit !== false
   const removeFile = async (file: AttachmentView) => {
     setRemoveBusy(true)
@@ -179,7 +181,10 @@ export function NotePage(props: {
                         <span class="grow lines">
                           <span class="ellipsis">{file.name}</span>
                           <span class="label ellipsis">
-                            {[fileDetail(file), file.onServer ? '' : t('files_notUploaded')]
+                            {[
+                              fileDetail(file),
+                              fileReady(fileSync, file.onServer) ? '' : t('files_notUploaded'),
+                            ]
                               .filter((part) => part !== '')
                               .join(' · ')}
                           </span>
@@ -188,7 +193,9 @@ export function NotePage(props: {
                           <span class="note-file-actions">
                             <LinkButton
                               label={t('files_downloadNamed', file.name)}
-                              disabled={!file.onServer || downloading !== undefined}
+                              disabled={
+                                !fileReady(fileSync, file.onServer) || downloading !== undefined
+                              }
                               onClick={() => void download(file.id, file.name)}
                             >
                               {downloading === file.id ? t('files_preparing') : t('files_download')}

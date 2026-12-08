@@ -108,9 +108,9 @@ export class FakeFiles {
     return this.host.items()
   }
 
-  /** Files go up and down only with Kemlock Server. */
+  /** Files can be changed wherever the vault keeps them: with Kemlock Server, in the WebDAV folder, or in this browser alone. */
   private serverOnly(): void {
-    if (this.host.fileSync() !== 'kemlock') throw new FilesFakeError('unavailable')
+    if (this.host.fileSync() === 'readOnly') throw new FilesFakeError('unavailable')
   }
 
   private size(handle: string): number {

@@ -341,8 +341,12 @@ export interface AttachmentView {
   onServer: boolean
 }
 
-/** What a vault may do with files: only a vault that syncs with Kemlock Server uploads, downloads and deletes them. */
-export type FileSync = 'kemlock' | 'readOnly'
+/**
+ * Where a vault keeps its files: `kemlock` (Kemlock Server holds them), `webdav` (the sync folder holds them, beside the document) or
+ * `local` (this browser keeps them, in the extension's own storage, and an export that includes files is the backup). `readOnly` is
+ * for a locked vault: nothing can be changed.
+ */
+export type FileSync = 'kemlock' | 'webdav' | 'local' | 'readOnly'
 
 /** A File item's row. */
 export interface FileView {
@@ -668,7 +672,7 @@ export interface SyncStatus {
   scopeSize?: number
   /** With `pendingRemovals`: what would go, by name and kind, when the run can tell ("Review"). */
   pendingRemovalItems?: RemovalItem[]
-  /** Added by item format: whether files can go up and down (only with Kemlock Server). */
+  /** Added by item format: where files are kept (Kemlock Server, the WebDAV folder, or this browser alone). */
   fileSync?: FileSync
 }
 
@@ -681,7 +685,7 @@ export interface VaultState {
   sync?: SyncStatus
   /** Said once after unlocking, with no `sync`: the place the vault synced with before is gone (`syncRemoved`). */
   syncNotice?: 'syncRemoved'
-  /** Added by item format: `kemlock` only when the vault syncs with Kemlock Server, which then holds the files. */
+  /** Added by item format: where files are kept; with `readOnly` they can be listed and left alone. */
   fileSync: FileSync
 }
 
