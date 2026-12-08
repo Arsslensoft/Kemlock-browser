@@ -201,6 +201,38 @@ describe('the PIN', () => {
   })
 })
 
+describe('"never lock"', () => {
+  it('is turned on only with the vault password, and any other time needs none', async () => {
+    expect(await h.send({ kind: 'saveSettings', settings: { autoLockMinutes: -1 } })).toEqual({
+      ok: false,
+      error: 'invalid',
+    })
+    expect(
+      await h.send({ kind: 'saveSettings', settings: { autoLockMinutes: -1 }, password: 'wrong horse' }),
+    ).toEqual({ ok: false, error: 'wrongPassword' })
+    expect(
+      await h.ok<{ autoLockMinutes: number }>({
+        kind: 'saveSettings',
+        settings: { autoLockMinutes: -1 },
+        password: 'correct horse',
+      }),
+    ).toMatchObject({ autoLockMinutes: -1 })
+    expect(
+      await h.ok<{ autoLockMinutes: number }>({ kind: 'saveSettings', settings: { autoLockMinutes: 15 } }),
+    ).toMatchObject({ autoLockMinutes: 15 })
+  })
+
+  it('is refused where the session is not closed to content scripts', async () => {
+    h.done()
+    const mock = installChromeMock()
+    delete (mock.chrome.storage.session as { setAccessLevel?: unknown }).setAccessLevel
+    h = await harness({ mock, unlocked: true })
+    expect(
+      await h.send({ kind: 'saveSettings', settings: { autoLockMinutes: -1 }, password: 'correct horse' }),
+    ).toEqual({ ok: false, error: 'unsupported' })
+  })
+})
+
 describe('a passkey’s label and note', () => {
   const made = async () => (await h.core.createPasskey(creation(), 'https://orbit-cloud.com')).passkeyId
 
