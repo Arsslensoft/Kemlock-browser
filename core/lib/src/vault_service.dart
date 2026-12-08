@@ -196,6 +196,10 @@ class VaultService {
   /// grants and its policy "Members can use shared passkeys". Without it a passkey of a space can't be used (fail closed).
   bool Function(String? space, String entryId)? passkeyUse;
 
+  /// Whether the private key of the passkey [entryId] of [space] may go back to the vault (a move out): no grant that hides passwords from
+  /// this account, and the space allows exports (set by the core service). Without it a passkey of a space keeps its key there.
+  bool Function(String? space, String entryId)? passkeyKeyOut;
+
   /// Tells the spaces that a login of theirs was edited, so the change-password request on it can be taken back when the edit changed
   /// its password (set by the core service). It never fails the save: the spaces keep what goes wrong.
   Future<void> Function(Login before, Login after)? loginEdited;

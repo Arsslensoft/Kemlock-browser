@@ -70,8 +70,12 @@ class PasskeyService {
     return vault.passkeyUse?.call(space, passkey.id) ?? false;
   }
 
-  Map<String, Object?> _view(Passkey passkey, int order) =>
-      passkeyView(passkey, order: order, space: vault.spaceNote?.call(passkey.spaceId, passkey.id), canUse: _mayUse(passkey));
+  /// The view of [passkey]: its space's note also says whether its key may go back to the vault (`keyHidden`), which the popup's Move needs.
+  Map<String, Object?> _view(Passkey passkey, int order) {
+    final note = vault.spaceNote?.call(passkey.spaceId, passkey.id);
+    final space = note == null ? null : {...note, 'keyHidden': !(vault.passkeyKeyOut?.call(passkey.spaceId, passkey.id) ?? false)};
+    return passkeyView(passkey, order: order, space: space, canUse: _mayUse(passkey));
+  }
 
   /// Every passkey of the vault and of its spaces, those this account may not sign in with included (they say so in `canUse`).
   List<Map<String, Object?>> list() {

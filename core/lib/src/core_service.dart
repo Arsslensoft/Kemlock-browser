@@ -37,6 +37,7 @@ class CoreService {
     vault.spaceNote = (space, id, {login = false}) => sync.spaces.note(space, id, login: login);
     vault.passwordHides = sync.spaces.hides;
     vault.passkeyUse = sync.spaces.mayUsePasskey;
+    vault.passkeyKeyOut = sync.spaces.mayExportPasskey;
     // An edit that changes a shared login's password takes back the request to change it
     vault.loginEdited = sync.spaces.afterLoginEdit;
     // A link names an entry whose id isn't a UUID by the Kemlock Server account's own
