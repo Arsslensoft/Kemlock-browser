@@ -462,6 +462,9 @@ async function buildBrowser(browser, coreOut) {
   await rm(outDir, { recursive: true, force: true })
   const pages = {
     popup: 'src/popup/index.html',
+    // The same app in a tab of its own and in the side panel or sidebar (docs/plans/add-browser-shell.md)
+    popupTab: 'src/popup/tab.html',
+    popupPanel: 'src/popup/panel.html',
     setup: 'src/setup/index.html',
     account: 'src/account/index.html',
     menu: 'src/menu/index.html',
