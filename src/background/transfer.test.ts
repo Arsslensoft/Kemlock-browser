@@ -116,9 +116,39 @@ describe('who may ask', () => {
       await h.send({ kind: 'transferApply', token: 't', options: { mode: 'both' } }, transfer),
     ).toEqual({ ok: false, error: 'malformed' })
   })
+
+  it('is malformed when a column mapping names a field there is not, or a column that cannot be', async () => {
+    for (const mapping of [{ owner: 0 }, { password: -1 }, { password: 1.5 }, { password: 'a' }, 'x'])
+      expect(
+        await h.send({ kind: 'transferPreview', token: 't', mapping }, transfer),
+        JSON.stringify(mapping),
+      ).toEqual({ ok: false, error: 'malformed' })
+  })
 })
 
 describe('importing', () => {
+  it('asks which column is which for a CSV it does not know, and reads it by the mapping chosen', async () => {
+    const before = (await logins()).length
+    const first = await ask<TransferOpened>({
+      kind: 'transferOpen',
+      data: file('Site,Who,Secret\nGitHub,me,hunter2\nMail,me,pw\n'),
+    })
+    expect(first.format).toBe('genericCsv')
+    expect(first.columns).toEqual({
+      header: ['Site', 'Who', 'Secret'],
+      suggested: { name: 0, username: 1, password: 2 },
+    })
+
+    const preview = await ask<TransferPreview>({
+      kind: 'transferPreview',
+      token: first.token,
+      mapping: { name: 0, password: 2 },
+    })
+    expect(preview.held.logins).toBe(2)
+    await ask<TransferResult>({ kind: 'transferApply', token: first.token, options: {} })
+    expect((await logins()).length).toBe(before + 2)
+  })
+
   it('opens a file, says what it holds against the vault, and merges it in', async () => {
     const before = (await logins()).length
     const { token, plan } = await opened(csv)

@@ -28,6 +28,12 @@ const password = 'correct horse battery staple';
 const link = 'otpauth://totp/Orbit:sam@orbit.test?secret=JBSWY3DPEHPK3PXP&issuer=Orbit';
 const clock = 1700000000000;
 
+/// A Bitwarden password-protected export written by a separate script (PBKDF2-SHA256 at 5000 rounds, AES-256-CBC, HMAC-SHA256): the
+/// same file as Kemlock-core's fixture, which opens with [bitwardenPassword].
+const bitwardenPassword = 'correct horse battery staple';
+const bitwardenEncrypted =
+    '{"encrypted":true,"passwordProtected":true,"salt":"c2FsdHNhbHRzYWx0c2FsdA==","kdfType":0,"kdfIterations":5000,"kdfMemory":null,"kdfParallelism":null,"encKeyValidation_DO_NOT_EDIT":"2.AAECAwQFBgcICQoLDA0ODw==|L4p5cmlm/L6nmIOL0spCKdfIlVbB7tPeF1WJYs5ZDP6xPllOAlrRBNBg/Kt7/z9V|mW7RqnsJafD+H2fYT2WEUiezbpIAJLvMAapWpwtkJbc=","data":"2.EBESExQVFhcYGRobHB0eHw==|+Tsvvi1Wmjp2RVIo9+d9jOj95uG+xQoeC56F+RMaQqSH5y+rFlYPJVkgsY3G8FAJY8v2QHdPqQC1ExZLexIFCNV22eIV8UH7Xr0AoCwfD0juX1j94lMuu44/Na7dNNUXry7wKHchfrMoMp5w5fMtpIjGyW7LjO2s3zRG20y8X52LvO9X8OAUIHL9i/IbQy459OaZ42N1EwmC5ThOyqm+pn7rWLSrMTvLTs5ZVegcNealImuYutVuks4VeokiPoYR/BkXUqdgLyVdC6PE9ihZqsVMGxlSckJ/BzT9SdNxIuJHjvl4lERw/7wtN7mjsJBjtigmYcH8B79Bgbuq1w8C/zyO6yLdsF2LLhRXjsw2HiOndFY6ELM5QHDm4FwPlfpxiK9ODiGiBoNltR8UcrgfzBPKY/XyN6zx6qe2LXDRRLTjdEoz5LAKj+pjqPaLby9yDrtaCDBCLcncfn2ictkldRnpeZ+qxf3/7b+/y14L1VzPa1ymZhFIKPZjmI6Hf+kbQep/+0u6A8j58VX2ogMamzjmeI4kY2SJiAhNTTkUfR7GkV+dAbL+VP1jnpgs03bF1jd5UDk1CxvpTCkaZciHPY+wBsql26UHmXQgNmVGg6IpDpV7xYC53APhAfEf1S28OZqIx7r4fiAKJagBG6L3K56CTz5ZnFYtf2QxfKtgHZq3DDTOQe5KXTTFy6XThaa8uI1BwiERSqIjW9oAGXlA2ZJA6p3C04dmGH4ysia5BigB/5VfB08fQfwX2v2BcezmzGOy+xtndbK6aEerpjqR0iDIA3gcGrXqr/aSg1IGvVDvcaanGG7GilYZ9dA/X0tF8ULemzfzCAD2TOIUfrpQiM3bF99ZYXnEaaCvAGLS2Txnb0UUqFAc/xNZdjSFBJi5WiU5ORzhGlNvUlJir6cMAHa6EPJrsx77Ck9t56pJoVC6/16GEBuFvTg7tuUvb3IOSHpdTB1O9zgZiQy3nS/WbhKj+5YrYJHCu4ZhBjyB99p3BR6QW2hjSIysI3PB3NcBbn+t1FM9m4hSEU1n0Vx4iXzkf62PgiEBR/o20N/OR80UylNJMxj+ctj2a15QGnq6bYKhOFcvegm+ja4EhzA+SUzhmhBfzBnOsRU6uielAgD7hXlMbihRPNZtA6jKZBLvBLQktw81xetBh+HzWHbEdgcY5klYzMBiBRtWHJ2wQp5uEHQGofm7OalrYp0lv7J/fPXX+J14ZVB8Wt6/Kglakx5qiiR89B+UurdxMOMCKgn8P3/gwgO+onk8bMZG3Jumy/xtw1HBj9F0MSpwfECxltbB7QoWrVN2GM6CRLYS0KGpJfr+bqT8UrHrVB92k4R3vx59iN05MHs1kLkiCGD+7vWm18vrYB60J92pTcpGG0yxFOfpYq4wxfi9e+EOHBLDm4bUGA645Lir0vkkY4zvD1e/hq/Sc3mrEK23rhgPkhx0KMAXe1b+QIm1U92gNs43DxMsR+vcnssURi2p180wZcdGlsm/VVw5rQt2plDmLN3TUfWId5OFjhrrgaZk8hIPTg+1+kP2l9qJvpRmrEsCnjkyFxKxckdPFwAaBElmzv8SEMKhye7Z+YzV1QFm0C7W|FA3EJvxQ1I6Tc6F62bEe3k9pJHTsYzVfBSbZCa30IgI="}';
+
 Future<Map<String, Object?>> object(CoreService core, String method, [List<Object?> args = const []]) async =>
     (await core.call(method, args))! as Map<String, Object?>;
 
@@ -204,6 +210,115 @@ void main() {
       await object(into, 'transferApply', [token, {}]);
 
       expect((await list(into, 'logins')).map((l) => l['name']), unorderedEquals(['GitHub', 'Mail']));
+    });
+
+    test('opens a Bitwarden export protected by a password, only with the password, and merges it', () async {
+      final opened = await object(into, 'transferOpen', [file(bitwardenEncrypted)]);
+      expect(opened['format'], 'bitwarden');
+      expect(opened['encrypted'], isTrue);
+      final token = opened['token']! as String;
+
+      await expectLater(into.call('transferPreview', [token, 'not it']), failure('importBadPassword'));
+      await expectLater(into.call('transferPreview', [token]), failure('importBadPassword'));
+      final preview = await object(into, 'transferPreview', [token, bitwardenPassword]);
+      expect((preview['held']! as Map<String, Object?>)['logins'], 1);
+      expect((preview['held']! as Map<String, Object?>)['notes'], 1);
+      await object(into, 'transferApply', [token, {}]);
+
+      expect((await list(into, 'logins')).map((l) => l['name']), contains('Sealed Harbor'));
+    });
+
+    test("reads a LastPass CSV as LastPass's, with its secure notes", () async {
+      const csv = 'url,username,password,totp,extra,name,grouping,fav\n'
+          'https://github.com,me,hunter2,,,GitHub,Work,0\n'
+          'http://sn,,,,"NoteType:Secure Note\nNotes:the safe code is 1234",Safe,Home,0\n';
+      final opened = await object(into, 'transferOpen', [file(csv)]);
+      expect(opened['format'], 'lastPass');
+      expect(opened.containsKey('columns'), isFalse);
+      final token = opened['token']! as String;
+
+      final preview = await object(into, 'transferPreview', [token]);
+      final held = preview['held']! as Map<String, Object?>;
+      expect(held['logins'], 1);
+      expect(held['notes'], 1);
+      await object(into, 'transferApply', [token, {}]);
+
+      expect((await list(into, 'logins')).map((l) => l['name']), contains('GitHub'));
+    });
+
+    test('asks which column is which for a CSV nobody knows, and reads it by the mapping chosen', () async {
+      const csv = 'Site,Who,Secret,Remark\nGitHub,me,hunter2,work\nMail,me,pw,\n';
+      final opened = await object(into, 'transferOpen', [file(csv)]);
+      expect(opened['format'], 'genericCsv');
+      final columns = opened['columns']! as Map<String, Object?>;
+      expect(columns['header'], ['Site', 'Who', 'Secret', 'Remark']);
+      final suggested = columns['suggested']! as Map<String, Object?>;
+      expect(suggested['name'], 0);
+      expect(suggested['password'], 2);
+      final token = opened['token']! as String;
+
+      // The person says the Site column is the username too (the guess has none): what was chosen is what is read
+      final preview = await object(into, 'transferPreview', [
+        token,
+        null,
+        {'name': 0, 'username': 0, 'password': 2},
+      ]);
+      expect((preview['held']! as Map<String, Object?>)['logins'], 2);
+      await object(into, 'transferApply', [token, {}]);
+
+      final logins = await list(into, 'logins');
+      expect(logins.map((l) => l['username']), containsAll(['GitHub', 'Mail']));
+    });
+
+    test('refuses a column mapping that is not one', () async {
+      final token = (await object(into, 'transferOpen', [file('Site,Who,Secret\nGitHub,me,hunter2\n')]))['token']! as String;
+      await expectLater(into.call('transferPreview', [token, null, 'name']), failure(CoreFailure.invalid));
+      await expectLater(
+        into.call('transferPreview', [
+          token,
+          null,
+          {'name': -1},
+        ]),
+        failure(CoreFailure.invalid),
+      );
+      await expectLater(
+        into.call('transferPreview', [
+          token,
+          null,
+          {'password': 'one'},
+        ]),
+        failure(CoreFailure.invalid),
+      );
+    });
+
+    test('a mapping that names no password, user or address reads nothing', () async {
+      final token = (await object(into, 'transferOpen', [file('Site,Who,Secret\nGitHub,me,hunter2\n')]))['token']! as String;
+      await expectLater(
+        into.call('transferPreview', [
+          token,
+          null,
+          {'name': 0},
+        ]),
+        failure('importUnsupported'),
+      );
+    });
+
+    test("reads Enpass's JSON, and says Proton Pass's encrypted export needs decrypting there", () async {
+      const enpass =
+          '{"folders":[],"items":[{"uuid":"a1","title":"GitHub","category":"login","favorite":0,"createdAt":1700000000,'
+          '"updated_at":1700000001,"fields":[{"type":"username","label":"Username","value":"me","order":1},'
+          '{"type":"password","label":"Password","value":"hunter2","order":2},'
+          '{"type":"url","label":"Website","value":"https://github.com","order":3}]}]}';
+      final opened = await object(into, 'transferOpen', [file(enpass)]);
+      expect(opened['format'], 'enpass');
+      final token = opened['token']! as String;
+      final preview = await object(into, 'transferPreview', [token]);
+      expect((preview['held']! as Map<String, Object?>)['logins'], 1);
+
+      const proton = '{"version":"1.0.0","encrypted":true,"salt":"c2FsdA==","vaults":"-----BEGIN PGP MESSAGE-----"}';
+      final locked = await object(into, 'transferOpen', [file(proton)]);
+      expect(locked['format'], 'protonPass');
+      await expectLater(into.call('transferPreview', [locked['token']]), failure('importProtonEncrypted'));
     });
 
     test('says what it cannot read, and refuses a file that is not an export', () async {

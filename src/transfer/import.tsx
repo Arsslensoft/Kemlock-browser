@@ -2,14 +2,26 @@
 // and merge it in as the app's import does. A file's items stay in the core: this page gets names, counts and reasons.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type {
+  CsvMapping,
+  CsvMappingField,
+  TransferColumns,
   TransferOpened,
   TransferOptions,
   TransferPlan,
   TransferPreview,
   TransferResult,
 } from '../shared/transfer'
-import { transferKinds } from '../shared/transfer'
-import { Badge, Button, Group, Notice, Section, Switch, TextField } from '../shared/ui/components'
+import { csvMappingFields, transferKinds } from '../shared/transfer'
+import {
+  Badge,
+  Button,
+  Group,
+  Notice,
+  Section,
+  SelectField,
+  Switch,
+  TextField,
+} from '../shared/ui/components'
 import { t } from '../shared/ui/i18n'
 import {
   maxFileBytes,
@@ -25,6 +37,7 @@ import { errorLine, formatLabel, kindLabel, tCount } from './text'
 type Step =
   | { name: 'choose' }
   | { name: 'password'; opened: TransferOpened; source: string }
+  | { name: 'columns'; opened: TransferOpened; source: string; columns: TransferColumns }
   | { name: 'review'; opened: TransferOpened; preview: TransferPreview; source: string }
   | { name: 'done'; result: TransferResult }
 
@@ -40,6 +53,8 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
   const [password, setPassword] = useState('')
   // "Use a Recovery Kit instead": two of the kit's pieces, typed here and sent to the core, which puts them together; never kept
   const [kitMode, setKitMode] = useState(false)
+  // A CSV nobody knows: the column chosen for each field, from the core's guess (-1 is no column)
+  const [columnFor, setColumnFor] = useState<Partial<Record<CsvMappingField, number>>>({})
   const [first, setFirst] = useState('')
   const [second, setSecond] = useState('')
   const [mode, setMode] = useState<'merge' | 'replace'>('merge')
@@ -97,6 +112,7 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
     setError(undefined)
     setPassword('')
     setKitMode(false)
+    setColumnFor({})
     setFirst('')
     setSecond('')
     setMode('merge')
@@ -106,7 +122,12 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
     setPlan(undefined)
   }
 
-  const read = async (opened: TransferOpened, source: string, secret?: string) => {
+  const read = async (
+    opened: TransferOpened,
+    source: string,
+    secret?: string,
+    mapping?: CsvMapping,
+  ) => {
     setBusy(true)
     setError(undefined)
     token.current = opened.token
@@ -114,6 +135,7 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
       const preview = await ask('transferPreview', {
         token: opened.token,
         ...(secret === undefined || secret === '' ? {} : { password: secret }),
+        ...(mapping === undefined ? {} : { mapping }),
       })
       setPassword('')
       setPlan(undefined)
@@ -169,7 +191,11 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
   const afterOpen = async (value: TransferOpened, source: string) => {
     token.current = value.token
     if (value.encrypted) setStep({ name: 'password', opened: value, source })
-    else await read(value, source)
+    else if (value.columns !== undefined) {
+      // The person says which column is which before anything is read
+      setColumnFor(value.columns.suggested)
+      setStep({ name: 'columns', opened: value, source, columns: value.columns })
+    } else await read(value, source)
   }
 
   const chooseFile = async (file: File) => {
@@ -292,7 +318,7 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
               type="file"
               tabIndex={-1}
               aria-hidden="true"
-              accept=".json,.csv,.txt,.zip,.cxf,text/plain,text/csv,application/json,application/zip"
+              accept=".json,.csv,.txt,.zip,.cxf,.1pux,text/plain,text/csv,application/json,application/zip"
               onChange={(event) => {
                 const files = [...(event.currentTarget.files ?? [])]
                 event.currentTarget.value = ''
@@ -356,6 +382,17 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
             </Button>
           </div>
         </form>
+      )}
+
+      {step.name === 'columns' && (
+        <ColumnsForm
+          columns={step.columns}
+          chosen={columnFor}
+          busy={busy}
+          onChoose={setColumnFor}
+          onRead={() => void read(step.opened, step.source, undefined, columnFor)}
+          onCancel={reset}
+        />
       )}
 
       {step.name === 'password' && kitMode && (
@@ -713,5 +750,65 @@ function Done(props: { result: TransferResult; onAgain: () => void }) {
         <Button onClick={props.onAgain}>{t('transfer_done_again')}</Button>
       </div>
     </div>
+  )
+}
+
+/** Which column of an unknown CSV is which field: the core's guess to change, then the file is read by the choice. */
+function ColumnsForm(props: {
+  columns: TransferColumns
+  chosen: CsvMapping
+  busy: boolean
+  onChoose: (next: CsvMapping) => void
+  onRead: () => void
+  onCancel: () => void
+}) {
+  const none = -1
+  const options = [
+    { value: none, label: t('transfer_columns_none') },
+    ...props.columns.header.map((name, index) => ({
+      value: index,
+      label: name === '' ? t('transfer_columns_unnamed', index + 1) : name,
+    })),
+  ]
+  // A password, a username or an address has to be there for a login to be one
+  const readable = (['password', 'username', 'url'] as const).some(
+    (field) => props.chosen[field] !== undefined,
+  )
+  return (
+    <form
+      class="card"
+      aria-label={t('transfer_columns_title')}
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (readable) props.onRead()
+      }}
+    >
+      <h2>{t('transfer_columns_title')}</h2>
+      <p class="muted">{t('transfer_columns_body')}</p>
+      {csvMappingFields.map((field) => (
+        <SelectField
+          key={field}
+          stacked
+          label={t(`transfer_columns_${field}`)}
+          value={props.chosen[field] ?? none}
+          options={options}
+          onChange={(value) => {
+            const next: CsvMapping = { ...props.chosen }
+            if (value === none) delete next[field]
+            else next[field] = value
+            props.onChoose(next)
+          }}
+        />
+      ))}
+      {!readable && <Notice kind="warn">{t('transfer_columns_needed')}</Notice>}
+      <div class="actions start">
+        <Button kind="primary" type="submit" busy={props.busy} disabled={!readable}>
+          {t('transfer_columns_read')}
+        </Button>
+        <Button kind="ghost" onClick={props.onCancel}>
+          {t('transfer_cancel')}
+        </Button>
+      </div>
+    </form>
   )
 }

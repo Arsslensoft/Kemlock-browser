@@ -2,6 +2,7 @@
 // JSON, a CSV of logins, or a list of otpauth:// links), merged into the fake vault's logins and codes. It follows `CoreApi`'s contract
 // (src/shared/api.ts), not the app's formats, which are Kemlock-core's and are tested there.
 import type {
+  CsvMapping,
   ExportedFile,
   ExportFormat,
   ExportInfo,
@@ -9,6 +10,7 @@ import type {
   QrExport,
   QrExportRequest,
   TransferCounts,
+  TransferColumns,
   TransferFormat,
   TransferOpened,
   TransferOptions,
@@ -57,6 +59,8 @@ interface Opened {
   kit?: { id: string; pieces: string[] }
   items: Item[]
   read: boolean
+  /** A CSV of the `genericCsv` format: its rows, which the person's mapping reads. */
+  rows?: string[][]
 }
 
 /** What a Recovery Kit piece looks like, as the core reads one (kit_pieces.dart): its prefix, kit id, counts, share and check. */
@@ -103,6 +107,31 @@ function csvRows(text: string): string[][] {
   return rows
 }
 
+/** The fake's guess at which column holds each field, from the header's names (the core's `suggestCsvMapping`, much smaller). */
+function suggestMapping(header: string[]): CsvMapping {
+  const guesses: Record<keyof CsvMapping, string[]> = {
+    name: ['name', 'title', 'site', 'service'],
+    url: ['url', 'website', 'link'],
+    username: ['username', 'user', 'login', 'email'],
+    password: ['password', 'pass', 'secret'],
+    note: ['notes', 'note', 'comments'],
+    totp: ['totp', 'otp'],
+    folder: ['folder', 'group', 'category'],
+    favorite: ['favorite', 'starred'],
+  }
+  const keys = header.map((name) => name.toLowerCase().replace(/[^a-z0-9]/g, ''))
+  const mapping: CsvMapping = {}
+  const taken = new Set<number>()
+  for (const [field, names] of Object.entries(guesses) as [keyof CsvMapping, string[]][]) {
+    const at = names.map((name) => keys.indexOf(name)).find((index) => index >= 0 && !taken.has(index))
+    if (at !== undefined) {
+      mapping[field] = at
+      taken.add(at)
+    }
+  }
+  return mapping
+}
+
 const csvField = (value: string): string =>
   /[",\n\r]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value
 
@@ -139,6 +168,7 @@ export class FakeTransfer {
     items: Item[],
     check?: string,
     kit?: Opened['kit'],
+    rows?: string[][],
   ): TransferOpened {
     this.host.need()
     this.opened.clear()
@@ -150,6 +180,7 @@ export class FakeTransfer {
       read: false,
       ...(check === undefined ? {} : { check }),
       ...(kit === undefined ? {} : { kit }),
+      ...(rows === undefined ? {} : { rows }),
     })
     return { token, format, encrypted, archiveFiles: 0 }
   }
@@ -205,6 +236,11 @@ export class FakeTransfer {
       }))
       return this.open('csv', false, items)
     }
+    // Two columns and a row, and no manager's header: the person says which column is which
+    if (!/[{}]|:\/\//.test(text.split('\n')[0] ?? '') && rows.length >= 2 && (rows[0]?.length ?? 0) >= 2) {
+      const columns: TransferColumns = { header: rows[0]!, suggested: suggestMapping(rows[0]!) }
+      return { ...this.open('genericCsv', false, [], undefined, undefined, rows), columns }
+    }
     throw new TransferError('importUnsupported')
   }
 
@@ -216,9 +252,25 @@ export class FakeTransfer {
     return { ...this.open('qr', false, links.map((link) => ({ link }))), codesRead: links.length, imagesUnread: images.length - links.length }
   }
 
-  async transferPreview(token: string, password?: string): Promise<TransferPreview> {
+  async transferPreview(token: string, password?: string, mapping?: CsvMapping): Promise<TransferPreview> {
     const opened = this.get(token)
     if (opened.encrypted && password !== opened.check) throw new TransferError('importBadPassword')
+    if (opened.rows !== undefined) {
+      const rows = opened.rows
+      const chosen = mapping ?? suggestMapping(rows[0] ?? [])
+      if (chosen.password === undefined && chosen.username === undefined && chosen.url === undefined)
+        throw new TransferError('importUnsupported')
+      const cell = (row: string[], field: keyof CsvMapping): string =>
+        chosen[field] === undefined ? '' : (row[chosen[field]!] ?? '')
+      opened.items = rows.slice(1).map((row) => ({
+        login: {
+          name: cell(row, 'name') || cell(row, 'url'),
+          username: cell(row, 'username'),
+          password: cell(row, 'password'),
+          websites: cell(row, 'url') ? [cell(row, 'url')] : [],
+        },
+      }))
+    }
     opened.read = true
     const held = this.counts(opened)
     const samples: TransferSample[] = opened.items.slice(0, 5).map((item) =>

@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { cxfKinds, transferKinds } from '../shared/transfer'
+import { csvMappingFields, cxfKinds, transferKinds } from '../shared/transfer'
 
 const here = import.meta.dirname
 const root = join(here, '..', '..')
@@ -27,6 +27,12 @@ const formats = [
   'uris',
   'cxf',
   'csv',
+  'onePassword',
+  'lastPass',
+  'dashlane',
+  'protonPass',
+  'enpass',
+  'genericCsv',
   'qr',
   'kemlockQr',
 ]
@@ -46,6 +52,7 @@ const skips = [
   'passkeyKey',
   'sshKey',
   'nothingKept',
+  'trashed',
 ]
 const choices = [
   'encrypted',
@@ -75,6 +82,7 @@ const errors = [
   'importEmpty',
   'importBadPassword',
   'importBitwardenEncrypted',
+  'importProtonEncrypted',
   'importCxfTooLarge',
   'importCxfVersion',
   'importCxfMalformed',
@@ -119,6 +127,7 @@ const dynamic = [
   ...formats.map((format) => `transfer_format_${format}`),
   ...samples.map((kind) => `transfer_sample_${kind}`),
   ...skips.map((reason) => `transfer_skip_${reason}`),
+  ...csvMappingFields.map((field) => `transfer_columns_${field}`),
   ...choices.flatMap((choice) => [
     `transfer_export_${choice}_title`,
     `transfer_export_${choice}_body`,

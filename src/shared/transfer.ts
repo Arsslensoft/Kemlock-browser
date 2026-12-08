@@ -12,8 +12,35 @@ export type TransferFormat =
   | 'uris'
   | 'cxf'
   | 'csv'
+  | 'onePassword'
+  | 'lastPass'
+  | 'dashlane'
+  | 'protonPass'
+  | 'enpass'
+  | 'genericCsv'
   | 'qr'
   | 'kemlockQr'
+
+/** The fields a column of a CSV may be said to hold, in the order the page lists them (Kemlock-core's `csvMappingFields`). */
+export const csvMappingFields = [
+  'name',
+  'url',
+  'username',
+  'password',
+  'note',
+  'totp',
+  'folder',
+  'favorite',
+] as const
+export type CsvMappingField = (typeof csvMappingFields)[number]
+/** Which column (by its index in the header) holds each field; a field not in it has no column. */
+export type CsvMapping = Partial<Record<CsvMappingField, number>>
+
+/** What a CSV no known manager wrote needs to be read: its header, and the core's guess at each field's column. */
+export interface TransferColumns {
+  header: string[]
+  suggested: CsvMapping
+}
 
 /** The kinds of item a file may hold, which the preview counts one by one. */
 export const transferKinds = [
@@ -42,6 +69,8 @@ export interface TransferOpened {
   exporter?: string
   /** The attached files an archive holds (which this browser does not keep). */
   archiveFiles: number
+  /** A CSV of the `genericCsv` format: the page asks which column is which before it reads the file. */
+  columns?: TransferColumns
   /** From images: how many different codes were read, and how many images held none. */
   codesRead?: number
   imagesUnread?: number
@@ -78,6 +107,7 @@ export type TransferSkipReason =
   | 'passkeyKey'
   | 'sshKey'
   | 'nothingKept'
+  | 'trashed'
 
 export interface TransferSkip {
   title: string

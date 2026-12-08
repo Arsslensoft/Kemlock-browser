@@ -193,6 +193,24 @@ const field = (label: string): HTMLInputElement => {
   return input
 }
 
+const selectOf = (label: string): HTMLSelectElement => {
+  const found = [...container.querySelectorAll('label')].find((l) =>
+    (l.textContent ?? '').startsWith(label),
+  )
+  const id = found?.getAttribute('for')
+  const select = id === null || id === undefined ? null : document.getElementById(id)
+  if (!(select instanceof HTMLSelectElement)) throw new Error(`no select "${label}"`)
+  return select
+}
+
+const choose = async (label: string, value: number) => {
+  const select = selectOf(label)
+  await act(() => {
+    select.value = String(value)
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+}
+
 const type = async (label: string, value: string) => {
   const input = field(label)
   await act(() => {
@@ -297,6 +315,88 @@ describe('import', () => {
     })
     expect(text()).toContain('Imported. It is in the vault now.')
     expect(text()).toContain('sync carries')
+  })
+
+  it('names a password manager’s export and says why entries were left out', async () => {
+    handlers.transferOpen = () => opened({ format: 'onePassword' })
+    handlers.transferPreview = () =>
+      preview({
+        format: 'onePassword',
+        held: counts({ logins: 1, cards: 1, identities: 1 }),
+        skips: [{ title: 'Old router', reason: 'trashed' }],
+        skipped: 1,
+      })
+    handlers.transferPlan = () => plan()
+    await open()
+
+    await chooseFile(new File(['x'], 'export.1pux'))
+
+    expect(container.querySelector<HTMLInputElement>('input[type="file"]')!.accept).toContain(
+      '.1pux',
+    )
+    expect(text()).toContain('1Password export')
+    expect(text()).toContain('Old router')
+    expect(text()).toContain('it was in the trash or archived')
+  })
+
+  it('asks which column is which for a CSV it does not know, and reads it by the choice', async () => {
+    handlers.transferOpen = () =>
+      opened({
+        format: 'genericCsv',
+        columns: { header: ['Site', 'Who', 'Secret'], suggested: { name: 0, password: 2 } },
+      })
+    handlers.transferPreview = () => preview({ format: 'genericCsv' })
+    handlers.transferPlan = () => plan()
+    await open()
+
+    await chooseFile(new File(['Site,Who,Secret\nGitHub,me,pw\n'], 'mine.csv'))
+
+    // Nothing is read until the person has said
+    expect(text()).toContain('Which column is which?')
+    expect(calls('transferPreview')).toHaveLength(0)
+    expect(selectOf('Name').value).toBe('0')
+    expect(selectOf('Password').value).toBe('2')
+    expect(selectOf('Username').value).toBe('-1')
+
+    await choose('Username', 1)
+    await click(button('Read the file'))
+
+    expect(calls('transferPreview')[0]![1]).toEqual({
+      token: 'tok',
+      mapping: { name: 0, password: 2, username: 1 },
+    })
+    expect(text()).toContain('CSV file (columns you choose)')
+    expect(text()).toContain('GitHub')
+  })
+
+  it('will not read an unknown CSV with no password, username or address column chosen', async () => {
+    handlers.transferCancel = () => undefined
+    handlers.transferOpen = () =>
+      opened({
+        format: 'genericCsv',
+        columns: { header: ['Site', 'Who'], suggested: { name: 0 } },
+      })
+    await open()
+
+    await chooseFile(new File(['Site,Who\nGitHub,me\n'], 'mine.csv'))
+
+    expect(text()).toContain('Choose at least the password')
+    expect(button('Read the file').disabled).toBe(true)
+    await click(button('Cancel'))
+    expect(calls('transferCancel')).toHaveLength(1)
+    expect(text()).toContain('Choose what to import')
+  })
+
+  it('says a Proton Pass export that is encrypted must be exported again', async () => {
+    handlers.transferOpen = () => opened({ format: 'protonPass' })
+    handlers.transferPreview = () => {
+      throw new AskError('importProtonEncrypted')
+    }
+    await open()
+
+    await chooseFile(new File(['{}'], 'proton.json'))
+
+    expect(text()).toContain('Proton Pass export is encrypted')
   })
 
   it('says how many items it left alone in a space the account can only read', async () => {

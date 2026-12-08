@@ -36,6 +36,7 @@ import type {
 } from './passkeys'
 
 import type {
+  CsvMapping,
   ExportedFile,
   ExportInfo,
   ExportRequest,
@@ -1067,8 +1068,11 @@ export interface CoreApi extends ToolsCoreApi, ReportsCoreApi, TrashCoreApi {
   transferOpen(data: string): Promise<TransferOpened>
   /** The same for images of QR codes (data URLs): each is read for its code. */
   transferOpenQr(images: string[]): Promise<TransferOpened>
-  /** Reads the opened file, with its password when it needs one, and says what it holds. */
-  transferPreview(token: string, password?: string): Promise<TransferPreview>
+  /**
+   * Reads the opened file, with its password when it needs one, and says what it holds. A `genericCsv` file is read by the column
+   * mapping the person chose (the core's guess when none is given).
+   */
+  transferPreview(token: string, password?: string, mapping?: CsvMapping): Promise<TransferPreview>
   /**
    * The same for an encrypted Kemlock export opened with pieces of its vault's Recovery Kit (two of the three) in place of the export
    * password. The core puts the pieces together, opens the file's kit wrap with the key they rebuild, and wipes the key at once.
@@ -1385,7 +1389,11 @@ export interface PageApi extends ToolsPageApi, ReportsPageApi, TrashPageApi {
   transferUnlock(args: { password: string }): Promise<UnlockResult>
   transferOpen(args: { data: string }): Promise<TransferOpened>
   transferOpenQr(args: { images: string[] }): Promise<TransferOpened>
-  transferPreview(args: { token: string; password?: string }): Promise<TransferPreview>
+  transferPreview(args: {
+    token: string
+    password?: string
+    mapping?: CsvMapping
+  }): Promise<TransferPreview>
   transferPreviewKit(args: { token: string; pieces: string[] }): Promise<TransferPreview>
   transferPlan(args: { token: string; options: TransferOptions }): Promise<TransferPlan>
   transferApply(args: { token: string; options: TransferOptions }): Promise<TransferResult>
