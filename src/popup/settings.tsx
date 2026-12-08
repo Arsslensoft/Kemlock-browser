@@ -22,12 +22,14 @@ import { RemoveKemlock } from './lock'
 import { ask } from './send'
 import { ShortcutsSection } from './shortcuts-settings'
 import { SyncCard } from './sync-card'
+import { PinSection } from './pin'
+import { AppearanceSection, AutoLockChoice, PasswordSection } from './shell-settings'
+import { WindowSection } from './shell-buttons'
 import { PasskeyUnlockCard } from './unlock-card'
 import { TransferCard } from './transfer-card'
 
 const allSites = { origins: ['<all_urls>'] }
 
-const lockOptions = [1, 5, 15, 60] as const
 const clipboardOptions = [10, 30, 60, 120] as const
 
 export function SettingsPage(props: {
@@ -90,13 +92,8 @@ export function SettingsPage(props: {
 
         <Section title={t('popup_sectionLock')}>
           <Group>
-            <SelectField
-              label={t('popup_autoLock')}
+            <AutoLockChoice
               value={settings.autoLockMinutes}
-              options={lockOptions.map((minutes) => ({
-                value: minutes,
-                label: t(`popup_lockAfter${minutes}`),
-              }))}
               onChange={(autoLockMinutes) => void save({ autoLockMinutes })}
             />
             <Switch
@@ -116,7 +113,15 @@ export function SettingsPage(props: {
           </Group>
         </Section>
 
+        <PasswordSection />
+
+        <PinSection />
+
         <PasskeyUnlockCard />
+
+        <AppearanceSection />
+
+        <WindowSection />
 
         <Section title={t('popup_sectionPages')}>
           <Group>

@@ -78,6 +78,7 @@ import { KeysFake } from './fake-keys'
 import type { ToolsCoreApi } from '../../shared/tools-api'
 import type { UsernameCoreApi } from '../../shared/username-api'
 import type { ReportsCoreApi } from '../../shared/reports-api'
+import type { PasskeyDetails } from '../../shared/ui-api'
 import { fakeReportsMethods, healthOf, type ReportsDisk } from './fake-reports'
 import {
   clearRequestOnEdit,
@@ -1249,6 +1250,60 @@ export class FakeCore implements CoreApi {
       },
       drop: () => {},
     })
+  }
+
+  async updatePasskey(id: string, details: PasskeyDetails): Promise<PasskeyView> {
+    this.log('updatePasskey')
+    const list = this.passkeyList()
+    const at = list.findIndex((passkey) => passkey.id === id)
+    const held = list[at]
+    if (held === undefined) throw new FakeError('notFound')
+    // A missing member keeps what the passkey has, an empty one takes it away
+    const next = { ...held, updatedAt: this.now() }
+    for (const name of ['label', 'note'] as const) {
+      const given = details[name]
+      if (given === undefined) continue
+      if (given.trim() === '') delete next[name]
+      else next[name] = given
+    }
+    list[at] = next
+    return fakePasskeys.view(next, at)
+  }
+
+  /* The shell: a new password and the PIN (added by the browser shell) ----------------------- */
+
+  async changePassword(current: string, next: string): Promise<void> {
+    this.log('changePassword')
+    const disk = this.need()
+    if (next.length < 12) throw new FakeError('invalid')
+    if (current !== disk.password) {
+      disk.wrongPasswords += 1
+      disk.lastWrongAt = this.now()
+      throw new FakeError('wrongPassword')
+    }
+    disk.wrongPasswords = 0
+    disk.password = next
+  }
+
+  async makePin(password: string, pin: string): Promise<string> {
+    this.log('makePin')
+    const disk = this.need()
+    if (pin.length < 4 || pin.length > 64) throw new FakeError('invalid')
+    if (password !== disk.password) {
+      disk.wrongPasswords += 1
+      throw new FakeError('wrongPassword')
+    }
+    return `fake-pin-wrap:${pin}`
+  }
+
+  async unlockWithPin(pin: string, blob: string): Promise<{ ok: boolean; reason?: 'stale' }> {
+    this.log('unlockWithPin')
+    if (!this.disk.exists) throw new FakeError('noVault')
+    if (this.unlocked) return { ok: true }
+    if (!blob.startsWith('fake-pin-wrap:')) throw new FakeError('invalid')
+    if (blob !== `fake-pin-wrap:${pin}`) return { ok: false }
+    this.unlocked = true
+    return { ok: true }
   }
 
   async checkPasskeyRp(origin: string, rpId?: string): Promise<string> {

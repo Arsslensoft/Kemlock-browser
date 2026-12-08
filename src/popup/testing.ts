@@ -41,6 +41,8 @@ import usernameEn from '../../locales/parts/username.en.json'
 import usernameFr from '../../locales/parts/username.fr.json'
 import fillEn from '../../locales/parts/fill.en.json'
 import fillFr from '../../locales/parts/fill.fr.json'
+import shellEn from '../../locales/parts/shell.en.json'
+import shellFr from '../../locales/parts/shell.fr.json'
 import type {
   BackupCodeView,
   CardView,
@@ -358,6 +360,7 @@ const messageSets = {
     ...trashEn,
     ...usernameEn,
     ...fillEn,
+    ...shellEn,
   } as Record<string, string>,
   fr: {
     ...baseFr,
@@ -379,6 +382,7 @@ const messageSets = {
     ...trashFr,
     ...usernameFr,
     ...fillFr,
+    ...shellFr,
   } as Record<string, string>,
 }
 

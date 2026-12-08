@@ -25,6 +25,8 @@ import type { UsernameCoreApi, UsernamePageApi } from './username-api'
 import type { ReportsCoreApi, ReportsPageApi } from './reports-api'
 import type { TrashCoreApi, TrashPageApi } from './trash-api'
 import type { FillCoreApi, FillPageApi } from './fill-api'
+import type { UiCoreApi, UiPageApi } from './ui-api'
+export type { PinResult, PinStatus } from './ui-api'
 import type {
   CreatedPasskey,
   PasskeyAction,
@@ -799,9 +801,18 @@ export interface WebdavSignIn {
   password: string
 }
 
+/** Where the vault's page is shown: the toolbar popup, a tab of its own, or the side panel (Chrome, Edge) or sidebar (Firefox). */
+export type Surface = 'popup' | 'tab' | 'panel'
+
+/**
+ * The idle times of the auto-lock: minutes, 0 for "when the browser restarts" (no idle time: the session ends with the browser) and
+ * -1 for "never" (no idle time, and the vault stays open across a restart: its key is kept on this device).
+ */
+export type AutoLockMinutes = 1 | 5 | 15 | 60 | 240 | 480 | 0 | -1
+
 export interface Settings {
-  /** Minutes: 1, 5, 15 or 60. */
-  autoLockMinutes: 1 | 5 | 15 | 60
+  /** Minutes: 1, 5, 15, 60, 240 or 480, or 0 (when the browser restarts) or -1 (never). */
+  autoLockMinutes: AutoLockMinutes
   lockOnSleep: boolean
   /** The code is offered on the page after the password (spec). */
   codeAfterPassword: boolean
@@ -887,7 +898,13 @@ export interface PasskeyUnlockResult {
  * The Dart core, as the background sees it (src/background/core/). Implemented by core/ through
  * dart2wasm; `FakeCore` (src/background/core/fake.ts) stands in for it in tests.
  */
-export interface CoreApi extends ToolsCoreApi, ReportsCoreApi, TrashCoreApi, UsernameCoreApi, FillCoreApi {
+export interface CoreApi
+  extends ToolsCoreApi,
+    ReportsCoreApi,
+    TrashCoreApi,
+    UsernameCoreApi,
+    FillCoreApi,
+    UiCoreApi {
   // The vault (browser-vault spec)
   state(): Promise<VaultState>
   createVault(password: string): Promise<void>
@@ -1172,9 +1189,19 @@ export type ServerCheck = { ok: true } | { ok: false; problem: SyncProblem }
  * The extension's own pages' requests. Each is `{ kind, ...args }` on the wire
  * (`PageRequest`), and the answer is the method's result, or `{ error }`.
  */
-export interface PageApi extends ToolsPageApi, ReportsPageApi, TrashPageApi, UsernamePageApi, FillPageApi {
-  /** The tab in front, or the one named (the e2e tests open the popup as a tab with ?tabId=). */
-  popup(args?: { tabId?: number }): Promise<PopupView>
+export interface PageApi
+  extends ToolsPageApi,
+    ReportsPageApi,
+    TrashPageApi,
+    UsernamePageApi,
+    FillPageApi,
+    UiPageApi {
+  /**
+   * The tab in front, or the one named (the e2e tests open the popup as a tab with ?tabId=). From a tab or the side panel (`surface`)
+   * it is the active tab of the last focused browser window, never the page's own. `refresh` is a page asking again because the tab in
+   * front changed, which is not Kemlock being used: it doesn't start the idle time over.
+   */
+  popup(args?: { tabId?: number; surface?: Surface; refresh?: boolean }): Promise<PopupView>
   /**
    * Whether the vault is open, for a page that holds what it decrypted (a tab) and asks again when it comes to the front, as it may
    * have missed the message that the vault locked (`useVaultLock`). Reads the state and starts nobody's idle time over.

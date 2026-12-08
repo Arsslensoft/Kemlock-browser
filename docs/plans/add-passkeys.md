@@ -79,8 +79,9 @@ owner asked for browser parity: the passkeys listed, and Kemlock offered where t
 - **Passkeys without access to all sites.** The page script has to run before the page's own, which
   only a registered script does, and that needs the host permission. With activeTab alone there is no
   provider; the passkeys are still listed and deleted in the popup.
-- **Editing a passkey's label, note or tags** (the phone's sheet does). The browser lists, links and
-  deletes, as asked.
+- ~~Editing a passkey's label, note or tags~~ Done in `add-browser-shell.md`: the passkey's page edits its
+  label and note (`updatePasskey`), and its tags have their own editor. Custom fields stay out: the
+  shared item format has none for a passkey.
 - **Passkey inbox.** The phone seals a passkey made while its vault is locked to an inbox; the
   extension opens the vault (or asks for its password) before it makes one, so it needs none.
 - **Cross-origin iframes without the permissions policy.** They go to the browser; with it, the

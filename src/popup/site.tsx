@@ -13,6 +13,8 @@ import { SpaceBadge } from './spaces'
 import { SitePasskeys } from './passkeys'
 import { fillChecked } from './fill-confirm'
 import { useFillForm } from './items-ui'
+import { ask } from './send'
+import { showFilledTab } from './surface'
 
 interface SiteItems {
   logins: LoginView[]
@@ -50,6 +52,8 @@ export function useFill(tab: TabView | undefined) {
       if (args.codeId !== undefined && args.loginId === undefined)
         say(t('popup_codeFilledOn', tab.match.site), t('popup_codeFilledSub'))
       else say(t('popup_loginFilledOn', tab.match.site), t('popup_loginFilledSub'))
+      // From a tab of the vault's own, the page that was filled comes to the front, as a popup's closing leaves it
+      void showFilledTab(tab.tabId)
     } catch (error) {
       say(errorMessage(error))
     }

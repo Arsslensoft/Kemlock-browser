@@ -24,6 +24,7 @@ import type { Vault } from './data'
 import { allTags, hostOf } from './format'
 import { loginsOfPasskey } from './passkey-format'
 import { passkeyAccess } from './passkey-access'
+import { PasskeyEdit } from './passkey-edit'
 import type { Route } from './route'
 import { ask } from './send'
 import { TagEditor } from './tools/tag-editor'
@@ -170,6 +171,7 @@ export function PasskeyPage(props: {
   const say = useToast()
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [editing, setEditing] = useState(false)
   const passkey = loaded.value?.find((candidate) => candidate.id === props.id)
 
   if (passkey === undefined) {
@@ -214,6 +216,12 @@ export function PasskeyPage(props: {
         <Tile name={passkey.name} size={32} />
         <h1 class="login-title">{passkey.name}</h1>
         <IconButton
+          icon="edit"
+          label={t('shell_passkeyEdit')}
+          pressed={editing}
+          onClick={() => setEditing(!editing)}
+        />
+        <IconButton
           icon="trash"
           label={t('passkeys_deleteLabel')}
           onClick={() => setAsking(true)}
@@ -236,6 +244,16 @@ export function PasskeyPage(props: {
       )}
 
       <div class="body tight">
+        {editing && (
+          <PasskeyEdit
+            passkey={passkey}
+            onCancel={() => setEditing(false)}
+            onSaved={() => {
+              setEditing(false)
+              void loaded.reload()
+            }}
+          />
+        )}
         <Group>
           <div class="detail-row">
             <span class="detail-label">{t('passkeys_website')}</span>
@@ -256,6 +274,12 @@ export function PasskeyPage(props: {
             <span class="detail-label">{t('passkeys_created')}</span>
             <span class="grow">{formatDateTime(passkey.createdAt)}</span>
           </div>
+          {passkey.note !== undefined && passkey.note !== '' && (
+            <div class="detail-row">
+              <span class="detail-label">{t('shell_passkeyNote')}</span>
+              <span class="grow note-text">{passkey.note}</span>
+            </div>
+          )}
           {passkey.changedAt > passkey.createdAt && (
             <div class="detail-row">
               <span class="detail-label">{t('passkeys_changed')}</span>

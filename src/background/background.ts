@@ -52,6 +52,8 @@ import { detect } from '../shared/capabilities'
 import { ItemFileHandles, itemFileHandlers } from './item-files'
 import { createMenus, menuItems, type MenuAction } from './menus'
 import { passkeyUnlockHandlers } from './passkey-unlock'
+import { chromeFrontApi, pickFrontTab } from './front-tab'
+import { shellHandlers } from './shell'
 import { keysPageHandlers } from './keys'
 import { PasskeyProvider } from './passkey-provider'
 import { isOffHere, mirrorPasskeyPrefs } from './passkey-prefs'
@@ -252,6 +254,14 @@ export class Background {
     }
   }
 
+  /** The tab a vault page in a tab or the side panel is about (front-tab.ts): its address is the one a content script reported if the browser won't say. */
+  private async frontTab(sender: PageSender): Promise<chrome.tabs.Tab | undefined> {
+    const tab = await pickFrontTab(chromeFrontApi, sender.tabId, chrome.runtime.getURL(''))
+    if (tab?.id === undefined || tab.url !== undefined) return tab
+    const reported = (await this.d.tabs.get(tab.id)).frames[0]?.address
+    return reported === undefined || reported === null ? tab : { ...tab, url: reported }
+  }
+
   private async tabView(tab: chrome.tabs.Tab | undefined): Promise<TabView | undefined> {
     if (tab?.id === undefined || tab.url === undefined || hostOf(tab.url) === null) return undefined
     const match = await siteMatch(this.d.core, tab.url)
@@ -420,11 +430,15 @@ export class Background {
         this.check(sender, pages)
         const state = await core.state()
         if (!state.unlocked) return { state }
-        await this.touch()
+        // A page that asks again because the tab in front changed is not Kemlock being used
+        if (message.refresh !== true) await this.touch()
         const active =
           message.tabId !== undefined
             ? await chrome.tabs.get(message.tabId).catch(() => undefined)
-            : (await chrome.tabs.query({ active: true, currentWindow: true }))[0]
+            : message.surface === 'tab' || message.surface === 'panel'
+              ? // A vault page in a tab or the side panel is about the page beside it, not about itself
+                await this.frontTab(sender)
+              : (await chrome.tabs.query({ active: true, currentWindow: true }))[0]
         const tab = await this.tabView(active)
         return tab === undefined ? { state } : { state, tab }
       },
@@ -758,6 +772,8 @@ export class Background {
         await mirrorPrefs(saved)
         await mirrorPasskeyPrefs(saved)
         await syncPasskeyScripts()
+        // "Never" keeps the vault's key on this device, and any other time takes it away
+        await this.d.vault.keepOnDisk()
         // The idle time may be another now
         await this.d.autoLock.used()
         return saved
@@ -835,6 +851,14 @@ export class Background {
         touch: () => this.touch(),
         authorizeMenu: (sender, tabId, frameId, fieldId, token) =>
           this.authorizeMenu(sender, tabId, frameId, fieldId, token),
+      }),
+      // The browser shell: a new password, the PIN and a passkey's details (src/background/shell.ts)
+      ...shellHandlers(this.d, {
+        check: (sender, allowed) => this.check(sender, allowed),
+        needOpen: () => this.needOpen(),
+        touch: () => this.touch(),
+        changed: () => this.changed(),
+        opened: () => this.opened(),
       }),
       // Added by unlock: the credentials that open the vault beside its password
       ...passkeyUnlockHandlers(this.d, {

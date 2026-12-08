@@ -64,6 +64,8 @@ untouched beside it.
 - Replacing the vault's key pair from the extension: it has none today. A slot of a replaced key pair
   would no longer open the vault; unlocking says so ("use the password, then turn it on again") and
   the slot isn't deleted by itself.
+  Changing the vault's password (`add-browser-shell.md`) is not that: it re-wraps the private key only
+  and leaves the key pair and the salt, so a slot stays valid and is not made again.
 - Unlocking with a security key's PIN alone or with "key and password both" (the app's
   `UnlockMode.both`): the browser's vault keeps one way to open it that always works, the password.
 - A slot that opens without a prompt. A passkey unlock always asks the authenticator, with user
@@ -79,6 +81,8 @@ untouched beside it.
   `passkeyUnlockPrepare`, `addPasskeyUnlock` and `unlockWithPasskey` for the Firefox build. There
   is no Firefox code path left to reach. Chrome and Edge are unaffected: their credentials are bound
   to the extension's id.
+  Re-checked on 7 December 2026 (`add-browser-shell.md`): nothing offers an extension-scoped relying
+  party yet, so the refusal stands and the build still has no Firefox path to it.
 - Safari: the other stream's. Its extension pages have no WebAuthn with PRF to rely on here.
 - Syncing slots: a slot is for one authenticator in one browser. It is in no list and no sync file.
 

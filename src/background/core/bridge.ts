@@ -206,6 +206,11 @@ export const methods = [
   'resetCriticalSites',
   'requestPasswordChange',
   // End of added by reports
+  // The browser shell's: src/shared/ui-api.ts
+  'changePassword',
+  'makePin',
+  'unlockWithPin',
+  'updatePasskey',
   // Added by passkeys
   'passkeys',
   'deletePasskey',

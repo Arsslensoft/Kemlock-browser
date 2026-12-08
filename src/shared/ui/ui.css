@@ -39,6 +39,27 @@
   }
 }
 
+/* A theme the person chose (src/shared/theme.ts), whatever the system's is */
+:root[data-theme='dark'] {
+  --warnLine: rgba(255, 162, 76, 0.35);
+  --dangerLine: rgba(255, 107, 94, 0.4);
+  --off: #666b74;
+  --digit: #7dbbff;
+  --symbol: #ffa24c;
+  --well: #060607;
+  --lock-glow: rgba(90, 169, 255, 0.12);
+}
+
+:root[data-theme='light'] {
+  --warnLine: rgba(180, 83, 9, 0.3);
+  --dangerLine: rgba(180, 35, 24, 0.35);
+  --off: #8b9098;
+  --digit: #1559c7;
+  --symbol: #9a4a06;
+  --well: #f4f4f1;
+  --lock-glow: rgba(31, 111, 235, 0.06);
+}
+
 *,
 *::before,
 *::after {
@@ -827,6 +848,16 @@ fieldset.kind {
     background: hsla(var(--h), 70%, 45%, 0.14);
     color: hsl(var(--h), 75%, 33%);
   }
+}
+
+:root[data-theme='light'] .tile {
+  background: hsla(var(--h), 70%, 45%, 0.14);
+  color: hsl(var(--h), 75%, 33%);
+}
+
+:root[data-theme='dark'] .tile {
+  background: hsla(var(--h), 70%, 62%, 0.16);
+  color: hsl(var(--h), 80%, 74%);
 }
 
 /* A line at the foot of the page that says what happened */

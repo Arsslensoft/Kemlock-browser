@@ -4,7 +4,10 @@
     "service_worker": "background.js",
     "type": "module"
   },
-  "permissions": ["offscreen"],
+  "permissions": ["offscreen", "sidePanel"],
+  "side_panel": {
+    "default_path": "src/popup/panel.html"
+  },
   "web_accessible_resources": [
     {
       "resources": ["src/menu/index.html"],

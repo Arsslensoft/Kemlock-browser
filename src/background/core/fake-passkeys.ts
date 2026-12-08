@@ -21,6 +21,9 @@ export interface StoredPasskey {
   userHandle: string
   userName: string
   userDisplayName?: string
+  /** What the person called it and wrote on it (the phone's sheet does). */
+  label?: string
+  note?: string
   /** PKCS#8, standard base64, as the vault keeps it. */
   privateKey: string
   addedAt: number
@@ -209,7 +212,8 @@ const standardBytes = (text: string) => Uint8Array.from(atob(text), (c) => c.cha
 /* ----------------------------------------------------------------------------------------------- */
 
 export function view(passkey: StoredPasskey, order: number): PasskeyView {
-  const label = passkey.rpName !== undefined && passkey.rpName !== '' ? passkey.rpName : passkey.rpId
+  const site = passkey.rpName !== undefined && passkey.rpName !== '' ? passkey.rpName : passkey.rpId
+  const label = passkey.label !== undefined && passkey.label.trim() !== '' ? passkey.label.trim() : site
   return {
     id: passkey.id,
     credentialId: passkey.credentialId,
@@ -217,6 +221,8 @@ export function view(passkey: StoredPasskey, order: number): PasskeyView {
     ...(passkey.rpName === undefined ? {} : { rpName: passkey.rpName }),
     userName: passkey.userName,
     ...(passkey.userDisplayName === undefined ? {} : { userDisplayName: passkey.userDisplayName }),
+    ...(passkey.label === undefined ? {} : { label: passkey.label }),
+    ...(passkey.note === undefined ? {} : { note: passkey.note }),
     name: label,
     createdAt: passkey.addedAt,
     changedAt: passkey.updatedAt,

@@ -24,6 +24,7 @@ import { usernamePageSpecs } from './username-messages'
 import { reportsPageSpecs } from './reports-messages'
 import { trashPageSpecs } from './trash-messages'
 import { fillPageSpecs } from './fill-messages'
+import { uiPageSpecs } from './ui-messages'
 import type { PasskeyOutcome } from './passkeys'
 import { parseAccountRequest } from './account'
 
@@ -423,7 +424,7 @@ const generatorOptions = obj({
 })
 
 const settingsPatch = obj({
-  autoLockMinutes: opt(oneOf(1, 5, 15, 60)),
+  autoLockMinutes: opt(oneOf(1, 5, 15, 60, 240, 480, 0, -1)),
   lockOnSleep: opt(bool),
   codeAfterPassword: opt(bool),
   buttonsOnPages: opt(bool),
@@ -552,7 +553,11 @@ const csvMapping: Parser<CsvMapping> = (value) => {
 /** Each page request's arguments, as a spec. A method with none has `{}`. */
 type PageSpecs = { [K in keyof PageApi]: Record<string, Field> }
 const pageSpecs: PageSpecs = {
-  popup: { tabId: opt(browserId) },
+  popup: {
+    tabId: opt(browserId),
+    surface: opt(oneOf('popup', 'tab', 'panel')),
+    refresh: opt(bool),
+  },
   pageState: {},
   createVault: { password: req(password) },
   unlock: { password: req(password), token: opt(menuToken) },
@@ -750,6 +755,8 @@ const pageSpecs: PageSpecs = {
   ...trashPageSpecs({ bad, text, id, bool, int, oneOf, list, obj, req, opt }),
   // Added by fill: the excluded sites, the popup's confirmation and an image's code (src/shared/fill-messages.ts)
   ...fillPageSpecs({ bad, text, id, bool, int, oneOf, list, obj, req, opt }),
+  // The browser shell's requests (src/shared/ui-messages.ts)
+  ...uiPageSpecs({ bad, text, id, bool, int, oneOf, list, obj, req, opt }),
   // Added by passkeys (docs/plans/add-passkeys.md)
   passkeys: {},
   deletePasskey: { id: req(id) },

@@ -38,6 +38,7 @@ event page with a document, so it uses the clipboard itself), and with Firefox's
   `clipboardWrite`: as listed.
 - Keyboard shortcuts (`commands`) need no permission. Open Kemlock is Alt+Shift+K here, since Ctrl+Shift+K opens the
   web console; the others are as chrome.md's.
+- `sidebar_action`: Shows the vault in Firefox's sidebar beside the page, when the person opens it from the popup's menu. It asks for no permission.
 - Optional: all sites, `webNavigation` (with all sites, when the person turns on passkeys: it reads a frame's ancestors, and
   without it only a page's top frame is answered), and the sync server's address, each asked for by the extension at the moment
   it is needed. Firefox shows its own prompt for them.
