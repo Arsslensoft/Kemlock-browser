@@ -56,6 +56,8 @@ const exportInfo: ExportInfo = {
   counts: counts({ codes: 2, logins: 3, notes: 1 }),
   spaceItems: 0,
   attachedFiles: 0,
+  fileBytes: 0,
+  filesLimit: 38 * 1024 * 1024,
   cxf: {
     sendable: { logins: 3, codes: 2, passkeys: 0, notes: 1, cards: 0, identities: 0, keys: 0 },
     leftOut: {},
@@ -412,6 +414,24 @@ describe('import', () => {
     expect(text()).toContain(
       '2 items were left as they are: they are in a space you can only read.',
     )
+  })
+
+  it('says how many files an archive put into this browser and how many are missing', async () => {
+    handlers.transferOpen = () => opened()
+    handlers.transferPreview = () => preview()
+    handlers.transferPlan = () => plan()
+    handlers.transferApply = () => ({
+      added: counts({ logins: 1 }),
+      replaced: false,
+      files: { stored: 2, missing: 1 },
+    })
+    await open()
+
+    await chooseFile(csvFile())
+    await click(button('Import 1 item'))
+
+    expect(text()).toContain('2 attached files were kept in this browser.')
+    expect(text()).toContain('1 attached file is missing')
   })
 
   it('asks for the password of an encrypted file, and tries again after a wrong one', async () => {
@@ -911,7 +931,95 @@ describe('export', () => {
     await open('#export')
 
     expect(text()).toContain('2 items of shared spaces stay out of every export')
-    expect(text()).toContain('1 attached file is not in any export')
+    expect(text()).toContain('1 attached file can go in an encrypted export')
+  })
+
+  /** The switch whose label is [label]. */
+  const switchLabelled = (label: string): HTMLInputElement | undefined =>
+    [...container.querySelectorAll<HTMLLabelElement>('label.switch')]
+      .find((one) => (one.textContent ?? '').includes(label))
+      ?.querySelector('input') ?? undefined
+
+  it('offers to include the attached files in an encrypted export only, and sends the choice', async () => {
+    handlers.transferExportInfo = () => ({ ...exportInfo, attachedFiles: 2, fileBytes: 1000 })
+    handlers.transferExport = () => ({
+      name: 'kemlock-export-x.zip',
+      mime: 'application/zip',
+      text: '',
+      data: btoa('PK-archive'),
+      filesMissing: 1,
+      counts: counts({ codes: 2, logins: 3 }),
+      leftOut: [],
+      spaceItems: 0,
+    })
+    await open('#export')
+    expect(switchLabelled('Include attached files')).toBeDefined()
+    // Not for a CSV file or any other plain format
+    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][2]!)
+    expect(switchLabelled('Include attached files')).toBeUndefined()
+    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][0]!)
+
+    await click(switchLabelled('Include attached files')!)
+    await type('Password of the file', 'transfer pw')
+    await type('Type it again', 'transfer pw')
+    await type('Your Kemlock password', 'my vault')
+    await click(button('Export and save'))
+
+    expect(calls('transferExport')[0]![1]).toEqual({
+      format: 'encrypted',
+      password: 'my vault',
+      exportPassword: 'transfer pw',
+      includeFiles: true,
+    })
+    expect(downloads[0]!.name).toBe('kemlock-export-x.zip')
+    expect(created[0]!.type).toBe('application/zip')
+    expect(created[0]!.size).toBe('PK-archive'.length)
+    expect(text()).toContain('1 file could not be read')
+  })
+
+  it('does not send includeFiles when the switch is left off, and offers none without files', async () => {
+    handlers.transferExportInfo = () => ({ ...exportInfo, attachedFiles: 1, fileBytes: 10 })
+    handlers.transferExport = () => ({
+      name: 'kemlock-export-x.json',
+      mime: 'application/json',
+      text: '{}',
+      counts: counts({ codes: 2 }),
+      leftOut: [],
+      spaceItems: 0,
+    })
+    await open('#export')
+    await type('Password of the file', 'transfer pw')
+    await type('Type it again', 'transfer pw')
+    await type('Your Kemlock password', 'my vault')
+    await click(button('Export and save'))
+    expect(calls('transferExport')[0]![1]).toEqual({
+      format: 'encrypted',
+      password: 'my vault',
+      exportPassword: 'transfer pw',
+    })
+  })
+
+  it('has no switch for files when the vault has none', async () => {
+    await open('#export')
+    expect(switchLabelled('Include attached files')).toBeUndefined()
+  })
+
+  it('refuses files over what an export made here holds, and lets the export go without them', async () => {
+    handlers.transferExportInfo = () => ({
+      ...exportInfo,
+      attachedFiles: 3,
+      fileBytes: 39 * 1024 * 1024,
+    })
+    await open('#export')
+    await type('Password of the file', 'transfer pw')
+    await type('Type it again', 'transfer pw')
+    await type('Your Kemlock password', 'my vault')
+    expect(button('Export and save').disabled).toBe(false)
+    await click(switchLabelled('Include attached files')!)
+    expect(text()).toContain('over 38 MiB together')
+    expect(button('Export and save').disabled).toBe(true)
+    await click(switchLabelled('Include attached files')!)
+    expect(button('Export and save').disabled).toBe(false)
   })
 
   it('draws QR codes on the screen, one at a time, and hides them', async () => {

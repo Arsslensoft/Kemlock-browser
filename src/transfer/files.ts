@@ -24,6 +24,14 @@ export function toBase64(bytes: Uint8Array): string {
   return btoa(text)
 }
 
+/** Base64 text as bytes. */
+export function fromBase64(text: string): Uint8Array<ArrayBuffer> {
+  const binary = atob(text)
+  const bytes = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
+  return bytes
+}
+
 /** A file's bytes as base64. */
 export async function readBase64(file: Blob): Promise<string> {
   return toBase64(new Uint8Array(await file.arrayBuffer()))
@@ -49,10 +57,15 @@ export interface Saved {
 }
 
 /**
- * Saves [text] as a file named [name], through a Blob URL and a link, which the browser's download takes. The address is forgotten
+ * Saves [text] (or the archive's bytes) as a file named [name], through a Blob URL and a link, which the browser's download takes. The address is forgotten
  * after [keepMs] (a minute), or by [Saved.revoke].
  */
-export function download(name: string, mime: string, text: string, keepMs = 60_000): Saved {
+export function download(
+  name: string,
+  mime: string,
+  text: string | Uint8Array<ArrayBuffer>,
+  keepMs = 60_000,
+): Saved {
   const url = URL.createObjectURL(new Blob([text], { type: mime }))
   let live = true
   const click = () => {

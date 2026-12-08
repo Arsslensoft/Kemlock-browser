@@ -656,7 +656,14 @@ class VaultService {
 
   /// Deletes the vault and everything under it.
   Future<void> removeVault() async {
+    final vaultId = registry.active;
     await lock();
+    // The vault's sealed files go with it; they are only ciphertext, but nothing opens them without the vault
+    try {
+      await platform.fileBlobs.deleteVault(vaultId);
+    } catch (_) {
+      // A store that can't be opened leaves bytes nobody can read
+    }
     vault.wipeVault();
     await store.flush();
   }

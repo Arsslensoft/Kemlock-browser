@@ -19,6 +19,7 @@ function sources(): string[] {
     'popup/files-rows.tsx',
     'popup/home.tsx',
     'popup/note-page.tsx',
+    'preview/app.tsx',
   ]
   const tab = readdirSync(join(src, 'files'))
     .filter((file) => /\.tsx?$/.test(file) && !file.includes('.test.'))

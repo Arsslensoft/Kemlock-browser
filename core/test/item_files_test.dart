@@ -4,15 +4,23 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:kemlock_core/crypto/attachment_core.dart' show kma1Length;
 import 'package:kemlock_core/features/sync/kemlock/km_cache.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_files.dart' show kmServerFileId;
 import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_session.dart' show keyKemlockCache;
+import 'package:kemlock_core/features/sync/sync.dart' show SyncTarget;
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
+import 'package:kemlock_core/features/sync/webdav.dart' show DavAccount;
 import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_core/models/vault_file.dart';
+import 'package:kemlock_core/vault/attachment_seal.dart';
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
 import 'package:kemlock_extension_core/src/item_files.dart';
+import 'package:kemlock_extension_core/src/platform.dart' show CoreData;
 import 'package:kemlock_extension_core/src/storage_area.dart';
 import 'package:kemlock_extension_core/src/vault_service.dart' show keyExtensionPendingFiles;
 import 'package:test/test.dart';
@@ -139,8 +147,34 @@ void main() {
     });
   });
 
-  group('without Kemlock Server', () {
-    test('files are listed and nothing goes up or comes down', () async {
+  group('kept in this browser, with no sync or with WebDAV', () {
+    final plain = Uint8List.fromList(List.generate(70000, (i) => (i * 31) % 251));
+
+    Future<String> stage(Uint8List bytes) async {
+      var handle = '';
+      for (var at = 0; at < bytes.length; at += 1024 * 1024) {
+        final end = at + 1024 * 1024 < bytes.length ? at + 1024 * 1024 : bytes.length;
+        final answer = await object(core, 'stageItemFile', [base64Encode(bytes.sublist(at, end)), at == 0 ? null : handle]);
+        handle = answer['handle']! as String;
+      }
+      return handle;
+    }
+
+    Future<Uint8List> readAll(String handle) async {
+      final out = BytesBuilder();
+      for (var index = 0; ; index++) {
+        final text = (await core.call('readOpened', [handle, index]))! as String;
+        if (text.isEmpty) break;
+        out.add(base64Decode(text));
+      }
+      return out.takeBytes();
+    }
+
+    String vaultId() => core.vault.registry.active;
+
+    Future<bool> kept(String id) => core.sync.fileBlobs.exists(vaultId(), id);
+
+    setUp(() async {
       await core.vault.applySynced(
         Lists(
           notes: [
@@ -148,35 +182,230 @@ void main() {
           ],
         ),
       );
-      final staged = await object(core, 'stageItemFile', [piece(10), null]);
-      await expectLater(
-        core.call('addAttachments', [
-          'n1',
-          [
-            {'handle': staged['handle'], 'name': 'x.txt'},
-          ],
-        ]),
-        failure(CoreFailure.unavailable),
+    });
+
+    test('say where files are kept: in this browser alone, and in the WebDAV folder with a WebDAV place', () async {
+      expect((await object(core, 'state'))['fileSync'], 'local');
+      await core.sync.saveSyncSettings(
+        core.sync.syncSettings.copyWith(
+          personal: const SyncTarget(
+            dav: DavAccount(url: 'https://dav.example.com/Kemlock/', username: 'me', password: 'pw'),
+            file: 'backmycodes-sync.json',
+            key: 'AAAA',
+          ),
+        ),
       );
-      await expectLater(
-        core.call('saveFile', [
-          null,
-          {
-            'name': 'x',
-            'staged': {'handle': staged['handle'], 'name': 'x.txt'},
-          },
-        ]),
-        failure(CoreFailure.unavailable),
-      );
+      expect((await object(core, 'state'))['fileSync'], 'webdav');
+    });
+
+    test('a file attached to a note is sealed and kept here, named in the note, and opens with its key', () async {
+      final staged = await stage(plain);
+
+      final note = await object(core, 'addAttachments', [
+        'n1',
+        [
+          {'handle': staged, 'name': 'scan.pdf', 'type': 'application/pdf'},
+        ],
+      ]);
+
+      final files = core.vault.lists.notes.single.files;
+      expect(files.map((f) => f.name), ['a1.pdf', 'scan.pdf']);
+      final added = files.last;
+      expect(kmServerFileId(added), isNull);
+      expect(added.size, plain.length);
+      expect(note['failed'], isNull);
+      final sealed = (await core.sync.fileBlobs.readSealed(vaultId(), added.id))!;
+      expect(String.fromCharCodes(sealed.sublist(0, 4)), 'KMA1');
+      expect(sealed.length, kma1Length(plain.length));
+      expect(jsonEncode(note), isNot(contains(added.key)));
+
+      final opened = await object(core, 'openItemFile', [
+        {'kind': 'note', 'id': 'n1'},
+        added.id,
+      ]);
+      expect(opened['size'], plain.length);
+      expect(opened['name'], 'scan.pdf');
+      expect(await readAll(opened['handle']! as String), plain);
+      await expectLater(core.call('stageItemFile', [piece(1), staged]), failure(CoreFailure.lost), reason: 'it went into the note');
+    });
+
+    test('a removed attachment takes its file out of this browser, and the others stay', () async {
+      final staged = await stage(plain);
+      await core.call('addAttachments', [
+        'n1',
+        [
+          {'handle': staged, 'name': 'scan.pdf'},
+        ],
+      ]);
+      final added = core.vault.lists.notes.single.files.last;
+      await core.sync.fileBlobs.writeSealed(vaultId(), 'a1', Uint8List.fromList([1, 2, 3]));
+
+      await core.call('removeAttachment', ['n1', added.id]);
+
+      expect(await kept(added.id), isFalse);
+      expect(await kept('a1'), isTrue);
+      expect(core.vault.lists.notes.single.files.map((f) => f.id), ['a1']);
+    });
+
+    test('a new File item keeps its file here, a replacement takes the old one out, and a deleted item takes its file', () async {
+      final first = await stage(plain);
+      final made = await object(core, 'saveFile', [
+        null,
+        {
+          'name': 'Scan',
+          'staged': {'handle': first, 'name': 'scan.bin'},
+        },
+      ]);
+      final item = core.vault.lists.files.single;
+      expect(made['name'], 'Scan');
+      expect(await kept(item.file.id), isTrue);
+      final opened = await object(core, 'openItemFile', [
+        {'kind': 'file', 'id': item.id},
+        null,
+      ]);
+      expect(await readAll(opened['handle']! as String), plain);
+
+      final second = await stage(Uint8List.fromList([9, 8, 7]));
+      await core.call('saveFile', [
+        item.id,
+        {
+          'name': 'Scan',
+          'staged': {'handle': second, 'name': 'new.bin'},
+        },
+      ]);
+      final replaced = core.vault.lists.files.single;
+      expect(replaced.file.id, isNot(item.file.id));
+      expect(await kept(item.file.id), isFalse);
+      expect(await kept(replaced.file.id), isTrue);
+
+      await core.call('deleteFile', [item.id]);
+
+      expect(core.vault.lists.files, isEmpty);
+      expect(await kept(replaced.file.id), isFalse);
+    });
+
+    test('a sweep keeps the file of every entry that is still in the vault, and takes one nothing names', () async {
+      await core.sync.fileBlobs.writeSealed(vaultId(), 'a1', Uint8List.fromList([1]));
+      await core.sync.fileBlobs.writeSealed(vaultId(), 'orphan', Uint8List.fromList([2]));
+
+      await core.itemFiles.sweep();
+
+      expect(await kept('a1'), isTrue);
+      expect(await kept('orphan'), isFalse);
+    });
+
+    test('a file this browser lacks, with no folder to fetch it from, does not open', () async {
       await expectLater(
         core.call('openItemFile', [
           {'kind': 'note', 'id': 'n1'},
           'a1',
         ]),
+        failure(CoreFailure.failed),
+      );
+    });
+
+    test('a file the folder holds is fetched when it is opened, checked, and kept', () async {
+      final sealed = await sealAttachment(plain, name: 'far.bin', now: 1);
+      final served = <String>[];
+      final folderCore = await CoreService.start(
+        fakePlatform(
+          MemoryArea(),
+          clientFor: (_) => MockClient((request) async {
+            served.add('${request.method} ${request.url.path}');
+            if (request.method == 'GET' && request.url.path == '/Kemlock/backmycodes-file-${sealed.entry.id}') {
+              return http.Response.bytes(sealed.sealed, 200);
+            }
+            return http.Response('', 404);
+          }),
+        ),
+        const CoreData(),
+      );
+      await folderCore.call('createVault', [password]);
+      await folderCore.sync.saveSyncSettings(
+        folderCore.sync.syncSettings.copyWith(
+          personal: const SyncTarget(
+            dav: DavAccount(url: 'https://dav.example.com/Kemlock/', username: 'me', password: 'pw'),
+            file: 'backmycodes-sync.json',
+            key: 'AAAA',
+          ),
+        ),
+      );
+      await folderCore.vault.applySynced(
+        Lists(
+          files: [VaultFile(id: f1, name: 'Far', file: sealed.entry, addedAt: 1)],
+        ),
+      );
+      final id = folderCore.vault.registry.active;
+      expect(await folderCore.sync.fileBlobs.exists(id, sealed.entry.id), isFalse);
+
+      final opened = await object(folderCore, 'openItemFile', [
+        {'kind': 'file', 'id': f1},
+        null,
+      ]);
+
+      expect(opened['size'], plain.length);
+      expect(served, ['GET /Kemlock/backmycodes-file-${sealed.entry.id}']);
+      expect(await folderCore.sync.fileBlobs.readSealed(id, sealed.entry.id), sealed.sealed);
+      await folderCore.call('lock');
+    });
+
+    test('a file the folder holds that is not the one the entry names does not open and is not kept', () async {
+      final sealed = await sealAttachment(plain, name: 'far.bin', now: 1);
+      final other = await sealAttachment(plain, name: 'far.bin', now: 1);
+      final folderCore = await CoreService.start(
+        fakePlatform(
+          MemoryArea(),
+          clientFor: (_) => MockClient((request) async => http.Response.bytes(other.sealed, 200)),
+        ),
+        const CoreData(),
+      );
+      await folderCore.call('createVault', [password]);
+      await folderCore.sync.saveSyncSettings(
+        folderCore.sync.syncSettings.copyWith(
+          personal: const SyncTarget(
+            dav: DavAccount(url: 'https://dav.example.com/Kemlock/', username: 'me', password: 'pw'),
+            file: 'backmycodes-sync.json',
+            key: 'AAAA',
+          ),
+        ),
+      );
+      await folderCore.vault.applySynced(
+        Lists(
+          files: [VaultFile(id: f1, name: 'Far', file: sealed.entry, addedAt: 1)],
+        ),
+      );
+
+      await expectLater(
+        folderCore.call('openItemFile', [
+          {'kind': 'file', 'id': f1},
+          null,
+        ]),
+        failure(CoreFailure.failed),
+      );
+      expect(await folderCore.sync.fileBlobs.exists(folderCore.vault.registry.active, sealed.entry.id), isFalse);
+      await folderCore.call('lock');
+    });
+
+    test('a file of a Kemlock Server space needs Kemlock Server', () async {
+      await core.vault.applySynced(
+        Lists(
+          notes: [
+            ...core.vault.lists.notes,
+            SecureNote(id: 'n2', title: 'Team', text: '', spaceId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', addedAt: 1),
+          ],
+        ),
+      );
+      final staged = await stage(Uint8List(10));
+
+      await expectLater(
+        core.call('addAttachments', [
+          'n2',
+          [
+            {'handle': staged, 'name': 'x.txt'},
+          ],
+        ]),
         failure(CoreFailure.unavailable),
       );
-      expect(core.vault.lists.notes.single.files, hasLength(1));
-      expect(core.vault.lists.files, isEmpty);
     });
 
     test('a File item needs a file when it is new', () async {
@@ -187,6 +416,22 @@ void main() {
         ]),
         failure(CoreFailure.invalid),
       );
+    });
+  });
+
+  group('files kept here and Kemlock Server', () {
+    test('a file kept here goes up with its item once the vault syncs with Kemlock Server: the run reads it from this browser', () async {
+      await core.vault.applySynced(
+        Lists(
+          notes: [
+            SecureNote(id: 'n1', title: 'Passport', text: '', attachments: [attachment('a1')], addedAt: 1),
+          ],
+        ),
+      );
+      await core.sync.fileBlobs.writeSealed(core.vault.registry.active, 'a1', Uint8List.fromList([4, 5, 6]));
+
+      expect(await core.sync.fileStore.readSealed('a1'), [4, 5, 6]);
+      expect(await core.sync.fileStore.readSealed('other'), isNull);
     });
   });
 
@@ -421,9 +666,9 @@ void main() {
       await core.call('stageItemFile', [piece(1), staged['handle']]);
     });
 
-    test('none is removed without Kemlock Server, which would leave the server file behind', () async {
-      await expectLater(core.call('removeAttachment', ['n1', 'a2']), failure(CoreFailure.unavailable));
-      expect(core.vault.lists.notes.single.files, hasLength(2));
+    test('one is removed without Kemlock Server too: this browser keeps its own files and the folder deletes its copy', () async {
+      await core.call('removeAttachment', ['n1', 'a2']);
+      expect(core.vault.lists.notes.single.files.map((f) => f.id), ['a1']);
     });
   });
 

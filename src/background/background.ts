@@ -101,6 +101,7 @@ const stateAskers: readonly ExtensionPage[] = [
   'keys',
   'transfer',
   'files',
+  'preview',
 ]
 const menuAndPopup: readonly ExtensionPage[] = ['popup', 'menu']
 const menuOnly: readonly ExtensionPage[] = ['menu']

@@ -15,7 +15,9 @@ import 'package:kemlock_core/crypto/account/prf_wrap.dart' show prfEvalInput;
 import 'package:kemlock_core/crypto/account/sealed_box.dart';
 import 'package:kemlock_core/crypto/bytes.dart';
 import 'package:kemlock_core/features/duplicates/duplicate_normalise.dart' show SiteResolver;
+import 'package:kemlock_core/features/spaces/space_bridge.dart' show SpaceOnServerNote;
 import 'package:kemlock_core/features/spaces/space_head_store.dart';
+import 'package:kemlock_core/features/sync/attachment_sync.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_account.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_approvals.dart';
@@ -47,6 +49,7 @@ import 'package:kemlock_core/features/sync/sync_crypto.dart';
 import 'package:kemlock_core/features/sync/sync_merge.dart';
 import 'package:kemlock_core/features/sync/sync_personal.dart';
 import 'package:kemlock_core/features/sync/webdav.dart';
+import 'package:kemlock_core/vault/attachment_blob_store.dart';
 import 'package:kemlock_core/vault/vault_store.dart';
 
 import 'account/kit.dart' show openKitRoot;
@@ -257,9 +260,36 @@ class SyncService implements SpacesHost {
   /// What the account's own flows hold between calls (account/sync_account.dart).
   final _accountState = AccountState();
 
-  /// The sealed bytes of the files waiting to be uploaded, which a run with Kemlock Server asks for (item_files.dart). The browser keeps
-  /// no other file, so no other place is given a store.
-  final PendingFiles pendingFiles = PendingFiles();
+  /// The sealed bytes of the files waiting to be uploaded, which a run with Kemlock Server asks for (item_files.dart). Files the
+  /// browser kept in its own store (a vault that synced with WebDAV or nowhere) go up with their items once the vault syncs with
+  /// Kemlock Server.
+  late final PendingFiles pendingFiles = PendingFiles(fallback: HeldFiles(() => _vault.registry.active, fileBlobs));
+
+  /// The sealed files this browser keeps for the open vault, in IndexedDB: those of a vault that syncs with WebDAV or nowhere.
+  late final BlobAttachmentStore fileBlobs = BlobAttachmentStore(_vault.platform.fileBlobs);
+
+  /// The files of the vault's WebDAV scopes: the run uploads the ones the folder lacks and deletes the ones nothing names. A file is
+  /// fetched when it is opened, never by the run (`openItemFile`).
+  AttachmentSync filesOn(WebDav dav) => AttachmentSync(webDav: dav, store: fileBlobs, vaultId: _vault.registry.active);
+
+  /// The WebDAV folder that holds the files of [space] (null or empty for the vault's own entries), or null when there is none: the
+  /// vault's own entries need a WebDAV place; a space needs to be a WebDAV space that hasn't moved to Kemlock Server.
+  DavAccount? davFor(String? space) {
+    if (!_loaded) return null;
+    if (space == null || space.isEmpty) return _settings.personal?.dav;
+    for (final held in _settings.spaces) {
+      if (held.id == space && !held.movedToServer) return held.target.dav;
+    }
+    return null;
+  }
+
+  /// What files can do with this vault's sync: 'kemlock' (Kemlock Server holds them), 'webdav' (the folder does), or 'local' (this
+  /// browser keeps them, and an export that includes files is the backup).
+  String get fileSync => switch (syncPlace) {
+    'kemlock' => 'kemlock',
+    'webdav' => 'webdav',
+    _ => 'local',
+  };
 
   /// Called after a run that merged (item_files.dart takes out the entry of a file that never went up, which only a merge can say),
   /// and, after any run, once the loop is over (custom_fields.dart reads the admin's fields again). Set by the core service.
@@ -391,8 +421,8 @@ class SyncService implements SpacesHost {
     final stopped = place == 'kemlock' && _accountState.moveUnfinished;
     return {
       'place': place,
-      // Files go up and come down only with Kemlock Server; any other place lists them and no more
-      'fileSync': place == 'kemlock' ? 'kemlock' : 'readOnly',
+      // Where files are kept: Kemlock Server, the WebDAV folder, or this browser alone
+      'fileSync': fileSync,
       'server': server,
       'account': ?account,
       'deviceName': ?device,
@@ -970,7 +1000,7 @@ class SyncService implements SpacesHost {
         // The core's run of a folder has no removal guard of its own: look before it writes, and stop when it would remove much
         if (_removalChoice == RemovalChoice.keep) return _keepFolder(dav, target, local, state, now);
         final lost = await _guardFolder(dav, target, local, state, now);
-        final result = await runWebDavScope(webDav: dav, target: target, local: local, state: state, now: now);
+        final result = await runWebDavScope(webDav: dav, target: target, local: local, state: state, now: now, files: filesOn(dav));
         return (doc: result.doc, known: result.known, state: {...result.state, lostKey: lost}, skipped: 0);
       };
     } else {

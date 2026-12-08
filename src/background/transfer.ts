@@ -103,6 +103,7 @@ export function transferHandlers(host: TransferHost): TransferImpl {
         format: request.format,
         password: request.password,
         ...(request.exportPassword === undefined ? {} : { exportPassword: request.exportPassword }),
+        ...(request.includeFiles === undefined ? {} : { includeFiles: request.includeFiles }),
         ...(request.kinds === undefined ? {} : { kinds: request.kinds }),
       })
     },

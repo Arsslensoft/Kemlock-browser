@@ -846,6 +846,14 @@ function Done(props: { result: TransferResult; onAgain: () => void }) {
       {props.result.skipped !== undefined && props.result.skipped > 0 && (
         <Notice kind="info">{tCount('transfer_done_skipped', props.result.skipped)}</Notice>
       )}
+      {props.result.files !== undefined && props.result.files.stored > 0 && (
+        <Notice kind="ok">{tCount('transfer_done_files', props.result.files.stored)}</Notice>
+      )}
+      {props.result.files !== undefined && props.result.files.missing > 0 && (
+        <Notice kind="warn">
+          {tCount('transfer_done_filesMissing', props.result.files.missing)}
+        </Notice>
+      )}
       <p class="muted small">{t('transfer_done_sync')}</p>
       <div class="actions start">
         <Button onClick={props.onAgain}>{t('transfer_done_again')}</Button>

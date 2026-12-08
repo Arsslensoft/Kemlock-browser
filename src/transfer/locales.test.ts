@@ -112,6 +112,7 @@ const errors = [
   'badPassword',
   'exportTooShort',
   'exportCheckFailed',
+  'exportFilesTooLarge',
 ]
 const counted = [
   'transfer_source_images',
@@ -127,6 +128,9 @@ const counted = [
   'transfer_done_skipped',
   'transfer_export_spaces',
   'transfer_export_attached',
+  'transfer_export_filesMissing',
+  'transfer_done_files',
+  'transfer_done_filesMissing',
   'transfer_qr_shown',
   ...['items', 'credentials', 'urls', 'collections', 'values'].map((n) => `transfer_cut_${n}`),
   ...cxfReasons.map((reason) => `transfer_export_cxfLeft_${reason}`),

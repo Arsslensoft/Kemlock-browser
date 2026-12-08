@@ -107,7 +107,7 @@ export function FilesTab() {
   return (
     <main class="files-tab">
       <Head title={titleOf(route)} />
-      {state.fileSync !== 'kemlock' ? (
+      {state.fileSync === 'readOnly' ? (
         <Notice>{t('files_needSync')}</Notice>
       ) : route.name === 'invalid' ? (
         <Notice kind="error">{t('files_badAddress')}</Notice>

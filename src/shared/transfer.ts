@@ -68,7 +68,7 @@ export interface TransferOpened {
   encrypted: boolean
   /** A Credential Exchange file names the app that made it. */
   exporter?: string
-  /** The attached files an archive holds (which this browser does not keep). */
+  /** The attached files an archive holds: its notes and File items come in with the ones their keys open. */
   archiveFiles: number
   /** A CSV of the `genericCsv` format: the page asks which column is which before it reads the file. */
   columns?: TransferColumns
@@ -145,7 +145,7 @@ export interface TransferPreview {
   units: TransferUnit[]
   /** The first names of each kind, for the person to recognise the file by. */
   samples: TransferSample[]
-  /** The attached files its notes name, which this browser does not keep. */
+  /** The files its notes and File items name that the file does not hold: they come in missing (or not at all, for a File item). */
   attachedFiles: number
   /** The items that came from a shared space, which come in as the person's own. */
   spaceItems: number
@@ -178,6 +178,8 @@ export interface TransferResult {
   replaced: boolean
   /** Items left as they were because they are in a shared space this account may only read (replacing would have changed them). */
   skipped?: number
+  /** With an archive: how many files went into this browser, and how many its items name that did not (missing or damaged). */
+  files?: { stored: number; missing: number }
 }
 
 /** The formats a file can be exported in. */
@@ -200,8 +202,11 @@ export interface ExportInfo {
   counts: TransferCounts
   /** The items of shared spaces, which no export holds. */
   spaceItems: number
-  /** The attached files its notes name, which this browser does not keep, so no export holds them. */
+  /** The attached files its notes and File items name: an encrypted export may carry them (`includeFiles`). */
   attachedFiles: number
+  /** Their size together, in bytes, and the most an export that includes files holds. */
+  fileBytes: number
+  filesLimit: number
   cxf: {
     /** How many of each kind the Credential Exchange writer would write. */
     sendable: Record<CxfKind, number>
@@ -216,6 +221,8 @@ export interface ExportRequest {
   password: string
   /** An encrypted export's own password. */
   exportPassword?: string
+  /** An encrypted export carries the attached files, as a `.zip` (a plain export never does). */
+  includeFiles?: boolean
   /** A Credential Exchange export's kinds. */
   kinds?: CxfKind[]
 }
@@ -225,6 +232,10 @@ export interface ExportedFile {
   name: string
   mime: string
   text: string
+  /** An archive's bytes as base64, when the export carries files (then `text` is empty and `mime` is `application/zip`). */
+  data?: string
+  /** With `data`: how many files could not be had and are not in the archive. */
+  filesMissing?: number
   counts: Partial<TransferCounts>
   leftOut: { title: string; reason: string; count?: number }[]
   spaceItems: number

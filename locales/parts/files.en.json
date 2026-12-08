@@ -76,5 +76,14 @@
   "files_tab": "Files",
   "files_tabTitle": "Kemlock files",
   "files_title": "File",
-  "files_tryAgain": "Try again"
+  "files_tryAgain": "Try again",
+  "files_preview": "Preview",
+  "files_previewNamed": "Preview {name}",
+  "files_previewTab": "Kemlock preview",
+  "files_previewLoading": "Opening the file…",
+  "files_previewLocked": "The vault locked, so the file was closed. Unlock it in the toolbar and open the file again.",
+  "files_previewBadAddress": "This address names no file. Open a file from its page in Kemlock.",
+  "files_previewPdf": "The PDF opens in this tab with the browser’s own viewer.",
+  "files_previewTruncated": "Only the first megabyte of the file is shown. Download the file to read the rest.",
+  "files_previewUnsupported": "This kind of file can’t be previewed here. Download it to open it with another app."
 }
