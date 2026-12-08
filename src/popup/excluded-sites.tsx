@@ -48,11 +48,11 @@ export function ExcludedSitesSection() {
   const add = async (event: Event) => {
     event.preventDefault()
     if (address.trim() === '') return
-    if (await run(() => ask('excludeSite', { host: address.trim(), kind }))) setAddress('')
+    if (await run(() => ask('excludeSite', { host: address.trim(), what: kind }))) setAddress('')
   }
 
   const remove = (site: SiteExclusion, which: ExclusionKind) =>
-    void run(() => ask('includeSite', { host: site.host, kind: which }))
+    void run(() => ask('includeSite', { host: site.host, what: which }))
 
   return (
     <Section title={t('fill_excluded_title')}>

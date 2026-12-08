@@ -8,12 +8,13 @@ export function fillPageSpecs(p: Primitives): FillPageSpecs {
   const { text, id, int, oneOf, req, opt } = p
   // An address or a host, as typed: the background reads the host out of it
   const site = text(2048, 1)
+  // `what`, not `kind`: `kind` is the request's own name on the wire
   const kind = oneOf(...exclusionKinds)
   const browserId = int(0, 2 ** 31 - 1)
   return {
     excludedSites: {},
-    excludeSite: { host: req(site), kind: req(kind) },
-    includeSite: { host: req(site), kind: req(kind) },
+    excludeSite: { host: req(site), what: req(kind) },
+    includeSite: { host: req(site), what: req(kind) },
     clearOlderExclusions: {},
     hideButtonHere: {
       tabId: req(browserId),
@@ -28,6 +29,6 @@ export function fillPageSpecs(p: Primitives): FillPageSpecs {
       cardId: opt(id),
       identityId: opt(id),
     },
-    takeImageCode: { kind: req(oneOf('link', 'migration')) },
+    takeImageCode: { which: req(oneOf('link', 'migration')) },
   }
 }

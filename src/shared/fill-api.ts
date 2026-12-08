@@ -56,9 +56,9 @@ export interface FillPageApi {
   /** Settings › Excluded sites. */
   excludedSites(): Promise<ExcludedSites>
   /** Adds a site (an address or a host) to one kind of exclusion. */
-  excludeSite(args: { host: string; kind: ExclusionKind }): Promise<ExcludedSites>
+  excludeSite(args: { host: string; what: ExclusionKind }): Promise<ExcludedSites>
   /** Takes a site out of one kind of exclusion. */
-  includeSite(args: { host: string; kind: ExclusionKind }): Promise<ExcludedSites>
+  includeSite(args: { host: string; what: ExclusionKind }): Promise<ExcludedSites>
   /** Forgets the older entries that hold no name. */
   clearOlderExclusions(): Promise<ExcludedSites>
   /**
@@ -86,5 +86,5 @@ export interface FillPageApi {
    * The code an image's right-click menu read, once the vault is open: a link is previewed (and goes to Add a code), a Google
    * migration is opened as an import (and goes to the transfer tab). Taken once; null when there is none, or it is the other kind.
    */
-  takeImageCode(args: { kind: 'link' | 'migration' }): Promise<ImageCodeTaken | null>
+  takeImageCode(args: { which: 'link' | 'migration' }): Promise<ImageCodeTaken | null>
 }

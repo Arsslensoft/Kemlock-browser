@@ -55,14 +55,14 @@ export function fillHandlers(c: FillContext): FillImpl {
       await gate(sender)
       return excludedSites(core)
     },
-    excludeSite: async ({ host, kind }, sender) => {
+    excludeSite: async ({ host, what }, sender) => {
       await gate(sender)
-      await setExclusion(core, host, kind, true)
+      await setExclusion(core, host, what, true)
       return excludedSites(core)
     },
-    includeSite: async ({ host, kind }, sender) => {
+    includeSite: async ({ host, what }, sender) => {
       await gate(sender)
-      await setExclusion(core, host, kind, false)
+      await setExclusion(core, host, what, false)
       return excludedSites(core)
     },
     clearOlderExclusions: async (_message, sender) => {
@@ -100,9 +100,9 @@ export function fillHandlers(c: FillContext): FillImpl {
         }),
       }
     },
-    takeImageCode: async ({ kind }, sender) => {
+    takeImageCode: async ({ which }, sender) => {
       await gate(sender, codePages)
-      return c.images.take(kind)
+      return c.images.take(which)
     },
   }
 }

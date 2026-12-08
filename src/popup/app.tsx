@@ -54,7 +54,7 @@ function Unlocked(props: {
   // A code an image's right-click menu read waits for the vault to open: it opens Add a code as found (a migration goes to the
   // transfer tab instead, which asks for it itself)
   useEffect(() => {
-    ask('takeImageCode', { kind: 'link' }).then(
+    ask('takeImageCode', { which: 'link' }).then(
       (taken) => {
         if (taken !== null && taken.kind === 'link')
           setStack((previous) => [...previous, { name: 'addCode', prefill: taken.preview }])
