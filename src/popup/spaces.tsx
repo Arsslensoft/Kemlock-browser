@@ -419,10 +419,12 @@ export function SpaceField(props: {
 
 /** A login's page shows where it lives, and moves it. */
 export function SpaceDetail(props: {
-  kind: 'login' | 'code' | 'backupCodes'
+  kind: 'login' | 'code' | 'backupCodes' | 'passkey'
   id: string
   space: SpaceNote | undefined
   onMoved: () => void
+  /** Said, as a warning, once the person picks a space to move the item into (a passkey: who can then sign in as them). */
+  intoSpaceWarning?: string
 }) {
   const say = useToast()
   const choices = useSpaceChoices()
@@ -430,11 +432,13 @@ export function SpaceDetail(props: {
   const [target, setTarget] = useState(props.space?.id ?? '')
   const [busy, setBusy] = useState(false)
   const rows = choices.value ?? []
-  // A login whose password a grant hides stays where it is: moving it would show the password
+  // A login whose password a grant hides stays where it is: moving it would show the password; so does a passkey whose key is hidden
   const mayMove =
     props.space === undefined
       ? rows.length > 0
-      : props.space.canEdit && props.space.passwordHidden !== true
+      : props.space.canEdit &&
+        props.space.passwordHidden !== true &&
+        props.space.keyHidden !== true
   if (props.space === undefined && rows.length === 0) return null
   const move = async () => {
     setBusy(true)
@@ -477,6 +481,9 @@ export function SpaceDetail(props: {
             ]}
             onChange={setTarget}
           />
+          {props.intoSpaceWarning !== undefined && target !== '' && target !== props.space?.id && (
+            <Notice kind="warn">{props.intoSpaceWarning}</Notice>
+          )}
           <Button
             kind="primary"
             busy={busy}

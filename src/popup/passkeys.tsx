@@ -26,6 +26,7 @@ import { loginsOfPasskey } from './passkey-format'
 import { passkeyAccess } from './passkey-access'
 import type { Route } from './route'
 import { ask } from './send'
+import { SpaceBadge, SpaceDetail } from './spaces'
 import { TagEditor } from './tools/tag-editor'
 
 /** The vault's passkeys, loaded once for the page that asks. */
@@ -56,6 +57,7 @@ export function PasskeyRow(props: { passkey: PasskeyView; onOpen: (id: string) =
           <span class="name ellipsis">{passkey.name}</span>
           <span class="label ellipsis">{detailOf(passkey)}</span>
         </span>
+        <SpaceBadge space={passkey.space} />
         <span class="value">
           <span class="mono sub">{formatDate(passkey.createdAt)}</span>
         </span>
@@ -213,11 +215,14 @@ export function PasskeyPage(props: {
         <KemlockIcon size={24} class="mark" />
         <Tile name={passkey.name} size={32} />
         <h1 class="login-title">{passkey.name}</h1>
-        <IconButton
-          icon="trash"
-          label={t('passkeys_deleteLabel')}
-          onClick={() => setAsking(true)}
-        />
+        {/* A passkey of a space is deleted only by someone the chain lets edit it */}
+        {passkey.space?.canEdit !== false && (
+          <IconButton
+            icon="trash"
+            label={t('passkeys_deleteLabel')}
+            onClick={() => setAsking(true)}
+          />
+        )}
       </header>
 
       {asking && (
@@ -262,7 +267,22 @@ export function PasskeyPage(props: {
               <span class="grow">{formatDateTime(passkey.changedAt)}</span>
             </div>
           )}
+          <SpaceDetail
+            kind="passkey"
+            id={passkey.id}
+            space={passkey.space}
+            intoSpaceWarning={t('passkeys_shareWarning', passkey.rpId)}
+            onMoved={() => {
+              void loaded.reload()
+              void props.vault.reload()
+            }}
+          />
         </Group>
+        {passkey.space !== undefined && (
+          <Notice>{t('passkeys_sharedNote', passkey.space.name, passkey.rpId)}</Notice>
+        )}
+        {passkey.canUse === false && <Notice kind="warn">{t('passkeys_cantUse')}</Notice>}
+        {passkey.space?.keyHidden === true && <Notice>{t('passkeys_keyHidden')}</Notice>}
         <p class="strength-line">{t('passkeys_keyNote')}</p>
 
         <Section title={t('tools_tags')}>
