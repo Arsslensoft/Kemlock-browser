@@ -652,6 +652,7 @@ const pageSpecs: PageSpecs = {
   revealHistoryValue: { ref: req(itemRef), index: req(int(0, 9999)), key: req(text(200)) },
   restoreHistory: { ref: req(itemRef), index: req(int(0, 9999)), at: req(int(0, 9007199254740991)) },
   saveCode: { id: req(id), input: req(codeInput) },
+  deleteCode: { id: req(id) },
   saveBackupCodes: { serviceId: req(id), input: req(backupCodesInput) },
   files: {},
   revealFile: { id: req(id) },

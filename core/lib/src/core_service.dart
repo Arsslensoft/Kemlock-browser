@@ -214,6 +214,7 @@ class CoreService {
     'linkCandidates',
     'setLinks',
     'saveCode',
+    'deleteCode',
     'saveBackupCodes',
     // The history of an item (vault_history.dart)
     'itemHistory',
@@ -630,6 +631,9 @@ class CoreService {
         return null;
       case 'saveCode':
         return vault.saveCode(_string(args, 0), _object(args, 1));
+      case 'deleteCode':
+        await vault.deleteCode(_string(args, 0));
+        return null;
       case 'saveBackupCodes':
         return vault.saveBackupCodes(_string(args, 0), _object(args, 1));
       // Notes, cards and identities (vault_items.dart)

@@ -255,6 +255,7 @@ export const methods = [
   'revealHistoryValue',
   'restoreHistory',
   'saveCode',
+  'deleteCode',
   'saveBackupCodes',
   'files',
   'revealFile',
@@ -320,6 +321,7 @@ const answersNothing = new Set<string>([
   'deletePasskey',
   'transferCancel',
   'deleteNote',
+  'deleteCode',
   'deleteCard',
   'deleteIdentity',
   // Added by item format

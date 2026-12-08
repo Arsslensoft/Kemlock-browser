@@ -504,11 +504,26 @@ describe('an MFA code’s page of details', () => {
       revealFields: (() => []) as never,
       linkedItems: (() => [{ ref: { kind: 'login', id: 'l1' }, name: 'Orbit login' }]) as never,
       saveCode: (() => item) as never,
+      deleteCode: (() => undefined) as never,
     })
     return page(
       h(CodeEditPage, { id: 'c1', vault: vaultOf({ codes: [item] }), onBack: () => undefined }),
     )
   }
+
+  it('deletes the code after asking: it moves to the Trash', async () => {
+    const root = await open()
+    await click(button(root, t('extras_deleteCode')))
+    expect(text(root)).toContain(t('extras_deleteCodeTitle'))
+    expect(background.of('deleteCode')).toHaveLength(0)
+    await click(button(root, t('popup_delete')))
+    expect(background.of('deleteCode')[0]?.args).toEqual({ id: 'c1' })
+  })
+
+  it('offers no delete on a code in a space the account may only read', async () => {
+    const root = await open({ space: { id: 's1', name: 'Team', canEdit: false } } as never)
+    expect(button(root, t('extras_deleteCode'))).toBeNull()
+  })
 
   it('shows the websites a linked item lends, and says where to change them', async () => {
     const root = await open({

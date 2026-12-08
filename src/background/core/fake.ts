@@ -1869,6 +1869,24 @@ export class FakeCore implements CoreApi {
     return this.codeView(code, this.extras.apply({ kind: 'otp', id }, input))
   }
 
+  /** Moves an MFA code to the Trash: the logins that link to it keep the link, which shows again once it is restored. */
+  async deleteCode(id: string): Promise<void> {
+    this.log('deleteCode')
+    const disk = this.need()
+    const code = this.findCode(id)
+    const at = disk.codes.indexOf(code)
+    disk.codes = disk.codes.filter((held) => held !== code)
+    this.trashStore.add({
+      kind: 'code',
+      id,
+      name: [code.issuer, code.account].filter((part) => part !== '').join(' · '),
+      put: () => {
+        disk.codes.splice(Math.min(at, disk.codes.length), 0, code)
+      },
+      drop: () => this.extras.forget({ kind: 'otp', id }),
+    })
+  }
+
   async saveBackupCodes(serviceId: string, input: BackupCodesInput): Promise<BackupCodeView> {
     this.log('saveBackupCodes')
     const backup = this.need().backups.find((b) => b.serviceId === serviceId)
