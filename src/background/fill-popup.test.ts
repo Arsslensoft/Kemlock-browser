@@ -31,8 +31,14 @@ afterEach(() => {
   h.done()
 })
 
-const report = (url: string, fields: object[], frameId = 0, documentId?: string) =>
-  h.ok({ kind: 'fields', fields }, content(url, 7, frameId, documentId))
+/** A frame reports its fields; the tab is on the top frame's address, as the browser has it. */
+const report = (url: string, fields: object[], frameId = 0, documentId?: string) => {
+  if (frameId === 0) {
+    const tab = h.mock.tabs.get(7)
+    h.mock.tabs.set(7, { id: 7, active: true, windowId: 1, ...tab, url })
+  }
+  return h.ok({ kind: 'fields', fields }, content(url, 7, frameId, documentId))
+}
 const loginId = async () => (await h.ok<LoginView[]>({ kind: 'logins' }))[0]!.id
 const fills = () =>
   h.mock.sentToTabs
