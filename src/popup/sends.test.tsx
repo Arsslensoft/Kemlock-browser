@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { h } from 'preact'
+import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Send from './send'
-import type { SendDetail, SendResult, SendsListing } from '../shared/sends'
+import { sendQrShowMs, type SendDetail, type SendResult, type SendsListing } from '../shared/sends'
 import { ToastProvider } from '../shared/ui/components'
 import { App } from './app'
 import { installSendsChrome, sendDetail, sendsMessage, sendView } from './sends-testing'
@@ -134,6 +135,53 @@ describe('the Sends list', () => {
   })
 })
 
+describe('the Sends list when the server can’t be reached', () => {
+  const offline = (over: Partial<Extract<SendsListing, { available: true }>> = {}) =>
+    available({ offline: { at: Date.UTC(2026, 11, 7, 9, 30) }, ...over })
+
+  it('shows the kept list with a clear notice, and nothing in it can be opened or made', async () => {
+    withSends(offline())
+    const root = await openPopup()
+    await openSends(root)
+    expect(text(root)).toContain('The server can’t be reached. This is the list as it was on')
+    expect(text(root)).toContain('Wi-Fi')
+    expect(button(root, 'Details of Wi-Fi')?.disabled).toBe(true)
+    expect(button(root, 'New Send')?.disabled).toBe(true)
+    // Retrying is offered, and a Send's page is never reached
+    expect(button(root, 'Try again')).not.toBeNull()
+    await click(button(root, 'Details of Wi-Fi'))
+    expect(background.of('sendGet')).toEqual([])
+  })
+
+  it('shows the notice with an empty list too, and not the "no Sends yet" of an account with none', async () => {
+    withSends(offline({ sends: [] }))
+    const root = await openPopup()
+    await openSends(root)
+    expect(text(root)).toContain('The server can’t be reached')
+    expect(text(root)).not.toContain(sendsMessage('en', 'sends_emptyTitle'))
+  })
+
+  it('reads the list again on Try again, and the notice goes when the server answers', async () => {
+    let reached = false
+    withSends(() => (reached ? available() : offline()))
+    const root = await openPopup()
+    await openSends(root)
+    reached = true
+    await click(button(root, 'Try again'))
+    expect(text(root)).not.toContain('The server can’t be reached')
+    expect(button(root, 'Details of Wi-Fi')?.disabled).toBe(false)
+    expect(button(root, 'New Send')?.disabled).toBe(false)
+  })
+
+  it('says it in French', async () => {
+    fake = installSendsChrome('fr')
+    withSends(offline())
+    const root = await openPopup()
+    await openSends(root)
+    expect(text(root)).toContain('Le serveur est injoignable')
+  })
+})
+
 describe('a Send’s page', () => {
   async function openSend(): Promise<HTMLElement> {
     const root = await openPopup()
@@ -161,6 +209,48 @@ describe('a Send’s page', () => {
     expect(background.of('sendCopyLink')[0]?.args).toEqual({ id: 's1' })
     expect(text(document.body)).toContain('Link copied')
     expect(text(document.body)).toContain('Clipboard clears in 30 s')
+  })
+
+  it('shows the link as a QR code the background drew, and takes it away again', async () => {
+    withSends(available())
+    const modules = '1'.repeat(21 * 21)
+    background.set({ sendQr: (() => ok({ size: 21, modules })) as never })
+    const root = await openSend()
+    expect(root.querySelector('svg.qr')).toBeNull()
+    await click(button(root, 'Show QR code'))
+    expect(background.of('sendQr')[0]?.args).toEqual({ id: 's1' })
+    const code = root.querySelector('svg.qr')
+    expect(code).not.toBeNull()
+    expect(code?.getAttribute('aria-label')).toBe('QR code of the link to Wi-Fi')
+    expect(text(root)).toContain('Anyone who scans this opens the Send')
+    // The page holds modules to draw, and no text of the link
+    expect(root.innerHTML).not.toContain('fake.example')
+    expect(button(root, 'Show QR code')).toBeNull()
+    await click(button(root, 'Hide'))
+    expect(root.querySelector('svg.qr')).toBeNull()
+    expect(button(root, 'Show QR code')).not.toBeNull()
+  })
+
+  it('hides the QR code by itself after a minute', async () => {
+    withSends(available())
+    background.set({ sendQr: (() => ok({ size: 21, modules: '0'.repeat(21 * 21) })) as never })
+    const timers = vi.spyOn(globalThis, 'setTimeout')
+    const root = await openSend()
+    await click(button(root, 'Show QR code'))
+    const hide = timers.mock.calls.find((call) => call[1] === sendQrShowMs)
+    expect(hide).toBeDefined()
+    await act(() => (hide![0] as () => void)())
+    expect(root.querySelector('svg.qr')).toBeNull()
+    timers.mockRestore()
+  })
+
+  it('says why no QR code was made', async () => {
+    withSends(available())
+    background.set({ sendQr: (() => ({ ok: false, problem: 'network' })) as never })
+    const root = await openSend()
+    await click(button(root, 'Show QR code'))
+    expect(root.querySelector('svg.qr')).toBeNull()
+    expect(text(document.body)).toContain(sendsMessage('en', 'sends_errorNetwork'))
   })
 
   it('turns off and on again, changing only that', async () => {
