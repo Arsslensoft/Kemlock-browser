@@ -20,6 +20,7 @@ import 'package:kemlock_core/features/export/csv_export.dart';
 import 'package:kemlock_core/features/export/export_scope.dart';
 import 'package:kemlock_core/features/import/formats/cxf_writer.dart';
 import 'package:kemlock_core/features/import/formats/google_migration.dart';
+import 'package:kemlock_core/features/import/formats/keepass/keepass_import.dart';
 import 'package:kemlock_core/features/import/import_destinations.dart';
 import 'package:kemlock_core/features/import/import_file.dart';
 import 'package:kemlock_core/features/import/import_merge.dart';
@@ -60,15 +61,30 @@ const minExportPassword = 8;
 
 /// What an opened file is held as between its steps.
 class _Opened {
-  _Opened({required this.format, required this.encrypted, this.text, this.detected, this.qrTexts, this.exporter, this.archiveFiles = 0});
+  _Opened({
+    required this.format,
+    required this.encrypted,
+    this.text,
+    this.detected,
+    this.qrTexts,
+    this.exporter,
+    this.archiveFiles = 0,
+    this.keepass,
+  }) : isKeepass = keepass != null;
 
-  /// The format's name for the page: `kemlock`, `google`, `aegis`, `twoFas`, `bitwarden`, `uris`, `cxf`, `csv`, or a QR transfer.
+  /// The format's name for the page: `kemlock`, `google`, `aegis`, `twoFas`, `bitwarden`, `uris`, `cxf`, `csv`, `keepass`, or a QR transfer.
   final String format;
   final bool encrypted;
 
   /// The file's text, until it has opened (a wrong password leaves it for another try).
   String? text;
   final DetectedImport? detected;
+
+  /// A KeePass database (or its XML export), until it has opened: its bytes stay here, not on the page.
+  Uint8List? keepass;
+
+  /// Whether the file is KeePass's (which [keepass] is, until it has opened).
+  final bool isKeepass;
 
   /// The text of each QR code, for images.
   final List<String>? qrTexts;
@@ -82,7 +98,7 @@ class _Opened {
 
   /// Another app's export, whose backup services a replace leaves alone: not Kemlock's own file, and of the QR codes only links and Google's
   /// (Kemlock's transfer carries its backup services, as the app's QR import treats it).
-  bool get foreign => qrTexts != null ? format == 'qr' : (detected?.foreign ?? false);
+  bool get foreign => isKeepass || (qrTexts != null ? format == 'qr' : (detected?.foreign ?? false));
   bool get cxf => detected?.source == ImportSource.cxf;
 }
 
@@ -158,6 +174,15 @@ CoreFailure _failure(ImportReadError error) {
   return CoreFailure('import${name[0].toUpperCase()}${name.substring(1)}');
 }
 
+/// A KeePass file's problem as the word the page reads: `importKdbxCipher`, … (a wrong password or key file is `importKdbxWrongCredentials`).
+CoreFailure _kdbxFailure(KdbxException error) => switch (error.problem) {
+  KdbxProblem.unsupported => const CoreFailure('importUnsupported'),
+  KdbxProblem.empty => const CoreFailure('importEmpty'),
+  KdbxProblem.corrupt => const CoreFailure('importCorrupt'),
+  KdbxProblem.tooLarge => const CoreFailure('importTooLarge'),
+  final problem => CoreFailure('importKdbx${problem.name[0].toUpperCase()}${problem.name.substring(1)}'),
+};
+
 /// The browser's import and export.
 class TransferService {
   TransferService(this.vault);
@@ -215,7 +240,7 @@ class TransferService {
         final images = args.isNotEmpty && args[0] is List<Object?> ? (args[0]! as List<Object?>).whereType<String>().toList() : <String>[];
         return openQr(images);
       case 'transferPreview':
-        return preview(_string(args, 0), _optionalString(args, 1));
+        return preview(_string(args, 0), _optionalString(args, 1), _optionalString(args, 2));
       case 'transferPreviewKit':
         final pieces = args.length > 1 ? args[1] : null;
         if (pieces is! List<Object?> || pieces.length > maxPieces || pieces.any((piece) => piece is! String)) {
@@ -269,6 +294,11 @@ class TransferService {
     } on FormatException {
       throw const CoreFailure(CoreFailure.invalid, 'the file is not base64');
     }
+    // A KeePass database or XML export is binary or its own XML: told before the readers of the other formats look at it
+    if (detectKeePass(bytes) case final kind?) {
+      final held = _Opened(format: 'keepass', encrypted: kind == KeePassFormat.kdbx, keepass: bytes);
+      return _opening(_keep(held), held);
+    }
     try {
       final opened = openImportFile(bytes);
       final detected = detectImport(opened.text, archive: opened.archive != null);
@@ -306,20 +336,51 @@ class TransferService {
     return {..._opening(_keep(held), held), 'codesRead': texts.length, 'imagesUnread': unread};
   }
 
-  /// The file opened with [password], and what it holds, by kind, with what it left out.
-  Future<Map<String, Object?>> preview(String token, String? password) async {
+  /// The file opened with [password] (and, for a KeePass database, [keyFile], the key file's bytes as base64), and what it holds, by kind,
+  /// with what it left out.
+  Future<Map<String, Object?>> preview(String token, String? password, [String? keyFile]) async {
     vault.requireSession();
     final opened = _get(token);
     final ImportPreview read;
     try {
       final texts = opened.qrTexts;
-      read = texts != null
+      final keepass = opened.keepass;
+      read = keepass != null
+          ? await _readKeePass(keepass, password, keyFile)
+          : texts != null
           ? await readQrImport(texts, password: password, now: vault.nowMs)
           : await readImport(opened.text!, opened.detected!, password: password, now: vault.nowMs);
     } on ImportReadError catch (error) {
       throw _failure(error);
+    } on KdbxException catch (error) {
+      throw _kdbxFailure(error);
     }
     return _previewOf(opened, read);
+  }
+
+  /// A KeePass file read as a preview. The browser keeps no file items, so attachments are left out (the preview lists them as skipped);
+  /// the key derivation runs in the core, which is a worker of its own, off every page.
+  Future<ImportPreview> _readKeePass(Uint8List bytes, String? password, String? keyFile) async {
+    Uint8List? key;
+    if (keyFile != null && keyFile.isNotEmpty) {
+      try {
+        key = base64.decode(keyFile);
+      } on FormatException {
+        throw const CoreFailure(CoreFailure.invalid, 'the key file is not base64');
+      }
+    }
+    try {
+      final result = await readKeePass(
+        bytes,
+        password: password == null || password.isEmpty ? null : password,
+        keyFile: key,
+        now: vault.nowMs,
+        attachments: false,
+      );
+      return result.toPreview();
+    } finally {
+      if (key != null) wipe(key);
+    }
   }
 
   /// An encrypted Kemlock export opened with pieces of the Recovery Kit its vault made, instead of the export's password: [pieces] are
@@ -373,6 +434,7 @@ class TransferService {
     opened.preview = personal.preview;
     // The text is no longer needed, and a plain file's secrets are not kept longer than they are read
     opened.text = null;
+    opened.keepass = null;
     final unitOf = read.unitOf;
     return {
       'format': opened.format,
@@ -455,6 +517,9 @@ class TransferService {
     for (final identity in read.identities.take(_sampleSize)) {'kind': 'identity', 'name': identity.name, 'detail': ''},
   ];
 
+  /// [options] for [opened]: a KeePass file only ever adds (it is not a backup of the codes, so it never replaces the vault's).
+  Map<String, Object?> _merging(_Opened opened, Map<String, Object?> options) => opened.isKeepass ? {...options, 'mode': 'merge'} : options;
+
   /// What the file would add to the vault under [options] (`mode`: `merge` or `replace`; `excluded`: the places left out;
   /// `keepChecks`), the app's import merge applied to the open vault's lists, and nothing saved.
   Future<_Merged> _merge(_Opened opened, Map<String, Object?> options) async {
@@ -511,6 +576,7 @@ class TransferService {
   Future<Map<String, Object?>> plan(String token, Map<String, Object?> options) async {
     vault.requireSession();
     final opened = _get(token);
+    options = _merging(opened, options);
     final merged = await _merge(opened, options);
     final adding = merged.adding;
     final replace = options['mode'] == 'replace';
@@ -543,6 +609,7 @@ class TransferService {
   Future<Map<String, Object?>> apply(String token, Map<String, Object?> options) async {
     vault.requireSession();
     final opened = _get(token);
+    options = _merging(opened, options);
     final merged = await _merge(opened, options);
     final replace = options['mode'] == 'replace';
     final hasCodes = (merged.held['codes'] ?? 0) + (merged.held['backupServices'] ?? 0) > 0;
