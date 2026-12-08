@@ -5,9 +5,11 @@ import 'dart:typed_data';
 
 import 'package:kemlock_core/crypto/bytes.dart';
 import 'package:kemlock_core/features/passkeys/passkey_provider.dart';
+import 'package:kemlock_core/models/json.dart' show keep;
 import 'package:kemlock_core/models/passkey.dart';
 
 import 'failure.dart';
+import 'ui_service.dart' show passkeyDetails;
 import 'vault_service.dart';
 
 /// The codes a request the core can't answer is told in: the DOM exception the background answers the page with.
@@ -37,6 +39,7 @@ Map<String, Object?> passkeyView(Passkey passkey, {required int order}) => {
   'userName': passkey.userName,
   'userDisplayName': ?passkey.userDisplayName,
   'label': ?passkey.label,
+  'note': ?passkey.note,
   'tags': passkey.tags ?? const <String>[],
   'name': passkey.displayName,
   'createdAt': passkey.addedAt,
@@ -74,6 +77,22 @@ class PasskeyService {
       final removed = lists.passkeys.where((passkey) => passkey.id == id).firstOrNull;
       return removed == null ? lists : vault.withoutEntry(lists, removed);
     });
+  }
+
+  /// Changes a passkey's label and note ([patch]'s `label` and `note`: a missing member keeps what it has, an empty one takes it
+  /// away), and answers its view. The key, the site and the account are never changed here.
+  Future<Map<String, Object?>> update(String id, Map<String, Object?> patch) async {
+    vault.requireSession();
+    final held = _passkey(id);
+    vault.editGuard?.call(held.spaceId, held.id);
+    final details = passkeyDetails(patch);
+    await vault.updatePasskeys((list) => [
+      for (final passkey in list)
+        if (passkey.id == id) passkey.copyWith(label: details.label ?? keep, note: details.note ?? keep) else passkey,
+    ]);
+    final at = vault.lists.passkeys.indexWhere((passkey) => passkey.id == id);
+    if (at < 0) throw const CoreFailure(CoreFailure.notFound, 'no such passkey');
+    return passkeyView(vault.lists.passkeys[at], order: at);
   }
 
   /// The relying party id a request from [origin] may use (see `checkPasskeyRp`); needs no open vault, only the Public Suffix List.

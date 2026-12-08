@@ -23,6 +23,7 @@ import 'spaces_service.dart';
 import 'sync_service.dart';
 import 'tools_service.dart';
 import 'transfer_service.dart';
+import 'ui_service.dart';
 import 'vault_service.dart';
 
 /// Opens the vault's storage and answers calls.
@@ -48,6 +49,7 @@ class CoreService {
         return null;
       }
     };
+    ui = UiService(vault, passkeys, _opened);
     sends = SendsApi(vault, sync);
     tools = ToolsService(vault, sync);
     reports = ReportsService(vault, sync.spaces);
@@ -63,6 +65,9 @@ class CoreService {
   final VaultService vault;
   final SyncService sync;
   final PasskeyService passkeys;
+
+  /// A new password, the PIN's wrap and a passkey's details (ui_service.dart).
+  late final UiService ui;
 
   /// Sends (sends.dart), which need the sync's Kemlock Server.
   late final SendsApi sends;
@@ -177,6 +182,8 @@ class CoreService {
     'signPasskey',
     ...TransferService.methods,
     'account',
+    // The shell's: a new password, a PIN and a passkey's details (ui_service.dart)
+    ...uiMethods,
     // Custom fields, links, MFA code and backup codes members (item_extras.dart, vault_links.dart)
     'customFieldDefs',
     'revealField',
@@ -345,6 +352,7 @@ class CoreService {
   /// Answers [method] with [args], the JSON values `CoreApi`'s method takes in order; the result is JSON.
   Future<Object?> call(String method, [List<Object?> args = const []]) async {
     if (keys.handles(method)) return keys.call(method, args);
+    if (ui.handles(method)) return ui.call(method, args);
     if (ToolsService.methods.contains(method)) return tools.call(method, args);
     if (ReportsService.methods.contains(method)) return reports.call(method, args);
     if (TransferService.methods.contains(method)) return transfer.call(method, args);

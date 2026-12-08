@@ -123,7 +123,8 @@ Map<String, Object?> readSettings(Object? raw, [Map<String, Object?>? base]) {
   final settings = {...?base, ...defaultSettings().map((key, value) => MapEntry(key, base?[key] ?? value))};
   if (raw is! Map<String, Object?>) return settings;
   final minutes = raw['autoLockMinutes'];
-  if (minutes is int && const [1, 5, 15, 60].contains(minutes)) settings['autoLockMinutes'] = minutes;
+  // 0 is "when the browser restarts" (no idle time) and -1 is "never" (docs/plans/add-browser-shell.md)
+  if (minutes is int && const [1, 5, 15, 60, 240, 480, 0, -1].contains(minutes)) settings['autoLockMinutes'] = minutes;
   final seconds = raw['clipboardSeconds'];
   if (seconds is int && seconds >= 1 && seconds <= 3600) settings['clipboardSeconds'] = seconds;
   for (final name in const ['lockOnSleep', 'codeAfterPassword', 'buttonsOnPages', 'offerToSave', 'passkeys']) {
@@ -620,6 +621,19 @@ class VaultService {
       platform.sessionKey,
       SealedSession(vault: registry.active, secretKey: session.secretKey, authenticated: session.authenticated),
     );
+  }
+
+  /// Opens the vault again from the keys [sealed] holds (a PIN's wrap); false when they don't open it.
+  Future<bool> openSealed(SealedSession sealed) async {
+    if (!vault.isVaultSetup()) return false;
+    try {
+      registry.active = sealed.vault;
+      await _open(VaultSession.holding(sealed.secretKey, authenticated: sealed.authenticated));
+      return true;
+    } catch (_) {
+      sealed.secretKey.fillRange(0, sealed.secretKey.length, 0);
+      return false;
+    }
   }
 
   /// Replaces the 32-byte key that seals `exportSession`, zeroing the prior key bytes.
