@@ -1449,7 +1449,7 @@ class SpacesService {
     final noted = <String, SpaceOnServer>{};
     final startNotes = {for (final space in settings.spaces) space.id: space.onServer};
 
-    /// Runs one scope; true when it went through (whatever one side of a bridged run said).
+    /// Runs one scope; true when it went through with nothing of it failing on either side (a bridged run's failed side is a failure).
     Future<bool> scope(String key, Future<_ScopeRun> Function(Lists, ScopeState) sync) async {
       try {
         final result = await sync(scopeLists(lists, key), states[key] ?? const ScopeState(known: []));
@@ -1461,7 +1461,7 @@ class SpacesService {
         learned.add(key);
         final failure = result.failure;
         problems[key] = failure == null ? null : problemOf(failure).name;
-        return true;
+        return failure == null;
       } catch (error) {
         problems[key] = problemOf(error).name;
         return false;
