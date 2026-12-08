@@ -35,6 +35,8 @@ import sendsEn from '../../locales/parts/sends.en.json'
 import sendsFr from '../../locales/parts/sends.fr.json'
 import safariEn from '../../locales/parts/safari.en.json'
 import safariFr from '../../locales/parts/safari.fr.json'
+import trashEn from '../../locales/parts/trash.en.json'
+import trashFr from '../../locales/parts/trash.fr.json'
 import type {
   BackupCodeView,
   CardView,
@@ -345,6 +347,7 @@ const messageSets = {
     ...keysEn,
     ...sendsEn,
     ...safariEn,
+    ...trashEn,
   } as Record<string, string>,
   fr: {
     ...baseFr,
@@ -363,6 +366,7 @@ const messageSets = {
     ...keysFr,
     ...sendsFr,
     ...safariFr,
+    ...trashFr,
   } as Record<string, string>,
 }
 
