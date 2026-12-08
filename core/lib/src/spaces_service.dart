@@ -538,10 +538,11 @@ class SpacesService {
   }
 
   /// Whether the server space [space] lets its members use shared passkeys (a passkey moved into one that doesn't would be shut away);
-  /// always for a WebDAV space.
+  /// always for a WebDAV space, and for a space nobody checked (the move refuses that one as `space_notChecked` further on).
   bool _spaceAllowsPasskeys(String space) {
     if (_plainDav(space)) return true;
-    return spaceAllowsPasskeyUse(_holds[space]?.chain);
+    final hold = _holds[space];
+    return hold == null || spaceAllowsPasskeyUse(hold.chain);
   }
 
   /// The ids of the logins whose password is hidden from this account: what nothing may show, copy, export or send.
