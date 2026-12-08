@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:kemlock_core/crypto/attachment_core.dart' show kma1Length;
 import 'package:kemlock_core/features/import/importers.dart' show parseGoogleMigration;
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
 import 'package:kemlock_core/models/backup_service.dart';
@@ -525,7 +526,7 @@ void main() {
       final info = await object(core, 'transferExportInfo');
 
       expect(info['attachedFiles'], 2);
-      expect(info['fileBytes'], plain.length + 3);
+      expect(info['fileBytes'], kma1Length(plain.length) + kma1Length(3));
       expect(info['filesLimit'], maxExportFileBytes);
     });
 

@@ -874,7 +874,10 @@ class TransferService {
       'spaceItems': scope.spaceItems,
       // The files its notes name and its File items hold: an encrypted export may carry them (`includeFiles`), up to `filesLimit` bytes
       'attachedFiles': attachedFiles(notes: lists.notes, files: lists.files).length,
-      'fileBytes': attachedFiles(notes: lists.notes, files: lists.files).fold<int>(0, (sum, file) => sum + file.size),
+      // Sealed, once each: the size [_archiveOf] holds against `filesLimit`
+      'fileBytes': {
+        for (final file in attachedFiles(notes: lists.notes, files: lists.files)) file.id: file,
+      }.values.fold<int>(0, (sum, file) => sum + (file.size > 0 ? kma1Length(file.size) : 0)),
       'filesLimit': maxExportFileBytes,
       'cxf': {
         'sendable': {for (final kind in ExportKind.values) kind.name: plan.sendable(kind)},
