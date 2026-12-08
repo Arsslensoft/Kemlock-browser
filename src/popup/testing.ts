@@ -323,6 +323,10 @@ export function unlockedHandlers(world: World = {}): Partial<Record<keyof PageAp
     rememberedSites: () => [],
     allSitesGranted: () => false,
     syncStatus: () => null,
+    // Added by fill
+    excludedSites: () => ({ sites: [], older: 0 }),
+    fillPlan: () => ({ confirm: null }),
+    takeImageCode: () => null,
   }
   return handlers
 }

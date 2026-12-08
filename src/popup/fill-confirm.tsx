@@ -67,6 +67,8 @@ export function FillConfirmHost() {
     listeners.add(listener)
     return () => {
       listeners.delete(listener)
+      // The popup closed with the question open: it is answered no
+      pending?.done(false)
     }
   }, [])
   if (pending === undefined) return null

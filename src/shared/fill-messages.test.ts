@@ -2,7 +2,7 @@
 // code's choice are named `what` and `which`: `kind` is the request's own name on the wire, and a field of that name would overwrite it.
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { parsePageMessage } from './messages'
+import { parseContentMessage, parseContextTarget, parsePageMessage } from './messages'
 
 const kinds = [
   'excludedSites',
@@ -96,5 +96,31 @@ describe('the autofill gap requests', () => {
       ),
       { numRuns: 200 },
     )
+  })
+})
+
+describe('the new card and identity parts', () => {
+  const report = (field: object) => parseContentMessage({ kind: 'fields', fields: [field] })
+
+  it('are kept in a field report, each on its own kind', () => {
+    for (const part of ['cardPin'])
+      expect(report({ id: 'p', kind: 'card', part, group: '1' })).not.toBeNull()
+    for (const part of ['passportNumber', 'licenceNumber', 'nationalId', 'taxId'])
+      expect(report({ id: 'd', kind: 'identity', part, group: '1' })).not.toBeNull()
+  })
+
+  it('are refused on the other kind, as the older parts are', () => {
+    expect(report({ id: 'p', kind: 'identity', part: 'cardPin', group: '1' })).toBeNull()
+    for (const part of ['passportNumber', 'licenceNumber', 'nationalId', 'taxId'])
+      expect(report({ id: 'd', kind: 'card', part, group: '1' })).toBeNull()
+  })
+
+  it('are kept in the target of a right-click or a shortcut', () => {
+    expect(parseContextTarget({ fieldId: 'p', kind: 'card', part: 'cardPin', group: '1' })).toEqual({
+      fieldId: 'p',
+      kind: 'card',
+      part: 'cardPin',
+      group: '1',
+    })
   })
 })
