@@ -145,6 +145,32 @@ void main() {
       expect(into.vault.lists.accounts.single.updatedAt, clock);
     });
 
+    test('brings back an item the Trash holds, with the file’s content, and leaves a live one alone (TH-M3)', () async {
+      final text =
+          (await object(from, 'transferExport', [
+                {'format': 'plain', 'password': password},
+              ]))['text']!
+              as String;
+      Future<Map<String, Object?>> importIt() async {
+        final token = (await object(into, 'transferOpen', [file(text)]))['token']! as String;
+        await object(into, 'transferPreview', [token]);
+        return object(into, 'transferApply', [token, {}]);
+      }
+
+      await importIt();
+      final id = into.vault.lists.logins.single.id;
+      await into.call('deleteLogin', [id]);
+      expect(await list(into, 'logins'), isEmpty);
+
+      final applied = await importIt();
+
+      expect(applied['added'], containsPair('logins', 1));
+      expect(into.vault.lists.logins.single.id, id);
+      expect(into.vault.lists.logins.single.isTrashed, isFalse);
+      expect(await list(into, 'logins'), hasLength(1));
+      expect(await list(into, 'trash'), isEmpty);
+    });
+
     test('a second import of the same file finds everything held, and has nothing to add', () async {
       final text =
           (await object(from, 'transferExport', [
