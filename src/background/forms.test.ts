@@ -193,3 +193,36 @@ describe('formValues', () => {
     ])
   })
 })
+
+describe('a card’s PIN', () => {
+  it('is the card’s PIN, and nothing when it has none', () => {
+    expect(cardValue({ ...card, pin: '4321' }, 'cardPin', shape(''))).toEqual({ value: '4321' })
+    expect(cardValue(card, 'cardPin', shape(''))).toBeUndefined()
+  })
+})
+
+describe('the number of an identity’s document', () => {
+  const documents = [
+    { id: 'd1', type: 'passport', number: '' },
+    { id: 'd2', type: 'passport', number: 'X1234567' },
+    { id: 'd3', type: 'driversLicence', number: 'DL-99' },
+    { id: 'd4', type: 'idCard', number: '12 34 56' },
+    { id: 'd5', type: 'taxNumber', number: '123-45-6789' },
+  ] as IdentityFull['documents']
+  const holder = { ...person, documents }
+
+  it('is the first number of that type, for each part', () => {
+    expect(identityValue(holder, 'passportNumber', shape(''))).toEqual({ value: 'X1234567' })
+    expect(identityValue(holder, 'licenceNumber', shape(''))).toEqual({ value: 'DL-99' })
+    expect(identityValue(holder, 'nationalId', shape(''))).toEqual({ value: '12 34 56' })
+    expect(identityValue(holder, 'taxId', shape(''))).toEqual({ value: '123-45-6789' })
+  })
+
+  it('is nothing when the identity has no document of the type, or its number is empty', () => {
+    for (const part of ['passportNumber', 'licenceNumber', 'nationalId', 'taxId'] as const)
+      expect(identityValue(person, part, shape('')), part).toBeUndefined()
+    expect(
+      identityValue({ ...person, documents: [documents[0]!] } as IdentityFull, 'passportNumber', shape('')),
+    ).toBeUndefined()
+  })
+})
