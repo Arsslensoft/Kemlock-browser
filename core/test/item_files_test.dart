@@ -294,6 +294,26 @@ void main() {
       expect(await kept('orphan'), isFalse);
     });
 
+    test('a sweep that runs while a file is attached does not take the new file', () async {
+      final staged = await stage(plain);
+      await core.sync.fileBlobs.writeSealed(vaultId(), 'orphan', Uint8List.fromList([2]));
+
+      // Started first, so it lists the store before the attach has written, and goes on after the attach has named its file
+      final sweeping = core.itemFiles.sweep();
+      await core.call('addAttachments', [
+        'n1',
+        [
+          {'handle': staged, 'name': 'scan.pdf'},
+        ],
+      ]);
+      await sweeping;
+      await core.itemFiles.sweep();
+
+      final added = core.vault.lists.notes.single.files.last;
+      expect(await kept(added.id), isTrue);
+      expect(await kept('orphan'), isFalse);
+    });
+
     test('a file this browser lacks, with no folder to fetch it from, does not open', () async {
       await expectLater(
         core.call('openItemFile', [

@@ -300,9 +300,13 @@ class ItemFiles {
     try {
       if (_vault.session == null) return;
       final vaultId = _vaultId;
-      final named = {for (final file in attachmentsOf(_vault.lists)) file.id};
       for (final stored in await _store.list(vaultId)) {
-        if (!named.contains(stored.id) && !_keeping.contains(stored.id)) await _store.delete(vaultId, stored.id);
+        if (_vault.session == null || _vaultId != vaultId) return;
+        if (_keeping.contains(stored.id)) continue;
+        // The names are read again for each file: an attach that ran while the store was listed or an earlier file deleted has named its
+        // files by now, and a list read before it would take them for files of no item
+        if (attachmentsOf(_vault.lists).any((file) => file.id == stored.id)) continue;
+        await _store.delete(vaultId, stored.id);
       }
     } catch (_) {
       // Tried again after the next change
