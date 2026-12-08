@@ -118,6 +118,8 @@ const everywhere: readonly ExtensionPage[] = ['popup', 'setup', 'files']
 const tabOnly: readonly ExtensionPage[] = ['files']
 /** Reading a file the core opened, and removing an attachment: the popup downloads, and the files tab works over files. */
 const popupAndTab: readonly ExtensionPage[] = ['popup', 'files']
+/** Reading a file the core opened, for the preview tab as well: it only reads. */
+const readers: readonly ExtensionPage[] = ['popup', 'files', 'preview']
 
 export function itemFileHandlers(
   a: ItemAccess,
@@ -188,18 +190,18 @@ export function itemFileHandlers(
       return note
     },
     openItemFile: async ({ ref, attachmentId }, sender) => {
-      await begin(sender, popupAndTab)
+      await begin(sender, readers)
       const opened = await core.openItemFile(ref, attachmentId)
       handles.openedBy(sender, opened.handle)
       return opened
     },
     readOpened: async ({ handle, index }, sender) => {
-      await begin(sender, popupAndTab)
+      await begin(sender, readers)
       return core.readOpened(handle, index)
     },
     closeOpened: async ({ handle }, sender) => {
       // As Sends' close: letting go of a handle needs no open vault (a locked core holds nothing)
-      a.check(sender, popupAndTab)
+      a.check(sender, readers)
       await core.closeOpened(handle)
       handles.closed(handle)
     },
@@ -225,7 +227,7 @@ export function acceptItemFilesPort(
   if (
     sender === null ||
     sender.from !== 'page' ||
-    (sender.page !== 'files' && sender.page !== 'popup')
+    (sender.page !== 'files' && sender.page !== 'popup' && sender.page !== 'preview')
   ) {
     port.disconnect()
     return

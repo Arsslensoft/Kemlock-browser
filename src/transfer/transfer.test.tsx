@@ -56,6 +56,8 @@ const exportInfo: ExportInfo = {
   counts: counts({ codes: 2, logins: 3, notes: 1 }),
   spaceItems: 0,
   attachedFiles: 0,
+  fileBytes: 0,
+  filesLimit: 38 * 1024 * 1024,
   cxf: {
     sendable: { logins: 3, codes: 2, passkeys: 0, notes: 1, cards: 0, identities: 0, keys: 0 },
     leftOut: {},
@@ -193,6 +195,24 @@ const field = (label: string): HTMLInputElement => {
   return input
 }
 
+const selectOf = (label: string): HTMLSelectElement => {
+  const found = [...container.querySelectorAll('label')].find((l) =>
+    (l.textContent ?? '').startsWith(label),
+  )
+  const id = found?.getAttribute('for')
+  const select = id === null || id === undefined ? null : document.getElementById(id)
+  if (!(select instanceof HTMLSelectElement)) throw new Error(`no select "${label}"`)
+  return select
+}
+
+const choose = async (label: string, value: number) => {
+  const select = selectOf(label)
+  await act(() => {
+    select.value = String(value)
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+}
+
 const type = async (label: string, value: string) => {
   const input = field(label)
   await act(() => {
@@ -299,6 +319,89 @@ describe('import', () => {
     expect(text()).toContain('sync carries')
   })
 
+  it('names a password manager’s export and says why entries were left out', async () => {
+    handlers.transferOpen = () => opened({ format: 'onePassword' })
+    handlers.transferPreview = () =>
+      preview({
+        format: 'onePassword',
+        held: counts({ logins: 1, cards: 1, identities: 1 }),
+        skips: [{ title: 'Old router', reason: 'trashed' }],
+        skipped: 1,
+      })
+    handlers.transferPlan = () => plan()
+    await open()
+
+    // The picker offers the file; once one is chosen the page moves on to its preview
+    expect(container.querySelector<HTMLInputElement>('input[type="file"]')!.accept).toContain(
+      '.1pux',
+    )
+    await chooseFile(new File(['x'], 'export.1pux'))
+
+    expect(text()).toContain('1Password export')
+    expect(text()).toContain('Old router')
+    expect(text()).toContain('it was in the trash or archived')
+  })
+
+  it('asks which column is which for a CSV it does not know, and reads it by the choice', async () => {
+    handlers.transferOpen = () =>
+      opened({
+        format: 'genericCsv',
+        columns: { header: ['Site', 'Who', 'Secret'], suggested: { name: 0, password: 2 } },
+      })
+    handlers.transferPreview = () => preview({ format: 'genericCsv' })
+    handlers.transferPlan = () => plan()
+    await open()
+
+    await chooseFile(new File(['Site,Who,Secret\nGitHub,me,pw\n'], 'mine.csv'))
+
+    // Nothing is read until the person has said
+    expect(text()).toContain('Which column is which?')
+    expect(calls('transferPreview')).toHaveLength(0)
+    expect(selectOf('Name').value).toBe('0')
+    expect(selectOf('Password').value).toBe('2')
+    expect(selectOf('Username').value).toBe('-1')
+
+    await choose('Username', 1)
+    await click(button('Read the file'))
+
+    expect(calls('transferPreview')[0]![1]).toEqual({
+      token: 'tok',
+      mapping: { name: 0, password: 2, username: 1 },
+    })
+    expect(text()).toContain('CSV file (columns you choose)')
+    expect(text()).toContain('GitHub')
+  })
+
+  it('will not read an unknown CSV with no password, username or address column chosen', async () => {
+    handlers.transferCancel = () => undefined
+    handlers.transferOpen = () =>
+      opened({
+        format: 'genericCsv',
+        columns: { header: ['Site', 'Who'], suggested: { name: 0 } },
+      })
+    await open()
+
+    await chooseFile(new File(['Site,Who\nGitHub,me\n'], 'mine.csv'))
+
+    expect(text()).toContain('Choose at least the password')
+    expect(button('Read the file').disabled).toBe(true)
+    await click(button('Cancel'))
+    expect(calls('transferCancel')).toHaveLength(1)
+    expect(text()).toContain('Choose what to import')
+  })
+
+  it('says a Proton Pass export that is encrypted must be exported again', async () => {
+    handlers.transferOpen = () => opened({ format: 'protonPass' })
+    handlers.transferPreview = () => {
+      throw new AskError('importProtonEncrypted')
+    }
+    await open()
+
+    await chooseFile(new File(['{}'], 'proton.json'))
+
+    expect(text()).toContain('Proton Pass export is encrypted')
+  })
+
   it('says how many items it left alone in a space the account can only read', async () => {
     handlers.transferOpen = () => opened()
     handlers.transferPreview = () => preview()
@@ -312,6 +415,24 @@ describe('import', () => {
     expect(text()).toContain(
       '2 items were left as they are: they are in a space you can only read.',
     )
+  })
+
+  it('says how many files an archive put into this browser and how many are missing', async () => {
+    handlers.transferOpen = () => opened()
+    handlers.transferPreview = () => preview()
+    handlers.transferPlan = () => plan()
+    handlers.transferApply = () => ({
+      added: counts({ logins: 1 }),
+      replaced: false,
+      files: { stored: 2, missing: 1 },
+    })
+    await open()
+
+    await chooseFile(csvFile())
+    await click(button('Import 1 item'))
+
+    expect(text()).toContain('2 attached files were kept in this browser.')
+    expect(text()).toContain('1 attached file is missing')
   })
 
   it('asks for the password of an encrypted file, and tries again after a wrong one', async () => {
@@ -336,6 +457,104 @@ describe('import', () => {
     await click(button('Open'))
     expect(text()).toContain('What it holds')
     expect(text()).not.toContain('This file is encrypted')
+  })
+
+  describe('with a KeePass database', () => {
+    /** Chooses [file] in the key file input of the password step. */
+    async function chooseKeyFile(file: File) {
+      const input = container.querySelector<HTMLInputElement>('input[type="file"]')!
+      Object.defineProperty(input, 'files', { value: [file], configurable: true })
+      await act(() => {
+        input.dispatchEvent(new Event('change', { bubbles: true }))
+      })
+      await settle()
+    }
+
+    it('is a source of its own, and asks for the password and an optional key file', async () => {
+      handlers.transferOpen = () => opened({ format: 'keepass', encrypted: true })
+      handlers.transferPreview = ({ password, keyFile }) => {
+        if (password !== 'secret' || keyFile !== btoa('key bytes'))
+          throw new AskError('importKdbxWrongCredentials')
+        return preview({ format: 'keepass' })
+      }
+      handlers.transferPlan = () => plan()
+      await open()
+      expect(button('KeePass database (.kdbx)').disabled).toBe(false)
+
+      await chooseFile(new File(['x'], 'vault.kdbx'))
+      expect(text()).toContain('KeePass database')
+      expect(text()).toContain('Windows user account')
+      expect(button('Open').disabled).toBe(true)
+
+      // The password alone is not it: the database needs its key file too
+      await type('Password of the file', 'secret')
+      await click(button('Open'))
+      expect(text()).toContain('does not open this database')
+      expect(text()).toContain('This file is encrypted')
+
+      await click(button('Choose a key file…'))
+      await chooseKeyFile(new File(['key bytes'], 'db.keyx'))
+      expect(text()).toContain('Key file: db.keyx')
+      await click(button('Open'))
+      expect(calls('transferPreview')[1]![1]).toEqual({
+        token: 'tok',
+        password: 'secret',
+        keyFile: btoa('key bytes'),
+      })
+      expect(text()).toContain('What it holds')
+      // A KeePass file only adds: no choice to replace the vault's codes
+      expect(text()).not.toContain('Replace')
+    })
+
+    it('opens with a key file and no password', async () => {
+      handlers.transferOpen = () => opened({ format: 'keepass', encrypted: true })
+      handlers.transferPreview = () => preview({ format: 'keepass' })
+      handlers.transferPlan = () => plan()
+      await open()
+      await chooseFile(new File(['x'], 'vault.kdbx'))
+      await chooseKeyFile(new File(['k'], 'db.key'))
+      await click(button('Open'))
+      expect(calls('transferPreview')[0]![1]).toEqual({ token: 'tok', keyFile: btoa('k') })
+    })
+
+    it('opens a database made with the empty password, with its switch', async () => {
+      handlers.transferOpen = () => opened({ format: 'keepass', encrypted: true })
+      handlers.transferPreview = () => preview({ format: 'keepass' })
+      handlers.transferPlan = () => plan()
+      await open()
+      await chooseFile(new File(['x'], 'vault.kdbx'))
+      expect(text()).toContain('The database password is empty')
+      expect(button('Open').disabled).toBe(true)
+
+      await click(container.querySelector<HTMLInputElement>('input[role="switch"]')!)
+      expect(button('Open').disabled).toBe(false)
+      await click(button('Open'))
+      expect(calls('transferPreview')[0]![1]).toEqual({ token: 'tok', emptyPassword: true })
+      expect(text()).toContain('What it holds')
+    })
+
+    it('reads the unencrypted XML export at once', async () => {
+      handlers.transferOpen = () => opened({ format: 'keepass', encrypted: false })
+      handlers.transferPreview = () => preview({ format: 'keepass' })
+      handlers.transferPlan = () => plan()
+      await open()
+      await chooseFile(new File(['<KeePassFile/>'], 'export.xml'))
+      expect(calls('transferPreview')[0]![1]).toEqual({ token: 'tok' })
+      expect(text()).toContain('What it holds')
+    })
+
+    it('says what is wrong with a database Kemlock cannot read, and starts again', async () => {
+      handlers.transferOpen = () => opened({ format: 'keepass', encrypted: true })
+      handlers.transferPreview = () => {
+        throw new AskError('importKdbxCipher')
+      }
+      await open()
+      await chooseFile(new File(['x'], 'vault.kdbx'))
+      await type('Password of the file', 'secret')
+      await click(button('Open'))
+      expect(text()).toContain('cipher Kemlock does not have')
+      expect(text()).toContain('Choose what to import')
+    })
   })
 
   describe('with a Recovery Kit', () => {
@@ -678,6 +897,31 @@ describe('export', () => {
     expect(downloads[0]!.name).toBe('kemlock-logins.csv')
   })
 
+  it('writes a Bitwarden JSON file behind the same warning, and says which items it has no place for', async () => {
+    handlers.transferExport = () => ({
+      name: 'kemlock-bitwarden.json',
+      mime: 'application/json',
+      text: '{"encrypted":false}',
+      counts: counts({ logins: 3, notes: 1 }),
+      leftOut: [{ title: '', reason: 'noBitwardenItem', count: 2 }],
+      spaceItems: 0,
+      attachedFiles: 0,
+    })
+    await open('#export')
+
+    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][4]!)
+    expect(text()).toContain('A Bitwarden JSON file is not encrypted')
+    await type('Your Kemlock password', 'my vault')
+    expect(button('Export and save').disabled).toBe(true)
+
+    await click(container.querySelector('input[role="switch"]')!)
+    await click(button('Export and save'))
+
+    expect(calls('transferExport')[0]![1]).toEqual({ format: 'bitwarden', password: 'my vault' })
+    expect(downloads[0]!.name).toBe('kemlock-bitwarden.json')
+    expect(text()).toContain('have no Bitwarden item')
+  })
+
   it('names the kinds a Credential Exchange export sends, and sends the ones ticked', async () => {
     handlers.transferExport = () => ({
       name: 'kemlock-credentials.json',
@@ -689,7 +933,7 @@ describe('export', () => {
       attachedFiles: 0,
     })
     await open('#export')
-    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][4]!)
+    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][5]!)
 
     const boxes = [...container.querySelectorAll<HTMLInputElement>('.unit input')]
     // Passkeys, cards, identities and keys have nothing to send, so they cannot be ticked
@@ -729,7 +973,95 @@ describe('export', () => {
     await open('#export')
 
     expect(text()).toContain('2 items of shared spaces stay out of every export')
-    expect(text()).toContain('1 attached file is not in any export')
+    expect(text()).toContain('1 attached file can go in an encrypted export')
+  })
+
+  /** The switch whose label is [label]. */
+  const switchLabelled = (label: string): HTMLInputElement | undefined =>
+    [...container.querySelectorAll<HTMLLabelElement>('label.switch')]
+      .find((one) => (one.textContent ?? '').includes(label))
+      ?.querySelector('input') ?? undefined
+
+  it('offers to include the attached files in an encrypted export only, and sends the choice', async () => {
+    handlers.transferExportInfo = () => ({ ...exportInfo, attachedFiles: 2, fileBytes: 1000 })
+    handlers.transferExport = () => ({
+      name: 'kemlock-export-x.zip',
+      mime: 'application/zip',
+      text: '',
+      data: btoa('PK-archive'),
+      filesMissing: 1,
+      counts: counts({ codes: 2, logins: 3 }),
+      leftOut: [],
+      spaceItems: 0,
+    })
+    await open('#export')
+    expect(switchLabelled('Include attached files')).toBeDefined()
+    // Not for a CSV file or any other plain format
+    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][2]!)
+    expect(switchLabelled('Include attached files')).toBeUndefined()
+    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][0]!)
+
+    await click(switchLabelled('Include attached files')!)
+    await type('Password of the file', 'transfer pw')
+    await type('Type it again', 'transfer pw')
+    await type('Your Kemlock password', 'my vault')
+    await click(button('Export and save'))
+
+    expect(calls('transferExport')[0]![1]).toEqual({
+      format: 'encrypted',
+      password: 'my vault',
+      exportPassword: 'transfer pw',
+      includeFiles: true,
+    })
+    expect(downloads[0]!.name).toBe('kemlock-export-x.zip')
+    expect(created[0]!.type).toBe('application/zip')
+    expect(created[0]!.size).toBe('PK-archive'.length)
+    expect(text()).toContain('1 file could not be read')
+  })
+
+  it('does not send includeFiles when the switch is left off, and offers none without files', async () => {
+    handlers.transferExportInfo = () => ({ ...exportInfo, attachedFiles: 1, fileBytes: 10 })
+    handlers.transferExport = () => ({
+      name: 'kemlock-export-x.json',
+      mime: 'application/json',
+      text: '{}',
+      counts: counts({ codes: 2 }),
+      leftOut: [],
+      spaceItems: 0,
+    })
+    await open('#export')
+    await type('Password of the file', 'transfer pw')
+    await type('Type it again', 'transfer pw')
+    await type('Your Kemlock password', 'my vault')
+    await click(button('Export and save'))
+    expect(calls('transferExport')[0]![1]).toEqual({
+      format: 'encrypted',
+      password: 'my vault',
+      exportPassword: 'transfer pw',
+    })
+  })
+
+  it('has no switch for files when the vault has none', async () => {
+    await open('#export')
+    expect(switchLabelled('Include attached files')).toBeUndefined()
+  })
+
+  it('refuses files over what an export made here holds, and lets the export go without them', async () => {
+    handlers.transferExportInfo = () => ({
+      ...exportInfo,
+      attachedFiles: 3,
+      fileBytes: 39 * 1024 * 1024,
+    })
+    await open('#export')
+    await type('Password of the file', 'transfer pw')
+    await type('Type it again', 'transfer pw')
+    await type('Your Kemlock password', 'my vault')
+    expect(button('Export and save').disabled).toBe(false)
+    await click(switchLabelled('Include attached files')!)
+    expect(text()).toContain('over 38 MiB together')
+    expect(button('Export and save').disabled).toBe(true)
+    await click(switchLabelled('Include attached files')!)
+    expect(button('Export and save').disabled).toBe(false)
   })
 
   it('draws QR codes on the screen, one at a time, and hides them', async () => {
@@ -745,7 +1077,7 @@ describe('export', () => {
     }
     handlers.transferExportQr = () => qr
     await open('#export')
-    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][5]!)
+    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][6]!)
     await click(container.querySelector('input[role="switch"]')!)
     await type('Your Kemlock password', 'my vault')
 
@@ -772,7 +1104,7 @@ describe('export', () => {
       leftOut: [],
     })
     await open('#export')
-    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][5]!)
+    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][6]!)
     await click(container.querySelector('input[role="switch"]')!)
     await type('Your Kemlock password', 'my vault')
     await click(button('Show the QR codes'))
@@ -795,7 +1127,7 @@ describe('export', () => {
       leftOut: [],
     })
     await open('#export')
-    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][5]!)
+    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][6]!)
     const show = async () => {
       await click(container.querySelector('input[role="switch"]')!)
       await type('Your Kemlock password', 'my vault')
@@ -853,7 +1185,7 @@ describe('when the vault locks', () => {
       leftOut: [],
     })
     await open('#export')
-    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][5]!)
+    await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][6]!)
     await click(container.querySelector('input[role="switch"]')!)
     await type('Your Kemlock password', 'my vault')
     await click(button('Show the QR codes'))

@@ -2,6 +2,7 @@
 // menu"): Kemlock › Fill login, Fill code, New password. Its names are the same locked or not.
 
 import { detect } from '../shared/capabilities'
+import { imageMenuId } from './image-code'
 
 export type MenuAction = 'login' | 'code' | 'newPassword' | 'card' | 'identity'
 
@@ -32,4 +33,10 @@ export async function createMenus(): Promise<void> {
       contexts: ['editable'],
     })
   }
+  // On an image: the QR code in it is read and offered to Add a code (src/background/image-code.ts)
+  chrome.contextMenus.create({
+    id: imageMenuId,
+    title: chrome.i18n.getMessage('bgMenuAddCode'),
+    contexts: ['image'],
+  })
 }

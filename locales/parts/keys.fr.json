@@ -101,7 +101,7 @@
   "keys_saveDone": "Enregistré",
   "keys_deleteKey": "Supprimer cette clé",
   "keys_deleteTitle": "Supprimer cette clé ?",
-  "keys_deleteBody": "{name} sera retirée du coffre et de chaque appareil qui le synchronise. Si rien d’autre ne détient la clé, elle est perdue.",
+  "keys_deleteBody": "{name} est déplacée dans la corbeille, où vous pouvez la restaurer pendant 30 jours. Ensuite, si rien d’autre ne détient la clé, elle est perdue.",
   "keys_deleteContact": "Supprimer ce contact",
   "keys_deleteContactTitle": "Supprimer ce contact ?",
   "keys_deleteContactBody": "{name} sera retiré du coffre et de chaque appareil qui le synchronise. Sa clé elle-même n’est pas touchée.",

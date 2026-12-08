@@ -462,12 +462,21 @@ export function Tabs(props: {
   onSelect: (id: string) => void
   class?: string
 }) {
+  const list = useRef<HTMLDivElement>(null)
   const move = (from: number, step: number) => {
     const next = props.tabs[(from + step + props.tabs.length) % props.tabs.length]
     if (next) props.onSelect(next.id)
   }
+  // A strip too long for its row scrolls: the chosen tab is brought into view, and keeps the focus the arrow keys moved
+  useEffect(() => {
+    const on = list.current?.querySelector<HTMLButtonElement>('.tab.on')
+    if (!on) return
+    on.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    if (list.current?.contains(document.activeElement) && document.activeElement !== on) on.focus()
+  }, [props.selected])
   return (
     <div
+      ref={list}
       class={`tabs${props.class ? ` ${props.class}` : ''}`}
       role="tablist"
       aria-label={props.label}

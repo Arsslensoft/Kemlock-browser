@@ -21,6 +21,7 @@ import 'package:kemlock_core/crypto/account/encoding.dart';
 import 'package:kemlock_core/crypto/account/kx1.dart';
 import 'package:kemlock_core/crypto/account/sig1.dart';
 import 'package:kemlock_core/crypto/bytes.dart' show constantTimeEquals;
+import 'package:kemlock_core/features/spaces/chain_body.dart' show optionalPolicyFlags;
 import 'package:kemlock_core/features/spaces/space_chain.dart';
 import 'package:kemlock_core/features/spaces/space_keys.dart';
 import 'package:kemlock_core/features/spaces/space_seals.dart';
@@ -433,9 +434,12 @@ class ChainBuilder {
   }
 
   /// A `policies` record: the defaults with [changes] over the top-level members.
-  SignedChainEntry policies(Person by, Map<String, Object?> changes) => add(by, ChainKind.policies, {
-    'policies': {...state.policies, ...changes},
-  });
+  SignedChainEntry policies(Person by, Map<String, Object?> changes) {
+    final set = {...state.policies, ...changes};
+    // An optional flag is written only while it is on: one spelled out as false is a record the codec refuses
+    set.removeWhere((flag, value) => optionalPolicyFlags.contains(flag) && value == false);
+    return add(by, ChainKind.policies, {'policies': set});
+  }
 
   SignedChainEntry recoveryKey(Person by) => add(by, ChainKind.recoveryKey, {'key': b64urlEncode(_fill(Kx1.publicKeyLength, 99))});
 

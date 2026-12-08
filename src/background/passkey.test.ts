@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { browserHooks } from './browser-hooks'
-import { assertionJson, connectorAddress, passkeyAssertion, readAnswer } from './passkey'
+import {
+  assertionJson,
+  connectorAddress,
+  creationAddress,
+  passkeyAssertion,
+  passkeyCreation,
+  readAnswer,
+} from './passkey'
 import { installChromeMock, type ChromeMock } from './test/chrome-mock'
 
 const encode = (value: unknown): string =>
@@ -192,6 +199,132 @@ describe('the passkeyAssertion hook', () => {
     const states = mock.authCalls.map((call) => stateOf(call.url))
     expect(new Set(states).size).toBe(2)
     expect(states[0]).toMatch(/^[A-Za-z0-9_-]{32}$/)
+  })
+})
+
+const creation = {
+  options: {
+    challenge: 'Y2hhbGxlbmdl',
+    rp: { id: 'k.example', name: 'Kemlock' },
+    user: { id: 'dXNlcg', name: 'sam@example.com', displayName: 'Sam' },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+  },
+  prf: true,
+}
+const made = {
+  id: 'Y3JlZDE',
+  rawId: 'Y3JlZDE',
+  type: 'public-key',
+  response: { attestationObject: 'YXR0ZXN0', clientDataJSON: 'Y2xpZW50' },
+  clientExtensionResults: {},
+}
+
+describe("the connector page's address for making a credential", () => {
+  it('is the same page with mode=create, and leaves PRF out when it is not wanted', () => {
+    const address = creationAddress('https://k.example/x', { ...creation, prf: false }, 'st4te')
+    const url = new URL(address)
+    expect(url.origin + url.pathname).toBe('https://k.example/kem/v1/webauthn')
+    const params = new URLSearchParams(url.hash.slice(1))
+    expect(params.get('mode')).toBe('create')
+    expect(params.get('prf')).toBe('0')
+    expect(params.get('state')).toBe('st4te')
+    expect(params.get('redirect')).toBe(redirect)
+    expect(decode(params.get('options')!)).toMatchObject({
+      challenge: 'Y2hhbGxlbmdl',
+      rp: { id: 'k.example' },
+      timeout: 120000,
+    })
+    const wanted = new URL(creationAddress('https://k.example', creation, 's'))
+    expect(new URLSearchParams(wanted.hash.slice(1)).has('prf')).toBe(false)
+  })
+
+  it('is refused for an address that is not secure', () => {
+    expect(() => creationAddress('http://k.example', creation, 's')).toThrow(
+      expect.objectContaining({ code: 'badRequest' }),
+    )
+  })
+
+  it('reads the creation answer the same way, and calls an invalid-request answer an old connector', () => {
+    const redirected = `${redirect}#result=${encode({ state: 's1', credential: made })}&state=s1`
+    expect(readAnswer(redirected, 's1', { create: true }).credential).toEqual(made)
+    const invalid = `${redirect}#result=${encode({ state: 's1', error: 'invalid' })}&state=s1`
+    expect(() => readAnswer(invalid, 's1', { create: true })).toThrow(
+      expect.objectContaining({ code: 'connectorOld' }),
+    )
+    expect(() => readAnswer(invalid, 's1')).toThrow(expect.objectContaining({ code: 'failed' }))
+  })
+
+  it('says an authenticator that is registered already when making one, and a plain failure when asking', () => {
+    const exists = `${redirect}#result=${encode({ state: 's1', error: 'exists' })}&state=s1`
+    expect(() => readAnswer(exists, 's1', { create: true })).toThrow(
+      expect.objectContaining({ code: 'exists' }),
+    )
+    expect(() => readAnswer(exists, 's1')).toThrow(expect.objectContaining({ code: 'failed' }))
+  })
+})
+
+describe('the passkeyCreation hook', () => {
+  it('opens the connector in create mode and gives the credential with its PRF output', async () => {
+    useFlow(answering((state) => ({ state, credential: made, prf: 'cHJmb3V0' })))
+    const json = await passkeyCreation(JSON.stringify(creation), 'https://k.example/')
+    expect(JSON.parse(json!)).toEqual({ credential: made, prf: 'cHJmb3V0' })
+    const params = new URLSearchParams(new URL(mock.authCalls[0]!.url).hash.slice(1))
+    expect(params.get('mode')).toBe('create')
+    expect(mock.authCalls[0]).toMatchObject({ interactive: true })
+  })
+
+  it('keeps the PRF output out when the core did not ask for it', async () => {
+    useFlow(answering((state) => ({ state, credential: made, prf: 'cHJmb3V0' })))
+    const json = await passkeyCreation(
+      JSON.stringify({ ...creation, prf: false }),
+      'https://k.example',
+    )
+    expect(JSON.parse(json!)).toEqual({ credential: made })
+  })
+
+  it('answers null for a dismissed prompt and connectorOld for a page that only asks', async () => {
+    mock.authReply = new Error('The user did not approve access.')
+    expect(await passkeyCreation(JSON.stringify(creation), 'https://k.example')).toBeNull()
+    useFlow(answering((state) => ({ state, error: 'cancelled' })))
+    expect(await passkeyCreation(JSON.stringify(creation), 'https://k.example')).toBeNull()
+    // A page of before answers with an assertion, which holds no attestation
+    useFlow(answering((state) => ({ state, credential })))
+    expect(
+      JSON.parse((await passkeyCreation(JSON.stringify(creation), 'https://k.example'))!),
+    ).toEqual({ error: 'connectorOld' })
+    useFlow(answering((state) => ({ state, error: 'invalid' })))
+    expect(
+      JSON.parse((await passkeyCreation(JSON.stringify(creation), 'https://k.example'))!),
+    ).toEqual({ error: 'connectorOld' })
+  })
+
+  it('answers exists for an authenticator the account holds already', async () => {
+    useFlow(answering((state) => ({ state, error: 'exists' })))
+    expect(
+      JSON.parse((await passkeyCreation(JSON.stringify(creation), 'https://k.example'))!),
+    ).toEqual({ error: 'exists' })
+  })
+
+  it('fails on options that hold no challenge or user, and on an answer for another state', async () => {
+    await expect(
+      passkeyCreation(JSON.stringify({ options: {}, prf: true }), 'https://k.example'),
+    ).rejects.toMatchObject({ code: 'badRequest' })
+    await expect(passkeyCreation('nope', 'https://k.example')).rejects.toMatchObject({
+      code: 'badRequest',
+    })
+    useFlow(answering(() => ({ state: 'not-ours', credential: made })))
+    await expect(
+      passkeyCreation(JSON.stringify(creation), 'https://k.example'),
+    ).rejects.toMatchObject({ code: 'failed' })
+  })
+
+  it('takes options wrapped as publicKey', async () => {
+    useFlow(answering((state) => ({ state, credential: made })))
+    const json = await passkeyCreation(
+      JSON.stringify({ options: { publicKey: creation.options }, prf: false }),
+      'https://k.example',
+    )
+    expect(JSON.parse(json!)).toEqual({ credential: made })
   })
 })
 

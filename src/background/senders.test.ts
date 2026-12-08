@@ -47,6 +47,16 @@ describe('identifySender', () => {
     ).toEqual({ from: 'page', page: 'popup', tabId: undefined, frameId: undefined })
   })
 
+  it('recognises the popup’s app in a tab and in the side panel as the popup, and no other page beside them', () => {
+    const self = { id: 'kemlockid', origins: ['chrome-extension://kemlockid'] }
+    const from = (path: string) =>
+      identifySender({ id: 'kemlockid', url: `chrome-extension://kemlockid${path}` }, self)
+    expect(from('/src/popup/tab.html')).toMatchObject({ from: 'page', page: 'popup' })
+    expect(from('/src/popup/panel.html')).toMatchObject({ from: 'page', page: 'popup' })
+    expect(from('/src/popup/panel.html?x=1')).toMatchObject({ from: 'page', page: 'popup' })
+    expect(from('/src/popup/side.html')).toBeNull()
+  })
+
   it('recognises the files tab, and no other path of the extension as it', () => {
     const self = { id: 'kemlockid', origins: ['chrome-extension://kemlockid'] }
     const from = (path: string) =>
@@ -54,6 +64,14 @@ describe('identifySender', () => {
     expect(from('/src/files/index.html')).toMatchObject({ from: 'page', page: 'files' })
     expect(from('/src/files/other.html')).toBeNull()
     expect(from('/src/files/')).toBeNull()
+  })
+
+  it('recognises the preview tab, and no other path of the extension as it', () => {
+    const self = { id: 'kemlockid', origins: ['chrome-extension://kemlockid'] }
+    const from = (path: string) =>
+      identifySender({ id: 'kemlockid', url: `chrome-extension://kemlockid${path}` }, self)
+    expect(from('/src/preview/index.html')).toMatchObject({ from: 'page', page: 'preview' })
+    expect(from('/src/preview/other.html')).toBeNull()
   })
 
   it('recognises Safari extension pages and refuses unknown Safari extension paths', () => {

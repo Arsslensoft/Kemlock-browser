@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { cxfKinds, transferKinds } from '../shared/transfer'
+import { csvMappingFields, cxfKinds, transferKinds } from '../shared/transfer'
 
 const here = import.meta.dirname
 const root = join(here, '..', '..')
@@ -27,6 +27,13 @@ const formats = [
   'uris',
   'cxf',
   'csv',
+  'onePassword',
+  'lastPass',
+  'dashlane',
+  'protonPass',
+  'enpass',
+  'genericCsv',
+  'keepass',
   'qr',
   'kemlockQr',
 ]
@@ -46,18 +53,20 @@ const skips = [
   'passkeyKey',
   'sshKey',
   'nothingKept',
+  'trashed',
 ]
 const choices = [
   'encrypted',
   'plain',
   'csv',
   'links',
+  'bitwarden',
   'cxf',
   'qrGoogle',
   'qrKemlock',
   'qrKemlockPlain',
 ]
-const plain = ['plain', 'csv', 'links', 'cxf', 'qrGoogle', 'qrKemlockPlain']
+const plain = ['plain', 'csv', 'links', 'bitwarden', 'cxf', 'qrGoogle', 'qrKemlockPlain']
 // What the core's CxfLeftOutReason and the Google writer's MigrationLeftOutReason name
 const cxfReasons = ['notSshKey', 'protectedKey', 'notTotp', 'onCard', 'algorithm']
 const migrationReasons = ['steam', 'period', 'digits', 'algorithm', 'secret', 'tooLong']
@@ -75,6 +84,7 @@ const errors = [
   'importEmpty',
   'importBadPassword',
   'importBitwardenEncrypted',
+  'importProtonEncrypted',
   'importCxfTooLarge',
   'importCxfVersion',
   'importCxfMalformed',
@@ -83,6 +93,15 @@ const errors = [
   'importCorrupt',
   'importTooLarge',
   'importNothing',
+  'importKdbxKeePass1',
+  'importKdbxVersion',
+  'importKdbxCipher',
+  'importKdbxKdf',
+  'importKdbxInnerStream',
+  'importKdbxCredentialsMissing',
+  'importKdbxWrongCredentials',
+  'importKdbxKeyFile',
+  'importKdbxTooHeavy',
   'importNoKit',
   'importKitFormat',
   'importKitChecksum',
@@ -94,6 +113,7 @@ const errors = [
   'badPassword',
   'exportTooShort',
   'exportCheckFailed',
+  'exportFilesTooLarge',
 ]
 const counted = [
   'transfer_source_images',
@@ -109,6 +129,9 @@ const counted = [
   'transfer_done_skipped',
   'transfer_export_spaces',
   'transfer_export_attached',
+  'transfer_export_filesMissing',
+  'transfer_done_files',
+  'transfer_done_filesMissing',
   'transfer_qr_shown',
   ...['items', 'credentials', 'urls', 'collections', 'values'].map((n) => `transfer_cut_${n}`),
   ...cxfReasons.map((reason) => `transfer_export_cxfLeft_${reason}`),
@@ -119,6 +142,7 @@ const dynamic = [
   ...formats.map((format) => `transfer_format_${format}`),
   ...samples.map((kind) => `transfer_sample_${kind}`),
   ...skips.map((reason) => `transfer_skip_${reason}`),
+  ...csvMappingFields.map((field) => `transfer_columns_${field}`),
   ...choices.flatMap((choice) => [
     `transfer_export_${choice}_title`,
     `transfer_export_${choice}_body`,
@@ -126,6 +150,8 @@ const dynamic = [
   ...plain.map((choice) => `transfer_export_${choice}_warning`),
   ...cxfReasons.map((reason) => `transfer_export_left_${reason}`),
   'transfer_export_left_secret',
+  'transfer_export_left_noBitwardenItem',
+  'transfer_export_bitwardenNote',
   ...migrationReasons.map((reason) => `transfer_qr_left_${reason}`),
   ...errors.map((word) => `transfer_error_${word}`),
   ...['merge', 'replace'].map((mode) => `transfer_mode_${mode}`),

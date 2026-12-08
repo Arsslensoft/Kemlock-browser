@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeCore } from './core/fake'
+import { approvalsAlarm } from './account'
 import { SyncScheduler, syncAlarm, syncSoonAlarm } from './sync'
 import { installChromeMock, type ChromeMock } from './test/chrome-mock'
 import { useClock } from './test/harness'
@@ -99,5 +100,36 @@ describe('SyncScheduler', () => {
     expect(await sync.run(true)).toBeNull()
     await core.lock()
     expect(await sync.run(true)).toBeNull()
+  })
+})
+
+describe('SyncScheduler with the live socket', () => {
+  const socket = () => {
+    const calls: string[] = []
+    return { calls, start: () => calls.push('start'), stop: async () => void calls.push('stop') }
+  }
+
+  it('starts it when the vault opens or is restored, and stops it when it locks', async () => {
+    const live = socket()
+    sync.live = live
+    await sync.opened()
+    await sync.restored()
+    expect(live.calls).toEqual(['start', 'start'])
+    await sync.closed()
+    expect(live.calls).toEqual(['start', 'start', 'stop'])
+  })
+
+  it('asks it to start again on the one-minute alarm, and not on the five-minute one', async () => {
+    const live = socket()
+    sync.live = live
+    await sync.alarm(approvalsAlarm)
+    expect(live.calls).toEqual(['start'])
+    await sync.alarm(syncAlarm)
+    expect(live.calls).toEqual(['start'])
+  })
+
+  it('still polls on the five-minute alarm with no socket', async () => {
+    await sync.alarm(syncAlarm)
+    expect(syncRuns()).toBe(1)
   })
 })

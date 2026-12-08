@@ -3,9 +3,10 @@
 // settings in storage.local, in clear, as nothing about an item. Also the sites the person said
 // never to offer to save for, kept as digests of their hosts.
 import type { Settings } from '../shared/api'
+import { siteKey } from './passkey-prefs'
 
 const prefsKey = 'kemlock_prefs'
-const neverKey = 'kemlock_never_save'
+export const neverKey = 'kemlock_never_save'
 const maxNever = 500
 
 export interface Prefs {
@@ -29,12 +30,16 @@ export async function mirrorPrefs(
   })
 }
 
-async function digest(host: string): Promise<string> {
-  const hash = new Uint8Array(
-    await crypto.subtle.digest('SHA-256', new TextEncoder().encode(host.toLowerCase())),
-  )
+async function sha(text: string): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
   return Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
+
+/** How a host is kept now: as the passkeys' list does, without a leading `www.`, so the site's two names are one. */
+export const neverDigest = (host: string): Promise<string> => sha(siteKey(host))
+
+/** How a host was kept before: as typed, in lower case. Still read, so an older entry keeps working. */
+const legacyDigest = (host: string): Promise<string> => sha(host.toLowerCase())
 
 async function neverList(): Promise<string[]> {
   const stored = (await chrome.storage.local.get(neverKey))[neverKey]
@@ -50,14 +55,41 @@ function serialNever<T>(work: () => Promise<T>): Promise<T> {
 }
 
 export async function isNeverSave(host: string): Promise<boolean> {
-  return serialNever(async () => (await neverList()).includes(await digest(host)))
+  return serialNever(async () => {
+    const list = await neverList()
+    return list.includes(await neverDigest(host)) || list.includes(await legacyDigest(host))
+  })
 }
 
 export async function neverSave(host: string): Promise<void> {
   await serialNever(async () => {
     const list = await neverList()
-    const hash = await digest(host)
+    const hash = await neverDigest(host)
     if (list.includes(hash)) return
     await chrome.storage.local.set({ [neverKey]: [...list, hash].slice(-maxNever) })
+  })
+}
+
+/** Takes a host out of the list, in either of the forms it may be kept in. */
+export async function forgetNever(host: string): Promise<void> {
+  await serialNever(async () => {
+    const list = await neverList()
+    const gone = new Set([await neverDigest(host), await legacyDigest(host)])
+    const next = list.filter((hash) => !gone.has(hash))
+    if (next.length !== list.length) await chrome.storage.local.set({ [neverKey]: next })
+  })
+}
+
+/** The digests the list holds, for the count of entries that name no site. */
+export async function neverDigests(): Promise<string[]> {
+  return serialNever(neverList)
+}
+
+/** Keeps only the digests [keep] says yes to (Settings › Excluded sites › clear the older entries). */
+export async function keepNever(keep: (digest: string) => boolean): Promise<void> {
+  await serialNever(async () => {
+    const list = await neverList()
+    const next = list.filter(keep)
+    if (next.length !== list.length) await chrome.storage.local.set({ [neverKey]: next })
   })
 }

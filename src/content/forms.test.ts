@@ -266,3 +266,73 @@ describe('sectionOf', () => {
     expect(sectionOf(['cc-number'])).toBe('')
   })
 })
+
+describe('a card’s PIN', () => {
+  it('is found when the field says so, beside a card number', () => {
+    expect(
+      parts([
+        field({ autocomplete: ['cc-number'] }),
+        field({ words: ['Card PIN'], type: 'password' }),
+      ]),
+    ).toEqual(['card:cardNumber', 'card:cardPin'])
+    expect(
+      parts([field({ words: ['Numéro de carte'] }), field({ words: ['Code PIN'], type: 'text' })]),
+    ).toEqual(['card:cardNumber', 'card:cardPin'])
+  })
+
+  it('is no card form on its own, and is not taken for a longer field', () => {
+    expect(parts([field({ words: ['PIN'] })])).toEqual([])
+    expect(
+      parts([field({ autocomplete: ['cc-number'] }), field({ words: ['PIN'], maxLength: 64 })]),
+    ).toEqual(['card:cardNumber'])
+  })
+
+  it('leaves the security code to the code', () => {
+    expect(
+      parts([
+        field({ autocomplete: ['cc-number'] }),
+        field({ words: ['cvv', 'Security code'], type: 'password' }),
+      ]),
+    ).toEqual(['card:cardNumber', 'card:cardCsc'])
+  })
+})
+
+describe('the number of a document', () => {
+  it.each([
+    [['Passport number'], 'passportNumber'],
+    [['passeport'], 'passportNumber'],
+    [['Driver’s licence number'], 'licenceNumber'],
+    [['driving_license'], 'licenceNumber'],
+    [['Numéro de permis'], 'licenceNumber'],
+    [['National ID'], 'nationalId'],
+    [['ID card number'], 'nationalId'],
+    [['Carte d’identité'], 'nationalId'],
+    [['SSN'], 'taxId'],
+    [['Tax ID'], 'taxId'],
+    [['Numéro fiscal'], 'taxId'],
+  ])('is found by %j', (words, part) => {
+    expect(parts([field({ words })])).toEqual([`identity:${part}`])
+  })
+
+  it('is not found in a date, a country, a place or a file of the document', () => {
+    for (const words of [
+      ['Passport expiry date'],
+      ['Passport issuing country'],
+      ['Place of issue of the passport'],
+      ['Upload your passport'],
+      ['Driving licence issue date'],
+      ['Passport', 'scan'],
+    ])
+      expect(parts([field({ words })]), words.join(' ')).toEqual([])
+  })
+
+  it('is not asked of a password field', () => {
+    expect(parts([field({ words: ['Passport number'], type: 'password' })])).toEqual([])
+  })
+
+  it('does not take a card number for a document’s, nor a document’s for a card’s', () => {
+    expect(
+      parts([field({ autocomplete: ['cc-number'] }), field({ words: ['Passport number'] })]).sort(),
+    ).toEqual(['card:cardNumber', 'identity:passportNumber'])
+  })
+})

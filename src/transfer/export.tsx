@@ -1,18 +1,26 @@
 // Export: the vault as Kemlock's own file (encrypted, as the phone imports it, or plain), as a CSV of logins, as a list of code links,
-// as Credential Exchange, or as QR codes drawn on the screen. Every export asks the vault's password again. The text of a file lives
+// as Bitwarden's JSON, as Credential Exchange, or as QR codes drawn on the screen. Every export asks the vault's password again. The text of a file lives
 // in this page until the download starts; a plain format asks the person to confirm what it is first, as the app does.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { CxfKind, ExportedFile, ExportInfo, QrExport, TransferKind } from '../shared/transfer'
 import { cxfKinds, transferKinds } from '../shared/transfer'
 import { Badge, Button, Group, Notice, Section, Switch, TextField } from '../shared/ui/components'
 import { t } from '../shared/ui/i18n'
-import { download, type Saved } from './files'
+import { download, fromBase64, type Saved } from './files'
 import { QrImage } from './qr'
 import { ask, AskError } from './send'
 import { errorLine, kindLabel, tCount } from './text'
 
 type Choice =
-  'encrypted' | 'plain' | 'csv' | 'links' | 'cxf' | 'qrGoogle' | 'qrKemlock' | 'qrKemlockPlain'
+  | 'encrypted'
+  | 'plain'
+  | 'csv'
+  | 'links'
+  | 'bitwarden'
+  | 'cxf'
+  | 'qrGoogle'
+  | 'qrKemlock'
+  | 'qrKemlockPlain'
 
 /** Each way to export, whether what it writes is readable by anyone who holds it, and whether it is QR codes. */
 const choices: readonly { id: Choice; plain: boolean; qr: boolean }[] = [
@@ -20,6 +28,7 @@ const choices: readonly { id: Choice; plain: boolean; qr: boolean }[] = [
   { id: 'plain', plain: true, qr: false },
   { id: 'csv', plain: true, qr: false },
   { id: 'links', plain: true, qr: false },
+  { id: 'bitwarden', plain: true, qr: false },
   { id: 'cxf', plain: true, qr: false },
   { id: 'qrGoogle', plain: true, qr: true },
   { id: 'qrKemlock', plain: false, qr: true },
@@ -37,6 +46,8 @@ type Result =
       counts: ExportedFile['counts']
       leftOut: ExportedFile['leftOut']
       saved: Saved
+      /** With files: how many could not be had and are not in the archive. */
+      filesMissing?: number
     }
   | { kind: 'qr'; qr: QrExport; page: number }
 
@@ -56,6 +67,15 @@ function heldBy(
     case 'links':
     case 'qrGoogle':
       return { codes: counts.codes }
+    case 'bitwarden':
+      // A code goes with its login, so the codes are not counted; the keys are the ones that may be SSH keys
+      return {
+        logins: counts.logins,
+        notes: counts.notes,
+        cards: counts.cards,
+        identities: counts.identities,
+        keys: counts.keys,
+      }
     case 'cxf': {
       // The Credential Exchange kinds are kinds of item by the same names
       const out: Partial<Record<TransferKind, number>> = {}
@@ -75,6 +95,8 @@ export function ExportPanel(props: { info: ExportInfo; onLocked: () => void }) {
   const [secret, setSecret] = useState('')
   const [again, setAgain] = useState('')
   const [understood, setUnderstood] = useState(false)
+  // An encrypted export carries the attached files when the person says so (a plain export never does)
+  const [includeFiles, setIncludeFiles] = useState(false)
   const [kinds, setKinds] = useState<CxfKind[]>(() =>
     cxfKinds.filter((kind) => info.cxf.sendable[kind] > 0),
   )
@@ -99,6 +121,8 @@ export function ExportPanel(props: { info: ExportInfo; onLocked: () => void }) {
   }, [shown])
 
   const current = choices.find((one) => one.id === choice)!
+  const offersFiles = choice === 'encrypted' && info.attachedFiles > 0
+  const tooManyFiles = offersFiles && includeFiles && info.fileBytes > info.filesLimit
   const encrypts = choice === 'encrypted' || choice === 'qrKemlock'
   const held = heldBy(choice, info, kinds)
   const items = transferKinds.reduce((sum, kind) => sum + (held[kind] ?? 0), 0)
@@ -108,6 +132,7 @@ export function ExportPanel(props: { info: ExportInfo; onLocked: () => void }) {
     items > 0 &&
     (!encrypts || (secret.length >= minPassword && secret === again)) &&
     (!current.plain || understood) &&
+    !tooManyFiles &&
     (choice !== 'cxf' || kinds.length > 0)
 
   const pick = (next: Choice) => {
@@ -142,15 +167,16 @@ export function ExportPanel(props: { info: ExportInfo; onLocked: () => void }) {
         })
         setResult({ kind: 'qr', qr, page: 0 })
       } else {
-        const format = choice as 'encrypted' | 'plain' | 'csv' | 'links' | 'cxf'
+        const format = choice as 'encrypted' | 'plain' | 'csv' | 'links' | 'bitwarden' | 'cxf'
         const file = await ask('transferExport', {
           format,
           password,
           ...(choice === 'encrypted' ? { exportPassword: secret } : {}),
+          ...(offersFiles && includeFiles ? { includeFiles: true } : {}),
           ...(choice === 'cxf' ? { kinds } : {}),
         })
-        const { text, ...rest } = file
-        const kept = download(file.name, file.mime, text)
+        const { text, data, ...rest } = file
+        const kept = download(file.name, file.mime, data === undefined ? text : fromBase64(data))
         saved.current = kept
         setResult({
           kind: 'file',
@@ -158,6 +184,7 @@ export function ExportPanel(props: { info: ExportInfo; onLocked: () => void }) {
           counts: rest.counts,
           leftOut: rest.leftOut,
           saved: kept,
+          ...(rest.filesMissing === undefined ? {} : { filesMissing: rest.filesMissing }),
         })
       }
       forget()
@@ -257,7 +284,22 @@ export function ExportPanel(props: { info: ExportInfo; onLocked: () => void }) {
           <p class="muted small">{t('transfer_export_kemlockQrNote')}</p>
         )}
         {choice === 'csv' && <p class="muted small">{t('transfer_export_csvNote')}</p>}
+        {choice === 'bitwarden' && <p class="muted small">{t('transfer_export_bitwardenNote')}</p>}
       </Section>
+
+      {offersFiles && (
+        <Section title={t('transfer_export_files')}>
+          <Group pad>
+            <Switch
+              label={t('transfer_export_includeFiles')}
+              checked={includeFiles}
+              onChange={setIncludeFiles}
+            />
+            <p class="muted small">{t('transfer_export_includeFilesHint')}</p>
+          </Group>
+          {tooManyFiles && <Notice kind="error">{t('transfer_export_filesTooLarge')}</Notice>}
+        </Section>
+      )}
 
       {encrypts && (
         <Section title={t('transfer_export_protect')}>
@@ -351,6 +393,11 @@ export function ExportPanel(props: { info: ExportInfo; onLocked: () => void }) {
                     : `${one.title}: ${t(`transfer_export_left_${one.reason}`)}`,
                 )
                 .join(' · ')}
+            </Notice>
+          )}
+          {result.filesMissing !== undefined && result.filesMissing > 0 && (
+            <Notice kind="warn">
+              {tCount('transfer_export_filesMissing', result.filesMissing)}
             </Notice>
           )}
           <p class="muted small">{t('transfer_export_savedNote')}</p>

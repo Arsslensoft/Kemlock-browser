@@ -17,7 +17,7 @@ import { errorMessage, t } from '../shared/ui/i18n'
 import { backupName, codeName } from './codes'
 import type { Vault } from './data'
 import { hostOf } from './format'
-import { DetailRow } from './items-ui'
+import { DeleteQuestion, DetailRow } from './items-ui'
 import { FieldsEditor, LinkPicker, useItemExtras } from './item-extras'
 import { ask } from './send'
 import { siteProblem } from './site-rules'
@@ -148,6 +148,8 @@ function CodeForm(props: {
   const [pinned, setPinned] = useState(code.pinned === true)
   const [error, setError] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const [removing, setRemoving] = useState(false)
   const extras = useItemExtras('otp', item, code.fields)
 
   const save = async () => {
@@ -178,6 +180,20 @@ function CodeForm(props: {
     } catch (failure) {
       setError(errorMessage(failure))
       setBusy(false)
+    }
+  }
+
+  /** Deletes the code: it moves to the Trash, where Restore puts it back for 30 days. */
+  const remove = async () => {
+    setRemoving(true)
+    try {
+      await ask('deleteCode', { id: code.id })
+      await props.vault.reload()
+      props.onBack()
+    } catch (failure) {
+      setError(errorMessage(failure))
+      setRemoving(false)
+      setAsking(false)
     }
   }
 
@@ -219,6 +235,19 @@ function CodeForm(props: {
             <Switch checked={pinned} label={t('items_pin')} onChange={setPinned} />
           </Group>
           <LinkPicker {...extras.linkProps} />
+          {/* A code of a shared space this account may not change is never deleted, as the core would refuse */}
+          {code.space?.canEdit !== false && (
+            <div class="actions start">
+              <Button
+                kind="danger"
+                icon="trash"
+                disabled={busy || removing}
+                onClick={() => setAsking(true)}
+              >
+                {t('extras_deleteCode')}
+              </Button>
+            </div>
+          )}
         </div>
         <div class="foot-bar">
           <Button tall onClick={props.onBack}>
@@ -229,6 +258,15 @@ function CodeForm(props: {
           </Button>
         </div>
       </form>
+      {asking && (
+        <DeleteQuestion
+          title={t('extras_deleteCodeTitle')}
+          body={t('items_deleteBody', codeName(code))}
+          busy={removing}
+          onCancel={() => setAsking(false)}
+          onConfirm={() => void remove()}
+        />
+      )}
     </div>
   )
 }

@@ -1,6 +1,6 @@
 // The card for the tab in front: its logins and codes first, with Fill, or a warning when the
 // address looks like another site's, or a hint when the vault has nothing for it.
-import type { CodeView, LoginView, TabView } from '../shared/api'
+import type { CardView, CodeView, IdentityView, LoginView, TabView } from '../shared/api'
 import type { PasskeyView } from '../shared/passkeys'
 import { Button, IconButton, Notice, Tile, useToast } from '../shared/ui/components'
 import { errorMessage, t } from '../shared/ui/i18n'
@@ -11,7 +11,9 @@ import type { Live } from './live'
 import { PasswordLine } from './logins'
 import { SpaceBadge } from './spaces'
 import { SitePasskeys } from './passkeys'
-import { ask } from './send'
+import { fillChecked } from './fill-confirm'
+import { useFillForm } from './items-ui'
+import { showFilledTab } from './surface'
 
 interface SiteItems {
   logins: LoginView[]
@@ -45,15 +47,24 @@ export function useFill(tab: TabView | undefined) {
   return async (args: { loginId?: string; codeId?: string }) => {
     if (tab === undefined) return
     try {
-      await ask('fill', { tabId: tab.tabId, ...args })
+      if (!(await fillChecked(tab.tabId, args))) return
       if (args.codeId !== undefined && args.loginId === undefined)
         say(t('popup_codeFilledOn', tab.match.site), t('popup_codeFilledSub'))
       else say(t('popup_loginFilledOn', tab.match.site), t('popup_loginFilledSub'))
+      // From a tab of the vault's own, the page that was filled comes to the front, as a popup's closing leaves it
+      void showFilledTab(tab.tabId)
     } catch (error) {
       say(errorMessage(error))
     }
   }
 }
+
+const cardLine = (card: CardView): string =>
+  [card.brand, card.lastFour === undefined ? undefined : `•••• ${card.lastFour}`]
+    .filter((part): part is string => part !== undefined && part !== '')
+    .join(' ')
+
+const identityLine = (identity: IdentityView): string => identity.fullName ?? identity.email ?? ''
 
 export function SiteCards(props: {
   tab: TabView | undefined
@@ -66,11 +77,20 @@ export function SiteCards(props: {
 }) {
   const { tab, vault, live } = props
   const fill = useFill(tab)
+  const fillForm = useFillForm(tab)
   if (tab === undefined) return null
   const items = siteItems(tab, vault)
+  // Added by fill: the tab's frames have card or identity fields, so the cards and identities are offered to fill them with
+  const cards = tab.forms?.card === true ? vault.cards : []
+  const identities = tab.forms?.identity === true ? vault.identities : []
   const { match } = tab
   const heldPasskeys = new Set(match.passkeys ?? [])
-  const nothing = items.logins.length === 0 && items.codes.length === 0 && heldPasskeys.size === 0
+  const nothing =
+    items.logins.length === 0 &&
+    items.codes.length === 0 &&
+    heldPasskeys.size === 0 &&
+    cards.length === 0 &&
+    identities.length === 0
   const hasCards = !nothing
 
   if (!hasCards && match.lookAlikeOf === undefined && match.site === '') return null
@@ -172,6 +192,44 @@ export function SiteCards(props: {
               </Button>
             </div>
           )}
+        </article>
+      ))}
+      {cards.map((card) => (
+        <article class="card" key={card.id} aria-label={card.name}>
+          <div class="row card-head">
+            <Tile name={card.name} size={40} />
+            <span class="grow lines">
+              <h2 class="card-title ellipsis">{card.name}</h2>
+              {cardLine(card) !== '' && <span class="label ellipsis">{cardLine(card)}</span>}
+            </span>
+            <Button
+              kind="primary"
+              label={t('items_fillCardOf', card.name)}
+              onClick={() => void fillForm({ cardId: card.id })}
+            >
+              {t('items_fillCard')}
+            </Button>
+          </div>
+        </article>
+      ))}
+      {identities.map((identity) => (
+        <article class="card" key={identity.id} aria-label={identity.name}>
+          <div class="row card-head">
+            <Tile name={identity.name} size={40} />
+            <span class="grow lines">
+              <h2 class="card-title ellipsis">{identity.name}</h2>
+              {identityLine(identity) !== '' && (
+                <span class="label ellipsis">{identityLine(identity)}</span>
+              )}
+            </span>
+            <Button
+              kind="primary"
+              label={t('items_fillIdentityOf', identity.name)}
+              onClick={() => void fillForm({ identityId: identity.id })}
+            >
+              {t('items_fillIdentity')}
+            </Button>
+          </div>
         </article>
       ))}
       {props.passkeys !== undefined && props.onOpenPasskey !== undefined && (

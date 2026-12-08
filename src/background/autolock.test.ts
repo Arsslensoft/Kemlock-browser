@@ -4,6 +4,8 @@ import {
   beatAlarm,
   idleAlarm,
   idleChoices,
+  lockNever,
+  lockOnRestart,
   type AutoLockHost,
   type AutoLockSettings,
   type IdleMinutes,
@@ -94,7 +96,7 @@ async function sleep(setup: Setup, ms: number) {
 }
 
 describe('the idle time', () => {
-  for (const idleMinutes of idleChoices) {
+  for (const idleMinutes of idleChoices.filter((choice) => choice > 0)) {
     it(`locks after ${idleMinutes} minute(s) without Kemlock being used`, async () => {
       const setup = setUp({ idleMinutes: idleMinutes as IdleMinutes })
       await setup.autoLock.unlocked()
@@ -104,6 +106,26 @@ describe('the idle time', () => {
       expect(setup.locks).toEqual(['idle'])
     })
   }
+
+  for (const idleMinutes of [lockOnRestart, lockNever] as const) {
+    it(`has no idle time at ${idleMinutes}: no alarm, and the vault stays open after days of no use`, async () => {
+      const setup = setUp({ idleMinutes })
+      await setup.autoLock.unlocked()
+      expect(setup.browser.alarms.has(idleAlarm)).toBe(false)
+      await pass(setup, 3 * 24 * 60 * minute)
+      await setup.autoLock.used()
+      expect(setup.locks).toEqual([])
+      expect(setup.browser.alarms.has(idleAlarm)).toBe(false)
+      expect(await setup.autoLock.isExpired()).toBe(false)
+    })
+  }
+
+  it('still locks on a sleep when the idle time is off, as the setting for it says', async () => {
+    const setup = setUp({ idleMinutes: lockNever })
+    await setup.autoLock.unlocked()
+    await sleep(setup, 10 * minute)
+    expect(setup.locks).toEqual(['sleep'])
+  })
 
   it('starts over when Kemlock is used', async () => {
     const setup = setUp({ idleMinutes: 5 })

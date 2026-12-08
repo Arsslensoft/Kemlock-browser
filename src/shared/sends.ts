@@ -32,9 +32,18 @@ export interface SendView {
   hideEmail: boolean
 }
 
+/**
+ * The list as it was last read, shown because the server can't be reached: `at` is when it was read (epoch ms). Nothing can be done with
+ * these Sends until the server answers again.
+ */
+export interface SendsOffline {
+  at: number
+}
+
 /** Where Sends are: on Kemlock Server's list, or nowhere, and then where the vault syncs instead (or nowhere). */
 export type SendsListing =
-  { available: false; place: SyncPlace | null } | { available: true; sends: SendView[] }
+  | { available: false; place: SyncPlace | null }
+  | { available: true; sends: SendView[]; offline?: SendsOffline }
 
 /** One Send with what only its owner reads: the notes, and a text Send's text. */
 export interface SendDetail extends SendView {
@@ -185,6 +194,9 @@ export interface SendDraft {
   name: string
   text: string
 }
+
+/** How long a Send's QR code stays on the popup's screen before it is taken away (milliseconds). */
+export const sendQrShowMs = 60_000
 
 /** How long the background holds a draft for the tab to take it (milliseconds). */
 export const sendDraftKeepMs = 2 * 60_000

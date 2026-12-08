@@ -13,6 +13,7 @@ import 'package:kemlock_core/features/reports/report_expiry.dart' show expiresAt
 import 'package:kemlock_core/models/contact.dart';
 import 'package:kemlock_core/models/json.dart';
 import 'package:kemlock_core/models/vault_key.dart';
+import 'package:kemlock_core/vault/trash.dart' show TrashKind;
 
 import 'failure.dart';
 import 'item_extras.dart';
@@ -123,7 +124,7 @@ class KeysService {
   // ─── Keys ─────────────────────────────────────────────────────────────
 
   VaultKey _key(String id) {
-    for (final key in vault.lists.keys) {
+    for (final key in vault.live.keys) {
       if (key.id == id) return key;
     }
     throw const CoreFailure(CoreFailure.notFound, 'no such key');
@@ -145,7 +146,7 @@ class KeysService {
   List<Map<String, Object?>> keys() {
     vault.requireSession();
     final now = _now;
-    return [for (final key in vault.lists.keys) keyView(key, _factsFor(key), now)];
+    return [for (final key in vault.live.keys) keyView(key, _factsFor(key), now)];
   }
 
   Future<void> _saveKeys(List<VaultKey> Function(List<VaultKey> held) build) => vault.updateKeys(build);
@@ -154,7 +155,7 @@ class KeysService {
   /// other by its key pair.
   VaultKey? _held(VaultKey key) {
     final identity = keyIdentity(key);
-    for (final other in vault.lists.keys) {
+    for (final other in vault.live.keys) {
       if (keyIdentity(other) == identity) return other;
     }
     return null;
@@ -244,15 +245,11 @@ class KeysService {
     return keyView(_key(key.id), _factsFor(_key(key.id)), _now);
   }
 
+  /// Moves a key to the Trash, where it stays 30 days (vault_trash.dart): what Delete does.
   Future<void> deleteKey(String id) async {
     vault.requireSession();
     _key(id);
-    // The links to the key go in the same write, worked out from the lists the write holds
-    await vault.saveChanged((held) {
-      final removed = held.keys.where((key) => key.id == id).firstOrNull;
-      return removed == null ? held : vault.withoutEntry(held, removed);
-    });
-    _facts.remove(id);
+    await vault.trashEntry(TrashKind.key, id);
   }
 
   /// Makes a key pair and keeps it: an SSH, signing or exchange key of one of the algorithms its kind offers, or a PGP key for a
@@ -379,7 +376,7 @@ class KeysService {
   // ─── Contacts ─────────────────────────────────────────────────────────
 
   Contact _contact(String id) {
-    for (final contact in vault.lists.contacts) {
+    for (final contact in vault.live.contacts) {
       if (contact.id == id) return contact;
     }
     throw const CoreFailure(CoreFailure.notFound, 'no such contact');
@@ -388,7 +385,7 @@ class KeysService {
   List<Map<String, Object?>> contacts() {
     vault.requireSession();
     final now = _now;
-    return [for (final contact in vault.lists.contacts) _view(contact, now)];
+    return [for (final contact in vault.live.contacts) _view(contact, now)];
   }
 
   /// [contact] as a `ContactView`, with its custom fields (no hidden value) and the count of its links.
@@ -407,7 +404,7 @@ class KeysService {
 
   /// How each key of [keys] meets the vault: its own key pair, a contact already, or someone new.
   Future<List<_ContactPlan>> _plans(List<crypto.PgpPublicKey> keys) async {
-    final lists = vault.lists;
+    final lists = vault.live;
     final plans = <_ContactPlan>[];
     for (final key in keys) {
       final fingerprint = key.info.primary.fingerprintHex;
@@ -495,7 +492,7 @@ class KeysService {
     final keys = await _readPublic(readInput(args));
     final plans = await _plans(keys);
     final now = vault.nowMs;
-    var contacts = [...vault.lists.contacts];
+    var contacts = [...vault.live.contacts];
     final changed = <String>[];
     // The ids this call made: only those are put back if the contact is not there when the write has the lock
     final added = <String>{};
@@ -561,7 +558,7 @@ class KeysService {
     }
     final nowTime = _now;
     return [
-      for (final contact in vault.lists.contacts)
+      for (final contact in vault.live.contacts)
         if (changed.contains(contact.id)) _view(contact, nowTime),
     ];
   }

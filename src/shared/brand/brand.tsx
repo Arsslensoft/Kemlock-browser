@@ -38,18 +38,32 @@ export function KemlockIcon({
   )
 }
 
-/** The wordmark, light or dark by the system's theme; named "Kemlock" for assistive technology. */
+/**
+ * The wordmark, light or dark by the theme the person chose (src/shared/theme.ts) or else the system's; named "Kemlock" for assistive
+ * technology.
+ */
 export function Wordmark({ height, class: className }: { height: number; class?: string }) {
+  const chosen =
+    typeof document === 'undefined' ? undefined : document.documentElement.dataset.theme
+  const image = (src: string) => (
+    <img
+      src={src}
+      height={height}
+      alt="Kemlock"
+      draggable={false}
+      style={{ display: 'block', height: `${height}px`, width: 'auto' }}
+    />
+  )
   return (
     <picture class={className} style={{ display: 'block', flex: 'none' }}>
-      <source srcset={wordmarkDark} media="(prefers-color-scheme: dark)" />
-      <img
-        src={wordmarkLight}
-        height={height}
-        alt="Kemlock"
-        draggable={false}
-        style={{ display: 'block', height: `${height}px`, width: 'auto' }}
-      />
+      {chosen === 'light' || chosen === 'dark' ? (
+        image(chosen === 'dark' ? wordmarkDark : wordmarkLight)
+      ) : (
+        <>
+          <source srcset={wordmarkDark} media="(prefers-color-scheme: dark)" />
+          {image(wordmarkLight)}
+        </>
+      )}
     </picture>
   )
 }

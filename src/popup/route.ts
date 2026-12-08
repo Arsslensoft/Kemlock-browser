@@ -1,4 +1,5 @@
 // Where the popup is: a stack of one page over the home screen.
+import type { CodePreview } from '../shared/api'
 import type { KeysRoute } from './keys/route'
 import type { ToolsRoute } from './tools/routes'
 
@@ -16,11 +17,13 @@ export type Route =
   | { name: 'login'; id: string }
   | { name: 'passkey'; id: string }
   | { name: 'edit'; id: string | null; prefill?: Prefill }
-  | { name: 'addCode' }
+  // `prefill` is a code an image's right-click menu read (Add code to Kemlock): shown as found, not scanned for
+  | { name: 'addCode'; prefill?: CodePreview }
   | { name: 'health' }
   | { name: 'backupCodes' }
   | { name: 'generator' }
   | { name: 'recent' }
+  | { name: 'trash' }
   | { name: 'settings' }
   | { name: 'spaces'; open?: string }
   // Added by sends

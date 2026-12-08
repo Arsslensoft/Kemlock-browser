@@ -35,6 +35,14 @@ import sendsEn from '../../locales/parts/sends.en.json'
 import sendsFr from '../../locales/parts/sends.fr.json'
 import safariEn from '../../locales/parts/safari.en.json'
 import safariFr from '../../locales/parts/safari.fr.json'
+import trashEn from '../../locales/parts/trash.en.json'
+import trashFr from '../../locales/parts/trash.fr.json'
+import usernameEn from '../../locales/parts/username.en.json'
+import usernameFr from '../../locales/parts/username.fr.json'
+import fillEn from '../../locales/parts/fill.en.json'
+import fillFr from '../../locales/parts/fill.fr.json'
+import shellEn from '../../locales/parts/shell.en.json'
+import shellFr from '../../locales/parts/shell.fr.json'
 import type {
   BackupCodeView,
   CardView,
@@ -321,6 +329,10 @@ export function unlockedHandlers(world: World = {}): Partial<Record<keyof PageAp
     rememberedSites: () => [],
     allSitesGranted: () => false,
     syncStatus: () => null,
+    // Added by fill
+    excludedSites: () => ({ sites: [], older: 0 }),
+    fillPlan: () => ({ confirm: null }),
+    takeImageCode: () => null,
   }
   return handlers
 }
@@ -345,6 +357,10 @@ const messageSets = {
     ...keysEn,
     ...sendsEn,
     ...safariEn,
+    ...trashEn,
+    ...usernameEn,
+    ...fillEn,
+    ...shellEn,
   } as Record<string, string>,
   fr: {
     ...baseFr,
@@ -363,6 +379,10 @@ const messageSets = {
     ...keysFr,
     ...sendsFr,
     ...safariFr,
+    ...trashFr,
+    ...usernameFr,
+    ...fillFr,
+    ...shellFr,
   } as Record<string, string>,
 }
 
@@ -435,6 +455,8 @@ export function installChrome(lang: 'en' | 'fr' = 'en'): FakeChrome {
           Object.assign(fake.storage, items)
         },
       },
+      // A browser that can keep the session to the extension's pages, so "never" is offered
+      session: { setAccessLevel: async () => undefined },
     },
   }
   Object.assign(globalThis, { chrome: chromeLike })

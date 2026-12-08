@@ -8,6 +8,7 @@ import { Icon } from '../shared/ui/icons'
 import { openSetup } from './links'
 import { ask } from './send'
 import { placeNames, savedPlace } from './sync-state'
+import { PinUnlock } from './pin'
 import { PasskeyUnlockButton } from './unlock-card'
 
 export function wrongTriesText(count: number, at: number | undefined): string {
@@ -145,6 +146,7 @@ export function LockScreen(props: {
           </span>
         )}
       </div>
+      <PinUnlock onUnlocked={() => props.onUnlocked(Math.max(wrong, state.wrongPasswords))} />
       <form
         class="lock-form"
         onSubmit={(event) => {

@@ -21,6 +21,12 @@ const filesTab = {
   url: 'chrome-extension://kemlockid/src/files/index.html',
   origin: 'chrome-extension://kemlockid',
 }
+/** The preview tab, as the browser reports a message from it. */
+const previewTab = {
+  id: 'kemlockid',
+  url: 'chrome-extension://kemlockid/src/preview/index.html',
+  origin: 'chrome-extension://kemlockid',
+}
 const sendsTab = {
   id: 'kemlockid',
   url: 'chrome-extension://kemlockid/src/sends/index.html',
@@ -486,7 +492,7 @@ describe('without Kemlock Server', () => {
       },
       filesTab,
     )
-    h.core.disk.sync = { place: 'webdav', server: 'https://dav.example', running: false }
+    h.core.fileSync = 'readOnly'
     expect(await h.ok<FileView[]>({ kind: 'files' })).toHaveLength(1)
     expect((await h.ok<NoteFull>({ kind: 'revealNote', id: note.id })).attachments).toHaveLength(1)
     const unavailable = { ok: false, error: 'unavailable' }
@@ -521,7 +527,7 @@ describe('without Kemlock Server', () => {
   it('refuses a file with the item when the vault stopped syncing in between', async () => {
     syncsWithKemlock()
     const handle = await stage(bytesOf(4))
-    h.core.disk.sync = null
+    h.core.fileSync = 'readOnly'
     expect(await saveFile(null, { name: 'x', staged: { handle, name: 'x.txt' } })).toEqual({
       ok: false,
       error: 'unavailable',
@@ -590,6 +596,24 @@ describe('who may ask', () => {
     }
   })
 
+  it('lets the preview tab open, read and close a file, and nothing else over files', async () => {
+    const file = await makeFile()
+    const opened = await h.ok<Opened>(
+      { kind: 'openItemFile', ref: { kind: 'file', id: file.id } },
+      previewTab,
+    )
+    expect(
+      await h.ok<string>({ kind: 'readOpened', handle: opened.handle, index: 0 }, previewTab),
+    ).not.toBe('')
+    await h.ok({ kind: 'closeOpened', handle: opened.handle }, previewTab)
+    expect(
+      await h.send({ kind: 'removeAttachment', noteId: 'n', attachmentId: 'a' }, previewTab),
+    ).toEqual(refused)
+    expect(await h.send({ kind: 'revealFile', id: file.id }, previewTab)).toEqual(refused)
+    expect(await h.send({ kind: 'deleteFile', id: file.id }, previewTab)).toEqual(refused)
+    expect(await h.send({ kind: 'stageItemFile', data: 'AA==' }, previewTab)).toEqual(refused)
+  })
+
   it('lets the popup, the setup tab and the files tab list and change File items', async () => {
     const file = await makeFile()
     for (const sender of [popup, setup, filesTab]) {
@@ -652,8 +676,8 @@ describe('the port the files tab and the popup hold', () => {
   }
   const accept = (port: chrome.runtime.Port) => acceptItemFilesPort(port, self, h.bg.fileHandles)
 
-  it('is kept for the files tab and the popup, which then only have to ping it', () => {
-    for (const sender of [filesTab, popup]) {
+  it('is kept for the files tab, the preview tab and the popup, which then only have to ping it', () => {
+    for (const sender of [filesTab, previewTab, popup]) {
       const { port, listeners } = portFrom(sender)
       accept(port)
       expect(port.disconnect).not.toHaveBeenCalled()

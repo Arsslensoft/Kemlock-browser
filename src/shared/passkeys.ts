@@ -5,7 +5,9 @@
 // the JSON form of the credential (`RegistrationResponseJSON`, `AuthenticationResponseJSON`). Kemlock-core's provider
 // (features/passkeys/passkey_provider.dart) reads and writes exactly those.
 
-/** A passkey of the vault as the popup lists it: never its key. */
+import type { SpaceNote } from './spaces-api'
+
+/** A passkey of the vault, or of a shared space, as the popup lists it: never its key. */
 export interface PasskeyView {
   id: string
   /** The credential's id, base64url. */
@@ -18,6 +20,8 @@ export interface PasskeyView {
   userDisplayName?: string
   /** A name the person gave the passkey on the phone. */
   label?: string
+  /** A note the person wrote on the passkey. */
+  note?: string
   /** The tags the person gave it (a passkey holds tags like any other item). */
   tags?: string[]
   /** What it is listed as: its label, the site's name, or its domain. */
@@ -27,6 +31,13 @@ export interface PasskeyView {
   /** Epoch ms of the last change. */
   changedAt: number
   order: number
+  /** The shared space it is in, as for a login; absent for the vault's own. */
+  space?: SpaceNote
+  /**
+   * A passkey of a space only: this account may sign in with it (confirmed, with access to its collection, and the space's "Members
+   * can use shared passkeys" is on). Read-only members and members whose passwords are hidden may; a space not checked yet says no.
+   */
+  canUse?: boolean
 }
 
 export interface PasskeyDescriptor {
@@ -111,6 +122,8 @@ export interface PasskeyChoice {
   name: string
   /** The account. */
   detail: string
+  /** The name of the space it is shared in, for a passkey of a space. */
+  space?: string
 }
 
 /** What the passkey card of the in-page menu shows (`passkeyPrompt`). */

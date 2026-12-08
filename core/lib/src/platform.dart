@@ -7,6 +7,7 @@ import 'package:kemlock_core/core/storage/preferences_interface.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_device_key.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_passkey.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_sso.dart';
+import 'package:kemlock_core/vault/attachment_blob_store.dart';
 
 import 'browser.dart';
 
@@ -25,6 +26,18 @@ abstract interface class DeviceKeyStore {
   Future<void> delete(String tag);
 }
 
+/// A credential made by the browser: `PublicKeyCredential.toJSON()` of the new credential, and the PRF output when asked for and given.
+typedef NewCredential = ({Map<String, Object?> credential, Uint8List? prfOutput});
+
+/// Makes a passkey or security key from the server's creation options (design 13 of add-browser-extension: WebAuthn binds an answer
+/// to the origin of the page that asks, so the server's own connector page does it).
+abstract interface class PasskeyCreator {
+  /// The new credential, or null when the person dismissed the prompt. Throws a [CoreFailure] whose code says why it can't
+  /// (`connectorOld`: the server's connector page can't make credentials yet; `exists`: the authenticator holds one of the account's
+  /// already; `unavailable`; `failed`).
+  Future<NewCredential?> create(Map<String, Object?> options, Uri server, {required bool prf});
+}
+
 /// Everything the core takes from the browser. The background gives the JavaScript sides of it when it loads the core.
 class CorePlatform {
   CorePlatform({
@@ -35,11 +48,13 @@ class CorePlatform {
     required this.browser,
     required this.sessionKey,
     this.passkeys,
+    this.passkeyCreator,
     this.ssoRedirect,
     this.decodeImage,
+    AttachmentBlobs? fileBlobs,
     this.version = '0.0.0',
     this.clock = DateTime.now,
-  });
+  }) : fileBlobs = fileBlobs ?? MemoryBlobs();
 
   /// `storage.local`, as the app's preferences.
   final PreferencesBackend storage;
@@ -54,6 +69,9 @@ class CorePlatform {
 
   /// A passkey or security key with its PRF, asked in a page of the extension.
   final KmPasskeyAsserter? passkeys;
+
+  /// A passkey or security key made, in a page of the extension on the server's own address; null where the browser can't.
+  final PasskeyCreator? passkeyCreator;
 
   /// Where the browser's identity API ends an SSO trip (`https://<id>.chromiumapp.org/`); null where it has none.
   final Uri? ssoRedirect;
@@ -72,6 +90,10 @@ class CorePlatform {
 
   /// An image's pixels, from a data URL; null where the browser can't decode one.
   final Future<Pixels?> Function(String dataUrl)? decodeImage;
+
+  /// Where the sealed (`KMA1`) files of notes and File items are kept for a vault that doesn't sync them with Kemlock Server: the
+  /// extension's IndexedDB. Only ciphertext goes in. Memory, where the platform gives none (tests).
+  final AttachmentBlobs fileBlobs;
 
   /// The extension's version, which Kemlock Server is told.
   final String version;

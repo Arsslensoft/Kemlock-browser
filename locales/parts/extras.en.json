@@ -9,6 +9,8 @@
   "extras_contactNoKeyNote": "This contact has no key, so there is nothing to compare or encrypt to.",
   "extras_copiedField": "Copied: {name}.",
   "extras_copyField": "Copy {name}",
+  "extras_deleteCode": "Delete this MFA code",
+  "extras_deleteCodeTitle": "Delete this MFA code?",
   "extras_editBackupOf": "Edit the recovery codes of {name}",
   "extras_editBackupTitle": "Edit recovery codes",
   "extras_editCode": "Edit MFA code",

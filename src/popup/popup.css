@@ -111,7 +111,7 @@ body {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 10px;
+  gap: 2px;
   padding: 8px 4px 6px 16px;
 }
 
@@ -122,10 +122,18 @@ body {
   min-width: 0;
 }
 
+/* Six actions beside the brand: a little narrower than elsewhere, so the vault's name fits on its line */
+.home-bar .icon-btn {
+  width: 40px;
+}
+
 .home-bar .brand .sub {
+  overflow: hidden;
   color: var(--text2);
   font-size: 12px;
   line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .home-notice {
@@ -382,6 +390,7 @@ body {
 
 .tabs-row .tabs {
   flex: 1;
+  min-width: 0;
 }
 
 /* Added by tools: the tag and reorder buttons at the end of the tabs' row */
@@ -540,6 +549,15 @@ button.item-main:disabled {
   color: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+/* The cards straight in Home's scroll (Sends, Trash) line up with the lists' cards above them */
+.scroll > .link-card {
+  margin: 8px 12px 0;
+}
+
+.scroll > .link-card:last-child {
+  margin-bottom: 12px;
 }
 
 .link-card > .icon:last-child {
@@ -990,6 +1008,18 @@ button.item-main:disabled {
 
 .generator-body {
   gap: 14px;
+}
+
+/* The Password and Username tabs under the generator's bar, and the username shown in the same box */
+
+.generator-tabs {
+  margin: 8px 16px 0;
+  flex: none;
+}
+
+.generated.username-output {
+  min-height: 40px;
+  font-size: 15px;
 }
 
 .generated {

@@ -61,8 +61,10 @@ deleted; this plan lets the person use them.
      shows the frame's own address and says when it is not the page's.
    - The background enforces this whatever the menu says: `fill` of a card or identity into
      another frame, or an `http` one, is refused unless it carries the menu's `picked`.
-   - The popup's Fill button covers the top frame over `https` only; for anything else it says
-     to use the button in the field.
+   - The popup's Fill button covers the top frame over `https` without asking. For anything else
+     it asks the person first, showing the frame's own address (`fillPlan`, then a `fill` with
+     `confirmed`, which names the frame it fills): browser autofill gaps, "Popup Fill into frames
+     and http pages".
 2. **Secrets leave the core one at a time.** The popup's page holds no card number, security
    code, PIN or document number until the person presses Show or Copy; the edit page loads the
    whole item, as a login's edit page loads its password. The page of a site never receives an
@@ -73,8 +75,8 @@ deleted; this plan lets the person use them.
    read-only: their contents are kept apart from the vault and fetched by the phone. A card's "valid from" date and an identity's
    documents are edited, since the app edits them.
 4. **Cards and identities are offered by what the form asks, not by a website.** The menu lists
-   all cards (or identities), pinned first, with search. The popup's site card does not offer
-   them: a form's fields do.
+   all cards (or identities), pinned first, with search. The popup's site card offers them only
+   when a frame of the tab has card or identity fields (`TabView.forms`), and then lists all of them.
 5. **One save prompt.** A tab holds a pending login, a pending card and a pending identity, each for five
    minutes and none while the vault is locked; the prompt shows the newest, and an answer names the offer
    it answers. A card is offered when no card of the vault has the same digits, an identity (a name, and
@@ -90,15 +92,18 @@ deleted; this plan lets the person use them.
   phone. With Kemlock Server sync `add-item-format` does it.
 - Editing tags or pinning from the browser's lists beyond a "Pin to the top" switch on the
   edit pages (the app's own switch).
-- Offering a card or an identity from the popup's "On this site" card (decision 4).
-- Filling a card's PIN or an identity's document numbers: no web form asks for them.
+- Offering a card or an identity from the popup's "On this site" card (decision 4): done by the
+  browser autofill gaps work, when the page has their fields.
+- Filling a card's PIN or an identity's document numbers: done by the browser autofill gaps work,
+  only for a field whose label names it plainly (`cardPin`, `passportNumber`, `licenceNumber`,
+  `nationalId`, `taxId`).
 - Editing cards and identities of a shared space beyond what the core's guard allows: the guard and the
   space's description come from the spaces plan.
 - Filling a form Kemlock does not recognise from the right-click menu. "Fill card" and "Fill identity" fill the card or
   identity fields the frame's scan found (and open the menu on the first of them when there are several items or the frame
   needs the person's word); on a form with no recognised field there is nothing to say which field is which part.
-- The popup's Fill button for a frame inside the page or an http page (decision 1): it says to use the button in the field,
-  where the menu shows the address and asks.
+- The popup's Fill button for a frame inside the page or an http page (decision 1): done by the browser autofill gaps work,
+  with its own question in the popup.
 - Driving Chromium's own context menu in Playwright, which it cannot: the right-click entries are covered by Vitest
   (`src/background/items-fill.test.ts`), the rest of the filling by `tests/e2e/items.spec.ts`.
 - An identity's email in a frame that holds a password field: it stays the sign-in's username (a page with a password and an

@@ -83,6 +83,8 @@ export const methods = [
   'picks',
   'pickedHosts',
   'forgetPick',
+  'siteExclusions',
+  'setSiteExclusion',
   'checkServer',
   // Added by unlock
   'passkeyUnlockInfo',
@@ -114,11 +116,17 @@ export const methods = [
   'joinDavSpace',
   'leaveDavSpace',
   'syncSpaces',
+  'spaceReplaceKeys',
+  'moveDavSpace',
+  'closeDavCopy',
+  'mergeDavSpace',
+  'deleteDavFile',
   // End of added by spaces
   // Added by sends
   'sendsList',
   'sendsGet',
   'sendsLink',
+  'sendsQr',
   'sendsStageFile',
   'sendsMake',
   'sendsUpdate',
@@ -128,6 +136,10 @@ export const methods = [
   'sendsReadFile',
   'sendsReceivedText',
   'sendsClose',
+  // The username generator (src/shared/username-api.ts)
+  'usernameSettings',
+  'saveUsernameSettings',
+  'generateUsername',
   // Keys, contacts and the PGP tools (src/shared/keys-api.ts)
   'keys',
   'keyPublic',
@@ -194,6 +206,11 @@ export const methods = [
   'resetCriticalSites',
   'requestPasswordChange',
   // End of added by reports
+  // The browser shell's: src/shared/ui-api.ts
+  'changePassword',
+  'makePin',
+  'unlockWithPin',
+  'updatePasskey',
   // Added by passkeys
   'passkeys',
   'deletePasskey',
@@ -213,6 +230,7 @@ export const methods = [
   'transferExport',
   'transferExportQr',
   'account',
+  'liveUpgrade',
   // Notes, cards and identities
   'notes',
   'revealNote',
@@ -233,7 +251,11 @@ export const methods = [
   'linkedItems',
   'linkCandidates',
   'setLinks',
+  'itemHistory',
+  'revealHistoryValue',
+  'restoreHistory',
   'saveCode',
+  'deleteCode',
   'saveBackupCodes',
   'files',
   'revealFile',
@@ -246,6 +268,11 @@ export const methods = [
   'openItemFile',
   'readOpened',
   'closeOpened',
+  // The Trash (src/shared/trash-api.ts)
+  'trash',
+  'restoreFromTrash',
+  'deleteFromTrash',
+  'emptyTrash',
 ] as const satisfies readonly (keyof CoreApi)[]
 
 /** The methods that answer nothing: the Dart side's `null` is `undefined` here. */
@@ -259,6 +286,7 @@ const answersNothing = new Set<string>([
   'addRecentPassword',
   'rememberPick',
   'forgetPick',
+  'setSiteExclusion',
   'spaceTrust',
   'spaceAnswer',
   'spaceLeave',
@@ -272,6 +300,10 @@ const answersNothing = new Set<string>([
   'spaceDeleteHeld',
   'moveItem',
   'leaveDavSpace',
+  'moveDavSpace',
+  'closeDavCopy',
+  'mergeDavSpace',
+  'deleteDavFile',
   'sendsClose',
   'deleteKey',
   'deleteContact',
@@ -289,9 +321,11 @@ const answersNothing = new Set<string>([
   'deletePasskey',
   'transferCancel',
   'deleteNote',
+  'deleteCode',
   'deleteCard',
   'deleteIdentity',
   // Added by item format
+  'restoreHistory',
   'deleteFile',
   'releaseStaged',
   'closeOpened',

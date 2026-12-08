@@ -24,7 +24,7 @@ class BreachTools {
       if (stored.isNotEmpty) vault.listsChanged();
     }
     final list = vault.listsInUse.breaches.toBreachList();
-    final lists = vault.lists;
+    final lists = vault.live;
     final findings = scanBreaches(lists.accounts, lists.backupServices, list);
     return {
       'alerts': [
@@ -57,7 +57,7 @@ class BreachTools {
   /// Marks the breach [name] dealt with for the codes and backup-code lists named, as the app does (`breachesDismissed` on each entry,
   /// which sync carries).
   Future<void> dismiss(String name, {required List<String> accountIds, required List<String> serviceIds}) async {
-    final lists = vault.lists;
+    final lists = vault.live;
     final accounts = accountIds.toSet();
     final services = serviceIds.toSet();
     if (!lists.accounts.any((a) => accounts.contains(a.id)) && !lists.backupServices.any((s) => services.contains(s.id))) {

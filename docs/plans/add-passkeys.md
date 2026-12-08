@@ -79,8 +79,9 @@ owner asked for browser parity: the passkeys listed, and Kemlock offered where t
 - **Passkeys without access to all sites.** The page script has to run before the page's own, which
   only a registered script does, and that needs the host permission. With activeTab alone there is no
   provider; the passkeys are still listed and deleted in the popup.
-- **Editing a passkey's label, note or tags** (the phone's sheet does). The browser lists, links and
-  deletes, as asked.
+- ~~Editing a passkey's label, note or tags~~ Done in `add-browser-shell.md`: the passkey's page edits its
+  label and note (`updatePasskey`), and its tags have their own editor. Custom fields stay out: the
+  shared item format has none for a passkey.
 - **Passkey inbox.** The phone seals a passkey made while its vault is locked to an inbox; the
   extension opens the vault (or asks for its password) before it makes one, so it needs none.
 - **Cross-origin iframes without the permissions policy.** They go to the browser; with it, the
@@ -138,3 +139,27 @@ own `mobile/lib/features/passkeys/passkey_bytes.dart` can then become a one-line
   passkey switch asks for it and for all sites in one `permissions.request`, from its own click, and the scripts are registered only
   while both are held. Where it isn't held, a request from a frame that isn't the page's top frame goes to the browser; the top
   frame is served, since it is cross-origin with nothing.
+
+## Passkeys in shared spaces (2026-12-07)
+
+The owner reversed the rule that a passkey never belongs to a space. Kemlock-core's `docs/space-passkeys.md` holds the rules
+and the item format (`Passkey.spaceId`, the `noPasskeyUse` policy); this is what the extension does with them.
+
+- **Moving.** `moveItem` takes the kind `passkey`. A passkey going into a server space is refused when the space shut its
+  passkeys (`space_passkeysClosed`); one leaving a space for the vault is refused unless the member may be given the key
+  (`space_passkeyKeyHidden`: a grant that hides passwords, exports off, or a space not checked this session). The popup asks
+  first, on the passkey's page (Move) and on the space's page (Add one of yours): "Everyone in this space who can see this item
+  can sign in as you on <site>."
+- **Using.** `findPasskeys` and `signPasskey` (the core's `PasskeyService`) offer and sign with a passkey of a space only when
+  `mayUseSpacePasskey` says so over the verified chain: a confirmed member with access to its collection, the policy on. Read-only
+  members and members whose passwords are hidden may. `signPasskey` answers `passkeyNotAllowed` otherwise, and the provider
+  checks the id against `findPasskeys` as before. The card and the field's menu label such a choice "Shared in <space>"
+  (`PasskeyChoice.space`). The sign counter stays 0 and nothing is written.
+- **Listing.** `PasskeyView` carries `space` (a `SpaceNote`, with `canEdit` and `keyHidden`) and `canUse`. The popup lists all of
+  them with the space's badge, says when this account can't sign in with one, and shows Delete only to a member who may edit.
+- **The policy.** The space page says "Members can use shared passkeys: on/off" (`policies.passkeyUse`); the flag is stored
+  negated (`noPasskeyUse`) and is not among the raw flags listed.
+- **Reports and exports.** A space's report takes the space's passkeys like its other items. Exports leave every item of a space
+  out (`exportScope`), passkeys included.
+- **Not done.** No copy to a space (the extension only moves, for every kind); no setting of the policy: the Owner does it in the
+  web vault or the app.

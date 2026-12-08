@@ -2,7 +2,12 @@
 
 import type { PageApi } from '../shared/api'
 
-type Args<K extends keyof PageApi> = Parameters<PageApi[K]> extends [infer A] ? [A] : []
+type Args<K extends keyof PageApi> =
+  Parameters<PageApi[K]> extends [infer A]
+    ? [A]
+    : Parameters<PageApi[K]> extends [(infer A)?]
+      ? [A?]
+      : []
 
 /** A request to the background; throws with the background's error when it answers with one. */
 export async function ask<K extends keyof PageApi>(

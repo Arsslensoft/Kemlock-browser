@@ -4,14 +4,18 @@ import type { FileSync, FileView } from '../shared/api'
 import { Button, Notice, Tile } from '../shared/ui/components'
 import { t } from '../shared/ui/i18n'
 import { Icon } from '../shared/ui/icons'
-import { fileDetail, openFilesTab } from './file-actions'
+import { fileDetail, fileUploaded, filesWritable, openFilesTab } from './file-actions'
 import type { Route } from './route'
 
-function FileRow(props: { file: FileView; onOpen: (id: string) => void }) {
+function FileRow(props: {
+  file: FileView
+  sync: FileSync | undefined
+  onOpen: (id: string) => void
+}) {
   const { file } = props
   const line = [
     fileDetail({ name: file.fileName ?? file.name, type: file.type, size: file.size }),
-    file.onServer ? '' : t('files_notUploaded'),
+    fileUploaded(props.sync, file.onServer) ? '' : t('files_notUploaded'),
   ]
     .filter((part) => part !== '')
     .join(' · ')
@@ -50,7 +54,7 @@ export function FilesPanel(props: {
   onRoute: (route: Route) => void
 }) {
   const { files, total, sync, searching } = props
-  const canAdd = sync === 'kemlock'
+  const canAdd = filesWritable(sync)
   const open = (id: string) => props.onRoute({ name: 'file', id })
   const sentence = t('files_none')
   const cut = sentence.indexOf('. ') + 1
@@ -77,7 +81,7 @@ export function FilesPanel(props: {
       {files.length > 0 ? (
         <ul class="list">
           {files.map((file) => (
-            <FileRow key={file.id} file={file} onOpen={open} />
+            <FileRow key={file.id} file={file} sync={sync} onOpen={open} />
           ))}
         </ul>
       ) : (

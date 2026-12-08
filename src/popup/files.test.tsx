@@ -93,6 +93,13 @@ const withServer = syncStatus({
   fileSync: 'kemlock',
 })
 const withoutServer = syncStatus({ fileSync: 'readOnly' })
+// A vault that keeps its files in the WebDAV folder, and one that keeps them in this browser alone (no sync at all)
+const withFolder = syncStatus({
+  place: 'webdav',
+  server: 'https://dav.example.com/Kemlock/',
+  fileSync: 'webdav',
+})
+const keptHere = syncStatus({ fileSync: 'local' })
 
 let fake: ReturnType<typeof installFilesChrome>
 
@@ -187,6 +194,26 @@ describe('Home', () => {
     expect(button(root, 'Files 0')).toBeNull()
   })
 
+  it('offers New file where the vault keeps its files in the WebDAV folder or in this browser', async () => {
+    for (const sync of [withFolder, keptHere]) {
+      fake.tabsCreated.length = 0
+      background.reset(handlers({ files: () => [] }, sync))
+      const root = await openPopup()
+      await click(button(root, 'Files 0'))
+      await click(button(root, t('files_new')))
+      expect(fake.tabsCreated).toEqual(['chrome-extension://kemlock/src/files/index.html#newFile'])
+      unmountAll()
+    }
+  })
+
+  it('offers New file to a vault that syncs nowhere, whose sync status is null', async () => {
+    background.reset(handlers({ files: () => [] }, null as never))
+    const root = await openPopup()
+    await click(button(root, 'Files 0'))
+    expect(text(root)).not.toContain(t('files_needSync'))
+    expect(button(root, t('files_new'))).not.toBeNull()
+  })
+
   it('lists the files read-only with another sync, and says what they need', async () => {
     background.reset(handlers({}, withoutServer))
     const root = await openPopup()
@@ -212,6 +239,18 @@ describe('a File item’s page', () => {
       'Edit',
     ])
       expect(button(root, label), label).not.toBeNull()
+  })
+
+  it('offers a preview of a PDF, which opens the preview tab on the file, and none of other kinds', async () => {
+    const root = await openFile()
+    await click(button(root, t('files_previewNamed', 'lease.pdf')))
+    expect(fake.tabsCreated).toEqual(['chrome-extension://kemlock/src/preview/index.html#file/f1'])
+    unmountAll()
+    const other = await openFile({
+      revealFile: () => fileFull({ type: 'application/zip', fileName: 'lease.zip' }),
+    })
+    expect(button(other, t('files_previewNamed', 'lease.zip'))).toBeNull()
+    expect(button(other, t('files_downloadNamed', 'lease.zip'))).not.toBeNull()
   })
 
   it('downloads the file piece by piece, saves it under its name and lets the core go of it', async () => {
@@ -288,9 +327,20 @@ describe('a File item’s page', () => {
     expect(saveBlob).not.toHaveBeenCalled()
   })
 
-  it('cannot download a file the server doesn’t hold yet', async () => {
+  it('downloads and changes a file kept in the WebDAV folder or in this browser, which the server need not hold', async () => {
+    for (const sync of [withFolder, keptHere]) {
+      const root = await openFile({ revealFile: () => fileFull({ onServer: false }) }, sync)
+      expect(button(root, t('files_downloadNamed', 'lease.pdf'))?.disabled).toBe(false)
+      expect(button(root, t('files_replace'))).not.toBeNull()
+      expect(text(root)).not.toContain(t('files_notUploadedYet'))
+      expect(text(root)).not.toContain(t('files_needSync'))
+      unmountAll()
+    }
+  })
+
+  it('says a file the server doesn’t hold yet, and still tries to download it: this browser may hold it', async () => {
     const root = await openFile({ revealFile: () => fileFull({ onServer: false }) })
-    expect(button(root, t('files_downloadNamed', 'lease.pdf'))?.disabled).toBe(true)
+    expect(button(root, t('files_downloadNamed', 'lease.pdf'))?.disabled).toBe(false)
     expect(text(root)).toContain(t('files_notUploadedYet'))
   })
 
@@ -505,6 +555,24 @@ describe('a note’s files', () => {
     expect(button(root, t('files_addFiles'))).toBeNull()
   })
 
+  it('offers a preview of an attachment that can be, which opens the preview tab on it', async () => {
+    const root = await openNote({
+      revealNote: () =>
+        noteWith({
+          attachments: [
+            attachment({ id: 'a1', name: 'scan.pdf' }),
+            attachment({ id: 'a2', name: 'pack.zip', type: 'application/zip' }),
+          ],
+          files: 2,
+        }),
+    })
+    expect(button(root, t('files_previewNamed', 'pack.zip'))).toBeNull()
+    await click(button(root, t('files_previewNamed', 'scan.pdf')))
+    expect(fake.tabsCreated).toEqual([
+      'chrome-extension://kemlock/src/preview/index.html#note/n1/a1',
+    ])
+  })
+
   it('opens the files tab to add files to the note', async () => {
     const root = await openNote()
     await click(button(root, t('files_addFiles')))
@@ -535,12 +603,23 @@ describe('a note’s files', () => {
       expect(button(root, label), label).toBeNull()
   })
 
+  it('opens a note’s file kept in this browser, and adds and removes files, with no server', async () => {
+    const root = await openNote(
+      { revealNote: () => noteWith({ attachments: [attachment({ onServer: false })] }) },
+      keptHere,
+    )
+    expect(text(root)).not.toContain(t('files_notUploaded'))
+    expect(button(root, t('files_downloadNamed', 'scan.pdf'))?.disabled).toBe(false)
+    expect(button(root, t('files_removeNamed', 'scan.pdf'))).not.toBeNull()
+    expect(button(root, t('files_addFiles'))).not.toBeNull()
+  })
+
   it('says a file that is not on the server yet', async () => {
     const root = await openNote({
       revealNote: () => noteWith({ attachments: [attachment({ onServer: false })] }),
     })
     expect(text(root)).toContain(t('files_notUploaded'))
-    expect(button(root, t('files_downloadNamed', 'scan.pdf'))?.disabled).toBe(true)
+    expect(button(root, t('files_downloadNamed', 'scan.pdf'))?.disabled).toBe(false)
   })
 })
 

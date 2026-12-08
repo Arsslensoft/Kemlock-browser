@@ -48,7 +48,7 @@
   "popup_countWeak": "{count} faibles",
   "popup_countWithoutCode": "{count} sans leur code MFA",
   "popup_delete": "Supprimer",
-  "popup_deleteBody": "« {name} » est supprimé de ce coffre. Son code MFA reste dans Codes MFA.",
+  "popup_deleteBody": "« {name} » est déplacé dans la corbeille, où vous pouvez le restaurer pendant 30 jours. Son code MFA reste dans Codes MFA.",
   "popup_deleteLogin": "Supprimer l’identifiant",
   "popup_deleteTitle": "Supprimer cet identifiant ?",
   "popup_digits": "Chiffres · 0 à 9",

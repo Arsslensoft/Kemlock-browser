@@ -117,6 +117,8 @@ The same justifications as [chrome.md](chrome.md)'s, minus `offscreen`, `idle`, 
 (Safari has none of them), and with:
 
 - `storage`, `alarms`, `contextMenus`, `activeTab`, `scripting`, `clipboardWrite`: as listed.
+- Keyboard shortcuts (`commands`) need no permission. On a Mac they use Control (`MacCtrl`), not Command, so a page's
+  and Safari's own shortcuts are left alone.
 - `nativeMessaging`: talks to this app's own extension handler, to write the clipboard without a click, clear
   it only if nothing changed it since (by the pasteboard's change count; it never reads it), and ask the Mac whether the
   screen is locked. Safari sends a native message only to the app that holds the

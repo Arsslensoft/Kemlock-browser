@@ -88,13 +88,47 @@ one (below). To load a build unzipped:
 - The popup: the site in front comes first, with its login and its live code, Fill login and Fill
   code. Under it, every code (with the shared countdown) and login, search, the vault's own order
   and tags, password health, the generator, recently generated passwords, and Settings.
+- Passkeys in a shared space (2026-12-07): a passkey can be moved into a space like any other item, from its
+  page (Move) or from the space's page (Add one of yours), after a warning that everyone in the space who can
+  see it can sign in as you on that site. Where the extension answers a site's passkey request it offers the
+  space's passkeys beside your own, marked "Shared in <space>", and signs with them as the space's rules say:
+  a confirmed member with access, read-only members and members whose passwords are hidden included, while
+  the space's policy "Members can use shared passkeys" is on (it is, until the space turns it off). The key is
+  never shown or copied: a member whose passwords are hidden can sign in but can't take the passkey out of
+  the space, and neither can anyone while the space forbids export. A space not checked yet this session
+  gives no passkey (it fails closed), a passkey in a space is changed only by a member who may edit it, and
+  signing in changes nothing (the counter stays 0). Space passkeys never go into a file export.
 - In a page: Kemlock's button in a sign-in or code field, or the down arrow in the field, opens a menu
   drawn by the extension, which the page cannot read. Nothing fills until you pick an item, and an item
   fills only on its own site. On a look-alike address the menu says so and makes "Don't fill" the main
   action.
-- Right-click an editable field for Fill login, Fill code and New password, and an image for "Add code
-  to Kemlock". "Add a code" in the popup reads a setup QR code on the page in front, or a pasted
-  `otpauth://` link.
+- Right-click an editable field for Fill login, Fill code and New password, and an image for "Add MFA
+  code to Kemlock". "Add a code" in the popup reads a setup QR code on the page in front, or a pasted
+  `otpauth://` link. "Add MFA code to Kemlock" reads the QR code in the picture you clicked (a data, blob or
+  web address, or the picture on screen as a last resort) and opens Add a code with it filled in, or the
+  transfer tab's import for a Google Authenticator export. If the vault is locked, unlock it first: the
+  code waits five minutes.
+- Keyboard shortcuts, which your browser keeps and Settings › Keyboard shortcuts lists, with a link to
+  the browser's own page to change them: open Kemlock (Ctrl+Shift+K, Command+Shift+K on a Mac,
+  Alt+Shift+K in Firefox), Fill login (Ctrl+Shift+L), Fill code (Ctrl+Shift+7) and a new password in the
+  field you are in (Ctrl+Shift+9). Lock Kemlock has no key until you give it one (Chrome suggests four
+  at most). Safari uses Control, not Command, on a Mac. With the vault locked, the popup opens to unlock
+  it and the shortcut goes on afterwards.
+- Sites Kemlock stays out of, in Settings › Excluded sites: never offer to save, no Kemlock button in
+  fields, never offer passkeys. Add a site by its address, remove one kind at a time, or hide the
+  button from the menu's "Hide Kemlock's button on this site". Entries made before the names were kept
+  show as "N older sites" and are cleared together.
+- A login's custom fields fill into the page fields that name them (by name, id, label or
+  `autocomplete`, ignoring case and spaces), hidden ones too, unless two fields share the name. A
+  card's PIN and an identity's passport, driving licence, national id and tax numbers fill when the
+  field says plainly which it is, and the popup lists the cards and identities when the page has
+  their fields.
+- The popup's Fill goes to the frame that holds the form, under the same rules as the button (the
+  site check and the look-alike guard). On an http page, in a frame of another site or on a
+  look-alike address it shows the frame's own address and fills only after you confirm.
+- Optional, off by default, in Settings › Pages: "Fill logins when a page loads". Only a https page's own
+  form, only when the vault has exactly one login for the site, never on a look-alike address or an
+  excluded site.
 - After a sign-up or a password change on a site, "Save to Kemlock?" and "Update in Kemlock?" offer to
   keep the login. Turn them off in Settings.
 - The icon is grey while locked, azure while unlocked, counts the matches of the site in front, shows an
@@ -153,8 +187,10 @@ Premium check.
   the other items the extension doesn't show are sealed alike and written back to the sync place
   unchanged.
 - Sealed in the same vault: the sync session and its cache, your remembered picks ("Always suggest
-  here", for this browser only), the generator's choices, Recently generated passwords (30 days, never
-  synced) and the settings.
+  here", for this browser only), the sites you excluded (by name, for this browser only), the
+  generator's choices, Recently generated passwords (30 days, never synced) and the settings. A digest
+  of each excluded site's name is also kept in the clear, with no name in it, because the checks (a
+  passkey request, a form sent) happen while the vault is locked.
 - Readable, by design: the count of wrong passwords and the time of the last, which are written before
   each try is checked, as on the phone. A forgotten-password lock never erases the vault.
 - Kemlock Server sign-in: the device's key, made non-extractable, in the extension's IndexedDB. It is
@@ -174,7 +210,10 @@ Premium check.
 - Password health and the generator's work: worked out in the browser. Nothing about them is stored in
   the sync file or sent anywhere.
 - No telemetry, no analytics, no account of ours. The extension talks to the sync place you chose and to
-  nothing else, with two opt-in exceptions, both off by default and both to Have I Been Pwned:
+  nothing else, with these exceptions. "Add MFA code to Kemlock" fetches the address of the picture you
+  right-clicked, from the background, with no cookies and no referrer, and only when you choose it (where
+  the browser doesn't let it, the page's own script draws the picture instead). The other two are opt-in,
+  both off by default and both to Have I Been Pwned:
   "Check for breached passwords" asks Pwned Passwords about a password by the first five characters of
   its SHA-1, with padding, and nothing else; and "Look for newer breaches online" (Service breaches)
   asks once a day for breaches newer than the list the extension ships. The same requests go from
@@ -191,12 +230,14 @@ Premium check.
 | `storage`                                 | The sealed vault, the sync state and the settings, in the extension's own storage, and the unlocked keys in its memory-only session one.                                                                              |
 | `alarms`                                  | The idle auto-lock, and sync every five minutes while the vault is open.                                                                                                                                              |
 | `idle`                                    | Lock the vault when the computer sleeps or its screen locks (Settings can turn it off).                                                                                                                               |
-| `contextMenus`                            | The right-click menu: Fill login, Fill code, New password, and "Add code to Kemlock" on an image.                                                                                                                     |
+| `contextMenus`                            | The right-click menu: Fill login, Fill code, New password, and "Add MFA code to Kemlock" on an image.                                                                                                                 |
 | `activeTab`                               | Fill, and read a setup QR code, in the tab in front when you ask from the popup or the right-click menu, with no standing access to it.                                                                               |
 | `scripting`                               | Put the content script in that tab for that use, and register it for all sites when you grant them.                                                                                                                   |
 | `clipboardWrite`, `clipboardRead`         | Copy a code or a password, and clear the clipboard later only if it still holds that value, which means reading it.                                                                                                   |
 | `offscreen` (Chrome and Edge)             | The clipboard from the background, which has no page of its own there. Firefox's background page does it directly.                                                                                                    |
+| `sidePanel` (Chrome and Edge)             | The vault in the browser's side panel, beside the page. Firefox's `sidebar_action` needs no permission.                                                                                                               |
 | Optional: all websites (`<all_urls>`)     | Kemlock's button in fields on every site, asked for at setup and in Settings › Site access. Without it nothing here changes but the button.                                                                           |
+| (none: `commands`)                        | The keyboard shortcuts of the manifest need no permission, and nothing is asked for them.                                                                                                                             |
 | Optional: `webNavigation`                 | Passkeys: to tell whether a frame that asks for one is of another site than the page, asked for together with all websites when you turn the passkey switch on. Without it only the page's own top frame is answered. |
 | Optional: the sync server's address       | Asked for as soon as you type the address, before anything is sent to it: browsers send an extension no CORS headers, so it can't be reached without it.                                                              |
 | `identity` (SSO and passkey sign-in)      | The browser's own sign-in window for single sign-on and for a passkey on the Kemlock Server (`identity.launchWebAuthFlow`).                                                                                           |

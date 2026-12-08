@@ -20,6 +20,12 @@ export interface CoreHooks {
    * answers the assertion as JSON (`credentialId`, `authenticatorData`, `clientData`, `signature`, `userHandle?`, `prfOutput?`).
    */
   passkeyAssertion?(optionsJson: string, server: string): Promise<string | null>
+  /**
+   * Makes a passkey or security key, in the server's own connector page. Takes `{ options, prf }` as JSON (the server's creation
+   * options, binary values base64url) and the server's address; answers `{ credential, prf? }` as JSON, `{ error }` when the page can't,
+   * or null when the person dismissed the prompt.
+   */
+  passkeyCreation?(creationJson: string, server: string): Promise<string | null>
   /** Where the identity API ends a trip (`identity.getRedirectURL()`). */
   redirectUrl?: string
 }

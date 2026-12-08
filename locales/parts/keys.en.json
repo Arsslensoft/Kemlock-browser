@@ -101,7 +101,7 @@
   "keys_saveDone": "Saved",
   "keys_deleteKey": "Delete this key",
   "keys_deleteTitle": "Delete this key?",
-  "keys_deleteBody": "{name} will be removed from the vault and from every device that syncs it. If nothing else holds the key, it is lost.",
+  "keys_deleteBody": "{name} moves to the Trash, where you can restore it for 30 days. After that, if nothing else holds the key, it is lost.",
   "keys_deleteContact": "Delete this contact",
   "keys_deleteContactTitle": "Delete this contact?",
   "keys_deleteContactBody": "{name} will be removed from the vault and from every device that syncs it. Their key itself is not affected.",

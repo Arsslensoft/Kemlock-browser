@@ -2,6 +2,7 @@
 // JSON, a CSV of logins, or a list of otpauth:// links), merged into the fake vault's logins and codes. It follows `CoreApi`'s contract
 // (src/shared/api.ts), not the app's formats, which are Kemlock-core's and are tested there.
 import type {
+  CsvMapping,
   ExportedFile,
   ExportFormat,
   ExportInfo,
@@ -9,6 +10,7 @@ import type {
   QrExport,
   QrExportRequest,
   TransferCounts,
+  TransferColumns,
   TransferFormat,
   TransferOpened,
   TransferOptions,
@@ -53,10 +55,14 @@ interface Opened {
   format: TransferFormat
   encrypted: boolean
   check?: string
+  /** The key file's text a KeePass database also needs (the fake's stand-in for its bytes). */
+  keyFile?: string
   /** The Recovery Kit the file can also be opened with, and (the fake's own stand-in for its wrap) the pieces that open it. */
   kit?: { id: string; pieces: string[] }
   items: Item[]
   read: boolean
+  /** A CSV of the `genericCsv` format: its rows, which the person's mapping reads. */
+  rows?: string[][]
 }
 
 /** What a Recovery Kit piece looks like, as the core reads one (kit_pieces.dart): its prefix, kit id, counts, share and check. */
@@ -103,6 +109,31 @@ function csvRows(text: string): string[][] {
   return rows
 }
 
+/** The fake's guess at which column holds each field, from the header's names (the core's `suggestCsvMapping`, much smaller). */
+function suggestMapping(header: string[]): CsvMapping {
+  const guesses: Record<keyof CsvMapping, string[]> = {
+    name: ['name', 'title', 'site', 'service'],
+    url: ['url', 'website', 'link'],
+    username: ['username', 'user', 'login', 'email'],
+    password: ['password', 'pass', 'secret'],
+    note: ['notes', 'note', 'comments'],
+    totp: ['totp', 'otp'],
+    folder: ['folder', 'group', 'category'],
+    favorite: ['favorite', 'starred'],
+  }
+  const keys = header.map((name) => name.toLowerCase().replace(/[^a-z0-9]/g, ''))
+  const mapping: CsvMapping = {}
+  const taken = new Set<number>()
+  for (const [field, names] of Object.entries(guesses) as [keyof CsvMapping, string[]][]) {
+    const at = names.map((name) => keys.indexOf(name)).find((index) => index >= 0 && !taken.has(index))
+    if (at !== undefined) {
+      mapping[field] = at
+      taken.add(at)
+    }
+  }
+  return mapping
+}
+
 const csvField = (value: string): string =>
   /[",\n\r]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value
 
@@ -139,6 +170,7 @@ export class FakeTransfer {
     items: Item[],
     check?: string,
     kit?: Opened['kit'],
+    rows?: string[][],
   ): TransferOpened {
     this.host.need()
     this.opened.clear()
@@ -150,6 +182,7 @@ export class FakeTransfer {
       read: false,
       ...(check === undefined ? {} : { check }),
       ...(kit === undefined ? {} : { kit }),
+      ...(rows === undefined ? {} : { rows }),
     })
     return { token, format, encrypted, archiveFiles: 0 }
   }
@@ -168,6 +201,18 @@ export class FakeTransfer {
       json = JSON.parse(text)
     } catch {
       json = undefined
+    }
+    // The fake's KeePass database: `KDBX-FAKE` and a line of JSON with the password, the key file's text if it needs one, and the logins
+    if (text.startsWith('KDBX-FAKE\n')) {
+      const file = JSON.parse(text.slice(10)) as { password?: string; keyFile?: string; logins?: Item['login'][] }
+      const opened = this.open(
+        'keepass',
+        true,
+        (file.logins ?? []).map((login) => ({ login })),
+        file.password,
+      )
+      if (file.keyFile !== undefined) this.opened.get(opened.token)!.keyFile = file.keyFile
+      return opened
     }
     if (typeof json === 'object' && json !== null && (json as { app?: unknown }).app === 'BackMyCodes') {
       const file = json as {
@@ -205,6 +250,11 @@ export class FakeTransfer {
       }))
       return this.open('csv', false, items)
     }
+    // Two columns and a row, and no manager's header: the person says which column is which
+    if (!/[{}]|:\/\//.test(text.split('\n')[0] ?? '') && rows.length >= 2 && (rows[0]?.length ?? 0) >= 2) {
+      const columns: TransferColumns = { header: rows[0]!, suggested: suggestMapping(rows[0]!) }
+      return { ...this.open('genericCsv', false, [], undefined, undefined, rows), columns }
+    }
     throw new TransferError('importUnsupported')
   }
 
@@ -216,9 +266,37 @@ export class FakeTransfer {
     return { ...this.open('qr', false, links.map((link) => ({ link }))), codesRead: links.length, imagesUnread: images.length - links.length }
   }
 
-  async transferPreview(token: string, password?: string): Promise<TransferPreview> {
+  async transferPreview(
+    token: string,
+    password?: string,
+    mapping?: CsvMapping,
+    keyFile?: string,
+    emptyPassword?: boolean,
+  ): Promise<TransferPreview> {
     const opened = this.get(token)
-    if (opened.encrypted && password !== opened.check) throw new TransferError('importBadPassword')
+    if (opened.format === 'keepass') {
+      // The empty password counts as a credential of its own, as the core's composite key does
+      const typed = password ?? (emptyPassword === true ? '' : undefined)
+      if (typed === undefined && keyFile === undefined) throw new TransferError('importKdbxCredentialsMissing')
+      const given = keyFile === undefined ? undefined : decodeBase64(keyFile)
+      if (typed !== opened.check || given !== opened.keyFile) throw new TransferError('importKdbxWrongCredentials')
+    } else if (opened.encrypted && password !== opened.check) throw new TransferError('importBadPassword')
+    if (opened.rows !== undefined) {
+      const rows = opened.rows
+      const chosen = mapping ?? suggestMapping(rows[0] ?? [])
+      if (chosen.password === undefined && chosen.username === undefined && chosen.url === undefined)
+        throw new TransferError('importUnsupported')
+      const cell = (row: string[], field: keyof CsvMapping): string =>
+        chosen[field] === undefined ? '' : (row[chosen[field]!] ?? '')
+      opened.items = rows.slice(1).map((row) => ({
+        login: {
+          name: cell(row, 'name') || cell(row, 'url'),
+          username: cell(row, 'username'),
+          password: cell(row, 'password'),
+          websites: cell(row, 'url') ? [cell(row, 'url')] : [],
+        },
+      }))
+    }
     opened.read = true
     const held = this.counts(opened)
     const samples: TransferSample[] = opened.items.slice(0, 5).map((item) =>
@@ -338,6 +416,8 @@ export class FakeTransfer {
       counts,
       spaceItems: 0,
       attachedFiles: 0,
+      fileBytes: 0,
+      filesLimit: 38 * 1024 * 1024,
       cxf: {
         sendable: { logins: disk.logins.length, codes: disk.codes.length, passkeys: 0, notes: 0, cards: 0, identities: 0, keys: 0 },
         leftOut: {},
@@ -390,6 +470,7 @@ export class FakeTransfer {
       case 'encrypted': {
         const secret = request.exportPassword ?? ''
         if (secret.length < 8) throw new TransferError('exportTooShort')
+        // The fake vault holds no files, so there is nothing to carry: the archive is the export alone, as the core's is with none
         return file(
           `kemlock-export-${this.stamp()}.json`,
           'application/json',
@@ -407,6 +488,21 @@ export class FakeTransfer {
           `kemlock-logins-${this.stamp()}.csv`,
           'text/csv',
           `${['name,url,username,password', ...logins.map((l) => [l.name, l.websites[0] ?? '', l.username, l.password].map(csvField).join(','))].join('\n')}\n`,
+          { logins: logins.length },
+        )
+      case 'bitwarden':
+        return file(
+          `kemlock-bitwarden-${this.stamp()}.json`,
+          'application/json',
+          JSON.stringify({
+            encrypted: false,
+            folders: [],
+            items: logins.map((l) => ({
+              type: 1,
+              name: l.name,
+              login: { username: l.username, password: l.password, uris: l.websites.map((uri) => ({ uri })) },
+            })),
+          }),
           { logins: logins.length },
         )
       case 'links':

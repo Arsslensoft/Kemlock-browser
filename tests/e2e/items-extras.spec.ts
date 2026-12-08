@@ -17,9 +17,9 @@ import { expect, test, type Kemlock } from './kemlock'
 import {
   addOwnField,
   editButton,
-  expectNoFileActions,
   fieldButton,
-  filesNotice,
+  fileAction,
+  lockedFilesNotice,
   openCodes,
   openContact,
   openFileItem,
@@ -330,12 +330,13 @@ test.describe('the item format, over a WebDAV vault', () => {
     await expect(control(popup, /^codes$/i)).toHaveCount(0)
   })
 
-  test('files are listed, read-only, with the notice: nothing to add, download, replace or delete', async ({
+  test('files are listed, and a WebDAV vault offers what it can do with them: add and download', async ({
     kemlock,
   }) => {
+    // The vault keeps its files in this browser and carries them in the WebDAV folder (cbc7620)
     expect(await kemlock.call('syncStatus')).toMatchObject({
       place: 'webdav',
-      fileSync: 'readOnly',
+      fileSync: 'webdav',
     })
     const note = await kemlock.call('revealNote', { id: ids.wifi })
     expect(note.attachments).toEqual([
@@ -346,14 +347,14 @@ test.describe('the item format, over a WebDAV vault', () => {
     const popup = await kemlock.popup()
     await openNote(popup, 'Wi-Fi')
     await expect(popup.getByText(fileNames.attached).first()).toBeVisible()
-    await expect(filesNotice(popup)).toBeVisible()
-    await expectNoFileActions(popup)
+    await expect(fileAction(popup, /^add files\b/i)).toBeVisible()
+    await expect(lockedFilesNotice(popup)).toHaveCount(0)
 
     await popup.reload()
     await openFileItem(popup, fileNames.itemName)
     await expect(popup.getByText(fileNames.itemName).first()).toBeVisible()
     await expect(popup.getByText(fileNames.item).first()).toBeVisible()
-    await expect(filesNotice(popup)).toBeVisible()
-    await expectNoFileActions(popup)
+    await expect(fileAction(popup, /^download\b/i)).toBeVisible()
+    await expect(lockedFilesNotice(popup)).toHaveCount(0)
   })
 })

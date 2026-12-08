@@ -22,7 +22,7 @@ class BackupTools {
   final VaultService vault;
 
   BackupService _service(String id) {
-    for (final service in vault.lists.backupServices) {
+    for (final service in vault.live.backupServices) {
       if (service.id == id) return service;
     }
     throw const CoreFailure(CoreFailure.notFound, 'no such service');
@@ -56,7 +56,7 @@ class BackupTools {
   /// A service's codes, with who they belong to: the codes whose service they are named for, and the logins linked to those.
   Map<String, Object?> detail(String serviceId) {
     final service = _service(serviceId);
-    final lists = vault.lists;
+    final lists = vault.live;
     final accounts = [
       for (final account in lists.accounts)
         if (sameService(VaultService.serviceOf(account), service.serviceName)) account,
@@ -184,7 +184,7 @@ class BackupTools {
 
   /// Which codes have their backup codes saved: how many accounts the check looks at, how many are covered, and the others A to Z.
   Map<String, Object?> coverage() {
-    final lists = vault.lists;
+    final lists = vault.live;
     final result = cover.coverage(lists.accounts, lists.backupServices);
     return {
       'total': result.total,
@@ -197,7 +197,7 @@ class BackupTools {
 
   /// "This service gives no backup codes": the account is left out of the coverage, or put back.
   Future<void> setNone(String codeId, bool none) async {
-    if (!vault.lists.accounts.any((held) => held.id == codeId)) throw const CoreFailure(CoreFailure.notFound, 'no such code');
+    if (!vault.live.accounts.any((held) => held.id == codeId)) throw const CoreFailure(CoreFailure.notFound, 'no such code');
     await vault.saveChanged(
       (lists) => listsWith(
         lists,

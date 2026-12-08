@@ -8,10 +8,12 @@ import type { FieldKind } from '../shared/messages'
 import { Badge } from './badge'
 import { readSent, sameSent, sendsForm, formOf, type Sent } from './capture'
 import { fieldNames, isVisible, pageGeometry, type FieldElement, type Geometry } from './dom'
+import { fillCustom, type CustomEntry } from './custom-fill'
 import { fillEntry, longestValue } from './fill'
 import { CardCapture, IdentityCapture } from './form-capture'
 import { fillFormEntry, longestAlternative, mostAlternatives } from './form-fill'
 import { MenuFrame, type FrameMode } from './frame'
+import { findImage, imageDataUrl } from './image'
 import { plainAt } from './gate'
 import { boundsOf, placeBadge, type Box } from './place'
 import { siteRulesOf } from './rules'
@@ -29,6 +31,11 @@ export type Incoming =
   | { kind: 'passkeyPrompt'; token: string }
   | { kind: 'passkeyClose'; token: string }
   | { kind: 'frameVisible'; origin: string }
+  | { kind: 'focusTarget' }
+  | { kind: 'hideButtons' }
+  | { kind: 'imageData'; src: string }
+  | { kind: 'imageRect'; src: string }
+  | { kind: 'fillCustom'; fields: unknown; origin?: string }
 
 /** What a frame answers `contextTarget` with: the field the right-click was on. */
 export interface ContextTarget {
@@ -407,9 +414,12 @@ export class Controller {
    * The field the right-click menu was used on: a registered one, or any other text field, which
    * becomes fillable (spec "Any field fills from the right-click menu"). Null when it was on none.
    */
-  contextTarget(): ContextTarget | null {
+  contextTarget(focusOnly = false): ContextTarget | null {
+    // A shortcut is answered by the frame the person is in: another frame of the page, whose own field has focus, says nothing
+    if (focusOnly && !this.doc.hasFocus()) return null
+    // A shortcut asks about the field the person is in, never about the last right-click
     const element =
-      this.lastContext ??
+      (focusOnly ? null : this.lastContext) ??
       (this.doc.activeElement instanceof HTMLInputElement ||
       this.doc.activeElement instanceof HTMLTextAreaElement
         ? this.doc.activeElement
@@ -472,6 +482,41 @@ export class Controller {
         return { ok: true }
       case 'contextTarget':
         return this.contextTarget()
+      case 'focusTarget':
+        return this.contextTarget(true)
+      case 'hideButtons':
+        // The person hid the button on this site: it goes at once, and the next scan finds the answer is still no
+        this.buttons = false
+        this.syncBadges()
+        return { ok: true }
+      case 'imageData': {
+        const { src } = message as Incoming & { kind: 'imageData' }
+        if (typeof src !== 'string') return { ok: false }
+        return imageDataUrl(this.doc, src).then((dataUrl) =>
+          dataUrl === null ? { ok: false } : { ok: true, dataUrl },
+        )
+      }
+      case 'imageRect': {
+        // Only the top frame's pictures: a frame's own coordinates are not the screenshot's
+        const { src } = message as Incoming & { kind: 'imageRect' }
+        if (typeof src !== 'string' || !this.deps.isTop) return { ok: false }
+        const found = findImage(this.doc, src)
+        if (found === null) return { ok: false }
+        const box = found.getBoundingClientRect()
+        const ratio = this.doc.defaultView?.devicePixelRatio ?? 1
+        return box.width < 1 || box.height < 1
+          ? { ok: false }
+          : {
+              ok: true,
+              rect: { x: box.left, y: box.top, width: box.width, height: box.height },
+              ratio,
+            }
+      }
+      case 'fillCustom': {
+        const { fields, origin } = message as Incoming & { kind: 'fillCustom' }
+        if (origin !== undefined && origin !== this.deps.origin) return { ok: false }
+        return { ok: true, filled: this.fillCustomFields(customEntries(fields)) }
+      }
       case 'savePrompt': {
         const { token } = message as Incoming & { kind: 'savePrompt' }
         if (typeof token !== 'string' || token === '') return { ok: false }
@@ -575,6 +620,16 @@ export class Controller {
         : fillEntry(entry, value, this.geometry, this.reachBox())
     if (!done) this.schedule()
     return done
+  }
+
+  /** A login's custom fields into the page fields they name (src/content/custom-fill.ts); how many were filled. */
+  private fillCustomFields(entries: CustomEntry[]): number {
+    if (entries.length === 0) return 0
+    const taken = new Set<Element>()
+    for (const entry of this.registry.values())
+      for (const element of entry.elements) taken.add(element)
+    if (this.manual !== null) for (const element of this.manual.elements) taken.add(element)
+    return fillCustom(this.doc, entries, taken, this.geometry, this.reachBox())
   }
 
   private async showPrompt(token: string): Promise<boolean> {
@@ -701,6 +756,24 @@ function alternatives(raw: unknown): string[] {
   return raw
     .filter((item): item is string => typeof item === 'string' && item.length <= longestAlternative)
     .slice(0, mostAlternatives)
+}
+
+/** The custom fields a message carries: a few names and values of text, nothing else a message could hold. */
+function customEntries(raw: unknown): CustomEntry[] {
+  if (!Array.isArray(raw)) return []
+  const out: CustomEntry[] = []
+  for (const item of raw.slice(0, 50)) {
+    const { name, value } = (item ?? {}) as { name?: unknown; value?: unknown }
+    if (
+      typeof name === 'string' &&
+      typeof value === 'string' &&
+      name.length <= 200 &&
+      value.length > 0 &&
+      value.length <= longestValue
+    )
+      out.push({ name, value })
+  }
+  return out
 }
 
 /** Every iframe of [root], inside open shadow roots too. */

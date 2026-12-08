@@ -10,8 +10,10 @@ export function spaceError(error: unknown): string {
   return errorMessage(error)
 }
 
-/** The row's status in words: the role, or what the space is waiting for. */
-export function statusText(row: Pick<SpaceRow, 'status'>): string {
+/** The row's status in words: the role, or what the space is waiting for; a WebDAV space says where its copies stand. */
+export function statusText(row: Pick<SpaceRow, 'status' | 'copy'>): string {
+  const copy = row.copy === undefined ? undefined : `spaces_copy_${row.copy.state}`
+  if (copy !== undefined && hasMessage(copy)) return t(copy)
   const name = `spaces_status_${row.status}`
   return hasMessage(name) ? t(name) : row.status
 }
@@ -25,6 +27,7 @@ export const kindOrder: readonly SpaceItemKind[] = [
   'card',
   'identity',
   'key',
+  'passkey',
 ]
 
 export const kindText: Record<SpaceItemKind, string> = {
@@ -35,6 +38,7 @@ export const kindText: Record<SpaceItemKind, string> = {
   card: 'spaces_kindCard',
   identity: 'spaces_kindIdentity',
   key: 'spaces_kindKey',
+  passkey: 'spaces_kindPasskey',
 }
 
 /** A sync problem of a space in the app's words, or the popup's general line. */

@@ -29,7 +29,7 @@ export function spacePageSpecs(b: Builders): Record<SpacePageKind, Record<string
   const id = text(idLength, 1)
   const roles = oneOf('owner', 'admin', 'member')
   const permissions = oneOf('view', 'view-hide-passwords', 'edit', 'edit-hide-passwords', 'manage')
-  const kinds = oneOf('login', 'code', 'backupCodes', 'note', 'card', 'identity', 'key')
+  const kinds = oneOf('login', 'code', 'backupCodes', 'note', 'card', 'identity', 'key', 'passkey')
   return {
     spaces: { refresh: opt(bool) },
     space: { id: req(id) },
@@ -63,5 +63,10 @@ export function spacePageSpecs(b: Builders): Record<SpacePageKind, Record<string
       password: req(text(4096)),
     },
     leaveDavSpace: { id: req(id) },
+    spaceReplaceKeys: { id: req(id) },
+    moveDavSpace: { id: req(id) },
+    closeDavCopy: { id: req(id) },
+    mergeDavSpace: { id: req(id) },
+    deleteDavFile: { id: req(id) },
   }
 }

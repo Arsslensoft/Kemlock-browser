@@ -3,7 +3,7 @@
 
 import type { CodeView, LoginView, MenuView } from '../shared/api'
 
-export type Screen = 'list' | 'picker' | 'guard'
+export type Screen = 'list' | 'picker' | 'guard' | 'username'
 
 /** The logins the page's site matched, in the order the background gave them. */
 export function matchedLogins(view: MenuView): LoginView[] {

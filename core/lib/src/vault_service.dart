@@ -7,7 +7,6 @@ import 'dart:math' show Random;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' show sha256;
-
 import 'package:kemlock_core/core/ids.dart';
 import 'package:kemlock_core/core/public_suffix_list.dart';
 import 'package:kemlock_core/core/storage/key_value_store.dart';
@@ -19,6 +18,7 @@ import 'package:kemlock_core/features/accounts/otp.dart';
 import 'package:kemlock_core/features/accounts/otpauth.dart';
 import 'package:kemlock_core/features/accounts/service_names.dart';
 import 'package:kemlock_core/features/breaches/breach_scan.dart' show scanBreaches;
+import 'package:kemlock_core/features/generator/username_settings.dart';
 import 'package:kemlock_core/features/reports/leak_check_confirmation.dart';
 import 'package:kemlock_core/features/reports/report_dismiss.dart' as dismissals;
 import 'package:kemlock_core/features/reports/report_engine.dart' show report, reportUserInputs;
@@ -37,6 +37,7 @@ import 'package:kemlock_core/models/custom_field.dart';
 import 'package:kemlock_core/models/generated_password.dart';
 import 'package:kemlock_core/models/health_ignore.dart';
 import 'package:kemlock_core/models/identity.dart';
+import 'package:kemlock_core/models/item_history.dart';
 import 'package:kemlock_core/models/json.dart';
 import 'package:kemlock_core/models/key_account.dart';
 import 'package:kemlock_core/models/login.dart';
@@ -45,11 +46,14 @@ import 'package:kemlock_core/models/passkey.dart';
 import 'package:kemlock_core/models/payment_card.dart';
 import 'package:kemlock_core/models/report_settings.dart';
 import 'package:kemlock_core/models/secure_note.dart';
+import 'package:kemlock_core/models/trash.dart';
 import 'package:kemlock_core/models/vault_entry.dart';
+import 'package:kemlock_core/models/vault_file.dart';
 import 'package:kemlock_core/models/vault_key.dart';
 import 'package:kemlock_core/models/website_rule.dart';
 import 'package:kemlock_core/vault/item_links.dart';
 import 'package:kemlock_core/vault/sealed_value.dart' show isAuthenticatedWrapNonce;
+import 'package:kemlock_core/vault/trash.dart' show TrashChange, TrashEntry, TrashKind, TrashLists;
 import 'package:kemlock_core/vault/vault_registry.dart';
 import 'package:kemlock_core/vault/vault_store.dart';
 
@@ -60,15 +64,18 @@ import 'item_extras.dart';
 import 'item_views.dart';
 import 'matching.dart';
 import 'passkey_unlock.dart';
+import 'pending_deletions.dart';
 import 'platform.dart';
 import 'pwned.dart';
 import 'qr.dart';
 import 'session_seal.dart';
 import 'views.dart';
 
+part 'vault_history.dart';
 part 'vault_items.dart';
 part 'vault_links.dart';
 part 'vault_reports.dart';
+part 'vault_trash.dart';
 
 /// The count of wrong passwords, in the app's own key and format: `{"count": n, "last": ms}`, in the clear like the vault's
 /// config (openspec: harden-unlock-and-clipboard).
@@ -98,6 +105,14 @@ const keyExtensionReportHits = 'backmycodes_extension_report_hits';
 /// deleted with it. Only the open vault can read or change them.
 const keyExtensionPicks = 'backmycodes_extension_picks';
 
+/// The sites the person keeps Kemlock out of, by name, `{host: [kind]}` with the kinds `save`, `button` and `passkeys`, sealed in the vault
+/// and never synced. The background keeps a digest of each host beside it (in the clear, as the vault is locked when a page asks), which
+/// is why an entry made before the names were kept shows only as a count.
+const keyExtensionExclusions = 'backmycodes_extension_exclusions';
+
+/// The kinds of exclusion a host may hold.
+const exclusionKinds = ['save', 'button', 'passkeys'];
+
 /// The files a save put in the vault that no run has uploaded yet, `[{item, kind, file, fresh}]`, sealed in the vault and never synced
 /// (item_files.dart): the bytes wait in memory, so an entry still listed here with no server file after the worker stopped is taken
 /// out again at the next unlock or run.
@@ -115,6 +130,7 @@ Map<String, Object?> defaultSettings() => {
   'buttonsOnPages': false,
   'offerToSave': true,
   'passkeys': true,
+  'fillOnLoad': false,
   'clipboardSeconds': 30,
 };
 
@@ -123,10 +139,11 @@ Map<String, Object?> readSettings(Object? raw, [Map<String, Object?>? base]) {
   final settings = {...?base, ...defaultSettings().map((key, value) => MapEntry(key, base?[key] ?? value))};
   if (raw is! Map<String, Object?>) return settings;
   final minutes = raw['autoLockMinutes'];
-  if (minutes is int && const [1, 5, 15, 60].contains(minutes)) settings['autoLockMinutes'] = minutes;
+  // 0 is "when the browser restarts" (no idle time) and -1 is "never" (docs/plans/add-browser-shell.md)
+  if (minutes is int && const [1, 5, 15, 60, 240, 480, 0, -1].contains(minutes)) settings['autoLockMinutes'] = minutes;
   final seconds = raw['clipboardSeconds'];
   if (seconds is int && seconds >= 1 && seconds <= 3600) settings['clipboardSeconds'] = seconds;
-  for (final name in const ['lockOnSleep', 'codeAfterPassword', 'buttonsOnPages', 'offerToSave', 'passkeys']) {
+  for (final name in const ['lockOnSleep', 'codeAfterPassword', 'buttonsOnPages', 'offerToSave', 'passkeys', 'fillOnLoad']) {
     final value = raw[name];
     if (value is bool) settings[name] = value;
   }
@@ -143,6 +160,21 @@ Map<String, List<String>> readPicks(Object? raw) {
     if (key.isNotEmpty && ids.isNotEmpty) picks[key] = ids;
   }
   return picks;
+}
+
+/// The exclusions [raw] holds: hosts with their kinds; a kind that is not one, and a host left with none, are dropped.
+Map<String, List<String>> readExclusions(Object? raw) {
+  final out = <String, List<String>>{};
+  if (raw is! Map<String, Object?>) return out;
+  for (final MapEntry(:key, :value) in raw.entries) {
+    if (value is! List<Object?> || key.isEmpty) continue;
+    final kinds = [
+      for (final kind in exclusionKinds)
+        if (value.contains(kind)) kind,
+    ];
+    if (kinds.isNotEmpty) out[key] = kinds;
+  }
+  return out;
 }
 
 /// A save that failed and could not be written back whole: storage may hold part of the change, and the lists in memory are as they were.
@@ -181,6 +213,9 @@ class VaultService {
   final VaultRegistry registry;
   final VaultStore vault;
 
+  /// When the items deleted from the Trash were trashed, until a sync carries their deletions (the merge dates the tombstones then).
+  final PendingDeletions pendingDeletions = PendingDeletions();
+
   /// The passkeys, Windows Hello and security keys that open the vault beside its password (docs/plans/add-passkey-unlock.md).
   late final PasskeyUnlock passkeyUnlock = PasskeyUnlock(store, registry, platform.clock);
   // Spaces (docs/plans/add-spaces.md), set by the core service: refuses a change to an entry of a space this account may not edit,
@@ -191,6 +226,14 @@ class VaultService {
   /// Whether the password of the login in [space] is hidden from this account: it takes no part in health, and is never sent to a
   /// breach check, as the app does.
   bool Function(String? space, String entryId)? passwordHides;
+
+  /// Whether this account may sign in with the passkey [entryId] of [space] (set by the core service): the space's verified chain, its
+  /// grants and its policy "Members can use shared passkeys". Without it a passkey of a space can't be used (fail closed).
+  bool Function(String? space, String entryId)? passkeyUse;
+
+  /// Whether the private key of the passkey [entryId] of [space] may go back to the vault (a move out): no grant that hides passwords from
+  /// this account, and the space allows exports (set by the core service). Without it a passkey of a space keeps its key there.
+  bool Function(String? space, String entryId)? passkeyKeyOut;
 
   /// Tells the spaces that a login of theirs was edited, so the change-password request on it can be taken back when the edit changed
   /// its password (set by the core service). It never fails the save: the spaces keep what goes wrong.
@@ -234,6 +277,7 @@ class VaultService {
   VaultSession? _session;
   List<GeneratedPassword> _generated = [];
   Map<String, List<String>> _picks = {};
+  Map<String, List<String>> _exclusions = {};
   List<String> _loginOrder = [];
   Lists _lists = const Lists();
   Map<String, Object?> _settings = defaultSettings();
@@ -242,8 +286,23 @@ class VaultService {
   /// The open vault's keys, or null while it is locked.
   VaultSession? get session => _session;
 
-  /// What the open vault holds (empty while it is locked).
+  /// What the open vault holds (empty while it is locked), the items in the Trash too: what a write, a sync, a move or an import
+  /// works on. What is listed, searched, matched or offered is [live].
   Lists get lists => _lists;
+
+  Lists? _liveFor;
+  Lists _liveLists = const Lists();
+
+  /// What the open vault holds outside the Trash, as the popup lists it and the page menus, the passkey provider and the counts see it
+  /// (docs/trash.md in Kemlock-core): [lists] with every item that has a `trashedAt` left out. Worked out once for the lists the vault
+  /// holds, and the same object while nothing is in the Trash.
+  Lists get live {
+    if (!identical(_liveFor, _lists)) {
+      _liveLists = liveListsOf(_lists);
+      _liveFor = _lists;
+    }
+    return _liveLists;
+  }
 
   /// Counts the changes made in the browser since the vault opened, so a sync that raced one is thrown away.
   int get revision => _revision;
@@ -558,17 +617,15 @@ class VaultService {
       _deviceIgnores = await VaultReports(this)._loadDeviceIgnores(session);
       _settings = readSettings(await vault.loadEncryptedValue(keyExtensionSettings, session));
       _picks = readPicks(await vault.loadEncryptedValue(keyExtensionPicks, session));
+      _exclusions = readExclusions(await vault.loadEncryptedValue(keyExtensionExclusions, session));
       _loginOrder = readOrder(await vault.loadEncryptedValue(keyExtensionLoginOrder, session));
-      // Generated passwords are kept a month, and until a login holds them; a value that won't open doesn't keep the vault shut
+      // Generated passwords are kept a month, and until a login holds them, usernames three; a value that won't open doesn't keep the vault shut
       final stored = await vault
           .loadGenerated(session)
           .then<List<GeneratedPassword>>((list) => list, onError: (Object _) => const <GeneratedPassword>[]);
-      final since = nowMs - const Duration(days: generatedPasswordDays).inMilliseconds;
       final held = {for (final login in _lists.logins) ?login.password};
-      _generated = [
-        for (final item in stored)
-          if (item.at >= since && !held.contains(item.password)) item,
-      ];
+      // A username is kept 90 days whatever a login holds; a password 30 days and until a login holds it
+      _generated = keptGenerated(stored, nowMs: nowMs, heldPasswords: held);
     } catch (_) {
       _forget();
       rethrow;
@@ -576,13 +633,17 @@ class VaultService {
     _session = session;
     _revision = 0;
     _healthKey = '';
+    // Nothing is purged here: a vault that syncs must merge first (a device may have restored what is due), so the core service purges
+    // once it knows the sync settings, and a sync purges after it merged (TH-C1)
   }
 
   void _forget() {
     _confirmFailures = 0;
     _session = null;
+    pendingDeletions.clear();
     _generated = [];
     _picks = {};
+    _exclusions = {};
     _loginOrder = [];
     _lists = const Lists();
     _settings = defaultSettings();
@@ -608,7 +669,14 @@ class VaultService {
 
   /// Deletes the vault and everything under it.
   Future<void> removeVault() async {
+    final vaultId = registry.active;
     await lock();
+    // The vault's sealed files go with it; they are only ciphertext, but nothing opens them without the vault
+    try {
+      await platform.fileBlobs.deleteVault(vaultId);
+    } catch (_) {
+      // A store that can't be opened leaves bytes nobody can read
+    }
     vault.wipeVault();
     await store.flush();
   }
@@ -620,6 +688,26 @@ class VaultService {
       platform.sessionKey,
       SealedSession(vault: registry.active, secretKey: session.secretKey, authenticated: session.authenticated),
     );
+  }
+
+  /// Opens the vault again from the keys [sealed] holds (a PIN's wrap); false when they don't open it.
+  Future<bool> openSealed(SealedSession sealed) async {
+    if (!vault.isVaultSetup()) return false;
+    // A wrap that doesn't open the vault leaves the active vault as it was
+    final previous = registry.active;
+    try {
+      registry.active = sealed.vault;
+      final session = VaultSession.holding(sealed.secretKey, authenticated: sealed.authenticated);
+      // Keys of another vault open nothing of a vault that holds no value yet: its key info, sealed when it was made, says they are not its
+      // own (it throws for a key that doesn't open it)
+      await vault.loadKeyInfo(session);
+      await _open(session);
+      return true;
+    } catch (_) {
+      registry.active = previous;
+      sealed.secretKey.fillRange(0, sealed.secretKey.length, 0);
+      return false;
+    }
   }
 
   /// Replaces the 32-byte key that seals `exportSession`, zeroing the prior key bytes.
@@ -638,13 +726,17 @@ class VaultService {
   Future<bool> restoreSession(String blob) async {
     final sealed = await unsealSession(platform.sessionKey, blob);
     if (sealed == null || !vault.isVaultSetup()) return false;
+    // A blob that doesn't open the vault leaves the active vault as it was
+    final previous = registry.active;
     try {
       registry.active = sealed.vault;
       await _open(VaultSession.holding(sealed.secretKey, authenticated: sealed.authenticated));
       return true;
     } on AesGcmAuthError {
+      registry.active = previous;
       return false;
     } catch (_) {
+      registry.active = previous;
       return false;
     }
   }
@@ -900,7 +992,8 @@ class VaultService {
   /// false: what the sync read is out of date, and the next run merges the change in.
   Future<bool> applySynced(Lists next, {int? ifRevision}) => _locked(() async {
     if (ifRevision != null && ifRevision != _revision) return false;
-    await _writeLists(next, requireSession());
+    final session = requireSession();
+    await _writeLists(next, session);
     return true;
   });
 
@@ -944,14 +1037,14 @@ class VaultService {
   // ─── Codes ────────────────────────────────────────────────────────────
 
   OtpAccount _account(String id) {
-    for (final account in _lists.accounts) {
+    for (final account in live.accounts) {
       if (account.id == id) return account;
     }
     throw const CoreFailure(CoreFailure.notFound, 'no such code');
   }
 
   Login _login(String id) {
-    for (final login in _lists.logins) {
+    for (final login in live.logins) {
       if (login.id == id) return login;
     }
     throw const CoreFailure(CoreFailure.notFound, 'no such login');
@@ -961,7 +1054,7 @@ class VaultService {
   BackupService? backupFor(OtpAccount account) {
     final name = serviceOf(account);
     if (name.trim().isEmpty) return null;
-    for (final service in _lists.backupServices) {
+    for (final service in live.backupServices) {
       if (sameService(name, service.serviceName)) return service;
     }
     return null;
@@ -976,7 +1069,7 @@ class VaultService {
 
   Map<String, Object?> _codeView(OtpAccount account, int order) {
     String? loginId;
-    for (final login in _lists.logins) {
+    for (final login in live.logins) {
       if (login.accountId == account.id) {
         loginId = login.id;
         break;
@@ -991,7 +1084,7 @@ class VaultService {
       backupCodesLeft: backup?.codes.where((code) => !code.used).length,
       space: spaceNote?.call(account.spaceId, account.id),
       // An item that lends websites is a linked one: only a code with links asks
-      lent: links == 0 ? null : lentWebsites(_lists, account, account: accountOwner?.call()),
+      lent: links == 0 ? null : lentWebsites(live, account, account: accountOwner?.call()),
       fields: fieldViews(account.fields),
       links: links,
     );
@@ -1000,8 +1093,8 @@ class VaultService {
   List<Map<String, Object?>> codes() {
     requireSession();
     return [
-      for (final (i, account) in _lists.accounts.indexed) _codeView(account, i),
-      for (final (i, account) in _lists.keyAccounts.indexed) keyAccountView(account, order: _lists.accounts.length + i),
+      for (final (i, account) in live.accounts.indexed) _codeView(account, i),
+      for (final (i, account) in live.keyAccounts.indexed) keyAccountView(account, order: live.accounts.length + i),
     ];
   }
 
@@ -1009,7 +1102,7 @@ class VaultService {
     requireSession();
     final wanted = ids.toSet();
     return [
-      for (final account in _lists.accounts)
+      for (final account in live.accounts)
         if (wanted.contains(account.id)) liveCode(account, now),
     ];
   }
@@ -1034,7 +1127,7 @@ class VaultService {
       throw const CoreFailure(CoreFailure.notAnOtpauth, 'not a code link');
     }
     Map<String, Object?>? existing;
-    for (final (i, held) in _lists.accounts.indexed) {
+    for (final (i, held) in live.accounts.indexed) {
       if (held.issuer == parsed.issuer && comparableSecret(held.secret) == comparableSecret(parsed.secret)) {
         existing = _codeView(held, i);
         break;
@@ -1049,7 +1142,7 @@ class VaultService {
     if (parsed == null || !isValidSecret(normalizeSecret(parsed.secret))) {
       throw const CoreFailure(CoreFailure.notAnOtpauth, 'not a code link');
     }
-    for (final held in _lists.accounts) {
+    for (final held in live.accounts) {
       if (held.issuer == parsed.issuer && comparableSecret(held.secret) == comparableSecret(parsed.secret)) {
         // The same account is saved already: it isn't added twice, but a login asked to link to it is
         if (linkTo != null) await linkCode(held.id, linkTo);
@@ -1060,7 +1153,7 @@ class VaultService {
     final account = parsed.copyWith(id: newUuid(), addedAt: nowMs, websites: host == null ? keep : [host]);
     await _saveAccounts((held) => [...held, account]);
     if (linkTo != null) await linkCode(account.id, linkTo);
-    return _codeView(_account(account.id), _lists.accounts.length - 1);
+    return _codeView(_account(account.id), live.accounts.length - 1);
   }
 
   /// Links the code to a login, or unlinks it; a login holds one code, and a code is linked from one login.
@@ -1097,12 +1190,12 @@ class VaultService {
 
   List<Map<String, Object?>> backupCodes() {
     requireSession();
-    return [for (final service in _lists.backupServices) VaultLinks(this).backupViewOf(service)];
+    return [for (final service in live.backupServices) VaultLinks(this).backupViewOf(service)];
   }
 
   Future<String> useBackupCode(String serviceId) async {
     requireSession();
-    final service = _lists.backupServices.where((s) => s.id == serviceId).firstOrNull;
+    final service = live.backupServices.where((s) => s.id == serviceId).firstOrNull;
     if (service == null) throw const CoreFailure(CoreFailure.notFound, 'no such service');
     editGuard?.call(service.spaceId, service.id);
     // The code taken is the first unused one the service holds once the write has the lock, so two presses never take the same code
@@ -1154,7 +1247,7 @@ class VaultService {
     requireSession();
     final health = await VaultReports(this).health();
     return [
-      for (final (i, login) in _lists.logins.indexed)
+      for (final (i, login) in live.logins.indexed)
         loginView(
           login,
           order: _loginPlace(login.id, i),
@@ -1254,8 +1347,8 @@ class VaultService {
       // Looked at once now, so a bad input is refused before anything is written
       saved = edit(current);
       await _saveLogins((held) {
-        // Deleted while the write waited: there is nothing to save
-        if (!held.any((login) => login.id == id)) throw const CoreFailure(CoreFailure.notFound, 'no such login');
+        // Deleted, or moved to the Trash, while the write waited: there is nothing to save
+        if (!held.any((login) => login.id == id && !login.isTrashed)) throw const CoreFailure(CoreFailure.notFound, 'no such login');
         return [for (final login in held) login.id == id ? edit(login) : login];
       });
       // The request is taken back in the background: the save does not wait for a server, and the hook never fails it
@@ -1263,12 +1356,12 @@ class VaultService {
       if (passwordChanged && hook != null) unawaited(hook(current, saved).catchError((Object _) {}));
     }
     // A login that holds a generated password now holds it for good: it is no longer "recently generated"
-    if (password.isNotEmpty && _generated.any((item) => item.password == password)) {
+    if (password.isNotEmpty && _generated.any((item) => !item.isUsername && item.password == password)) {
       await _locked(() async {
         final session = requireSession();
         final next = [
           for (final item in _generated)
-            if (item.password != password) item,
+            if (item.isUsername || item.password != password) item,
         ];
         await vault.saveGenerated(next, session);
         _generated = next;
@@ -1276,10 +1369,10 @@ class VaultService {
       });
     }
     final failures = refs == null ? const <String>[] : await VaultLinks(this).setLinksOf('login', saved.id, refs);
-    final index = _lists.logins.indexWhere((login) => login.id == saved.id);
+    final index = live.logins.indexWhere((login) => login.id == saved.id);
     // Deleted since the write: the person is told so, not handed a view of nothing
     if (index < 0) throw const CoreFailure(CoreFailure.notFound, 'no such login');
-    final stored = _lists.logins[index];
+    final stored = live.logins[index];
     return {
       ...loginView(
         stored,
@@ -1295,42 +1388,59 @@ class VaultService {
     };
   }
 
-  Future<void> deleteLogin(String id) async {
-    requireSession();
-    editGuard?.call(_login(id).spaceId, id);
-    // The links to the login go in the same write, worked out from the lists the write holds, so no item is left naming a login that is gone
-    await saveChanged((held) {
-      final removed = held.logins.where((login) => login.id == id).firstOrNull;
-      return removed == null ? held : VaultLinks(this).withoutEntry(held, removed);
-    });
-  }
+  /// Moves a login to the Trash, where it stays 30 days (vault_trash.dart): what Delete does.
+  Future<void> deleteLogin(String id) => trashEntry(TrashKind.login, id);
 
   // ─── Recently generated passwords ─────────────────────────────────────
 
-  /// The passwords the generator made that no saved login holds, newest first, as `GeneratedPassword` in src/shared/api.ts.
-  /// (They are kept oldest first, each new one added at the end.)
+  /// The passwords and usernames the generator made that no saved login holds, newest first, as `GeneratedPassword` in
+  /// src/shared/api.ts. (They are kept oldest first, each new one added at the end.)
   List<Map<String, Object?>> recentPasswords() {
     requireSession();
     return [
-      for (final item in _generated.reversed) {'value': item.password, 'at': item.at, 'site': ?item.site},
+      for (final item in _generated.reversed)
+        {'value': item.password, 'at': item.at, 'site': ?item.site, if (item.isUsername) 'kind': 'username', 'via': ?item.via},
     ];
   }
 
-  /// Keeps a generated password (kept for [generatedPasswordDays] days, never synced or exported).
+  /// Keeps a generated password or username (kept for [generatedPasswordDays] days, usernames [generatedUsernameDays], never synced
+  /// or exported).
   Future<void> addRecentPassword(Map<String, Object?> password) async {
     requireSession();
     final value = asString(password['value']);
     if (value.isEmpty) throw const CoreFailure(CoreFailure.invalid, 'no password');
     final site = asOptionalString(password['site']);
     final at = asInt(password['at']) ?? nowMs;
+    final kind = password['kind'] == 'username' ? GeneratedKind.username : GeneratedKind.password;
     await _locked(() async {
       final session = requireSession();
-      final next = [..._generated.where((item) => item.password != value), GeneratedPassword(password: value, site: site, at: at)];
+      // The record this one replaces: an alias filled after it was made keeps the service that made it
+      final before = _generated.where((item) => item.password == value && item.kind == kind).firstOrNull;
+      final via = asOptionalString(password['via']) ?? before?.via;
+      final next = withGenerated(_generated, GeneratedPassword(password: value, site: site ?? before?.site, at: at, kind: kind, via: via));
       await vault.saveGenerated(next, session);
       _generated = next;
       await store.flush();
     });
   }
+
+  // ─── Username generator ───────────────────────────────────────────────
+
+  /// The username generator's settings of the open vault (kept encrypted in it, on this device only), the defaults when there are
+  /// none or a stored value won't open.
+  Future<UsernameSettings> usernameSettings() async {
+    final session = requireSession();
+    return vault
+        .loadUsernameSettings(session)
+        .then<UsernameSettings>((settings) => settings, onError: (Object _) => const UsernameSettings());
+  }
+
+  /// Keeps [settings], the whole value.
+  Future<void> saveUsernameSettings(UsernameSettings settings) => _locked(() async {
+    final session = requireSession();
+    await vault.saveUsernameSettings(settings, session);
+    await store.flush();
+  });
 
   // ─── "Always suggest here" ────────────────────────────────────────────
 
@@ -1393,6 +1503,44 @@ class VaultService {
         for (final MapEntry(:key, :value) in held.entries)
           if (key != name) key: value else if (left.isNotEmpty) key: left,
       };
+    });
+  }
+
+  // ─── Excluded sites ───────────────────────────────────────────────────
+
+  /// The sites excluded by name, each with what is left out there, sorted by host: `[{host, kinds}]` (`SiteExclusion` in src/shared/fill-api.ts).
+  List<Map<String, Object?>> siteExclusions() {
+    requireSession();
+    return [
+      for (final host in _exclusions.keys.toList()..sort())
+        {
+          'host': host,
+          'kinds': [..._exclusions[host]!],
+        },
+    ];
+  }
+
+  /// Turns [kind] on or off for [host]; a host with no kind left is forgotten. Sealed with the vault.
+  Future<void> setSiteExclusion(String host, String kind, bool on) async {
+    requireSession();
+    final name = _pickHost(host);
+    if (!exclusionKinds.contains(kind)) throw const CoreFailure(CoreFailure.invalid, 'no such kind');
+    await _locked(() async {
+      final session = requireSession();
+      final kinds = {...?_exclusions[name]};
+      if (on ? !kinds.add(kind) : !kinds.remove(kind)) return;
+      final next = {..._exclusions};
+      if (kinds.isEmpty) {
+        next.remove(name);
+      } else {
+        next[name] = [
+          for (final each in exclusionKinds)
+            if (kinds.contains(each)) each,
+        ];
+      }
+      await vault.saveEncryptedValue(keyExtensionExclusions, next, session);
+      _exclusions = next;
+      await store.flush();
     });
   }
 

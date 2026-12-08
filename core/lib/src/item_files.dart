@@ -1,7 +1,15 @@
-// Files of items in the browser (docs/plans/add-item-format.md): File items and the files attached to secure notes. They work only with
-// Kemlock Server sync: a file is chosen in the files tab and staged here in pieces, sealed as `KMA1` under its own key, held in memory
-// while the sync's run uploads it, and fetched back on demand, a piece at a time, when the person opens it. No file's bytes are kept
-// on disk, and no file's key leaves the core.
+// Files of items in the browser (docs/plans/add-item-format.md): File items and the files attached to secure notes. A file is chosen in
+// the files tab and staged here in pieces, sealed as `KMA1` under its own key (the key is in the item, never outside the core), and
+// kept where the vault keeps its files:
+//
+// - With Kemlock Server sync the file goes to the server: held in memory while the sync's run uploads it, and fetched back on demand,
+//   a piece at a time, when the person opens it. No file's bytes are kept on disk.
+// - With WebDAV sync, or no sync, the sealed file is kept in the extension's IndexedDB (`kemlock-item-files`), and a WebDAV run
+//   uploads it beside the document (`backmycodes-file-<id>`, Kemlock-core's docs/item-files.md) and deletes it when nothing names it
+//   any more. A file another device brought is fetched from the folder when it is opened. A WebDAV space's files are kept the same way,
+//   in the space's folder. An item of a Kemlock Server space needs that sync, as before.
+//
+// With Kemlock Server:
 //
 // - An item the server holds already gets its new file first: the sealed bytes go up under the item, and only then does the vault
 //   name the file (and the run writes the item and deletes the file it replaces, last). A file that does not go up changes nothing,
@@ -12,6 +20,9 @@
 // - What the vault is told to remember while that happens (`keyExtensionPendingFiles`) lets a run that has merged, when the worker
 //   was stopped meanwhile, take out the entry of a file that never went up.
 // - A removed attachment or a deleted File item is deleted on the server by the core's own run.
+//
+// The browser's own store is swept after a change and after a merge: a file no note and no File item names (a trashed one still does)
+// is deleted, so a file goes only when its item is gone for good.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -19,7 +30,9 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:kemlock_core/core/ids.dart';
 import 'package:kemlock_core/crypto/account/encoding.dart' show CorruptedException, MalformedException, b64urlEncode, wipe;
-import 'package:kemlock_core/crypto/bytes.dart' show randomBytes;
+import 'package:kemlock_core/crypto/attachment_core.dart' show AttachmentDamagedError, attachmentSha256, kma1Decrypt, kma1Encrypt;
+import 'package:kemlock_core/crypto/bytes.dart' show randomBytes, unb64;
+import 'package:kemlock_core/features/sync/attachment_sync.dart' show attachmentsOf;
 import 'package:kemlock_core/features/sync/kemlock/km_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_cache.dart' show KmCache;
 import 'package:kemlock_core/features/sync/kemlock/km_failover.dart';
@@ -27,12 +40,15 @@ import 'package:kemlock_core/features/sync/kemlock/km_files.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_kinds.dart' show KmEntry, KmKind;
 import 'package:kemlock_core/features/sync/kemlock/km_session.dart' show keyKemlockCache;
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
+import 'package:kemlock_core/features/sync/webdav.dart' show DavError, WebDav;
 import 'package:kemlock_core/models/json.dart';
 import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_core/models/vault_entry.dart';
 import 'package:kemlock_core/models/vault_file.dart';
 import 'package:kemlock_core/vault/attachment_seal.dart';
+import 'package:kemlock_core/vault/attachment_store_interface.dart' show AttachmentStore;
 import 'package:kemlock_core/vault/item_links.dart' show linkIdOf;
+import 'package:kemlock_core/vault/trash.dart' show TrashKind;
 
 import 'failure.dart';
 import 'item_extras.dart';
@@ -63,12 +79,18 @@ const itemFileChunkBytes = 1024 * 1024;
 const _most = 4;
 
 /// The files waiting to go up, as the sync's run asks for them: the sealed bytes of each, in memory only, by attachment id. The run
-/// calls [readSealed] only for a file it must upload. A browser keeps no file: the hosts that use this store are told not to fetch
-/// the files they lack (`fetchMissing: false`; they are opened on demand), and [writeSealed] keeps nothing.
+/// calls [readSealed] only for a file it must upload. The hosts that use this store are told not to fetch the files they lack
+/// (`fetchMissing: false`; they are opened on demand), and [writeSealed] keeps nothing. A file this store doesn't hold is asked of
+/// [fallback], the files the browser kept for a vault that did not sync them with Kemlock Server, which go up with their items once
+/// it does.
 ///
 /// What is held is the sealed `KMA1` ciphertext, which is not secret, and a run may still be sending it when its entry is dropped, so
 /// nothing is zeroed here: the reference is let go (the staged and opened plain bytes are zeroed, where they are held).
 class PendingFiles implements KmFileStore {
+  PendingFiles({this.fallback});
+
+  final KmFileStore? fallback;
+
   final _sealed = <String, Uint8List>{};
 
   /// Whether the bytes of the file [id] are held (an upload is under way).
@@ -86,7 +108,24 @@ class PendingFiles implements KmFileStore {
   Future<bool> exists(String id) async => false;
 
   @override
-  Future<Uint8List?> readSealed(String id) async => _sealed[id];
+  Future<Uint8List?> readSealed(String id) async => _sealed[id] ?? await fallback?.readSealed(id);
+
+  @override
+  Future<void> writeSealed(String id, Uint8List sealed) async {}
+}
+
+/// The files the browser keeps in its own store, as a Kemlock Server run may read them to upload: only read, never written.
+class HeldFiles implements KmFileStore {
+  HeldFiles(this._vaultId, this._store);
+
+  final String Function() _vaultId;
+  final AttachmentStore _store;
+
+  @override
+  Future<bool> exists(String id) => _store.exists(_vaultId(), id);
+
+  @override
+  Future<Uint8List?> readSealed(String id) => _store.readSealed(_vaultId(), id);
 
   @override
   Future<void> writeSealed(String id, Uint8List sealed) async {}
@@ -235,14 +274,70 @@ class ItemFiles {
     return value;
   }
 
-  /// Files need Kemlock Server: another place or none is `unavailable`.
-  void _requireKemlock() {
-    if (_sync.kemlockPlace == null) throw const CoreFailure(CoreFailure.unavailable, 'files need Kemlock Server sync');
+  /// Whether the files of the items of [space] (null or empty for the vault's own) are Kemlock Server's. If not, this browser keeps
+  /// them, and a WebDAV run carries them. An item of a Kemlock Server space needs that sync: `unavailable` without it.
+  bool _onKemlock(String? space) {
+    if (_sync.spaces.keepsFilesInFolder(space)) return false;
+    if (_sync.kemlockPlace != null) return true;
+    if (space != null && space.isNotEmpty) {
+      throw const CoreFailure(CoreFailure.unavailable, 'the files of a Kemlock Server space need Kemlock Server sync');
+    }
+    return false;
   }
 
-  /// An item of a WebDAV space has no server to hold its files: `unavailable`. The vault's own items and a Kemlock Server space's go.
-  void _requireFilesIn(String? space) {
-    if (!_sync.spaces.carriesFiles(space)) throw const CoreFailure(CoreFailure.unavailable, 'files need Kemlock Server sync');
+  /// The vault's id: the part of the browser's store its files are in.
+  String get _vaultId => _vault.registry.active;
+
+  AttachmentStore get _store => _sync.fileBlobs;
+
+  /// The files being kept now, which a sweep leaves alone: their items are not saved yet.
+  final _keeping = <String>{};
+
+  /// Keeps [ids] out of a sweep until [releaseFiles]: files stored for an item that is not saved yet (an import's). (Not named `keep`: that
+  /// would hide the `keep` marker of `copyWith` in this class's methods.)
+  void keepFiles(Iterable<String> ids) => _keeping.addAll(ids);
+
+  void releaseFiles(Iterable<String> ids) => _keeping.removeAll(ids);
+
+  /// Takes this browser's copy of each of [files] out of its store, for files that Kemlock Server holds now and fetches on demand. A file
+  /// that is not on the server (no server id) is left, since this copy is the only one.
+  Future<void> dropHere(List<NoteAttachment> files) async {
+    final vaultId = _vaultId;
+    for (final file in files) {
+      if (kmServerFileId(file) == null) continue;
+      await _store.delete(vaultId, file.id);
+    }
+  }
+
+  /// Makes sure this browser's store holds each of [files], which an entry of [space] names: one the store lacks is fetched from the
+  /// WebDAV folder of [space] and kept (see [_readHere]). A WebDAV space's run uploads from the store and never fetches, so an entry
+  /// that moves into one needs its files here first. Fails (`failed`) for a file that is nowhere this device can reach.
+  Future<void> bringHere(String? space, List<NoteAttachment> files) async {
+    final vaultId = _vaultId;
+    for (final file in files) {
+      if (await _store.exists(vaultId, file.id)) continue;
+      wipe(await _readHere(space, file));
+    }
+  }
+
+  /// Deletes this browser's copy of each file no note and no File item names. An entry that is only in a trash is still an entry, so
+  /// its files stay; a file goes when its item is gone for good. A file being kept is left alone. Never throws: a file left is only
+  /// bytes the vault holds the key to.
+  Future<void> sweep() async {
+    try {
+      if (_vault.session == null) return;
+      final vaultId = _vaultId;
+      for (final stored in await _store.list(vaultId)) {
+        if (_vault.session == null || _vaultId != vaultId) return;
+        if (_keeping.contains(stored.id)) continue;
+        // The names are read again for each file: an attach that ran while the store was listed or an earlier file deleted has named its
+        // files by now, and a list read before it would take them for files of no item
+        if (attachmentsOf(_vault.lists).any((file) => file.id == stored.id)) continue;
+        await _store.delete(vaultId, stored.id);
+      }
+    } catch (_) {
+      // Tried again after the next change
+    }
   }
 
   // ─── Staging ──────────────────────────────────────────────────────────
@@ -554,7 +649,7 @@ class ItemFiles {
   // ─── Notes' attachments ───────────────────────────────────────────────
 
   SecureNote _note(String id) {
-    for (final note in _vault.lists.notes) {
+    for (final note in _vault.live.notes) {
       if (note.id == id) return note;
     }
     throw const CoreFailure(CoreFailure.notFound, 'no such note');
@@ -567,13 +662,13 @@ class ItemFiles {
   /// none did, the call fails (`failed`).
   Future<Map<String, Object?>> addAttachments(String noteId, Object? raw) => _serially(() async {
     _vault.requireSession();
-    _requireKemlock();
     if (raw is! List<Object?> || raw.isEmpty) throw const CoreFailure(CoreFailure.invalid, 'no files to attach');
     if (raw.length > attachmentsPerNote) throw const CoreFailure(CoreFailure.tooMany, 'a note holds at most 100 files');
     final chosen = [for (final item in raw) _chosen(item)];
     final note = _note(noteId);
+    // A space of Kemlock Server needs Kemlock Server before anything else is asked of its chain (`unavailable`, not `space_notChecked`)
+    final onKemlock = _onKemlock(note.spaceId);
     _vault.editGuard?.call(note.spaceId, noteId);
-    _requireFilesIn(note.spaceId);
     if (note.files.length + chosen.length > attachmentsPerNote) {
       throw const CoreFailure(CoreFailure.tooMany, 'a note holds at most 100 files');
     }
@@ -589,6 +684,11 @@ class ItemFiles {
       rethrow;
     }
     final ids = [for (final file in sealed) file.entry.id];
+    if (!onKemlock) {
+      // This browser keeps them, and a WebDAV run carries them
+      await _attachHere(noteId, sealed);
+      return _answerAttached(noteId, chosen, const []);
+    }
     // The bytes are held before the vault is told of them: an entry listed with its bytes gone is one that never went up
     for (final file in sealed) {
       pending.put(file.entry.id, file.sealed);
@@ -611,8 +711,41 @@ class ItemFiles {
         _dropStaged(file.handle);
       }
     }
-    return {..._vault.revealNote(noteId), if (failedHandles.isNotEmpty) 'failed': failedHandles};
+    return _answerAttached(noteId, const [], failedHandles);
   });
+
+  /// The note after files were attached: [kept] are the staged files that went in (let go of), [failed] the handles of those that did
+  /// not, which stay staged.
+  Map<String, Object?> _answerAttached(String noteId, List<_Chosen> kept, List<String> failed) {
+    for (final file in kept) {
+      _dropStaged(file.handle);
+    }
+    return {..._vault.revealNote(noteId), if (failed.isNotEmpty) 'failed': failed};
+  }
+
+  /// Keeps the sealed [files] in this browser's store and names them in the note. A file that is not named afterwards is not kept.
+  Future<void> _attachHere(String noteId, List<SealedAttachment> files) async {
+    final ids = [for (final file in files) file.entry.id];
+    _keeping.addAll(ids);
+    try {
+      for (final file in files) {
+        await _store.writeSealed(_vaultId, file.entry.id, file.sealed);
+      }
+      await _vault.saveChanged((held) {
+        final current = held.notes.where((note) => note.id == noteId).firstOrNull;
+        if (current == null) throw const CoreFailure(CoreFailure.notFound, 'no such note');
+        return listsWithEntry(held, current.copyWith(attachments: [...current.files, for (final file in files) file.entry]));
+      });
+    } catch (error) {
+      for (final id in ids) {
+        await _store.delete(_vaultId, id).catchError((Object _) {});
+      }
+      if (error is CoreFailure) rethrow;
+      throw const CoreFailure(CoreFailure.failed, 'the file could not be kept in this browser');
+    } finally {
+      _keeping.removeAll(ids);
+    }
+  }
 
   /// The note the server holds: its files go up under it, and only the ones that did are named in it. Answers the ones that did not.
   Future<List<String>> _attachFirst(SecureNote note, List<SealedAttachment> sealed) async {
@@ -677,26 +810,28 @@ class ItemFiles {
     return missing;
   }
 
-  /// Removes the attachment [attachmentId] from the note [noteId]; the server's file is deleted by the core's own run. It needs
-  /// Kemlock Server: where files are read-only the note keeps them, since the server's file could not be deleted.
+  /// Removes the attachment [attachmentId] from the note [noteId]; the server's file is deleted by the core's own run, and the
+  /// WebDAV folder's too.
   Future<Map<String, Object?>> removeAttachment(String noteId, String attachmentId) async {
     _vault.requireSession();
-    _requireKemlock();
     final note = _note(noteId);
     _vault.editGuard?.call(note.spaceId, noteId);
+    _onKemlock(note.spaceId);
     if (!note.files.any((file) => file.id == attachmentId)) throw const CoreFailure(CoreFailure.notFound, 'no such file');
     await _vault.saveChanged((held) {
       final current = held.notes.where((note) => note.id == noteId).firstOrNull;
       return current == null ? held : listsWithEntry(held, _withoutFiles(current, {attachmentId}));
     });
     pending.drop(attachmentId);
+    // This browser's copy goes with the attachment; the WebDAV folder's goes in the next run, once the document no longer names it
+    await sweep();
     return _vault.revealNote(noteId);
   }
 
   // ─── File items ───────────────────────────────────────────────────────
 
   VaultFile _file(String id) {
-    for (final file in _vault.lists.files) {
+    for (final file in _vault.live.files) {
       if (file.id == id) return file;
     }
     throw const CoreFailure(CoreFailure.notFound, 'no such file');
@@ -705,24 +840,24 @@ class ItemFiles {
   Map<String, Object?>? _spaceOf(VaultFile file) => _vault.spaceNote?.call(file.spaceId, file.id);
 
   Map<String, Object?> _view(VaultFile file) =>
-      fileView(file, order: _vault.lists.files.indexOf(file), links: _vault.linkCount(file.id), space: _spaceOf(file));
+      fileView(file, order: _vault.live.files.indexOf(file), links: _vault.linkCount(file.id), space: _spaceOf(file));
 
   /// The File items, by name only: no file's key, and no text.
   List<Map<String, Object?>> files() {
     _vault.requireSession();
-    return [for (final file in _vault.lists.files) _view(file)];
+    return [for (final file in _vault.live.files) _view(file)];
   }
 
   Map<String, Object?> revealFile(String id) {
     _vault.requireSession();
     final file = _file(id);
-    return fileFull(file, order: _vault.lists.files.indexOf(file), links: _vault.linkCount(id), space: _spaceOf(file));
+    return fileFull(file, order: _vault.live.files.indexOf(file), links: _vault.linkCount(id), space: _spaceOf(file));
   }
 
-  /// Saves a File item: a new one when [id] is null (it needs a staged file, which needs Kemlock Server), else its name, notes, pin,
-  /// tags and links, and its file when a staged one is given (`unavailable` without Kemlock Server). A member the input leaves out, or
-  /// leaves as it is, is kept as it is. A file that doesn't go up leaves no trace: a new item is removed again, and a replaced file
-  /// stays where it was, on the server and in the item.
+  /// Saves a File item: a new one when [id] is null (it needs a staged file), else its name, notes, pin, tags and links, and its file
+  /// when a staged one is given (`unavailable` for an item of a Kemlock Server space without Kemlock Server). A member the input
+  /// leaves out, or leaves as it is, is kept as it is. A file that doesn't go up leaves no trace: a new item is removed again, and a
+  /// replaced file stays where it was, on the server and in the item.
   Future<Map<String, Object?>> saveFile(String? id, Map<String, Object?> input) => _serially(() async {
     _vault.requireSession();
     final name = asString(input['name']).trim();
@@ -732,12 +867,11 @@ class ItemFiles {
     if (notesText.length > noteTextLimit) throw const CoreFailure(CoreFailure.invalid, 'the notes are too long');
     final tags = asStrings(input['tags']);
     final staged = input['staged'] == null ? null : _chosen(input['staged']);
-    if (staged != null) _requireKemlock();
     if (id == null && staged == null) throw const CoreFailure(CoreFailure.invalid, 'a File item needs a file');
     final refs = input.containsKey('links') ? parseRefs(input['links']) : null;
     final current = id == null ? null : _file(id);
     if (current != null) _vault.editGuard?.call(current.spaceId, current.id);
-    if (staged != null) _requireFilesIn(current?.spaceId);
+    final onKemlock = staged == null || _onKemlock(current?.spaceId);
     // The edit is made on the item the write holds, never on a copy read before it waited: what a run wrote meanwhile stays
     VaultFile edit(VaultFile held, {NoteAttachment? file}) => held.copyWith(
       name: name == held.name.trim() ? null : name,
@@ -759,13 +893,19 @@ class ItemFiles {
         addedAt: _vault.nowMs,
       );
       savedId = fresh.id;
-      await _saveFileSaved(fresh, sealed, fresh: true);
+      if (onKemlock) {
+        await _saveFileSaved(fresh, sealed, fresh: true);
+      } else {
+        await _saveFileHere(fresh, sealed, fresh: true);
+      }
     } else if (sealed == null) {
       savedId = current.id;
       await _vault.saveChanged((held) => listsWithFiles(held, [for (final item in held.files) item.id == current.id ? edit(item) : item]));
     } else {
       savedId = current.id;
-      if (await _onServer(current)) {
+      if (!onKemlock) {
+        await _saveFileHere(edit(current, file: sealed.entry), sealed, fresh: false);
+      } else if (await _onServer(current)) {
         await _replaceFirst(current, sealed, edit);
       } else {
         await _saveFileSaved(edit(current, file: sealed.entry), sealed, fresh: false, prior: current);
@@ -775,6 +915,32 @@ class ItemFiles {
     final failures = refs == null ? const <String>[] : await _vault.setLinksOf('file', savedId, refs);
     return {..._view(_file(savedId)), if (failures.isNotEmpty) 'linkFailures': failures};
   });
+
+  /// A File item whose file this browser keeps: the sealed file is kept first, then the item names it. The file it replaces is swept
+  /// once nothing names it; a WebDAV run deletes the folder's copy of it. A file that is not kept leaves no trace.
+  Future<void> _saveFileHere(VaultFile saved, SealedAttachment sealed, {required bool fresh}) async {
+    final fileId = sealed.entry.id;
+    _keeping.add(fileId);
+    try {
+      try {
+        await _store.writeSealed(_vaultId, fileId, sealed.sealed);
+        await _vault.saveChanged(
+          (held) => listsWithFiles(held, [
+            for (final item in held.files)
+              if (item.id != saved.id) item else saved,
+            if (fresh) saved,
+          ]),
+        );
+      } catch (error) {
+        await _store.delete(_vaultId, fileId).catchError((Object _) {});
+        if (error is CoreFailure) rethrow;
+        throw const CoreFailure(CoreFailure.failed, 'the file could not be kept in this browser');
+      }
+    } finally {
+      _keeping.remove(fileId);
+    }
+    await sweep();
+  }
 
   /// The File item the server holds, with a new file: the file goes up first, and the item names it only then, so a file that does not
   /// go up (too large for the server, the network, a lock) changes nothing, and the file it replaces is deleted by the run, last.
@@ -840,17 +1006,12 @@ class ItemFiles {
     }
   }
 
-  /// Deletes a File item; the server's file is deleted by the core's own run.
+  /// Moves a File item to the Trash (vault_trash.dart): what Delete does. Its server file stays while the item does, and the core's own
+  /// run deletes it once the item is deleted for good.
   Future<void> deleteFile(String id) async {
     _vault.requireSession();
-    final file = _file(id);
-    _vault.editGuard?.call(file.spaceId, id);
-    // The links to the File item go in the same write, worked out from the lists the write holds
-    await _vault.saveChanged((held) {
-      final removed = held.files.where((item) => item.id == id).firstOrNull;
-      return removed == null ? held : _vault.withoutEntry(held, removed);
-    });
-    pending.drop(file.file.id);
+    _file(id);
+    await _vault.trashEntry(TrashKind.file, id);
   }
 
   // ─── Opening ──────────────────────────────────────────────────────────
@@ -860,8 +1021,7 @@ class ItemFiles {
   /// four are held; the oldest goes.
   Future<Map<String, Object?>> openItemFile(ItemRef ref, String? attachmentId) async {
     _vault.requireSession();
-    _requireKemlock();
-    final entry = findEntry(_vault.lists, ref.kind, ref.id) ?? (throw const CoreFailure(CoreFailure.notFound, 'no such item'));
+    final entry = findEntry(_vault.live, ref.kind, ref.id) ?? (throw const CoreFailure(CoreFailure.notFound, 'no such item'));
     final NoteAttachment file;
     switch (entry) {
       case final SecureNote note:
@@ -873,11 +1033,28 @@ class ItemFiles {
       default:
         throw const CoreFailure(CoreFailure.invalid, 'this item holds no file');
     }
+    // A file this browser kept before the vault synced with Kemlock Server, and that has not gone up yet, is read from here
+    final here = !_onKemlock(entry.spaceId) || (kmServerFileId(file) == null && await _store.exists(_vaultId, file.id));
+    final Uint8List bytes = here ? await _readHere(entry.spaceId, file) : await _fetchFromServer(entry, file);
+    // The vault may have locked while the file came: nothing holds these bytes then
+    if (_vault.session == null) {
+      wipe(bytes);
+      throw const CoreFailure(CoreFailure.locked);
+    }
+    while (_opened.length >= _most) {
+      _closeOpened(_opened.keys.first);
+    }
+    final handle = _newHandle();
+    _opened[handle] = _Opened(bytes);
+    return {'handle': handle, 'size': bytes.length, 'name': file.name, 'type': ?file.type};
+  }
+
+  /// The file [file] of [entry] from Kemlock Server, opened with its key and checked.
+  Future<Uint8List> _fetchFromServer(VaultEntry<Object?> entry, NoteAttachment file) async {
     if (kmServerFileId(file) == null) throw const CoreFailure(CoreFailure.failed, 'the file is not on the server');
     final itemId = linkIdOf(entry, account: _vault.accountOwner?.call());
-    final Uint8List bytes;
     try {
-      bytes = await _sync.withAccount(
+      return await _sync.withAccount(
         (connection, account) => kmFetchFile(connection: connection, server: connection.server, itemId: itemId, entry: file),
       );
     } on KmFileError catch (error) {
@@ -900,17 +1077,59 @@ class ItemFiles {
     } on MalformedException {
       throw const CoreFailure(CoreFailure.failed, 'the file is damaged');
     }
-    // The vault may have locked while the file came: nothing holds these bytes then
-    if (_vault.session == null) {
-      wipe(bytes);
-      throw const CoreFailure(CoreFailure.locked);
+  }
+
+  /// The file [file] of an item of [space] from this browser's store, or, when the store lacks it (another device attached it), from
+  /// the WebDAV folder, which keeps it in the store once it opens with its key. Opened with its key and checked.
+  Future<Uint8List> _readHere(String? space, NoteAttachment file) async {
+    final vaultId = _vaultId;
+    try {
+      var sealed = await _store.readSealed(vaultId, file.id);
+      if (sealed == null) {
+        final dav = _sync.davFor(space);
+        if (dav == null) throw const CoreFailure(CoreFailure.failed, 'the file is not on this device');
+        final client = _sync.clientFor();
+        try {
+          sealed = await _sync.filesOn(WebDav(client)).fetch(dav, file);
+        } finally {
+          client.close();
+        }
+        if (sealed == null) throw const CoreFailure(CoreFailure.failed, 'the file is not on the folder');
+      }
+      final plain = await kma1Decrypt(sealed, unb64(file.key));
+      final hash = file.sha256;
+      if ((file.size > 0 && plain.length != file.size) || (hash != null && attachmentSha256(plain) != hash)) {
+        wipe(plain);
+        throw const CoreFailure(CoreFailure.failed, 'the file is not the one that was saved');
+      }
+      return plain;
+    } on CoreFailure {
+      rethrow;
+    } on AttachmentDamagedError {
+      throw const CoreFailure(CoreFailure.failed, 'the file is damaged');
+    } on FormatException {
+      throw const CoreFailure(CoreFailure.failed, 'the file is damaged');
+    } on DavError catch (error) {
+      throw CoreFailure(CoreFailure.failed, 'the folder: ${error.problem.name}');
     }
-    while (_opened.length >= _most) {
-      _closeOpened(_opened.keys.first);
+  }
+
+  /// The file [file] of [entry] as an export archive holds it: the sealed file, from this browser's store, or, when it isn't there,
+  /// fetched from where the vault syncs it (the WebDAV folder, which keeps it in the store, or Kemlock Server) and sealed again under its
+  /// own key, which opens it as the stored one does. Null when it can't be had.
+  Future<Uint8List?> sealedForExport(VaultEntry<Object?> entry, NoteAttachment file) async {
+    try {
+      final held = await _store.readSealed(_vaultId, file.id);
+      if (held != null) return held;
+      final plain = !_onKemlock(entry.spaceId) ? await _readHere(entry.spaceId, file) : await _fetchFromServer(entry, file);
+      try {
+        return await kma1Encrypt(plain, unb64(file.key));
+      } finally {
+        wipe(plain);
+      }
+    } catch (_) {
+      return null;
     }
-    final handle = _newHandle();
-    _opened[handle] = _Opened(bytes);
-    return {'handle': handle, 'size': bytes.length, 'name': file.name, 'type': ?file.type};
   }
 
   /// A piece of the opened file, base64, from [index] times a megabyte; empty past its end.

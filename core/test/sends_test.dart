@@ -99,6 +99,7 @@ void main() {
       });
       expect(await result(core, 'sendsGet', ['x']), {'ok': false, 'problem': 'noSync', 'place': null});
       expect(await result(core, 'sendsLink', ['x']), {'ok': false, 'problem': 'noSync', 'place': null});
+      expect(await result(core, 'sendsQr', ['x']), {'ok': false, 'problem': 'noSync', 'place': null});
       expect(await result(core, 'sendsDelete', ['x']), {'ok': false, 'problem': 'noSync', 'place': null});
       final made = await result(core, 'sendsMake', [
         {'kind': 'text', 'name': 'a', 'text': 'b', 'notes': '', 'deleteInDays': 7},

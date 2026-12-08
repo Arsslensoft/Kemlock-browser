@@ -15,7 +15,7 @@ import { Icon } from '../shared/ui/icons'
 import { CodeRow } from './codes'
 import { useCopy } from './copy'
 import { computable, type Vault } from './data'
-import { fileSyncOf } from './file-actions'
+import { fileSyncOf, filesWritable } from './file-actions'
 import { FilesPanel } from './files-rows'
 import { allTags, codeMatches, healthCounts, hostOf, loginMatches } from './format'
 import { fileMatches } from './items-data'
@@ -31,7 +31,9 @@ import { SendsEntry } from './sends'
 import { SiteCards, siteItems } from './site'
 import { SpacesCard } from './spaces'
 import { SyncBanner, SyncFooter, useSyncStatus } from './sync-state'
+import { TrashEntry } from './trash'
 import { openSetup } from './links'
+import { OpenInTabButton } from './shell-buttons'
 import { ToolIcon, ToolIconButton } from './tools/icons'
 import { taggableKind } from './tools/tag-kinds'
 import { byPinnedThenOrder } from './tools/order'
@@ -173,7 +175,7 @@ export function Home(props: {
   // The last passkey went: its tab with it, and the list falls back to the codes
   // The Files tab is there where files can be added (Kemlock Server sync) or once the vault holds one
   const fileSync = sync === undefined ? undefined : fileSyncOf(sync)
-  const hasFilesTab = fileSync === 'kemlock' || allFiles.length > 0
+  const hasFilesTab = filesWritable(fileSync) || allFiles.length > 0
   const shownList =
     (list === 'passkeys' && !hasPasskeys) || (list === 'files' && !hasFilesTab) ? 'codes' : list
   const showFiles = searching ? files.length > 0 : shownList === 'files'
@@ -259,6 +261,7 @@ export function Home(props: {
           label={t('keys_open')}
           onClick={() => props.onRoute({ name: 'keys' })}
         />
+        <OpenInTabButton />
         <IconButton
           icon="settings"
           label={t('popup_settings')}
@@ -548,6 +551,7 @@ export function Home(props: {
         )}
 
         {!searching && <SendsEntry onOpen={() => props.onRoute({ name: 'sends' })} />}
+        {!searching && <TrashEntry onOpen={() => props.onRoute({ name: 'trash' })} />}
 
         {searching &&
           codes.length === 0 &&

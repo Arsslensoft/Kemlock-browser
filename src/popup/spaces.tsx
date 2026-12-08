@@ -380,15 +380,19 @@ function JoinSpace(props: { onBack: () => void; onJoined: () => void }) {
   )
 }
 
-/** The places an item may go: the vault's own and each space the person confirmed in. */
+/**
+ * The places an item may go: the vault's own and each space the person confirmed in. A WebDAV space that moved to Kemlock Server is
+ * not one: its entries are written there by the space's chain, which this page doesn't reach.
+ */
 export function useSpaceChoices() {
   return useLoad(async () => {
     const view = await ask('spaces', { refresh: false })
     return [...view.server, ...view.webdav].filter(
       (row) =>
         !row.problem &&
-        (row.kind === 'webdav' ||
-          ['owner', 'admin', 'custom', 'member', 'keysNeedReplacing'].includes(row.status)),
+        (row.kind === 'webdav'
+          ? row.status !== 'moved'
+          : ['owner', 'admin', 'custom', 'member', 'keysNeedReplacing'].includes(row.status)),
     )
   })
 }
@@ -419,10 +423,12 @@ export function SpaceField(props: {
 
 /** A login's page shows where it lives, and moves it. */
 export function SpaceDetail(props: {
-  kind: 'login' | 'code' | 'backupCodes'
+  kind: 'login' | 'code' | 'backupCodes' | 'passkey'
   id: string
   space: SpaceNote | undefined
   onMoved: () => void
+  /** Said, as a warning, once the person picks a space to move the item into (a passkey: who can then sign in as them). */
+  intoSpaceWarning?: string
 }) {
   const say = useToast()
   const choices = useSpaceChoices()
@@ -430,11 +436,11 @@ export function SpaceDetail(props: {
   const [target, setTarget] = useState(props.space?.id ?? '')
   const [busy, setBusy] = useState(false)
   const rows = choices.value ?? []
-  // A login whose password a grant hides stays where it is: moving it would show the password
+  // A login whose password a grant hides stays where it is: moving it would show the password; so does a passkey whose key is hidden
   const mayMove =
     props.space === undefined
       ? rows.length > 0
-      : props.space.canEdit && props.space.passwordHidden !== true
+      : props.space.canEdit && props.space.passwordHidden !== true && props.space.keyHidden !== true
   if (props.space === undefined && rows.length === 0) return null
   const move = async () => {
     setBusy(true)
@@ -465,6 +471,18 @@ export function SpaceDetail(props: {
           </button>
         )}
       </div>
+      {props.space !== undefined && props.space.canEdit && props.space.collection !== undefined && (
+        <CollectionMove
+          kind={props.kind}
+          id={props.id}
+          space={props.space}
+          collection={props.space.collection}
+          onMoved={props.onMoved}
+          {...(props.intoSpaceWarning === undefined
+            ? {}
+            : { intoSpaceWarning: props.intoSpaceWarning })}
+        />
+      )}
       {open && (
         <div class="detail-row space-move">
           <SelectField
@@ -477,12 +495,97 @@ export function SpaceDetail(props: {
             ]}
             onChange={setTarget}
           />
+          {props.intoSpaceWarning !== undefined && target !== '' && target !== props.space?.id && (
+            <Notice kind="warn">{props.intoSpaceWarning}</Notice>
+          )}
           <Button
             kind="primary"
             busy={busy}
             disabled={target === (props.space?.id ?? '')}
             onClick={() => void move()}
           >
+            {t('spaces_moveAction')}
+          </Button>
+        </div>
+      )}
+    </>
+  )
+}
+
+/**
+ * An item of a server space in another collection of the same space (the web vault's `recollect`): it keeps its id and its space, so a
+ * login whose password a grant hides and a passkey whose key is hidden may move here too, to a collection this account may edit (the core
+ * refuses one that would show what is hidden). Shown only when the space has another collection to go to.
+ */
+function CollectionMove(props: {
+  kind: 'login' | 'code' | 'backupCodes' | 'passkey'
+  id: string
+  space: SpaceNote
+  /** The collection the item is in now. */
+  collection: string
+  onMoved: () => void
+  /** Said, as a warning, before a passkey goes to a collection other members may read (who can then sign in as them). */
+  intoSpaceWarning?: string
+}) {
+  const say = useToast()
+  const loaded = useLoad(() => ask('space', { id: props.space.id }).catch(() => undefined))
+  const [open, setOpen] = useState(false)
+  const [target, setTarget] = useState('')
+  const [busy, setBusy] = useState(false)
+  const all = loaded.value?.collections ?? []
+  const choices = all.filter(
+    (c) =>
+      c.id !== props.collection &&
+      !c.marked &&
+      c.myAccess !== undefined &&
+      !c.myAccess.startsWith('view'),
+  )
+  if (all.length < 2 || choices.length === 0) return null
+  const chosen = choices.some((c) => c.id === target) ? target : choices[0]!.id
+  const here = all.find((c) => c.id === props.collection)
+  const nameOf = (id: string, name: string | undefined) => name ?? id.slice(0, 8)
+  const move = async () => {
+    setBusy(true)
+    try {
+      await ask('moveItem', {
+        itemKind: props.kind,
+        id: props.id,
+        space: props.space.id,
+        collection: chosen,
+      })
+      setOpen(false)
+      say(t('spaces_collectionMoved'))
+      props.onMoved()
+    } catch (error) {
+      say(spaceError(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      <div class="detail-row">
+        <span class="detail-label">{t('spaces_collection')}</span>
+        <span class="grow ellipsis">
+          {nameOf(props.collection, props.space.collectionName ?? here?.name)}
+        </span>
+        <button type="button" class="link-btn hov" onClick={() => setOpen((value) => !value)}>
+          {t('spaces_move')}
+        </button>
+      </div>
+      {open && (
+        <div class="detail-row space-move">
+          <SelectField
+            stacked
+            label={t('spaces_moveTo')}
+            value={chosen}
+            options={choices.map((c) => ({ value: c.id, label: nameOf(c.id, c.name) }))}
+            onChange={setTarget}
+          />
+          {props.intoSpaceWarning !== undefined && (
+            <Notice kind="warn">{props.intoSpaceWarning}</Notice>
+          )}
+          <Button kind="primary" busy={busy} onClick={() => void move()}>
             {t('spaces_moveAction')}
           </Button>
         </div>

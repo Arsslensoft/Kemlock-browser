@@ -1,11 +1,12 @@
 // What the pages of files share: how a file is described (size, kind), saving one to the downloads, opening the files tab, and what is
-// said when the core refuses. Files are Kemlock Server's: with another sync they are listed and left alone (`fileSync`).
+// said when the core refuses. Files are kept by Kemlock Server, by the WebDAV folder or by this browser alone (`fileSync`).
 import { useState } from 'preact/hooks'
 import type { FileSync, ItemRef, SyncStatus } from '../shared/api'
 import { holdBackground } from '../files/keepalive'
 import { readFile, saveBlob } from '../sends/files'
 import { fileNameOnly } from '../sends/links'
 import { errorMessage, hasMessage, t } from '../shared/ui/i18n'
+import { hashOf, previewKind, type PreviewTarget } from '../preview/kind'
 import { ask } from './send'
 import { useSyncStatus } from './sync-state'
 
@@ -104,17 +105,46 @@ export async function downloadItemFile(
   }
 }
 
+/** Opens the preview tab on [target]'s file (an image, a PDF or text); the popup closes when it opens. */
+export function openPreview(target: PreviewTarget): void {
+  void chrome.tabs.create({
+    url: chrome.runtime.getURL(`src/preview/index.html${hashOf(target)}`),
+  })
+}
+
+/** Whether [file] can be previewed: it is an image, a PDF or plain text. */
+export const canPreview = (file: { name: string; type?: string }): boolean =>
+  previewKind(file) !== null
+
 /** Opens the files tab, at its page by the hash (`newFile`, `replace/<id>`, `attach/<noteId>`); the popup closes when it opens. */
 export function openFilesTab(hash: string): void {
   void chrome.tabs.create({ url: chrome.runtime.getURL(`src/files/index.html#${hash}`) })
 }
 
-/** What files can do under [sync] (the sync status; null when the vault doesn't sync): 'kemlock' only with Kemlock Server. */
-export const fileSyncOf = (sync: SyncStatus | null): FileSync => sync?.fileSync ?? 'readOnly'
+/**
+ * What files can do under [sync] (the sync status): where they are kept, or 'readOnly'. A vault that syncs nowhere (null) keeps them in
+ * this browser ('local', as the core says): the pages that ask are the unlocked vault's, and a locked one has no status to read.
+ */
+export const fileSyncOf = (sync: SyncStatus | null): FileSync =>
+  sync === null ? 'local' : (sync.fileSync ?? 'readOnly')
+
+/** Whether files can be added, downloaded and removed: anywhere they are kept, which is every place but a locked vault's. */
+export const filesWritable = (sync: FileSync | undefined): boolean =>
+  sync !== undefined && sync !== 'readOnly'
 
 /**
- * Whether files can be changed from here: 'kemlock' when the vault syncs with Kemlock Server, 'readOnly' otherwise (a file is listed
- * and left alone). Undefined while it is still being asked.
+ * Whether a file can be tried now: anywhere the vault keeps files but a locked one. A file Kemlock Server doesn't hold yet may still be
+ * held by this browser until it goes up, and the core opens it from there; one nothing holds fails with a message (`fileError`).
+ */
+export const fileReady = (sync: FileSync | undefined): boolean => filesWritable(sync)
+
+/** Whether Kemlock Server holds the file, where the vault keeps its files there; anywhere else the question is not asked. */
+export const fileUploaded = (sync: FileSync | undefined, onServer: boolean): boolean =>
+  sync !== 'kemlock' || onServer
+
+/**
+ * Where files can be changed from here: 'kemlock', 'webdav' or 'local' by where the vault keeps them, 'readOnly' for a locked vault.
+ * Undefined while it is still being asked.
  */
 export function useFileSync(): FileSync | undefined {
   const [sync] = useSyncStatus()

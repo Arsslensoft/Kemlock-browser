@@ -318,6 +318,20 @@ export class KeysFake implements KeysCoreApi {
     this.state.keys = this.state.keys.filter((key) => key.id !== id)
   }
 
+  /** Takes a key out of the list, for the Trash: its name, and what puts it back where it was. */
+  trashKey(id: string): { name: string; put(): void } {
+    const key = this.key(id)
+    const state = this.state
+    const at = state.keys.indexOf(key)
+    state.keys = state.keys.filter((held) => held !== key)
+    return {
+      name: key.name,
+      put: () => {
+        state.keys.splice(Math.min(at, state.keys.length), 0, key)
+      },
+    }
+  }
+
   async generateKey(args: Parameters<KeysCoreApi['generateKey']>[0]): Promise<KeyView> {
     const state = this.need()
     if (args.name.trim() === '') throw new KeysFakeError('invalid')
