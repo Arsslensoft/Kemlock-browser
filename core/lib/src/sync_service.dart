@@ -57,7 +57,7 @@ import 'account/kit_pieces.dart' show PieceError;
 import 'account/register.dart';
 import 'failure.dart';
 import 'generate.dart' show parseWordList;
-import 'item_files.dart' show PendingFiles;
+import 'item_files.dart' show HeldFiles, PendingFiles;
 import 'matching.dart' show isSharedHost;
 import 'spaces_service.dart';
 import 'vault_service.dart';
@@ -270,6 +270,7 @@ class SyncService implements SpacesHost {
 
   /// The files of the vault's WebDAV scopes: the run uploads the ones the folder lacks and deletes the ones nothing names. A file is
   /// fetched when it is opened, never by the run (`openItemFile`).
+  @override
   AttachmentSync filesOn(WebDav dav) => AttachmentSync(webDav: dav, store: fileBlobs, vaultId: _vault.registry.active);
 
   /// The WebDAV folder that holds the files of [space] (null or empty for the vault's own entries), or null when there is none: the

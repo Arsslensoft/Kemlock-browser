@@ -29,8 +29,8 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:kemlock_core/core/ids.dart';
-import 'package:kemlock_core/crypto/attachment_core.dart' show AttachmentDamagedError, attachmentSha256, kma1Decrypt, kma1Encrypt;
 import 'package:kemlock_core/crypto/account/encoding.dart' show CorruptedException, MalformedException, b64urlEncode, wipe;
+import 'package:kemlock_core/crypto/attachment_core.dart' show AttachmentDamagedError, attachmentSha256, kma1Decrypt, kma1Encrypt;
 import 'package:kemlock_core/crypto/bytes.dart' show randomBytes, unb64;
 import 'package:kemlock_core/features/sync/attachment_sync.dart' show attachmentsOf;
 import 'package:kemlock_core/features/sync/kemlock/km_api.dart';
@@ -40,7 +40,7 @@ import 'package:kemlock_core/features/sync/kemlock/km_files.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_kinds.dart' show KmEntry, KmKind;
 import 'package:kemlock_core/features/sync/kemlock/km_session.dart' show keyKemlockCache;
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
-import 'package:kemlock_core/features/sync/webdav.dart' show DavError;
+import 'package:kemlock_core/features/sync/webdav.dart' show DavError, WebDav;
 import 'package:kemlock_core/models/json.dart';
 import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_core/models/vault_entry.dart';

@@ -6,11 +6,9 @@
 // the page that asks (design 13 of add-browser-extension), so the credential is made by the server's own connector page, as the
 // passkey sign-in asks it (`PasskeyCreator`, src/background/passkey.ts). The PRF output passes through the background, which hands it
 // from the connector page to the core (never to another page or storage); the core wraps the root key with it and wipes it.
-import 'dart:typed_data';
 
 import 'package:kemlock_core/crypto/account/encoding.dart';
 import 'package:kemlock_core/crypto/account/prf_wrap.dart';
-import 'package:kemlock_core/crypto/bytes.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_api.dart' show kmPathSegment;
 
 import '../failure.dart';

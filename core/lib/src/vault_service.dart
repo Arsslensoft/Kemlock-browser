@@ -7,7 +7,6 @@ import 'dart:math' show Random;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' show sha256;
-
 import 'package:kemlock_core/core/ids.dart';
 import 'package:kemlock_core/core/public_suffix_list.dart';
 import 'package:kemlock_core/core/storage/key_value_store.dart';
@@ -49,11 +48,12 @@ import 'package:kemlock_core/models/report_settings.dart';
 import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_core/models/trash.dart';
 import 'package:kemlock_core/models/vault_entry.dart';
+import 'package:kemlock_core/models/vault_file.dart';
 import 'package:kemlock_core/models/vault_key.dart';
 import 'package:kemlock_core/models/website_rule.dart';
-import 'package:kemlock_core/vault/trash.dart' show TrashChange, TrashEntry, TrashKind, TrashLists;
 import 'package:kemlock_core/vault/item_links.dart';
 import 'package:kemlock_core/vault/sealed_value.dart' show isAuthenticatedWrapNonce;
+import 'package:kemlock_core/vault/trash.dart' show TrashChange, TrashEntry, TrashKind, TrashLists;
 import 'package:kemlock_core/vault/vault_registry.dart';
 import 'package:kemlock_core/vault/vault_store.dart';
 

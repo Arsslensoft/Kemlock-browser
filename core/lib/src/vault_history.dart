@@ -77,12 +77,12 @@ extension VaultHistory on VaultService {
       }
       final now = nowMs;
       final VaultEntry<Object?> restored = switch (current) {
-        final Login item => restoreVersion(item, index, now: now),
-        final SecureNote item => restoreVersion(item, index, now: now),
-        final PaymentCard item => restoreVersion(item, index, now: now),
-        final Identity item => restoreVersion(item, index, now: now),
-        final Contact item => restoreVersion(item, index, now: now),
-        final VaultFile item => restoreVersion(item, index, now: now),
+        final Login item => restoreVersion<Login>(item, index, now: now),
+        final SecureNote item => restoreVersion<SecureNote>(item, index, now: now),
+        final PaymentCard item => restoreVersion<PaymentCard>(item, index, now: now),
+        final Identity item => restoreVersion<Identity>(item, index, now: now),
+        final Contact item => restoreVersion<Contact>(item, index, now: now),
+        final VaultFile item => restoreVersion<VaultFile>(item, index, now: now),
         _ => throw const CoreFailure(CoreFailure.invalid, 'this item keeps no history'),
       };
       return listsWithEntry(held, restored);

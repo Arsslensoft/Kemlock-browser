@@ -68,7 +68,7 @@ extension VaultTrashing on VaultService {
 
   /// The item [id] of [kind] outside the Trash; refuses one that is in it or that the vault doesn't hold.
   VaultEntry<Object?> _liveEntry(TrashKind kind, String id) {
-    final entry = switch (kind) {
+    final VaultEntry<Object?>? entry = switch (kind) {
       TrashKind.login => live.logins.where((item) => item.id == id).firstOrNull,
       TrashKind.card => live.cards.where((item) => item.id == id).firstOrNull,
       TrashKind.identity => live.identities.where((item) => item.id == id).firstOrNull,
@@ -197,8 +197,7 @@ extension VaultTrashing on VaultService {
       final left = next.ids.toSet();
       removedAt = {
         for (final id in change.removed)
-          if (!left.contains(id))
-            if (change.removedAt[id] case final at?) id: at,
+          if (!left.contains(id)) id: ?change.removedAt[id],
       };
       return next;
     }, null);

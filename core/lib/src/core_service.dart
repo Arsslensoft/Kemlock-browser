@@ -23,8 +23,8 @@ import 'spaces_service.dart';
 import 'sync_service.dart';
 import 'tools_service.dart';
 import 'transfer_service.dart';
-import 'username_tools.dart';
 import 'ui_service.dart';
+import 'username_tools.dart';
 import 'vault_service.dart';
 
 /// Opens the vault's storage and answers calls.

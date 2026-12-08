@@ -12,6 +12,7 @@ import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
 import 'package:kemlock_core/models/backup_service.dart';
 import 'package:kemlock_core/models/login.dart';
 import 'package:kemlock_core/models/secure_note.dart';
+import 'package:kemlock_core/models/trash.dart' show TrashableItem;
 import 'package:kemlock_core/models/vault_file.dart';
 import 'package:kemlock_core/vault/export_archive.dart' show buildExportArchive, isExportArchive, readExportArchive;
 import 'package:kemlock_core/vault/vault_export.dart' show exportVaultPlaintext;
