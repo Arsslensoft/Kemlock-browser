@@ -183,7 +183,7 @@ export interface TransferResult {
 }
 
 /** The formats a file can be exported in. */
-export type ExportFormat = 'encrypted' | 'plain' | 'csv' | 'links' | 'cxf'
+export type ExportFormat = 'encrypted' | 'plain' | 'csv' | 'links' | 'bitwarden' | 'cxf'
 
 /** The kinds a Credential Exchange export may hold. */
 export const cxfKinds = [

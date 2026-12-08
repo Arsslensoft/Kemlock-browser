@@ -728,6 +728,55 @@ void main() {
       );
     });
 
+    test('writes no item’s history in the clear, and none from the Trash (TH-H3)', () async {
+      final id = core.vault.lists.logins.single.id;
+      await core.call('saveLogin', [
+        id,
+        {'name': 'Orbit', 'username': 'changed', 'password': 'p4ss', 'websites': ['orbit-cloud.com']},
+      ]);
+      await core.call('saveLogin', [
+        null,
+        {'name': 'Harbor', 'username': 'sam', 'password': 'harbor-pw', 'websites': ['harbor.example']},
+      ]);
+      expect(core.vault.lists.logins.first.extra, contains('history'));
+      await core.call('deleteLogin', [core.vault.lists.logins.last.id]);
+
+      for (final format in ['plain', 'csv', 'bitwarden']) {
+        final exported = await object(core, 'transferExport', [
+          {'format': format, 'password': password},
+        ]);
+        expect(exported['text'], isNot(contains('"history"')), reason: format);
+        expect(exported['text'], isNot(contains('harbor-pw')), reason: format);
+        expect(exported['text'], contains('changed'), reason: format);
+      }
+      // The encrypted export is the owner's own backup, which keeps what the items were
+      final encrypted = await object(core, 'transferExport', [
+        {'format': 'encrypted', 'password': password, 'exportPassword': 'transfer password'},
+      ]);
+      expect(encrypted['counts'], containsPair('logins', 1));
+    });
+
+    test('writes Bitwarden’s JSON: the login with its code, and what it left out', () async {
+      final exported = await object(core, 'transferExport', [
+        {'format': 'bitwarden', 'password': password},
+      ]);
+
+      final items = (jsonDecode(exported['text']! as String) as Map<String, Object?>)['items']! as List<Object?>;
+      expect(items.single, containsPair('name', 'Orbit'));
+      expect(exported['name'], matches(RegExp(r'^kemlock-bitwarden-.*\.json$')));
+      expect(exported['counts'], containsPair('logins', 1));
+      // The code of the vault is no login's, so it has no Bitwarden item
+      expect(exported['leftOut'], [
+        {'title': '', 'reason': 'noBitwardenItem', 'count': 1},
+      ]);
+      await expectLater(
+        core.call('transferExport', [
+          {'format': 'bitwarden', 'password': 'wrong'},
+        ]),
+        failure('badPassword'),
+      );
+    });
+
     test('leaves the items of shared spaces out, and says how many', () async {
       await core.vault.saveImported(
         (lists) => Lists(

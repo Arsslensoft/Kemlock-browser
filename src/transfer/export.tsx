@@ -1,5 +1,5 @@
 // Export: the vault as Kemlock's own file (encrypted, as the phone imports it, or plain), as a CSV of logins, as a list of code links,
-// as Credential Exchange, or as QR codes drawn on the screen. Every export asks the vault's password again. The text of a file lives
+// as Bitwarden's JSON, as Credential Exchange, or as QR codes drawn on the screen. Every export asks the vault's password again. The text of a file lives
 // in this page until the download starts; a plain format asks the person to confirm what it is first, as the app does.
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { CxfKind, ExportedFile, ExportInfo, QrExport, TransferKind } from '../shared/transfer'
@@ -12,7 +12,15 @@ import { ask, AskError } from './send'
 import { errorLine, kindLabel, tCount } from './text'
 
 type Choice =
-  'encrypted' | 'plain' | 'csv' | 'links' | 'cxf' | 'qrGoogle' | 'qrKemlock' | 'qrKemlockPlain'
+  | 'encrypted'
+  | 'plain'
+  | 'csv'
+  | 'links'
+  | 'bitwarden'
+  | 'cxf'
+  | 'qrGoogle'
+  | 'qrKemlock'
+  | 'qrKemlockPlain'
 
 /** Each way to export, whether what it writes is readable by anyone who holds it, and whether it is QR codes. */
 const choices: readonly { id: Choice; plain: boolean; qr: boolean }[] = [
@@ -20,6 +28,7 @@ const choices: readonly { id: Choice; plain: boolean; qr: boolean }[] = [
   { id: 'plain', plain: true, qr: false },
   { id: 'csv', plain: true, qr: false },
   { id: 'links', plain: true, qr: false },
+  { id: 'bitwarden', plain: true, qr: false },
   { id: 'cxf', plain: true, qr: false },
   { id: 'qrGoogle', plain: true, qr: true },
   { id: 'qrKemlock', plain: false, qr: true },
@@ -58,6 +67,15 @@ function heldBy(
     case 'links':
     case 'qrGoogle':
       return { codes: counts.codes }
+    case 'bitwarden':
+      // A code goes with its login, so the codes are not counted; the keys are the ones that may be SSH keys
+      return {
+        logins: counts.logins,
+        notes: counts.notes,
+        cards: counts.cards,
+        identities: counts.identities,
+        keys: counts.keys,
+      }
     case 'cxf': {
       // The Credential Exchange kinds are kinds of item by the same names
       const out: Partial<Record<TransferKind, number>> = {}
@@ -149,7 +167,7 @@ export function ExportPanel(props: { info: ExportInfo; onLocked: () => void }) {
         })
         setResult({ kind: 'qr', qr, page: 0 })
       } else {
-        const format = choice as 'encrypted' | 'plain' | 'csv' | 'links' | 'cxf'
+        const format = choice as 'encrypted' | 'plain' | 'csv' | 'links' | 'bitwarden' | 'cxf'
         const file = await ask('transferExport', {
           format,
           password,
@@ -266,6 +284,7 @@ export function ExportPanel(props: { info: ExportInfo; onLocked: () => void }) {
           <p class="muted small">{t('transfer_export_kemlockQrNote')}</p>
         )}
         {choice === 'csv' && <p class="muted small">{t('transfer_export_csvNote')}</p>}
+        {choice === 'bitwarden' && <p class="muted small">{t('transfer_export_bitwardenNote')}</p>}
       </Section>
 
       {offersFiles && (

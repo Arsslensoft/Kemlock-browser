@@ -795,7 +795,7 @@ const pageSpecs: PageSpecs = {
   transferCancel: { token: req(transferToken) },
   transferExportInfo: {},
   transferExport: {
-    format: req(oneOf('encrypted', 'plain', 'csv', 'links', 'cxf')),
+    format: req(oneOf('encrypted', 'plain', 'csv', 'links', 'bitwarden', 'cxf')),
     password: req(password),
     exportPassword: opt(password),
     includeFiles: opt(bool),

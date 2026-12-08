@@ -60,12 +60,13 @@ const choices = [
   'plain',
   'csv',
   'links',
+  'bitwarden',
   'cxf',
   'qrGoogle',
   'qrKemlock',
   'qrKemlockPlain',
 ]
-const plain = ['plain', 'csv', 'links', 'cxf', 'qrGoogle', 'qrKemlockPlain']
+const plain = ['plain', 'csv', 'links', 'bitwarden', 'cxf', 'qrGoogle', 'qrKemlockPlain']
 // What the core's CxfLeftOutReason and the Google writer's MigrationLeftOutReason name
 const cxfReasons = ['notSshKey', 'protectedKey', 'notTotp', 'onCard', 'algorithm']
 const migrationReasons = ['steam', 'period', 'digits', 'algorithm', 'secret', 'tooLong']
@@ -149,6 +150,8 @@ const dynamic = [
   ...plain.map((choice) => `transfer_export_${choice}_warning`),
   ...cxfReasons.map((reason) => `transfer_export_left_${reason}`),
   'transfer_export_left_secret',
+  'transfer_export_left_noBitwardenItem',
+  'transfer_export_bitwardenNote',
   ...migrationReasons.map((reason) => `transfer_qr_left_${reason}`),
   ...errors.map((word) => `transfer_error_${word}`),
   ...['merge', 'replace'].map((mode) => `transfer_mode_${mode}`),
