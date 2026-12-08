@@ -62,8 +62,8 @@ class CoreService {
     transfer
       ..sealedFile = itemFiles.sealedForExport
       ..sweepFiles = itemFiles.sweep
-      ..keepFiles = itemFiles.keep
-      ..releaseFiles = itemFiles.release;
+      ..keepFiles = itemFiles.keepFiles
+      ..releaseFiles = itemFiles.releaseFiles;
     sync.spaces
       ..bringFiles = itemFiles.bringHere
       ..dropFiles = itemFiles.dropHere;

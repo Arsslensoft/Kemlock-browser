@@ -293,10 +293,11 @@ class ItemFiles {
   /// The files being kept now, which a sweep leaves alone: their items are not saved yet.
   final _keeping = <String>{};
 
-  /// Keeps [ids] out of a sweep until [release]: files stored for an item that is not saved yet (an import's).
-  void keep(Iterable<String> ids) => _keeping.addAll(ids);
+  /// Keeps [ids] out of a sweep until [releaseFiles]: files stored for an item that is not saved yet (an import's). (Not named `keep`: that
+  /// would hide the `keep` marker of `copyWith` in this class's methods.)
+  void keepFiles(Iterable<String> ids) => _keeping.addAll(ids);
 
-  void release(Iterable<String> ids) => _keeping.removeAll(ids);
+  void releaseFiles(Iterable<String> ids) => _keeping.removeAll(ids);
 
   /// Takes this browser's copy of each of [files] out of its store, for files that Kemlock Server holds now and fetches on demand. A file
   /// that is not on the server (no server id) is left, since this copy is the only one.
