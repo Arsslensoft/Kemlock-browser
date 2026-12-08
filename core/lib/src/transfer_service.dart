@@ -24,6 +24,7 @@ import 'package:kemlock_core/features/import/import_destinations.dart';
 import 'package:kemlock_core/features/import/import_file.dart';
 import 'package:kemlock_core/features/import/import_merge.dart';
 import 'package:kemlock_core/features/import/importers.dart' show ImportSource;
+import 'package:kemlock_core/features/import/password_managers.dart' show csvColumnsOf;
 import 'package:kemlock_core/features/keys/key_bridge.dart' show combinedPgpKey, keyIdentity;
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists, stampChanged;
 import 'package:kemlock_core/models/backup_service.dart';
@@ -52,6 +53,10 @@ const maxImportFile = 54 * 1024 * 1024;
 /// The most names a preview lists of each kind.
 const _sampleSize = 5;
 
+/// The most fields a CSV mapping names, and the highest column index it may point to.
+const maxMappedFields = 64;
+const maxMappedColumn = 4096;
+
 /// The most skipped items a preview lists by name.
 const _skipListSize = 50;
 
@@ -62,7 +67,8 @@ const minExportPassword = 8;
 class _Opened {
   _Opened({required this.format, required this.encrypted, this.text, this.detected, this.qrTexts, this.exporter, this.archiveFiles = 0});
 
-  /// The format's name for the page: `kemlock`, `google`, `aegis`, `twoFas`, `bitwarden`, `uris`, `cxf`, `csv`, or a QR transfer.
+  /// The format's name for the page: `kemlock`, `google`, `aegis`, `twoFas`, `bitwarden`, `uris`, `cxf`, `csv`, `onePassword`, `lastPass`, `dashlane`, `protonPass`, `enpass`,
+  /// `genericCsv`, or a QR transfer.
   final String format;
   final bool encrypted;
 
@@ -197,6 +203,23 @@ class TransferService {
     return value;
   }
 
+  /// The column mapping of a CSV (field name to the index of its column), or null for the guess.
+  Map<String, int>? _mapping(List<Object?> args, int at) {
+    final given = at < args.length ? args[at] : null;
+    if (given == null) return null;
+    if (given is! Map<Object?, Object?> || given.length > maxMappedFields) {
+      throw CoreFailure(CoreFailure.invalid, 'argument ${at + 1} is not a column mapping');
+    }
+    final mapping = <String, int>{};
+    for (final MapEntry(:key, value: column) in given.entries) {
+      if (key is! String || column is! num || column != column.toInt() || column < 0 || column > maxMappedColumn) {
+        throw CoreFailure(CoreFailure.invalid, 'argument ${at + 1} is not a column mapping');
+      }
+      mapping[key] = column.toInt();
+    }
+    return mapping;
+  }
+
   Map<String, Object?> _options(List<Object?> args, int at) {
     final value = at < args.length ? args[at] : null;
     if (value == null) return const {};
@@ -215,7 +238,7 @@ class TransferService {
         final images = args.isNotEmpty && args[0] is List<Object?> ? (args[0]! as List<Object?>).whereType<String>().toList() : <String>[];
         return openQr(images);
       case 'transferPreview':
-        return preview(_string(args, 0), _optionalString(args, 1));
+        return preview(_string(args, 0), _optionalString(args, 1), mapping: _mapping(args, 2));
       case 'transferPreviewKit':
         final pieces = args.length > 1 ? args[1] : null;
         if (pieces is! List<Object?> || pieces.length > maxPieces || pieces.any((piece) => piece is! String)) {
@@ -257,7 +280,14 @@ class TransferService {
     'encrypted': opened.encrypted,
     'exporter': ?opened.exporter,
     'archiveFiles': opened.archiveFiles,
+    // A CSV no known manager wrote: the page asks which column is which, starting from the guess
+    if (opened.detected?.source == ImportSource.genericCsv && opened.text != null) 'columns': _columns(opened.text!),
   };
+
+  Map<String, Object?> _columns(String text) {
+    final columns = csvColumnsOf(text);
+    return {'header': columns.header, 'suggested': columns.suggested};
+  }
 
   /// A file's [data] (base64) opened as far as telling what it is, without its password.
   Map<String, Object?> openFile(String data) {
@@ -307,7 +337,7 @@ class TransferService {
   }
 
   /// The file opened with [password], and what it holds, by kind, with what it left out.
-  Future<Map<String, Object?>> preview(String token, String? password) async {
+  Future<Map<String, Object?>> preview(String token, String? password, {Map<String, int>? mapping}) async {
     vault.requireSession();
     final opened = _get(token);
     final ImportPreview read;
@@ -315,7 +345,7 @@ class TransferService {
       final texts = opened.qrTexts;
       read = texts != null
           ? await readQrImport(texts, password: password, now: vault.nowMs)
-          : await readImport(opened.text!, opened.detected!, password: password, now: vault.nowMs);
+          : await readImport(opened.text!, opened.detected!, password: password, now: vault.nowMs, csvMapping: mapping);
     } on ImportReadError catch (error) {
       throw _failure(error);
     }

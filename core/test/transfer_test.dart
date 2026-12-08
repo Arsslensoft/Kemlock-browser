@@ -206,6 +206,99 @@ void main() {
       expect((await list(into, 'logins')).map((l) => l['name']), unorderedEquals(['GitHub', 'Mail']));
     });
 
+    test("reads a LastPass CSV as LastPass's, with its secure notes", () async {
+      const csv = 'url,username,password,totp,extra,name,grouping,fav\n'
+          'https://github.com,me,hunter2,,,GitHub,Work,0\n'
+          'http://sn,,,,"NoteType:Secure Note\nNotes:the safe code is 1234",Safe,Home,0\n';
+      final opened = await object(into, 'transferOpen', [file(csv)]);
+      expect(opened['format'], 'lastPass');
+      expect(opened.containsKey('columns'), isFalse);
+      final token = opened['token']! as String;
+
+      final preview = await object(into, 'transferPreview', [token]);
+      final held = preview['held']! as Map<String, Object?>;
+      expect(held['logins'], 1);
+      expect(held['notes'], 1);
+      await object(into, 'transferApply', [token, {}]);
+
+      expect((await list(into, 'logins')).map((l) => l['name']), contains('GitHub'));
+    });
+
+    test('asks which column is which for a CSV nobody knows, and reads it by the mapping chosen', () async {
+      const csv = 'Site,Who,Secret,Remark\nGitHub,me,hunter2,work\nMail,me,pw,\n';
+      final opened = await object(into, 'transferOpen', [file(csv)]);
+      expect(opened['format'], 'genericCsv');
+      final columns = opened['columns']! as Map<String, Object?>;
+      expect(columns['header'], ['Site', 'Who', 'Secret', 'Remark']);
+      final suggested = columns['suggested']! as Map<String, Object?>;
+      expect(suggested['name'], 0);
+      expect(suggested['password'], 2);
+      final token = opened['token']! as String;
+
+      // The person says the Site column is the username too (the guess has none): what was chosen is what is read
+      final preview = await object(into, 'transferPreview', [
+        token,
+        null,
+        {'name': 0, 'username': 0, 'password': 2},
+      ]);
+      expect((preview['held']! as Map<String, Object?>)['logins'], 2);
+      await object(into, 'transferApply', [token, {}]);
+
+      final logins = await list(into, 'logins');
+      expect(logins.map((l) => l['username']), containsAll(['GitHub', 'Mail']));
+    });
+
+    test('refuses a column mapping that is not one', () async {
+      final token = (await object(into, 'transferOpen', [file('Site,Who,Secret\nGitHub,me,hunter2\n')]))['token']! as String;
+      await expectLater(into.call('transferPreview', [token, null, 'name']), failure(CoreFailure.invalid));
+      await expectLater(
+        into.call('transferPreview', [
+          token,
+          null,
+          {'name': -1},
+        ]),
+        failure(CoreFailure.invalid),
+      );
+      await expectLater(
+        into.call('transferPreview', [
+          token,
+          null,
+          {'password': 'one'},
+        ]),
+        failure(CoreFailure.invalid),
+      );
+    });
+
+    test('a mapping that names no password, user or address reads nothing', () async {
+      final token = (await object(into, 'transferOpen', [file('Site,Who,Secret\nGitHub,me,hunter2\n')]))['token']! as String;
+      await expectLater(
+        into.call('transferPreview', [
+          token,
+          null,
+          {'name': 0},
+        ]),
+        failure('importUnsupported'),
+      );
+    });
+
+    test("reads Enpass's JSON, and says Proton Pass's encrypted export needs decrypting there", () async {
+      const enpass =
+          '{"folders":[],"items":[{"uuid":"a1","title":"GitHub","category":"login","favorite":0,"createdAt":1700000000,'
+          '"updated_at":1700000001,"fields":[{"type":"username","label":"Username","value":"me","order":1},'
+          '{"type":"password","label":"Password","value":"hunter2","order":2},'
+          '{"type":"url","label":"Website","value":"https://github.com","order":3}]}]}';
+      final opened = await object(into, 'transferOpen', [file(enpass)]);
+      expect(opened['format'], 'enpass');
+      final token = opened['token']! as String;
+      final preview = await object(into, 'transferPreview', [token]);
+      expect((preview['held']! as Map<String, Object?>)['logins'], 1);
+
+      const proton = '{"version":"1.0.0","encrypted":true,"salt":"c2FsdA==","vaults":"-----BEGIN PGP MESSAGE-----"}';
+      final locked = await object(into, 'transferOpen', [file(proton)]);
+      expect(locked['format'], 'protonPass');
+      await expectLater(into.call('transferPreview', [locked['token']]), failure('importProtonEncrypted'));
+    });
+
     test('says what it cannot read, and refuses a file that is not an export', () async {
       await expectLater(into.call('transferOpen', [file('hello, this is no export')]), failure('importUnsupported'));
       await expectLater(into.call('transferOpen', ['!!! not base64']), failure(CoreFailure.invalid));
