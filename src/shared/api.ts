@@ -21,6 +21,7 @@ import type {
 } from './sends'
 
 import type { ToolsCoreApi, ToolsPageApi } from './tools-api'
+import type { UsernameCoreApi, UsernamePageApi } from './username-api'
 import type { ReportsCoreApi, ReportsPageApi } from './reports-api'
 import type {
   CreatedPasskey,
@@ -219,6 +220,10 @@ export interface GeneratedPassword {
   value: string
   at: number
   site?: string
+  /** Added by the username generator: a username or an alias (kept 90 days), absent for a password (30). */
+  kind?: 'password' | 'username'
+  /** Added by the username generator: the service that made the alias. */
+  via?: string
 }
 
 /* ----------------------------------------------------------------------------------------------- */
@@ -826,7 +831,7 @@ export interface PasskeyUnlockResult {
  * The Dart core, as the background sees it (src/background/core/). Implemented by core/ through
  * dart2wasm; `FakeCore` (src/background/core/fake.ts) stands in for it in tests.
  */
-export interface CoreApi extends ToolsCoreApi, ReportsCoreApi {
+export interface CoreApi extends ToolsCoreApi, ReportsCoreApi, UsernameCoreApi {
   // The vault (browser-vault spec)
   state(): Promise<VaultState>
   createVault(password: string): Promise<void>
@@ -1086,7 +1091,7 @@ export type ServerCheck = { ok: true } | { ok: false; problem: SyncProblem }
  * The extension's own pages' requests. Each is `{ kind, ...args }` on the wire
  * (`PageRequest`), and the answer is the method's result, or `{ error }`.
  */
-export interface PageApi extends ToolsPageApi, ReportsPageApi {
+export interface PageApi extends ToolsPageApi, ReportsPageApi, UsernamePageApi {
   /** The tab in front, or the one named (the e2e tests open the popup as a tab with ?tabId=). */
   popup(args?: { tabId?: number }): Promise<PopupView>
   /**
@@ -1119,6 +1124,8 @@ export interface PageApi extends ToolsPageApi, ReportsPageApi {
       | 'code'
       | 'backupCode'
       | 'generated'
+      // Added by the username generator: a generated username or alias
+      | 'generatedUsername'
       // Added by items: a card's or an identity's field, or a note's text
       | 'cardNumber'
       | 'cardCode'
@@ -1148,6 +1155,8 @@ export interface PageApi extends ToolsPageApi, ReportsPageApi {
     // Added by background: a suggested password fills the field and its confirmation, and is
     // kept under Recently generated; `remember` is "Always suggest here" on an unknown site.
     newPassword?: string
+    /** Added by the username generator: a generated username or alias fills the field, and is kept under Recently generated. */
+    newUsername?: string
     remember?: boolean
     // From the menu only: the person confirmed the address on its Confirm screen (the picker or the
     // look-alike path), so the item may fill a site it doesn't match
