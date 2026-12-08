@@ -10,8 +10,10 @@ export function spaceError(error: unknown): string {
   return errorMessage(error)
 }
 
-/** The row's status in words: the role, or what the space is waiting for. */
-export function statusText(row: Pick<SpaceRow, 'status'>): string {
+/** The row's status in words: the role, or what the space is waiting for; a WebDAV space says where its copies stand. */
+export function statusText(row: Pick<SpaceRow, 'status' | 'copy'>): string {
+  const copy = row.copy === undefined ? undefined : `spaces_copy_${row.copy.state}`
+  if (copy !== undefined && hasMessage(copy)) return t(copy)
   const name = `spaces_status_${row.status}`
   return hasMessage(name) ? t(name) : row.status
 }

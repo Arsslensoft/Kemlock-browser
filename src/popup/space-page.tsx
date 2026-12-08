@@ -9,6 +9,7 @@ import type {
   SpaceItemKind,
   SpaceItemView,
   SpaceMemberView,
+  SpaceRow,
   SpaceView,
 } from '../shared/spaces-api'
 import {
@@ -46,6 +47,14 @@ const permissionText: Record<CollectionPermission, string> = {
   manage: 'spaces_permManage',
 }
 
+/** What each confirmed action on a WebDAV space's copy asks of the background, and what it tells when done. */
+const copyActions = {
+  move: { kind: 'moveDavSpace', done: 'spaces_moved' },
+  close: { kind: 'closeDavCopy', done: 'spaces_copyClosedDone' },
+  merge: { kind: 'mergeDavSpace', done: 'spaces_mergeDone' },
+  delete: { kind: 'deleteDavFile', done: 'spaces_copyDeleted' },
+} as const
+
 export function SpacePage(props: {
   id: string
   dav: boolean
@@ -63,9 +72,19 @@ export function SpacePage(props: {
       throw new Error(spaceError(error), { cause: error })
     }
   }, [props.id, props.dav])
+  // The WebDAV space's own row, which says where its copy on Kemlock Server stands
+  const davRow = useLoad<{ row?: SpaceRow; available: boolean }>(async () => {
+    if (!props.dav) return { available: false }
+    try {
+      const spaces = await ask('spaces', { refresh: false })
+      return { row: spaces.webdav.find((row) => row.id === props.id), available: spaces.available }
+    } catch {
+      return { available: false }
+    }
+  }, [props.id, props.dav])
   const say = useToast()
   const [busy, setBusy] = useState(false)
-  const [asking, setAsking] = useState<'leave' | undefined>()
+  const [asking, setAsking] = useState<keyof typeof copyActions | 'leave' | undefined>()
   const [confirming, setConfirming] = useState<SpaceMemberView | undefined>()
   const [inviting, setInviting] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -78,6 +97,7 @@ export function SpacePage(props: {
       await work()
       await props.vault.reload()
       await loaded.reload()
+      await davRow.reload()
       if (done !== undefined) say(done)
       return true
     } catch (error) {
@@ -123,6 +143,31 @@ export function SpacePage(props: {
     props.vault.logins.find((l) => l.space?.id === props.id)?.space?.name ??
     t('spaces_title')
 
+  /** The keys the chain marks, replaced and the items under them written again; a stopped run picks up where it left off when run again. */
+  const replaceKeys = () =>
+    void (async () => {
+      setBusy(true)
+      try {
+        await ask('spaceReplaceKeys', { id: props.id })
+        await loaded.reload()
+        await props.vault.reload()
+        say(t('spaces_keysReplaced'))
+      } catch (error) {
+        say(`${spaceError(error)} ${t('spaces_keysFailed')}`)
+      } finally {
+        setBusy(false)
+      }
+    })()
+
+  /** One action on the WebDAV copy of a space, after the person confirmed it. */
+  const copyAction = (
+    kind: 'moveDavSpace' | 'closeDavCopy' | 'mergeDavSpace' | 'deleteDavFile',
+    done: string,
+  ) => {
+    setAsking(undefined)
+    void act(() => ask(kind, { id: props.id }), done)
+  }
+
   const leave = () =>
     void (async () => {
       setBusy(true)
@@ -155,6 +200,22 @@ export function SpacePage(props: {
           />
         </div>
       )}
+      {davRow.value?.row !== undefined && asking !== undefined && asking !== 'leave' && (
+        <div class="login-confirm">
+          <DavConfirm
+            action={asking}
+            row={davRow.value.row}
+            busy={busy}
+            onCancel={() => setAsking(undefined)}
+            onConfirm={() =>
+              copyAction(
+                copyActions[asking].kind,
+                t(copyActions[asking].done, davRow.value?.row?.name ?? ''),
+              )
+            }
+          />
+        </div>
+      )}
       <div class="body tight space-page">
         {loaded.error !== undefined && <Notice kind="error">{loaded.error}</Notice>}
         {loaded.loading && !props.dav && view === undefined && loaded.error === undefined && (
@@ -179,12 +240,25 @@ export function SpacePage(props: {
             {view.memberStatus === 'invited' || view.memberStatus === 'accepted' ? (
               <Notice>{t('spaces_waiting')}</Notice>
             ) : null}
-            {view.keys.needReplacing && <Notice kind="warn">{t('spaces_keysNeed')}</Notice>}
+            {view.keys.needReplacing && (
+              <Notice kind="warn">
+                {view.keys.canReplace ? t('spaces_keysNeedYou') : t('spaces_keysNeed')}
+              </Notice>
+            )}
+            {view.keys.needReplacing && view.keys.canReplace && (
+              <div class="actions start">
+                <Button kind="primary" busy={busy} onClick={replaceKeys}>
+                  {busy ? t('spaces_keysReplacing') : t('spaces_keysReplace')}
+                </Button>
+              </div>
+            )}
             {view.accountRecovery && <Notice>{t('spaces_recoveryNotice')}</Notice>}
           </>
         )}
 
-        {props.dav && <p class="muted">{t('spaces_davHelp')}</p>}
+        {props.dav && davRow.value?.row?.status !== 'moved' && (
+          <p class="muted">{t('spaces_davHelp')}</p>
+        )}
 
         {(view?.compared === true || props.dav) && (
           <Section title={t('spaces_itemsTitle')}>
@@ -370,6 +444,15 @@ export function SpacePage(props: {
           </>
         )}
 
+        {props.dav && davRow.value?.row !== undefined && (
+          <DavCopy
+            row={davRow.value.row}
+            available={davRow.value.available}
+            busy={busy}
+            onAsk={setAsking}
+          />
+        )}
+
         {props.dav && (
           <div class="actions start">
             <Button kind="danger" onClick={() => setAsking('leave')}>
@@ -403,6 +486,9 @@ function ItemsByKind(props: {
                   <span class="item-main">
                     <span class="grow lines">
                       <span class="name ellipsis">{item.name}</span>
+                      {item.collectionName !== undefined && (
+                        <span class="label ellipsis">{item.collectionName}</span>
+                      )}
                       {!item.canEdit && <span class="label">{t('spaces_readOnly')}</span>}
                     </span>
                   </span>
@@ -471,7 +557,7 @@ function AddExisting(props: {
           value={collection}
           options={[
             { value: '', label: t('spaces_firstCollection') },
-            ...mine.map((c) => ({ value: c.id, label: c.id.slice(0, 8) })),
+            ...mine.map((c) => ({ value: c.id, label: c.name ?? c.id.slice(0, 8) })),
           ]}
           onChange={setCollection}
         />
@@ -612,7 +698,9 @@ function CollectionCard(props: {
   const { collection } = props
   return (
     <Group pad class="collection">
-      <p class="name mono">{collection.id.slice(0, 8)}</p>
+      <p class={collection.name === undefined ? 'name mono' : 'name'}>
+        {collection.name ?? collection.id.slice(0, 8)}
+      </p>
       <p class="label">
         {t('spaces_keyVersion', collection.keyVersion)}
         {collection.marked ? ` · ${t('spaces_keyMarked')}` : ''}
@@ -723,5 +811,87 @@ function Held(props: { id: string; onChanged: () => void }) {
         </Group>
       )}
     </Section>
+  )
+}
+
+/** Where a WebDAV space's copy on Kemlock Server stands, and what the person may do about it (the app's WebDAV space sheet). */
+function DavCopy(props: {
+  row: SpaceRow
+  available: boolean
+  busy: boolean
+  onAsk: (action: keyof typeof copyActions) => void
+}) {
+  const { copy } = props.row
+  const state = copy?.state
+  // Moving needs an account on Kemlock Server, and a space that is not on it yet (or whose move stopped halfway)
+  const canMove = props.available && (state === undefined || state === 'moving')
+  if (!canMove && copy === undefined) return null
+  return (
+    <Section title={t('spaces_serverTitle')}>
+      <Group pad>
+        {copy !== undefined && <p>{t(`spaces_copy_${copy.state}`)}</p>}
+        {state === 'closed' && copy?.reason !== undefined && (
+          <p>{t(`spaces_closed_${copy.reason}`)}</p>
+        )}
+        {state === 'closed' && (
+          <p class="muted">
+            {copy?.fileDeleted === true ? t('spaces_copyGone') : t('spaces_copyKept')}
+          </p>
+        )}
+        {state === 'offered' && <p>{t('spaces_mergeFound', copy?.owner ?? '')}</p>}
+        {canMove && <p class="muted">{t('spaces_moveHelp')}</p>}
+        <div class="actions start">
+          {canMove && (
+            <Button icon="arrowRight" disabled={props.busy} onClick={() => props.onAsk('move')}>
+              {t('spaces_moveSpace')}
+            </Button>
+          )}
+          {state === 'offered' && (
+            <Button kind="primary" disabled={props.busy} onClick={() => props.onAsk('merge')}>
+              {t('spaces_merge')}
+            </Button>
+          )}
+          {state === 'bridged' && (
+            <Button disabled={props.busy} onClick={() => props.onAsk('close')}>
+              {t('spaces_copyClose')}
+            </Button>
+          )}
+          {state === 'closed' && copy?.fileDeleted === false && (
+            <Button kind="danger" disabled={props.busy} onClick={() => props.onAsk('delete')}>
+              {t('spaces_copyDelete')}
+            </Button>
+          )}
+        </div>
+      </Group>
+    </Section>
+  )
+}
+
+/** The confirmation of an action on the WebDAV copy, in the words of the app's sheets. */
+function DavConfirm(props: {
+  action: keyof typeof copyActions
+  row: SpaceRow
+  busy: boolean
+  onCancel: () => void
+  onConfirm: () => void
+}) {
+  const { name, copy } = props.row
+  const words = {
+    move: ['spaces_moveTitle', 'spaces_moveBody', 'spaces_moveConfirm'],
+    close: ['spaces_copyCloseTitle', 'spaces_copyCloseBody', 'spaces_copyCloseConfirm'],
+    merge: ['spaces_mergeTitle', 'spaces_mergeBody', 'spaces_mergeConfirm'],
+    delete: ['spaces_copyDeleteTitle', 'spaces_copyDeleteBody', 'spaces_copyDeleteConfirm'],
+  }[props.action] as [string, string, string]
+  return (
+    <Confirm
+      title={t(words[0], name)}
+      body={t(words[1], copy?.owner ?? '', name)}
+      confirmLabel={t(words[2])}
+      cancelLabel={t('popup_cancel')}
+      danger={props.action === 'delete' || props.action === 'close'}
+      busy={props.busy}
+      onCancel={props.onCancel}
+      onConfirm={props.onConfirm}
+    />
   )
 }
