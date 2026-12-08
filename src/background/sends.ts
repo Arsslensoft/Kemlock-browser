@@ -12,12 +12,14 @@ import {
 import type { ClipboardManager } from './clipboard'
 import { BackgroundError } from './errors'
 import { identifySender, type ExtensionPage, type Identity, type PageSender } from './senders'
+import { refuseHidden } from './spaces'
 
 /** The page requests this file answers. */
 export type SendsKind =
   | 'sends'
   | 'sendGet'
   | 'sendCopyLink'
+  | 'sendQr'
   | 'sendStageFile'
   | 'sendMake'
   | 'sendUpdate'
@@ -28,6 +30,7 @@ export type SendsKind =
   | 'sendCopyText'
   | 'sendClose'
   | 'sendFromNote'
+  | 'sendFromLogin'
   | 'sendTakeDraft'
   | 'sendSaveAsNote'
 
@@ -104,6 +107,22 @@ export function sendsHandlers(deps: SendsDeps): SendsHandlers {
     await deps.touch()
   }
 
+  /** Sends are Kemlock Server's: where the vault syncs with another place (or none), there is nothing to send to. */
+  const needsKemlockSync = async (): Promise<SendResult<never> | undefined> => {
+    const status = await core.syncStatus()
+    if (status === null || status.place !== 'kemlock')
+      return { ok: false, problem: 'noSync', place: status === null ? null : status.place }
+    return undefined
+  }
+  /** Keeps a draft for the Sends tab to take once, under a token, for two minutes. */
+  const hold = (draft: SendDraft): SendResult<{ token: string }> => {
+    const token = crypto.randomUUID()
+    // A draft is deleted when its two minutes are up, whether or not the tab came for it
+    const timer = setTimeout(() => drafts.delete(token), sendDraftKeepMs)
+    drafts.set(token, { draft, at: deps.now(), timer })
+    return { ok: true, value: { token } }
+  }
+
   return {
     sends: async (_message, sender) => {
       await begin(sender, owners)
@@ -119,6 +138,11 @@ export function sendsHandlers(deps: SendsDeps): SendsHandlers {
       if (!link.ok) return link
       await clipboard.copy(link.value, await deps.clipboardSeconds())
       return { ok: true, value: null }
+    },
+    sendQr: async ({ id }, sender) => {
+      await begin(sender, popupOnly)
+      // The core draws the link into modules: its text goes to no page, and what the popup holds is a picture of it, for a minute
+      return core.sendsQr(id)
     },
     sendStageFile: async ({ data, handle }, sender) => {
       await begin(sender, tabOnly)
@@ -164,21 +188,24 @@ export function sendsHandlers(deps: SendsDeps): SendsHandlers {
     },
     sendFromNote: async ({ id }, sender): Promise<SendResult<{ token: string }>> => {
       await begin(sender, popupOnly)
-      // Sends are Kemlock Server's: where the vault syncs with another place (or none), there is nothing to send to
-      const status = await core.syncStatus()
-      if (status === null || status.place !== 'kemlock')
-        return { ok: false, problem: 'noSync', place: status === null ? null : status.place }
+      const refused = await needsKemlockSync()
+      if (refused !== undefined) return refused
       const note = await core.revealNote(id)
-      const now = deps.now()
-      const token = crypto.randomUUID()
-      // A draft is deleted when its two minutes are up, whether or not the tab came for it
-      const timer = setTimeout(() => drafts.delete(token), sendDraftKeepMs)
-      drafts.set(token, {
-        draft: { name: note.title.slice(0, sendNameMaxLength), text: note.text },
-        at: now,
-        timer,
-      })
-      return { ok: true, value: { token } }
+      return hold({ name: note.title.slice(0, sendNameMaxLength), text: note.text })
+    },
+    sendFromLogin: async ({ id }, sender): Promise<SendResult<{ token: string }>> => {
+      await begin(sender, popupOnly)
+      const refused = await needsKemlockSync()
+      if (refused !== undefined) return refused
+      // A password a space hides is never sent, as it is never shown or copied
+      await refuseHidden(core, id)
+      const login = (await core.logins()).find((candidate) => candidate.id === id)
+      const secret = await core.revealLogin(id)
+      if (login === undefined || secret.password === '')
+        return { ok: false, problem: 'invalid', reason: 'noText' }
+      // The Send is a copy, not linked to the login, and named after it
+      const name = (login.name || login.username).slice(0, sendNameMaxLength)
+      return hold({ name, text: secret.password })
     },
     sendTakeDraft: async ({ token }, sender) => {
       await begin(sender, tabOnly)

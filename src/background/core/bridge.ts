@@ -124,6 +124,7 @@ export const methods = [
   'sendsList',
   'sendsGet',
   'sendsLink',
+  'sendsQr',
   'sendsStageFile',
   'sendsMake',
   'sendsUpdate',

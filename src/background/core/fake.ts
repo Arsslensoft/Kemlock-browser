@@ -66,6 +66,7 @@ import type {
   SendResult,
   SendsListing,
 } from '../../shared/sends'
+import type { QrModules } from '../../shared/transfer'
 
 import { forgetPasskeys, passkeysOf } from './fake-passkey'
 import { KeysFake } from './fake-keys'
@@ -1461,6 +1462,10 @@ export class FakeCore implements CoreApi {
 
   sendsLink(id: string): Promise<SendResult<string>> {
     return this.sends.link(id)
+  }
+
+  sendsQr(id: string): Promise<SendResult<QrModules>> {
+    return this.sends.qr(id)
   }
 
   sendsStageFile(
