@@ -12,6 +12,7 @@ import { rememberClipboardSeconds } from './copy'
 import { loadVault, type Vault } from './data'
 import { EditLogin } from './edit'
 import { EditFile } from './file-edit'
+import { FillConfirmHost } from './fill-confirm'
 import { FilePage } from './file-page'
 import { Generator } from './generator'
 import { HealthPage } from './health'
@@ -49,6 +50,18 @@ function Unlocked(props: {
   const back = () =>
     setStack((previous) => (previous.length > 1 ? previous.slice(0, -1) : previous))
   const { tab } = props.view
+
+  // A code an image's right-click menu read waits for the vault to open: it opens Add a code as found (a migration goes to the
+  // transfer tab instead, which asks for it itself)
+  useEffect(() => {
+    ask('takeImageCode', { kind: 'link' }).then(
+      (taken) => {
+        if (taken !== null && taken.kind === 'link')
+          setStack((previous) => [...previous, { name: 'addCode', prefill: taken.preview }])
+      },
+      () => undefined,
+    )
+  }, [])
 
   if (loaded.value === undefined) {
     return loaded.error !== undefined ? (
@@ -89,7 +102,7 @@ function Unlocked(props: {
         />
       )
     case 'addCode':
-      return <AddCode vault={vault} tab={tab} onBack={back} />
+      return <AddCode vault={vault} tab={tab} onBack={back} prefill={route.prefill} />
     case 'health':
       return (
         <HealthPage
@@ -257,14 +270,17 @@ export function App() {
   }
 
   return (
-    <Unlocked
-      view={view}
-      notice={notice}
-      onLocked={() => {
-        setNotice(undefined)
-        void refresh()
-      }}
-      onRemoved={() => void refresh()}
-    />
+    <>
+      <Unlocked
+        view={view}
+        notice={notice}
+        onLocked={() => {
+          setNotice(undefined)
+          void refresh()
+        }}
+        onRemoved={() => void refresh()}
+      />
+      <FillConfirmHost />
+    </>
   )
 }
