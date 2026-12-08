@@ -6,6 +6,7 @@ import { holdBackground } from '../files/keepalive'
 import { readFile, saveBlob } from '../sends/files'
 import { fileNameOnly } from '../sends/links'
 import { errorMessage, hasMessage, t } from '../shared/ui/i18n'
+import { hashOf, previewKind, type PreviewTarget } from '../preview/kind'
 import { ask } from './send'
 import { useSyncStatus } from './sync-state'
 
@@ -103,6 +104,16 @@ export async function downloadItemFile(
     release()
   }
 }
+
+/** Opens the preview tab on [target]'s file (an image, a PDF or text); the popup closes when it opens. */
+export function openPreview(target: PreviewTarget): void {
+  void chrome.tabs.create({
+    url: chrome.runtime.getURL(`src/preview/index.html${hashOf(target)}`),
+  })
+}
+
+/** Whether [file] can be previewed: it is an image, a PDF or plain text. */
+export const canPreview = (file: { name: string; type?: string }): boolean => previewKind(file) !== null
 
 /** Opens the files tab, at its page by the hash (`newFile`, `replace/<id>`, `attach/<noteId>`); the popup closes when it opens. */
 export function openFilesTab(hash: string): void {

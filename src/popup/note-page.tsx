@@ -24,10 +24,12 @@ import {
   fileDetail,
   fileError,
   fileReady,
+  canPreview,
   fileSyncOf,
   filesWritable,
   noteFileLimit,
   openFilesTab,
+  openPreview,
   useDownload,
 } from './file-actions'
 import './files.css'
@@ -191,6 +193,17 @@ export function NotePage(props: {
                         </span>
                         {canDownload && (
                           <span class="note-file-actions">
+                            {canPreview(file) && (
+                              <LinkButton
+                                label={t('files_previewNamed', file.name)}
+                                disabled={!fileReady(fileSync, file.onServer)}
+                                onClick={() =>
+                                  openPreview({ kind: 'note', id: note.id, attachmentId: file.id })
+                                }
+                              >
+                                {t('files_preview')}
+                              </LinkButton>
+                            )}
                             <LinkButton
                               label={t('files_downloadNamed', file.name)}
                               disabled={

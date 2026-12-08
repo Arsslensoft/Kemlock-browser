@@ -19,7 +19,9 @@ import {
   fileReady,
   fileSize,
   filesWritable,
+  canPreview,
   openFilesTab,
+  openPreview,
   useDownload,
   useFileSync,
 } from './file-actions'
@@ -140,6 +142,15 @@ export function FilePage(props: {
               onClick={() => void download(undefined, shownName)}
             >
               {downloading !== undefined ? t('files_preparing') : t('files_download')}
+            </Button>
+          )}
+          {canChange && canPreview({ name: shownName, type: file.type }) && (
+            <Button
+              disabled={!ready}
+              label={t('files_previewNamed', shownName)}
+              onClick={() => openPreview({ kind: 'file', id: file.id })}
+            >
+              {t('files_preview')}
             </Button>
           )}
           <Button icon="copy" onClick={() => void copyName()}>

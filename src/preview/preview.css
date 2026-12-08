@@ -1,0 +1,64 @@
+/* The preview tab: one centred column over the shared look (tokens.css, ui.css), light and dark by the system. */
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  background: var(--ground);
+}
+
+#app {
+  min-height: 100vh;
+}
+
+.preview-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 28px 16px 56px;
+}
+
+.preview-tab p {
+  margin: 0;
+}
+
+.preview-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.preview-head h1 {
+  margin: 0;
+  font-size: 20px;
+  letter-spacing: -0.2px;
+  overflow-wrap: anywhere;
+}
+
+.preview-image {
+  display: block;
+  max-width: 100%;
+  max-height: 80vh;
+  margin: 0 auto;
+  object-fit: contain;
+  background: var(--paper);
+  border-radius: 8px;
+}
+
+.preview-text {
+  margin: 0;
+  padding: 16px;
+  overflow: auto;
+  max-height: 75vh;
+  background: var(--paper);
+  border-radius: 8px;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
