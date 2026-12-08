@@ -1,7 +1,7 @@
 // How the item-format specs find the popup's new screens (docs/plans/add-item-format.md): fields, links, rules, the Files row
 // and the Files tab. They were written while the screens were; every locator here is a guess at the screens' wording
 // (the plan's English), so when a screen's label differs this is the one file to change. Role and label first, never class.
-import { expect, type Locator, type Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { control, row } from './ui'
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -90,25 +90,13 @@ export async function addOwnField(popup: Page, name: string, value: string): Pro
     .fill(value)
 }
 
-/** What the page says where files can't be used. */
-export const filesNotice = (popup: Page): Locator =>
-  popup.getByText(/files need kemlock server sync/i).first()
+/** What the page says where files can't be changed: only while the vault is locked. */
+export const lockedFilesNotice = (popup: Page): Locator =>
+  popup.getByText(/files can be changed only while the vault is unlocked/i)
 
-/** The buttons of a file's actions (not the item's own Delete): never there when the vault doesn't sync with Kemlock Server. */
-export async function expectNoFileActions(popup: Page): Promise<void> {
-  const actions = [
-    /^download\b/i,
-    /^add files\b/i,
-    /^replace\b/i,
-    /^remove .*(file|attachment|\.pdf)/i,
-    /^delete (the |this )?file/i,
-  ]
-  for (const name of actions) {
-    await expect(
-      popup.getByRole('button', { name }).or(popup.getByRole('link', { name })),
-    ).toHaveCount(0)
-  }
-}
+/** A button (or link) of a file's actions, such as Download or Add files. */
+export const fileAction = (popup: Page, name: RegExp): Locator =>
+  popup.getByRole('button', { name }).or(popup.getByRole('link', { name })).first()
 
 /** The Files tab at a hash (`newFile`, `replace/<id>`, `attach/<noteId>`), as the popup opens it. */
 export async function openFilesTab(
