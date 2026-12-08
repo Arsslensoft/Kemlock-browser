@@ -334,9 +334,9 @@ describe('a File item’s page', () => {
     }
   })
 
-  it('cannot download a file the server doesn’t hold yet', async () => {
+  it('says a file the server doesn’t hold yet, and still tries to download it: this browser may hold it', async () => {
     const root = await openFile({ revealFile: () => fileFull({ onServer: false }) })
-    expect(button(root, t('files_downloadNamed', 'lease.pdf'))?.disabled).toBe(true)
+    expect(button(root, t('files_downloadNamed', 'lease.pdf'))?.disabled).toBe(false)
     expect(text(root)).toContain(t('files_notUploadedYet'))
   })
 
@@ -615,7 +615,7 @@ describe('a note’s files', () => {
       revealNote: () => noteWith({ attachments: [attachment({ onServer: false })] }),
     })
     expect(text(root)).toContain(t('files_notUploaded'))
-    expect(button(root, t('files_downloadNamed', 'scan.pdf'))?.disabled).toBe(true)
+    expect(button(root, t('files_downloadNamed', 'scan.pdf'))?.disabled).toBe(false)
   })
 })
 

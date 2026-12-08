@@ -4,14 +4,14 @@ import type { FileSync, FileView } from '../shared/api'
 import { Button, Notice, Tile } from '../shared/ui/components'
 import { t } from '../shared/ui/i18n'
 import { Icon } from '../shared/ui/icons'
-import { fileDetail, fileReady, filesWritable, openFilesTab } from './file-actions'
+import { fileDetail, fileUploaded, filesWritable, openFilesTab } from './file-actions'
 import type { Route } from './route'
 
 function FileRow(props: { file: FileView; sync: FileSync | undefined; onOpen: (id: string) => void }) {
   const { file } = props
   const line = [
     fileDetail({ name: file.fileName ?? file.name, type: file.type, size: file.size }),
-    fileReady(props.sync, file.onServer) ? '' : t('files_notUploaded'),
+    fileUploaded(props.sync, file.onServer) ? '' : t('files_notUploaded'),
   ]
     .filter((part) => part !== '')
     .join(' · ')

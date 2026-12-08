@@ -55,7 +55,7 @@
   "files_noteHoldsNone": "The note holds no files yet ({limit} at most).",
   "files_noteHoldsOne": "The note holds 1 of {limit} files.",
   "files_notUploaded": "Not uploaded yet",
-  "files_notUploadedYet": "This file is not on the server yet, so it can’t be downloaded.",
+  "files_notUploadedYet": "This file is not on the server yet. It can be downloaded only from this browser, if it still holds it.",
   "files_open": "Open {name}",
   "files_preparing": "Preparing…",
   "files_remove": "Remove",

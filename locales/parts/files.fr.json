@@ -55,7 +55,7 @@
   "files_noteHoldsNone": "La note ne contient encore aucun fichier ({limit} au plus).",
   "files_noteHoldsOne": "La note contient 1 fichier sur {limit}.",
   "files_notUploaded": "Pas encore envoyé",
-  "files_notUploadedYet": "Ce fichier n’est pas encore sur le serveur : il ne peut pas être téléchargé.",
+  "files_notUploadedYet": "Ce fichier n’est pas encore sur le serveur. Il ne peut être téléchargé que depuis ce navigateur, s’il le conserve encore.",
   "files_open": "Ouvrir {name}",
   "files_preparing": "Préparation…",
   "files_remove": "Retirer",

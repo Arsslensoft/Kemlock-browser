@@ -17,6 +17,7 @@ import { errorMessage, t } from '../shared/ui/i18n'
 import {
   fileKind,
   fileReady,
+  fileUploaded,
   fileSize,
   filesWritable,
   canPreview,
@@ -70,7 +71,8 @@ export function FilePage(props: {
 
   // Downloading needs the vault to keep files (it always does, unless it is locked); changing the item also needs a space the account may write to
   const canChange = filesWritable(sync)
-  const ready = fileReady(sync, file.onServer)
+  const ready = fileReady(sync)
+  const uploaded = fileUploaded(sync, file.onServer)
   const canWrite = canChange && file.space?.canEdit !== false
   const shownName = file.fileName ?? file.name
   const remove = async () => {
@@ -163,7 +165,7 @@ export function FilePage(props: {
             </Button>
           )}
         </div>
-        {canChange && !ready && <p class="strength-line">{t('files_notUploadedYet')}</p>}
+        {canChange && !uploaded && <p class="strength-line">{t('files_notUploadedYet')}</p>}
         {failed !== undefined && <Notice kind="error">{failed}</Notice>}
         <LinksSection
           item={ref}
