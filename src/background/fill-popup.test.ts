@@ -72,7 +72,11 @@ describe('what the popup asks before it fills', () => {
   })
 
   it('asks nothing when the page has no form to fill', async () => {
-    expect(await plan({ loginId: await loginId() })).toEqual({ confirm: null })
+    const id = await loginId()
+    // The plan waits a while for the page's frames to report: the clock is the test's
+    const asked = plan({ loginId: id })
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(await asked).toEqual({ confirm: null })
   })
 
   it('names an http page, and fills it only once the person confirmed it', async () => {

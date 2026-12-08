@@ -418,7 +418,11 @@ describe('links', () => {
     const note = await saveNote()
     await h.ok({ kind: 'setLinks', ref, refs: [noteRef(note)] })
     await h.ok({ kind: 'deleteNote', id: note.id })
-    // The login's links were set to the note alone, which also let go of its code
+    // Delete moves the note to the Trash: its links stay with it, so that Restore brings them back, but the login shows no link to it
+    expect(await linked(ref)).toEqual([])
+    expect(h.core.disk.items.extras).not.toEqual({})
+    // Delete for good takes the note and every link to it away
+    await h.ok({ kind: 'deleteFromTrash', ids: [note.id] })
     expect(await linked(ref)).toEqual([])
     expect(h.core.disk.items.extras).toEqual({})
   })

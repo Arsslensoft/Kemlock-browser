@@ -142,7 +142,8 @@ describe('importing', () => {
     expect(first.format).toBe('genericCsv')
     expect(first.columns).toEqual({
       header: ['Site', 'Who', 'Secret'],
-      suggested: { name: 0, username: 1, password: 2 },
+      // Guessed from the header's names, as the core does: nothing says that "Who" is the user
+      suggested: { name: 0, password: 2 },
     })
 
     const preview = await ask<TransferPreview>({

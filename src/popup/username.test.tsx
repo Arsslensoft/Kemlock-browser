@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { h } from 'preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import manifest from '../../manifests/base.json'
 import type * as Send from './send'
 import type { LoginView } from '../shared/api'
 import { ToastProvider } from '../shared/ui/components'
@@ -421,9 +420,6 @@ describe('the services’ addresses', () => {
   })
 
   it('are the ones the manifest allows, and no others', () => {
-    const manifest = JSON.parse(
-      readFileSync(fileURLToPath(new URL('../../manifests/base.json', import.meta.url)), 'utf8'),
-    ) as { optional_host_permissions: string[] }
     const official = forwarders.flatMap((info) => info.origins).sort()
     expect(
       manifest.optional_host_permissions.filter((origin) => origin !== '<all_urls>').sort(),

@@ -27,9 +27,9 @@ describe('the browser shell requests', () => {
     expect(parsePageMessage({ kind: 'changePassword', current: 'old', next: 12 })).toBeNull()
   })
 
-  it('keep a PIN to four to sixty-four characters, and a password to set it', () => {
-    expect(parsePageMessage({ kind: 'pinSet', password: 'p', pin: long(3) })).toBeNull()
-    expect(parsePageMessage({ kind: 'pinSet', password: 'p', pin: long(4) })).not.toBeNull()
+  it('keep a PIN to six to sixty-four characters, and a password to set it', () => {
+    expect(parsePageMessage({ kind: 'pinSet', password: 'p', pin: long(5) })).toBeNull()
+    expect(parsePageMessage({ kind: 'pinSet', password: 'p', pin: long(6) })).not.toBeNull()
     expect(parsePageMessage({ kind: 'pinSet', password: 'p', pin: long(64) })).not.toBeNull()
     expect(parsePageMessage({ kind: 'pinSet', password: 'p', pin: long(65) })).toBeNull()
     expect(parsePageMessage({ kind: 'pinSet', pin: long(6) })).toBeNull()

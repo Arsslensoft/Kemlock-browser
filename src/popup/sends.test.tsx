@@ -59,9 +59,11 @@ function withSends(listing: SendsListing | (() => SendsListing)) {
   })
 }
 
-/** Home's card for Sends, which says what Sends are in its second line. */
+/** Home's card for Sends (Envois in French), which says what Sends are in its second line. */
 const entry = (root: HTMLElement) =>
-  [...root.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Sends')) ?? null
+  [...root.querySelectorAll('button')].find((b) =>
+    ['Sends', 'Envois'].some((title) => b.textContent?.startsWith(title)),
+  ) ?? null
 
 async function openSends(root: HTMLElement) {
   await click(entry(root))

@@ -37,6 +37,7 @@ import {
   input,
   installChrome,
   login,
+  message,
   mount,
   reportSettings,
   note,
@@ -516,7 +517,7 @@ describe('an MFA code’s page of details', () => {
     await click(button(root, t('extras_deleteCode')))
     expect(text(root)).toContain(t('extras_deleteCodeTitle'))
     expect(background.of('deleteCode')).toHaveLength(0)
-    await click(button(root, t('popup_delete')))
+    await click(button(root, message('en', 'popup_delete')))
     expect(background.of('deleteCode')[0]?.args).toEqual({ id: 'c1' })
   })
 

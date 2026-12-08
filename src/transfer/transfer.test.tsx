@@ -331,11 +331,12 @@ describe('import', () => {
     handlers.transferPlan = () => plan()
     await open()
 
-    await chooseFile(new File(['x'], 'export.1pux'))
-
+    // The picker offers the file; once one is chosen the page moves on to its preview
     expect(container.querySelector<HTMLInputElement>('input[type="file"]')!.accept).toContain(
       '.1pux',
     )
+    await chooseFile(new File(['x'], 'export.1pux'))
+
     expect(text()).toContain('1Password export')
     expect(text()).toContain('Old router')
     expect(text()).toContain('it was in the trash or archived')

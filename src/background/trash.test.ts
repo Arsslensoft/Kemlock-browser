@@ -44,7 +44,8 @@ describe('deleting an item', () => {
   it('does that for a login too, and the most recent comes first', async () => {
     const [login] = await logins()
     await h.ok({ kind: 'deleteLogin', id: login.id })
-    vi.setSystemTime(start + day)
+    // A minute on: a day without use would lock the vault (the idle time)
+    vi.setSystemTime(start + 60_000)
     const note = await saveNote('Later')
     await h.ok({ kind: 'deleteNote', id: note.id })
     expect((await trash()).map((entry) => [entry.kind, entry.id])).toEqual([

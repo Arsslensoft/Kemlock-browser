@@ -118,13 +118,16 @@ describe('Settings › Excluded sites', () => {
   it('lists each site with what is left out there, and takes one kind back', async () => {
     setUp({ sites: [{ host: 'example.com', kinds: ['save', 'passkeys'] }], older: 0 })
     const root = await openSettings()
-    expect(text(root)).toContain('example.com')
-    expect(text(root)).toContain(en('fill_kind_save'))
-    expect(text(root)).toContain(en('fill_kind_passkeys'))
+    // The list of sites: the form below it offers every kind, so only the list is read
+    const listed = () =>
+      [...root.querySelectorAll('.excluded-site')].map((site) => site.textContent ?? '').join(' ')
+    expect(listed()).toContain('example.com')
+    expect(listed()).toContain(en('fill_kind_save'))
+    expect(listed()).toContain(en('fill_kind_passkeys'))
     await click(button(root, en('fill_excluded_remove', [en('fill_kind_save'), 'example.com'])))
     expect(background.of('includeSite')[0]?.args).toEqual({ host: 'example.com', what: 'save' })
-    expect(text(root)).not.toContain(en('fill_kind_save'))
-    expect(text(root)).toContain(en('fill_kind_passkeys'))
+    expect(listed()).not.toContain(en('fill_kind_save'))
+    expect(listed()).toContain(en('fill_kind_passkeys'))
     await click(button(root, en('fill_excluded_remove', [en('fill_kind_passkeys'), 'example.com'])))
     expect(text(root)).toContain(en('fill_excluded_none'))
   })

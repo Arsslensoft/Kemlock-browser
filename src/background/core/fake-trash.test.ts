@@ -30,7 +30,7 @@ describe('the fake core’s Trash', () => {
     const { core } = await open()
     const note = await core.saveNote(null, { title: 'Wi-Fi', text: 'x' })
     const card = await core.saveCard(null, { name: 'Visa', number: '4111111111111111' })
-    const me = await core.saveIdentity(null, { name: 'Me' })
+    const me = await core.saveIdentity(null, { name: 'Me', email: 'me@orbit.test' })
     await core.deleteNote(note.id)
     await core.deleteCard(card.id)
     await core.deleteIdentity(me.id)
@@ -47,6 +47,8 @@ describe('the fake core’s Trash', () => {
 
   it('moves an MFA code to the Trash, and Restore brings it back where it was (the popup deletes codes)', async () => {
     const { core } = await open()
+    // The sample has one code: the second shows that Restore puts the first back in its place
+    await core.addCode('otpauth://totp/Mail:me?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Mail')
     const before = (await core.codes()).map((code) => code.id)
     expect(before.length).toBeGreaterThan(1)
     const target = before[0]!

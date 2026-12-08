@@ -168,7 +168,8 @@ describe('the Trash page', () => {
     await click(button(root, t('popup_cancel')))
     expect(background.of('emptyTrash')).toHaveLength(0)
     await click(button(root, t('trash_emptyAction')))
-    await click(button(root, t('trash_emptyConfirm')))
+    // The question's own button: it is named as the page's ("Empty Trash"), which is behind it
+    await click(button(root.querySelector('[role="alertdialog"]')!, t('trash_emptyConfirm')))
     expect(background.of('emptyTrash')).toHaveLength(1)
     expect(text(root)).toContain(t('trash_emptied'))
     expect(text(root)).toContain(t('trash_emptyTitle'))
