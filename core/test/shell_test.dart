@@ -115,7 +115,10 @@ void main() {
       final other = await startCore(MemoryArea());
       await other.call('createVault', [password]);
       await other.call('lock');
+      final active = other.vault.registry.active;
       expect(await object(other, 'unlockWithPin', ['246810', jsonEncode(blob)]), {'ok': false, 'reason': 'stale'});
+      // The vault that wasn't opened is not left as the active one
+      expect(other.vault.registry.active, active);
     });
   });
 

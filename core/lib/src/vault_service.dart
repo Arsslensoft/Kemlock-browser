@@ -688,11 +688,14 @@ class VaultService {
   /// Opens the vault again from the keys [sealed] holds (a PIN's wrap); false when they don't open it.
   Future<bool> openSealed(SealedSession sealed) async {
     if (!vault.isVaultSetup()) return false;
+    // A wrap that doesn't open the vault leaves the active vault as it was
+    final previous = registry.active;
     try {
       registry.active = sealed.vault;
       await _open(VaultSession.holding(sealed.secretKey, authenticated: sealed.authenticated));
       return true;
     } catch (_) {
+      registry.active = previous;
       sealed.secretKey.fillRange(0, sealed.secretKey.length, 0);
       return false;
     }
@@ -714,13 +717,17 @@ class VaultService {
   Future<bool> restoreSession(String blob) async {
     final sealed = await unsealSession(platform.sessionKey, blob);
     if (sealed == null || !vault.isVaultSetup()) return false;
+    // A blob that doesn't open the vault leaves the active vault as it was
+    final previous = registry.active;
     try {
       registry.active = sealed.vault;
       await _open(VaultSession.holding(sealed.secretKey, authenticated: sealed.authenticated));
       return true;
     } on AesGcmAuthError {
+      registry.active = previous;
       return false;
     } catch (_) {
+      registry.active = previous;
       return false;
     }
   }
