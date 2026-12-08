@@ -48,7 +48,30 @@ describe('tokens.css', () => {
   })
 })
 
+describe('tokens.css and the chosen theme', () => {
+  it('has the light and the dark palette again under the root attribute, whatever the system is', async () => {
+    const css = await readFile(tokensCss, 'utf8')
+    const light = css.split(':root[data-theme="light"] {')[1]?.split('\n}\n')[0] ?? ''
+    const dark = css.split(':root[data-theme="dark"] {')[1]?.split('\n}\n')[0] ?? ''
+    expect(light).toContain('color-scheme: light;')
+    expect(light).toContain('--background: #f4f4f1;')
+    expect(dark).toContain('color-scheme: dark;')
+    expect(dark).toContain('--background: #0a0b0d;')
+    // The same properties in each: a chosen theme never leaves one from the system's
+    const names = (block) => [...block.matchAll(/--([\w-]+):/g)].map((m) => m[1])
+    expect(names(light)).toEqual(names(dark))
+    // After the system's own rules, so that the attribute is what ends up applying
+    expect(css.indexOf('data-theme="light"')).toBeGreaterThan(css.indexOf('prefers-color-scheme'))
+  })
+})
+
 describe('tokensToCss', () => {
+  it('writes the attribute blocks for a chosen theme', () => {
+    const css = tokensToCss(sample('primary: Color(0xFF5AA9FF),'))
+    expect(css).toContain(':root[data-theme="light"] {\n  color-scheme: light;')
+    expect(css).toContain(':root[data-theme="dark"] {\n  color-scheme: dark;')
+  })
+
   it('writes each colour form tokens.dart uses', () => {
     const css = tokensToCss(
       sample(
