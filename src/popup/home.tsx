@@ -31,6 +31,7 @@ import { SendsEntry } from './sends'
 import { SiteCards, siteItems } from './site'
 import { SpacesCard } from './spaces'
 import { SyncBanner, SyncFooter, useSyncStatus } from './sync-state'
+import { TrashEntry } from './trash'
 import { openSetup } from './links'
 import { ToolIcon, ToolIconButton } from './tools/icons'
 import { taggableKind } from './tools/tag-kinds'
@@ -548,6 +549,7 @@ export function Home(props: {
         )}
 
         {!searching && <SendsEntry onOpen={() => props.onRoute({ name: 'sends' })} />}
+        {!searching && <TrashEntry onOpen={() => props.onRoute({ name: 'trash' })} />}
 
         {searching &&
           codes.length === 0 &&

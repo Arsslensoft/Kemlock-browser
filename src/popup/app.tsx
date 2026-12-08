@@ -32,6 +32,7 @@ import { SettingsPage } from './settings'
 import { SpacesPage } from './spaces'
 import { isToolsRoute } from './tools/routes'
 import { ToolsRouter } from './tools/router'
+import { TrashPage } from './trash'
 
 /** `popup` as the background will take it: `PageApi.popup(args?: { tabId?: number })`. */
 
@@ -109,6 +110,8 @@ function Unlocked(props: {
       return <Generator onBack={back} onRecent={() => go({ name: 'recent' })} />
     case 'recent':
       return <Recent onBack={back} onSave={(prefill) => go({ name: 'edit', id: null, prefill })} />
+    case 'trash':
+      return <TrashPage vault={vault} onBack={back} />
     case 'settings':
       return <SettingsPage vault={vault} tab={tab} onBack={back} onRemoved={props.onRemoved} />
     case 'spaces':
