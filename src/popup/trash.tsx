@@ -102,7 +102,9 @@ export function TrashPage(props: { vault: Vault; onBack: () => void }) {
                       <Button
                         label={t('trash_restoreOf', nameOf(item))}
                         disabled={busy || !item.canChange}
-                        onClick={() => void restore(item)}
+                        onClick={() => {
+                          if (item.canChange) void restore(item)
+                        }}
                       >
                         {t('trash_restore')}
                       </Button>
@@ -110,7 +112,9 @@ export function TrashPage(props: { vault: Vault; onBack: () => void }) {
                         kind="danger"
                         label={t('trash_deleteForeverOf', nameOf(item))}
                         disabled={busy || !item.canChange}
-                        onClick={() => setAsking(item)}
+                        onClick={() => {
+                          if (item.canChange) setAsking(item)
+                        }}
                       >
                         {t('trash_deleteForever')}
                       </Button>
