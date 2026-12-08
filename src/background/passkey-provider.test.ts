@@ -616,6 +616,95 @@ describe('a sign-in', () => {
   })
 })
 
+describe('a sign-in with passkeys of a space', () => {
+  const made = (name: string) =>
+    h.core.createPasskey(
+      creation({ user: { id: userHandle, name, displayName: name.split('@')[0] } }),
+      origin,
+    )
+  const space = (canUse: boolean, canEdit = false) => ({
+    id: 'space-1',
+    name: 'Family',
+    canEdit,
+    canUse,
+  })
+  /** Puts a passkey the fake holds in a space, as a sync and a verified chain would. */
+  const share = (id: string, canUse: boolean, canEdit = false) => {
+    const held = h.core.disk.passkeys!.find((passkey) => passkey.id === id)!
+    held.space = space(canUse, canEdit)
+  }
+
+  it('offers one it may use beside the personal ones, labelled with the space, and signs with it', async () => {
+    const own = await made('sam@example.com')
+    const shared = await made('family@example.com')
+    share(shared.passkeyId, true)
+    const id = rid()
+    await begin({ id, type: 'get', options: assertion() })
+    expect((await card())!.choices).toEqual([
+      { id: own.passkeyId, name: 'Orbit Cloud', detail: 'sam' },
+      { id: shared.passkeyId, name: 'Orbit Cloud', detail: 'family', space: 'Family' },
+    ])
+    await answered('use', shared.passkeyId)
+    const credential = credentialOf(id)
+    expect(credential.id).toBe(shared.response.id)
+    expect(await verifies(String(shared.response.response.publicKey), credential)).toBe(true)
+    // The authenticator data says counter 0, as for a personal passkey
+    const authData = Uint8Array.from(
+      atob(String(credential.response.authenticatorData).replace(/-/g, '+').replace(/_/g, '/')),
+      (c) => c.charCodeAt(0),
+    )
+    expect([...authData.slice(33, 37)]).toEqual([0, 0, 0, 0])
+  })
+
+  it('does not offer one the space shuts, and refuses it if the card is told to use it', async () => {
+    const own = await made('sam@example.com')
+    const shared = await made('family@example.com')
+    share(shared.passkeyId, false)
+    const id = rid()
+    await begin({ id, type: 'get', options: assertion() })
+    expect((await card())!.choices.map((choice) => choice.id)).toEqual([own.passkeyId])
+    expect(await answer('use', shared.passkeyId)).toEqual({ ok: false, error: 'refused' })
+    expect(endOf(id)).toBeUndefined()
+  })
+
+  it('goes to the browser at once when the only passkey of the site is one the space shuts', async () => {
+    const shared = await made('family@example.com')
+    share(shared.passkeyId, false)
+    expect(await begin({ type: 'get', options: assertion() })).toEqual({ outcome: 'fallback' })
+    expect(cardRequests()).toHaveLength(0)
+  })
+
+  it('names the space in the field’s menu for a conditional request, and leaves out one the space shuts', async () => {
+    const shared = await made('family@example.com')
+    const shut = await made('closed@example.com')
+    share(shared.passkeyId, true, false)
+    share(shut.passkeyId, false, false)
+    await begin({ type: 'get', conditional: true, options: assertion() })
+    await report(h, site, [{ id: 'u', kind: 'username' }])
+    const { token } = await h.ok<{ token: string }>({ kind: 'openMenu', fieldId: 'u' }, content(site))
+    const view = await h.ok<MenuView>(
+      { kind: 'menu', tabId: 7, frameId: 0, fieldId: 'u', token },
+      menuFrame,
+    )
+    expect(view.passkeys).toEqual([
+      { id: shared.passkeyId, name: 'Orbit Cloud', detail: 'family', space: 'Family' },
+    ])
+  })
+
+  it('lists them for the popup with where they are, and a read-only member can’t delete one', async () => {
+    const shared = await made('family@example.com')
+    share(shared.passkeyId, true, false)
+    const [view] = await h.ok<PasskeyView[]>({ kind: 'passkeys' }, popup)
+    expect(view).toMatchObject({
+      id: shared.passkeyId,
+      canUse: true,
+      space: { id: 'space-1', name: 'Family', canEdit: false },
+    })
+    expect(view!.space!.keyHidden).toBe(false)
+    expect(JSON.stringify(view)).not.toContain('privateKey')
+  })
+})
+
 describe('a conditional sign-in', () => {
   const fields = [{ id: 'u', kind: 'username' }]
   const open = async (fieldId = 'u') => {
