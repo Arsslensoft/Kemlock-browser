@@ -29,6 +29,7 @@ import 'package:kemlock_core/features/spaces/space_report_store.dart';
 import 'package:kemlock_core/features/spaces/space_scope.dart';
 import 'package:kemlock_core/features/spaces/space_state.dart';
 import 'package:kemlock_core/features/spaces/space_verify.dart' show ChainAnchor;
+import 'package:kemlock_core/features/sync/attachment_sync.dart' show AttachmentSync;
 import 'package:kemlock_core/features/sync/kemlock/km_account.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_cache.dart';
@@ -116,6 +117,9 @@ abstract interface class SpacesHost {
 
   /// A client for the WebDAV spaces.
   http.Client clientFor();
+
+  /// The files of a WebDAV space's folder, which its run uploads and deletes beside its document.
+  AttachmentSync filesOn(WebDav dav);
 }
 
 /// What one server space tells about passwords: its verified chain, the account whose vault this is, and the collection of each
@@ -399,6 +403,10 @@ class SpacesService {
 
   /// Whether the items of [space] (null or empty for the vault's own) have a server to hold their files: every one but a WebDAV space.
   bool carriesFiles(String? space) => space == null || space.isEmpty || !_plainDav(space);
+
+  /// Whether the files of [space]'s items are kept by this browser and travel in the space's WebDAV folder: a WebDAV space that has
+  /// not moved to Kemlock Server.
+  bool keepsFilesInFolder(String? space) => space != null && space.isNotEmpty && _plainDav(space);
 
   /// Refuses a change to an entry of [space] (null or empty for the vault's own) the chain doesn't let this account make:
   /// a view-only grant, a space not verified yet, a member no longer confirmed. The WebDAV spaces have no roles.
@@ -1256,7 +1264,14 @@ class SpacesService {
         final dav = WebDav(client);
         for (final space in davSpaces) {
           await scope(space.id, (local, state) async {
-            final run = await runWebDavScope(webDav: dav, target: space.target, local: local, state: state, now: now);
+            final run = await runWebDavScope(
+              webDav: dav,
+              target: space.target,
+              local: local,
+              state: state,
+              now: now,
+              files: _host.filesOn(dav),
+            );
             return (doc: run.doc, known: run.known, state: run.state, skipped: 0);
           });
         }
