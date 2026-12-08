@@ -69,9 +69,9 @@ export function transferHandlers(host: TransferHost): TransferImpl {
       await use(sender)
       return core.transferOpenQr(images)
     },
-    transferPreview: async ({ token, password }, sender) => {
+    transferPreview: async ({ token, password, keyFile }, sender) => {
       await use(sender)
-      return core.transferPreview(token, password)
+      return core.transferPreview(token, password, keyFile)
     },
     transferPreviewKit: async ({ token, pieces }, sender) => {
       await use(sender)

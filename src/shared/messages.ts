@@ -725,7 +725,12 @@ const pageSpecs: PageSpecs = {
   transferUnlock: { password: req(password) },
   transferOpen: { data: req(text(maxTransferData, 1)) },
   transferOpenQr: { images: req(pictures) },
-  transferPreview: { token: req(transferToken), password: opt(password) },
+  // A KeePass key file is at most 16 MiB (`maxKeyFileLength` in Kemlock-core), as base64
+  transferPreview: {
+    token: req(transferToken),
+    password: opt(password),
+    keyFile: opt(text(23 * 1024 * 1024, 1)),
+  },
   // A Recovery Kit has at most nine pieces (`maxPieces`), each a line of about 80 characters
   transferPreviewKit: { token: req(transferToken), pieces: req(list(text(300, 1), 9)) },
   transferPlan: { token: req(transferToken), options: req(transferOptions) },

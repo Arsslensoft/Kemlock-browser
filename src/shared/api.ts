@@ -1027,8 +1027,11 @@ export interface CoreApi extends ToolsCoreApi, ReportsCoreApi {
   transferOpen(data: string): Promise<TransferOpened>
   /** The same for images of QR codes (data URLs): each is read for its code. */
   transferOpenQr(images: string[]): Promise<TransferOpened>
-  /** Reads the opened file, with its password when it needs one, and says what it holds. */
-  transferPreview(token: string, password?: string): Promise<TransferPreview>
+  /**
+   * Reads the opened file, with its password when it needs one, and says what it holds. A KeePass database also takes its key file's
+   * bytes as base64 (`keyFile`), with the password or alone.
+   */
+  transferPreview(token: string, password?: string, keyFile?: string): Promise<TransferPreview>
   /**
    * The same for an encrypted Kemlock export opened with pieces of its vault's Recovery Kit (two of the three) in place of the export
    * password. The core puts the pieces together, opens the file's kit wrap with the key they rebuild, and wipes the key at once.
@@ -1339,7 +1342,11 @@ export interface PageApi extends ToolsPageApi, ReportsPageApi {
   transferUnlock(args: { password: string }): Promise<UnlockResult>
   transferOpen(args: { data: string }): Promise<TransferOpened>
   transferOpenQr(args: { images: string[] }): Promise<TransferOpened>
-  transferPreview(args: { token: string; password?: string }): Promise<TransferPreview>
+  transferPreview(args: {
+    token: string
+    password?: string
+    keyFile?: string
+  }): Promise<TransferPreview>
   transferPreviewKit(args: { token: string; pieces: string[] }): Promise<TransferPreview>
   transferPlan(args: { token: string; options: TransferOptions }): Promise<TransferPlan>
   transferApply(args: { token: string; options: TransferOptions }): Promise<TransferResult>

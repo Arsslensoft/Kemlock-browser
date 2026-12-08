@@ -53,6 +53,8 @@ interface Opened {
   format: TransferFormat
   encrypted: boolean
   check?: string
+  /** The key file's text a KeePass database also needs (the fake's stand-in for its bytes). */
+  keyFile?: string
   /** The Recovery Kit the file can also be opened with, and (the fake's own stand-in for its wrap) the pieces that open it. */
   kit?: { id: string; pieces: string[] }
   items: Item[]
@@ -169,6 +171,18 @@ export class FakeTransfer {
     } catch {
       json = undefined
     }
+    // The fake's KeePass database: `KDBX-FAKE` and a line of JSON with the password, the key file's text if it needs one, and the logins
+    if (text.startsWith('KDBX-FAKE\n')) {
+      const file = JSON.parse(text.slice(10)) as { password?: string; keyFile?: string; logins?: Item['login'][] }
+      const opened = this.open(
+        'keepass',
+        true,
+        (file.logins ?? []).map((login) => ({ login })),
+        file.password,
+      )
+      if (file.keyFile !== undefined) this.opened.get(opened.token)!.keyFile = file.keyFile
+      return opened
+    }
     if (typeof json === 'object' && json !== null && (json as { app?: unknown }).app === 'BackMyCodes') {
       const file = json as {
         scheme?: string
@@ -216,9 +230,13 @@ export class FakeTransfer {
     return { ...this.open('qr', false, links.map((link) => ({ link }))), codesRead: links.length, imagesUnread: images.length - links.length }
   }
 
-  async transferPreview(token: string, password?: string): Promise<TransferPreview> {
+  async transferPreview(token: string, password?: string, keyFile?: string): Promise<TransferPreview> {
     const opened = this.get(token)
-    if (opened.encrypted && password !== opened.check) throw new TransferError('importBadPassword')
+    if (opened.format === 'keepass') {
+      if (password === undefined && keyFile === undefined) throw new TransferError('importKdbxCredentialsMissing')
+      const given = keyFile === undefined ? undefined : decodeBase64(keyFile)
+      if (password !== opened.check || given !== opened.keyFile) throw new TransferError('importKdbxWrongCredentials')
+    } else if (opened.encrypted && password !== opened.check) throw new TransferError('importBadPassword')
     opened.read = true
     const held = this.counts(opened)
     const samples: TransferSample[] = opened.items.slice(0, 5).map((item) =>

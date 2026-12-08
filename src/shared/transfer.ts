@@ -12,6 +12,7 @@ export type TransferFormat =
   | 'uris'
   | 'cxf'
   | 'csv'
+  | 'keepass'
   | 'qr'
   | 'kemlockQr'
 

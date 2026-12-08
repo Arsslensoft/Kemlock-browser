@@ -585,8 +585,8 @@ export class FakeCore implements CoreApi {
   })
   transferOpen: CoreApi['transferOpen'] = (data) => this.transfer.transferOpen(data)
   transferOpenQr: CoreApi['transferOpenQr'] = (images) => this.transfer.transferOpenQr(images)
-  transferPreview: CoreApi['transferPreview'] = (token, password) =>
-    this.transfer.transferPreview(token, password)
+  transferPreview: CoreApi['transferPreview'] = (token, password, keyFile) =>
+    this.transfer.transferPreview(token, password, keyFile)
   transferPreviewKit: CoreApi['transferPreviewKit'] = (token, pieces) =>
     this.transfer.transferPreviewKit(token, pieces)
   transferPlan: CoreApi['transferPlan'] = (token, options) =>
