@@ -59,7 +59,10 @@ export function historyFieldName(key: string): string {
   if (key.startsWith('fields:')) {
     const name = key.slice('fields:'.length)
     const hash = name.lastIndexOf('#')
-    return hash > 0 && /^\d+$/.test(name.slice(hash + 1)) ? name.slice(0, hash) : name
+    // A repeat's number follows the name as it is; a name that has a number of its own ("Room #5") is kept
+    return hash > 0 && !/\s/.test(name[hash - 1]!) && /^\d+$/.test(name.slice(hash + 1))
+      ? name.slice(0, hash)
+      : name
   }
   const message = fieldNames[key]
   return message === undefined ? key : t(message)
