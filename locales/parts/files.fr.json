@@ -47,7 +47,7 @@
   "files_locked": "Cliquez sur le bouton Kemlock de la barre d’outils du navigateur et saisissez votre mot de passe, puis revenez à cet onglet.",
   "files_lockedTitle": "Déverrouillez depuis la barre d’outils.",
   "files_nameNeeded": "Un fichier a besoin d’un nom.",
-  "files_needSync": "Les fichiers nécessitent la synchronisation Kemlock Server",
+  "files_needSync": "Les fichiers ne peuvent être modifiés que lorsque le coffre est déverrouillé. Déverrouillez-le depuis la barre d’outils.",
   "files_new": "Nouveau fichier",
   "files_noVault": "Kemlock n’a pas encore de coffre dans ce navigateur.",
   "files_none": "Aucun fichier pour l’instant. Ajoutez-en un pour le garder chiffré dans votre coffre.",

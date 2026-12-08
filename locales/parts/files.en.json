@@ -47,7 +47,7 @@
   "files_locked": "Click the Kemlock button in the browser’s toolbar and type your password, then come back to this tab.",
   "files_lockedTitle": "Unlock in the toolbar.",
   "files_nameNeeded": "A file needs a name.",
-  "files_needSync": "Files need Kemlock Server sync",
+  "files_needSync": "Files can be changed only while the vault is unlocked. Unlock it in the toolbar.",
   "files_new": "New file",
   "files_noVault": "Kemlock has no vault in this browser yet.",
   "files_none": "No files yet. Add a file to keep it encrypted in your vault.",
