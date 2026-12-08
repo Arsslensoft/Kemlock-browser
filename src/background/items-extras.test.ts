@@ -571,6 +571,25 @@ describe('a code’s own details', () => {
   })
 })
 
+describe('deleting a code', () => {
+  it('moves it to the Trash, tells sync, and Restore puts it back (the popup can delete codes)', async () => {
+    const before = await code()
+    const spy = vi.spyOn(h.bg['d'].sync, 'changed')
+
+    await h.ok({ kind: 'deleteCode', id: before.id })
+
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect((await h.ok<CodeView[]>({ kind: 'codes' })).map((held) => held.id)).not.toContain(before.id)
+    const trash = await h.ok<{ kind: string; id: string }[]>({ kind: 'trash' })
+    expect(trash).toMatchObject([{ kind: 'code', id: before.id }])
+
+    await h.ok({ kind: 'restoreFromTrash', ids: [before.id] })
+
+    expect((await h.ok<CodeView[]>({ kind: 'codes' })).map((held) => held.id)).toContain(before.id)
+    expect(await h.send({ kind: 'deleteCode', id: 'nope' })).toEqual({ ok: false, error: 'notFound' })
+  })
+})
+
 describe('backup codes’ own details', () => {
   it('are a name, websites, fields and links', async () => {
     const note = await saveNote()

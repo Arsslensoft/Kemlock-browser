@@ -450,6 +450,7 @@ const pageArgs: Record<string, Spec> = {
       },
     ),
   }),
+  deleteCode: rec({ id: short(1) }),
   saveBackupCodes: rec({
     serviceId: short(1),
     input: rec(
