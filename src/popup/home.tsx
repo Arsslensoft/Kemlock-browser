@@ -32,6 +32,7 @@ import { SiteCards, siteItems } from './site'
 import { SpacesCard } from './spaces'
 import { SyncBanner, SyncFooter, useSyncStatus } from './sync-state'
 import { openSetup } from './links'
+import { OpenInTabButton } from './shell-buttons'
 import { ToolIcon, ToolIconButton } from './tools/icons'
 import { taggableKind } from './tools/tag-kinds'
 import { byPinnedThenOrder } from './tools/order'
@@ -259,6 +260,7 @@ export function Home(props: {
           label={t('keys_open')}
           onClick={() => props.onRoute({ name: 'keys' })}
         />
+        <OpenInTabButton />
         <IconButton
           icon="settings"
           label={t('popup_settings')}
