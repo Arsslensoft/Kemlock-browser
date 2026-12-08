@@ -25,6 +25,7 @@ import { backupsFor, type Vault } from './data'
 import { SwitchToHttps, useDismissFinding } from './finding-actions'
 import { allTags, healthTags, hostOf } from './format'
 import { FieldsSection, LinksSection } from './item-extras'
+import { HistorySection } from './item-history'
 import { useLiveCodes } from './live'
 import { passkeysOfWebsites } from './passkey-format'
 import { LoginPasskeys, usePasskeys } from './passkeys'
@@ -446,6 +447,11 @@ export function LoginPage(props: {
         <LinksSection
           item={{ kind: 'login', id: login.id }}
           onRoute={props.onRoute}
+          onChanged={() => void vault.reload()}
+          readOnly={login.space?.canEdit === false}
+        />
+        <HistorySection
+          item={{ kind: 'login', id: login.id }}
           onChanged={() => void vault.reload()}
           readOnly={login.space?.canEdit === false}
         />

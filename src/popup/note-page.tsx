@@ -31,6 +31,7 @@ import {
 import './files.css'
 import { allTags } from './format'
 import { FieldsEditor, FieldsSection, LinkPicker, LinksSection, useItemExtras } from './item-extras'
+import { HistorySection } from './item-history'
 import { DeleteQuestion, ItemBar } from './items-ui'
 import type { Route } from './route'
 import { ask } from './send'
@@ -249,6 +250,11 @@ export function NotePage(props: {
         <LinksSection
           item={ref}
           onRoute={props.onRoute}
+          onChanged={() => void vault.reload()}
+          readOnly={note.space?.canEdit === false}
+        />
+        <HistorySection
+          item={ref}
           onChanged={() => void vault.reload()}
           readOnly={note.space?.canEdit === false}
         />

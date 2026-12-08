@@ -25,6 +25,7 @@ import {
   LinksSection,
   useItemExtras,
 } from '../item-extras'
+import { HistorySection } from '../item-history'
 import { ask } from '../send'
 import type { KeysData } from './data'
 import { keysError } from './data'
@@ -609,6 +610,10 @@ export function ContactPage(props: {
 
         <FieldsSection item={{ kind: 'contact', id: item.id }} fields={item.fields} />
         <LinksSection
+          item={{ kind: 'contact', id: item.id }}
+          onChanged={() => void data.reload()}
+        />
+        <HistorySection
           item={{ kind: 'contact', id: item.id }}
           onChanged={() => void data.reload()}
         />
