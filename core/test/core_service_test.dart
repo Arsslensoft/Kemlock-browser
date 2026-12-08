@@ -373,6 +373,68 @@ void main() {
     });
   });
 
+  group('excluded sites', () {
+    late MemoryArea area;
+    late CoreService core;
+
+    setUp(() async {
+      area = MemoryArea();
+      core = await startCore(area);
+      await core.call('createVault', [password]);
+    });
+
+    test('keep the host and what is left out, sorted, and forget a host with nothing left', () async {
+      await core.call('setSiteExclusion', ['b.example', 'save', true]);
+      await core.call('setSiteExclusion', ['a.example', 'button', true]);
+      await core.call('setSiteExclusion', ['a.example', 'passkeys', true]);
+      await core.call('setSiteExclusion', ['a.example', 'passkeys', true]);
+      expect(await core.call('siteExclusions'), [
+        {
+          'host': 'a.example',
+          'kinds': ['button', 'passkeys'],
+        },
+        {
+          'host': 'b.example',
+          'kinds': ['save'],
+        },
+      ]);
+      await core.call('setSiteExclusion', ['a.example', 'button', false]);
+      await core.call('setSiteExclusion', ['b.example', 'save', false]);
+      expect(await core.call('siteExclusions'), [
+        {
+          'host': 'a.example',
+          'kinds': ['passkeys'],
+        },
+      ]);
+    });
+
+    test('refuse a kind they do not have, are sealed in the vault, and need it open', () async {
+      await expectLater(core.call('setSiteExclusion', ['a.example', 'nope', true]), failure(CoreFailure.invalid));
+      await core.call('setSiteExclusion', ['secret-site.example', 'save', true]);
+      final stored = area.values.entries.map((e) => '${e.key}=${e.value}').join('\n');
+      expect(stored, isNot(contains('secret-site.example')));
+      final again = await startCore(MemoryArea(area.values));
+      await again.call('unlock', [password]);
+      expect(await again.call('siteExclusions'), [
+        {
+          'host': 'secret-site.example',
+          'kinds': ['save'],
+        },
+      ]);
+      await core.call('lock');
+      await expectLater(core.call('siteExclusions'), failure(CoreFailure.locked));
+      await expectLater(core.call('setSiteExclusion', ['a.example', 'save', true]), failure(CoreFailure.locked));
+    });
+
+    test('are part of the settings only as the opt-in fill on load, off by default', () async {
+      expect((await object(core, 'settings'))['fillOnLoad'], false);
+      await core.call('saveSettings', [
+        {'fillOnLoad': true},
+      ]);
+      expect((await object(core, 'settings'))['fillOnLoad'], true);
+    });
+  });
+
   group('the rest', () {
     late CoreService core;
 

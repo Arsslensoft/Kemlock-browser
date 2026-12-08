@@ -20,6 +20,7 @@ import { spacePageSpecs } from './spaces-messages'
 import { keysPageSpecs } from './keys-messages'
 import { toolsPageSpecs } from './tools-messages'
 import { reportsPageSpecs } from './reports-messages'
+import { fillPageSpecs } from './fill-messages'
 import type { PasskeyOutcome } from './passkeys'
 import { parseAccountRequest } from './account'
 
@@ -82,6 +83,14 @@ export type ToContent =
    * there, in plain view? The answer is `{ ok: true }` only when every iframe of that origin is.
    */
   | { kind: 'frameVisible'; origin: string }
+  /** Added by fill: the field the person is in, as `contextTarget` answers for a right-click (a keyboard shortcut asks it). */
+  | { kind: 'focusTarget' }
+  /** Added by fill: the person hid Kemlock's button on this site; the frame takes its buttons away. */
+  | { kind: 'hideButtons' }
+  /** Added by fill: the picture of the image at `src`, drawn as the page can (for "Add code to Kemlock"); `{ ok, dataUrl }`. */
+  | { kind: 'imageData'; src: string }
+  /** Added by fill: a login's custom fields, by name, to put into the page fields that name them; `{ ok, filled }`. */
+  | { kind: 'fillCustom'; fields: { name: string; value: string }[]; origin: string }
 
 /** What a frame answers `contextTarget` with: the field it registered, or null. */
 export interface ContextTarget {
@@ -110,6 +119,7 @@ export const cardParts: readonly CardPart[] = [
   'cardExpYear',
   'cardCsc',
   'cardType',
+  'cardPin',
 ]
 
 export const identityParts: readonly IdentityPart[] = [
@@ -134,6 +144,10 @@ export const identityParts: readonly IdentityPart[] = [
   'postalCode',
   'country',
   'countryName',
+  'passportNumber',
+  'licenceNumber',
+  'nationalId',
+  'taxId',
 ]
 const maxFields = 200
 const maxIdLength = 64
@@ -413,6 +427,7 @@ const settingsPatch = obj({
   offerToSave: opt(bool),
   clipboardSeconds: opt(oneOf(10, 30, 60, 120)),
   passkeys: opt(bool),
+  fillOnLoad: opt(bool),
 })
 
 const stepAnswer: Parser<StepAnswer> = (value) => {
@@ -573,6 +588,7 @@ const pageSpecs: PageSpecs = {
     newPassword: opt(text(1024, 1)),
     remember: opt(bool),
     picked: opt(bool),
+    confirmed: opt(bool),
     cardId: opt(id),
     identityId: opt(id),
     token: opt(menuToken),
@@ -702,6 +718,8 @@ const pageSpecs: PageSpecs = {
   ...toolsPageSpecs({ bad, text, id, bool, int, oneOf, list, obj, req, opt }),
   // The security reports' requests (src/shared/reports-messages.ts)
   ...reportsPageSpecs({ bad, text, id, bool, int, oneOf, list, obj, req, opt }),
+  // Added by fill: the excluded sites, the popup's confirmation and an image's code (src/shared/fill-messages.ts)
+  ...fillPageSpecs({ bad, text, id, bool, int, oneOf, list, obj, req, opt }),
   // Added by passkeys (docs/plans/add-passkeys.md)
   passkeys: {},
   deletePasskey: { id: req(id) },

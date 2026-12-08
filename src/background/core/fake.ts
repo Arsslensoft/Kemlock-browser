@@ -4,6 +4,7 @@
 // health and a pretend sync. It follows `CoreApi`'s contract, not the app's formats.
 import type { AccountRequest, AccountResult } from '../../shared/account'
 import { FakeAccount } from './fake-account'
+import { exclusionKinds, type ExclusionKind, type SiteExclusion } from '../../shared/fill-api'
 import type {
   AdminFieldDef,
   BackupCodesInput,
@@ -390,6 +391,8 @@ export interface FakeDisk {
   settings: Settings
   recent: GeneratedPassword[]
   picks: Record<string, string[]>
+  /** Added by fill: the sites excluded by name, with what is left out there. */
+  exclusions?: Record<string, ExclusionKind[]>
   /** Added by passkeys. */
   passkeys?: StoredPasskey[]
   sync: SyncStatus | null
@@ -1122,6 +1125,27 @@ export class FakeCore implements CoreApi {
     const picks = this.need().picks
     picks[host] = (picks[host] ?? []).filter((id) => id !== itemId)
     if (picks[host].length === 0) delete picks[host]
+  }
+
+  /* Excluded sites (src/shared/fill-api.ts) -------------------------------------------------- */
+
+  async siteExclusions(): Promise<SiteExclusion[]> {
+    const held = this.need().exclusions ?? {}
+    return Object.keys(held)
+      .sort()
+      .map((host) => ({ host, kinds: [...held[host]!] }))
+  }
+
+  async setSiteExclusion(host: string, kind: ExclusionKind, on: boolean): Promise<void> {
+    const disk = this.need()
+    const name = host.trim().toLowerCase()
+    if (name === '' || !exclusionKinds.includes(kind)) throw new FakeError('invalid')
+    const held = (disk.exclusions ??= {})
+    const kinds = new Set(held[name] ?? [])
+    if (on) kinds.add(kind)
+    else kinds.delete(kind)
+    if (kinds.size === 0) delete held[name]
+    else held[name] = exclusionKinds.filter((each) => kinds.has(each))
   }
 
   /* Passkeys (docs/plans/add-passkeys.md) ---------------------------------------------------- */

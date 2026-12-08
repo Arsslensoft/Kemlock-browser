@@ -5,7 +5,7 @@
 import type { Settings } from '../shared/api'
 
 const prefsKey = 'kemlock_passkey_prefs'
-const offKey = 'kemlock_passkeys_off_here'
+export const offKey = 'kemlock_passkeys_off_here'
 const maxHosts = 500
 
 export interface PasskeyPrefs {
@@ -64,5 +64,19 @@ export async function setOffHere(host: string, off: boolean): Promise<void> {
     if (list.includes(hash) === off) return
     const next = off ? [...list, hash].slice(-maxHosts) : list.filter((item) => item !== hash)
     await chrome.storage.local.set({ [offKey]: next })
+  })
+}
+
+/** The digests the list holds, for the count of entries that name no site. */
+export async function offDigests(): Promise<string[]> {
+  return serialOff(offList)
+}
+
+/** Keeps only the digests [keep] says yes to (Settings › Excluded sites › clear the older entries). */
+export async function keepOff(keep: (digest: string) => boolean): Promise<void> {
+  await serialOff(async () => {
+    const list = await offList()
+    const next = list.filter(keep)
+    if (next.length !== list.length) await chrome.storage.local.set({ [offKey]: next })
   })
 }
