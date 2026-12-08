@@ -3,6 +3,7 @@ import { h } from 'preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Send from './send'
 import type { LoginView } from '../shared/api'
+import type { PasskeyView } from '../shared/passkeys'
 import type { SpaceContactView, SpaceRow, SpaceView, SpacesView } from '../shared/spaces-api'
 import { ToastProvider } from '../shared/ui/components'
 import { App } from './app'
@@ -312,6 +313,92 @@ describe('a space’s page', () => {
     expect(leave).not.toHaveBeenCalled()
     await click([...root.querySelectorAll<HTMLButtonElement>('.confirm .btn.danger')][0] ?? null)
     expect(leave).toHaveBeenCalledWith({ id: 's1' })
+  })
+})
+
+describe('passkeys in a space', () => {
+  const open = async (view: SpaceView, extra: Parameters<typeof background.set>[0] = {}) => {
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([row()]),
+      space: () => view,
+      ...extra,
+    })
+    const root = await openPopup()
+    await openList(root)
+    await click([...root.querySelectorAll<HTMLElement>('.item-main')][0] ?? null)
+    return root
+  }
+
+  const own: PasskeyView = {
+    id: 'k1',
+    credentialId: 'AAECAwQFBgcICQoLDA0ODw',
+    rpId: 'orbit-cloud.com',
+    userName: 'sam@example.com',
+    name: 'Orbit Cloud',
+    createdAt: 1,
+    changedAt: 1,
+    order: 0,
+  }
+
+  it('lists them under Passkeys, says which the person can’t sign in with, and which key can’t come out', async () => {
+    const root = await open(
+      spaceView({
+        items: [
+          { id: 'k1', kind: 'passkey', name: 'Orbit Cloud', canEdit: true, passkeyUse: true },
+          {
+            id: 'k2',
+            kind: 'passkey',
+            name: 'Harbor',
+            canEdit: true,
+            passkeyUse: false,
+            keyHidden: true,
+          },
+        ],
+      }),
+    )
+    expect(text(root)).toContain('Passkeys')
+    expect(text(root)).toContain('Orbit Cloud')
+    expect(text(root)).toContain('Can’t be used here')
+    // One "Take out" only: the key of the other stays in the space
+    expect(root.querySelectorAll('.space-kind .link-btn.quiet')).toHaveLength(1)
+  })
+
+  it('says whether members can use shared passkeys, which is on unless the space turned it off', async () => {
+    const on = await open(spaceView({ policies: { flags: [] } }))
+    expect(text(on)).toContain('Members can use shared passkeys: on')
+    unmountAll()
+    const off = await open(spaceView({ policies: { flags: [], passkeyUse: false } }))
+    expect(text(off)).toContain('Members can use shared passkeys: off')
+  })
+
+  it('moves one in only after the warning that everyone who sees it can sign in as the person', async () => {
+    const move = vi.fn()
+    const root = await open(spaceView(), {
+      passkeys: (() => [own]) as never,
+      moveItem: move as never,
+    })
+    await click(button(root, 'Add one of yours'))
+    await click(button(root, 'Add'))
+    expect(text(root)).toContain(
+      'Everyone in this space who can see this item can sign in as you on orbit-cloud.com.',
+    )
+    expect(move).not.toHaveBeenCalled()
+    await click([...root.querySelectorAll<HTMLButtonElement>('.confirm .btn.danger')][0] ?? null)
+    expect(move).toHaveBeenCalledWith({ itemKind: 'passkey', id: 'k1', space: 's1' })
+  })
+
+  it('moves nothing when the person cancels the warning', async () => {
+    const move = vi.fn()
+    const root = await open(spaceView(), {
+      passkeys: (() => [own]) as never,
+      moveItem: move as never,
+    })
+    await click(button(root, 'Add one of yours'))
+    await click(button(root, 'Add'))
+    await click(button(root, 'Cancel'))
+    expect(move).not.toHaveBeenCalled()
+    expect(root.querySelector('.confirm')).toBeNull()
   })
 })
 

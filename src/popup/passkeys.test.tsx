@@ -9,12 +9,14 @@ import {
   background,
   button,
   change,
+  choose,
   click,
   input,
   installChrome,
   login,
   message,
   mount,
+  selectOf,
   settings,
   switchOf,
   text,
@@ -247,6 +249,80 @@ describe('a passkey’s page', () => {
     openSite('javascript:alert(1)')
     openSite('')
     expect(created).toEqual(['https://orbit-cloud.com/'])
+  })
+})
+
+describe('a passkey of a space', () => {
+  const inSpace = (
+    over: Partial<NonNullable<PasskeyView['space']>> = {},
+    canUse: boolean | undefined = true,
+  ) =>
+    passkey({
+      space: { id: 's1', name: 'Family', canEdit: true, ...over },
+      ...(canUse === undefined ? {} : { canUse }),
+    })
+  const open = async (held: PasskeyView) => {
+    setUp({}, { passkeys: (() => [held]) as never })
+    const root = await openPopup()
+    await click(button(root, 'Passkeys 1'))
+    return root
+  }
+
+  it('wears the space’s name in the list', async () => {
+    const root = await open(inSpace())
+    expect(text(root)).toContain('Family')
+  })
+
+  it('says who can sign in as the person, and offers Delete to an editor', async () => {
+    const root = await open(inSpace())
+    await click(button(root, message('en', 'passkeys_openOf', ['Orbit Cloud'])))
+    expect(text(root)).toContain(message('en', 'passkeys_sharedNote', ['Family', 'orbit-cloud.com']))
+    expect(button(root, message('en', 'passkeys_deleteLabel'))).not.toBeNull()
+    expect(text(root)).not.toContain(message('en', 'passkeys_cantUse'))
+  })
+
+  it('offers no Delete to a member who may only use it, and says when they can’t even sign in', async () => {
+    const root = await open(inSpace({ canEdit: false }, false))
+    await click(button(root, message('en', 'passkeys_openOf', ['Orbit Cloud'])))
+    expect(button(root, message('en', 'passkeys_deleteLabel'))).toBeNull()
+    expect(text(root)).toContain(message('en', 'passkeys_cantUse'))
+  })
+
+  it('says its key stays in the space for a member whose passwords are hidden, and offers no Move', async () => {
+    const root = await open(inSpace({ canEdit: true, keyHidden: true }))
+    await click(button(root, message('en', 'passkeys_openOf', ['Orbit Cloud'])))
+    expect(text(root)).toContain(message('en', 'passkeys_keyHidden'))
+    expect(button(root, message('en', 'spaces_move'))).toBeNull()
+  })
+
+  it('warns, when a passkey of the vault is moved into a space, that everyone who sees it can sign in as the person', async () => {
+    setUp(
+      {},
+      {
+        passkeys: (() => [orbit]) as never,
+        spaces: (() => ({
+          available: true,
+          server: [
+            {
+              id: 's1',
+              kind: 'server',
+              name: 'Family',
+              status: 'member',
+              compared: true,
+              role: 'member',
+              items: 0,
+            },
+          ],
+          webdav: [],
+        })) as never,
+      },
+    )
+    const root = await openPopup()
+    await click(button(root, 'Passkeys 1'))
+    await click(button(root, message('en', 'passkeys_openOf', ['Orbit Cloud'])))
+    await click(button(root, message('en', 'spaces_move')))
+    await choose(selectOf(root, message('en', 'spaces_moveTo')), 's1')
+    expect(text(root)).toContain(message('en', 'passkeys_shareWarning', ['orbit-cloud.com']))
   })
 })
 
