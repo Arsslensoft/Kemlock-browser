@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 // The email breach card of the Security hub, over a fake account: what it offers, what it asks of the server and when, and how it
 // words the refusals (docs/security-reports.md of Kemlock-server, section 9).
-import { h } from 'preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as SendModule from '../account/send'
 import { account, AccountError } from '../account/send'

@@ -13,7 +13,6 @@ import { SpaceBadge } from './spaces'
 import { SitePasskeys } from './passkeys'
 import { fillChecked } from './fill-confirm'
 import { useFillForm } from './items-ui'
-import { ask } from './send'
 import { showFilledTab } from './surface'
 
 interface SiteItems {

@@ -44,7 +44,7 @@ export function askToFill(wait: Wait): Promise<boolean> {
  * refuses what needs a yes (`blocked`) on its own.
  */
 export async function fillChecked(tabId: number, item: FillItem): Promise<boolean> {
-  let wait: FillPlan['confirm'] = null
+  let wait: FillPlan['confirm']
   try {
     wait = (await ask('fillPlan', { tabId, ...item })).confirm
   } catch {

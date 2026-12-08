@@ -6,7 +6,12 @@ import { join } from 'node:path'
 import { render } from 'preact'
 import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FakeAccount, fakeFingerprint, fakeProof } from '../background/core/fake-account'
+import {
+  FakeAccount,
+  fakeFingerprint,
+  fakePassword,
+  fakeProof,
+} from '../background/core/fake-account'
 import type { AccountRequest } from '../shared/account'
 import { ToastProvider } from '../shared/ui/components'
 import { lockChannel, type LockChannel } from '../shared/vault-lock-testing'

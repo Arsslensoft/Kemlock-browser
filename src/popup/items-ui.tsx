@@ -8,7 +8,6 @@ import { Confirm, IconButton, Tile, useToast } from '../shared/ui/components'
 import { errorMessage, t } from '../shared/ui/i18n'
 import './items.css'
 import { fillChecked } from './fill-confirm'
-import { ask } from './send'
 import { showFilledTab } from './surface'
 
 /** The page's language for names it translates itself (countries): French, else English. */

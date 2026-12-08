@@ -162,7 +162,7 @@ export class VaultSession {
    * Safari's), whose sealing key it wraps as it stands: the key is not turned over here.
    */
   async keepOnDisk(): Promise<void> {
-    let never = false
+    let never: boolean
     try {
       never =
         (await this.core.state()).unlocked &&

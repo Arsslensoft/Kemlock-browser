@@ -72,7 +72,7 @@ describe('the Trash strings', () => {
   })
 
   it('use plain spaces in French, as the rest of the extension does', () => {
-    for (const [name, text] of Object.entries(fr)) expect(text, name).not.toMatch(/[  ]/)
+    for (const [name, text] of Object.entries(fr)) expect(text, name).not.toMatch(/[\u00a0\u202f]/)
   })
 
   it('never promise a Premium: Kemlock is free', () => {

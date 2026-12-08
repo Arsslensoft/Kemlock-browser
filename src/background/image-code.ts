@@ -160,9 +160,9 @@ export class ImageCodes {
     info: chrome.contextMenus.OnClickData,
     tab: chrome.tabs.Tab | undefined,
   ): Promise<void> {
-    const tabId = tab?.id
-    if (tabId === undefined) return
-    let got: { image: string; screen: boolean } | null = null
+    if (tab?.id === undefined) return
+    const tabId = tab.id
+    let got: { image: string; screen: boolean } | null
     try {
       got = await this.imageOf(info, tab)
     } catch {

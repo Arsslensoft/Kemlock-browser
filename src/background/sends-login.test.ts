@@ -135,7 +135,7 @@ describe('the QR code of a Send’s link', () => {
     const key = h.core.sends.sends[0]!.key
     expect(JSON.stringify(answer)).not.toContain(key)
     for (const sender of [sendsTab, setup, menuFrame, content('https://evil.example/')])
-      expect(await qr(id, sender)).toEqual({ ok: false, error: 'refused' })
+      expect(await qr(id, sender as typeof popup)).toEqual({ ok: false, error: 'refused' })
   })
 
   it('names the place the vault syncs with instead where Sends are not, and says no Send is not there', async () => {
