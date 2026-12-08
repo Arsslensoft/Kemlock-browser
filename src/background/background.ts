@@ -1238,7 +1238,7 @@ export class Background {
       if (tab?.active !== true) return
       if (this.autoFilled.size > 200) this.autoFilled.clear()
       this.autoFilled.add(key)
-      await this.filler.fill({ tabId: sender.tabId, frameId: 0, loginId }, false)
+      await this.filler.fill({ tabId: sender.tabId, frameId: 0, loginId }, false, false, true)
     } catch {
       // The page went on, or the fill refused: the person fills it by hand as before
     }
