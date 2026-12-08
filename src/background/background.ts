@@ -179,6 +179,8 @@ export class Background {
       ping: () => void chrome.runtime.getPlatformInfo().catch(() => undefined),
     })
     this.images = new ImageCodes({ d, say: (problem) => this.sayImage(problem) })
+    // A code an image gave (or a migration's picture) is not kept past a lock
+    d.vault.forgetters.add(() => void this.images.drop())
     this.fileHandles = new ItemFileHandles(d.core)
     this.handlers = { content: this.contentHandlers(), page: this.pageHandlers() }
   }

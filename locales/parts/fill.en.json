@@ -8,6 +8,7 @@
   "bgImage_unreadable": "Kemlock could not read this picture.",
   "bgImage_noQr": "This picture holds no QR code.",
   "bgImage_notOtp": "This QR code is not an MFA code.",
+  "bgImage_screen": "Kemlock could not read this picture itself, so it looked for a QR code on the visible part of the page.",
   "bgCommand_noField": "Click a field on the page first, then use the shortcut.",
   "fill_kind_save": "Never offer to save",
   "fill_kind_button": "No Kemlock button in fields",

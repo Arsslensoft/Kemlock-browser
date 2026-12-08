@@ -2,7 +2,7 @@
 // popup (or the transfer tab) while the vault is locked.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ImageCodeTaken } from '../shared/fill-api'
-import { imageMenuId } from './image-code'
+import { imageMenuId, isPrivateHost } from './image-code'
 import { content, harness, popup, start, useClock, type Harness } from './test/harness'
 
 let h: Harness
@@ -67,6 +67,7 @@ describe('an image that holds an MFA code', () => {
     expect(fetcher).toHaveBeenCalledWith('https://blog.example.com/qr.png', {
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
+      redirect: 'error',
     })
     expect(read).toHaveBeenCalledWith(`data:image/png;base64,${btoa('\x89PNG')}`)
     expect(await take('link')).toMatchObject({ ok: true, value: { kind: 'link' } })
@@ -92,11 +93,43 @@ describe('an image that holds an MFA code', () => {
     expect(h.mock.sentToTabs.at(-1)?.message).toMatchObject({ kind: 'imageData' })
   })
 
-  it('is looked for on screen when nothing else gives the picture', async () => {
+  it('is looked for on screen when nothing else gives the picture, and the person is told', async () => {
     h.mock.tabReply = () => ({ ok: false })
     h.mock.captured = fake(otpauth)
     await click({ srcUrl: 'blob:https://blog.example.com/x' })
+    expect(said()).toMatchObject({ message: 'bgImage_screen' })
     expect(await take('link')).toMatchObject({ ok: true, value: { kind: 'link' } })
+  })
+
+  it('is not fetched from a local or private address, nor through a redirect', async () => {
+    const fetcher = vi.fn(async () => new Response('', { status: 404 }))
+    vi.stubGlobal('fetch', fetcher)
+    h.mock.tabReply = () => ({ ok: false })
+    h.mock.captured = 'data:image/png;base64,AAAA'
+    for (const host of [
+      'localhost',
+      'router.local',
+      '127.0.0.1',
+      '10.0.0.5',
+      '172.20.1.1',
+      '192.168.1.1',
+      '169.254.169.254',
+      '[::1]',
+      '[fd12:3456::1]',
+      '2130706433',
+    ])
+      await click({ srcUrl: `http://${host}/qr.png` })
+    expect(fetcher).not.toHaveBeenCalled()
+    expect(isPrivateHost('cdn.example.net')).toBe(false)
+    expect(isPrivateHost('8.8.8.8')).toBe(false)
+    expect(isPrivateHost('172.32.0.1')).toBe(false)
+  })
+
+  it('is not kept past a lock', async () => {
+    await click({ srcUrl: fake(otpauth) })
+    await h.ok({ kind: 'lock' })
+    await h.ok({ kind: 'unlock', password: 'correct horse' })
+    expect(await take('link')).toEqual({ ok: true, value: null })
   })
 
   it('is kept only for a few minutes', async () => {
