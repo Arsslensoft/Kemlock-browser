@@ -253,6 +253,14 @@ describe("the connector page's address for making a credential", () => {
     )
     expect(() => readAnswer(invalid, 's1')).toThrow(expect.objectContaining({ code: 'failed' }))
   })
+
+  it('says an authenticator that is registered already when making one, and a plain failure when asking', () => {
+    const exists = `${redirect}#result=${encode({ state: 's1', error: 'exists' })}&state=s1`
+    expect(() => readAnswer(exists, 's1', { create: true })).toThrow(
+      expect.objectContaining({ code: 'exists' }),
+    )
+    expect(() => readAnswer(exists, 's1')).toThrow(expect.objectContaining({ code: 'failed' }))
+  })
 })
 
 describe('the passkeyCreation hook', () => {
@@ -288,6 +296,13 @@ describe('the passkeyCreation hook', () => {
     expect(
       JSON.parse((await passkeyCreation(JSON.stringify(creation), 'https://k.example'))!),
     ).toEqual({ error: 'connectorOld' })
+  })
+
+  it('answers exists for an authenticator the account holds already', async () => {
+    useFlow(answering((state) => ({ state, error: 'exists' })))
+    expect(
+      JSON.parse((await passkeyCreation(JSON.stringify(creation), 'https://k.example'))!),
+    ).toEqual({ error: 'exists' })
   })
 
   it('fails on options that hold no challenge or user, and on an answer for another state', async () => {

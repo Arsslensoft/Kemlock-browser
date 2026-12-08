@@ -969,9 +969,12 @@ class SyncService implements SpacesHost {
       _merged = false;
       do {
         _again = false;
-        await _runOnce();
+        // What this pass dates the deletions from the Trash at; the ids are settled once every scope of it went through
+        final deletedAt = _vault.pendingDeletions.dates;
+        final carried = await _runOnce(deletedAt);
         // The spaces go after the vault's own scope; one the person changed under is run again with the rest
-        if (!_again && await spaces.runAll()) _again = true;
+        if (!_again && await spaces.runAll(deletedAt: deletedAt)) _again = true;
+        if (carried && !_again && spaces.lastRunClean) _vault.pendingDeletions.settle(deletedAt.keys);
       } while (_again);
       if (_merged) {
         try {
@@ -990,12 +993,13 @@ class SyncService implements SpacesHost {
     }
   }
 
-  /// Which scope the settings sync the vault's own entries in, and the run for it.
-  Future<void> _runOnce() async {
+  /// Which scope the settings sync the vault's own entries in, and the run for it, with [deletedAt] the dates to give the deletions from
+  /// the Trash. Answers whether the run carried them: it went through, applied, and was not a "keep" run (which deletes nothing).
+  Future<bool> _runOnce(Map<String, int> deletedAt) async {
     final settings = _settings;
     final session = _vault.requireSession();
     // While a move is unfinished the vault's own entries don't sync: the move runs the old store's last run itself
-    if (settings.kemlock != null && await _moveUnfinished(this, session)) return;
+    if (settings.kemlock != null && await _moveUnfinished(this, session)) return false;
     final String key;
     final Future<({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped})> Function(Lists, ScopeState, int) run;
     http.Client? client;
@@ -1013,15 +1017,18 @@ class SyncService implements SpacesHost {
         return (doc: result.doc, known: result.known, state: {...result.state, lostKey: lost}, skipped: 0);
       };
     } else {
-      return;
+      // No scope of its own: nothing of the vault's own entries to carry
+      return true;
     }
+    final keeping = _removalChoice == RemovalChoice.keep;
     try {
       final revision = _vault.revision;
       var lists = _vault.lists;
       final state = _states[key] ?? const ScopeState(known: []);
+      final held = deletedAt.isEmpty ? state : ScopeState(known: state.known, lastSyncAt: state.lastSyncAt, extra: state.extra, deletedAt: deletedAt);
       final ({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped}) result;
       try {
-        result = await run(scopeLists(lists, null), state, _clock().millisecondsSinceEpoch);
+        result = await run(scopeLists(lists, null), held, _clock().millisecondsSinceEpoch);
       } catch (error) {
         final problem = problemOf(error);
         final count = _countOf(error);
@@ -1033,13 +1040,13 @@ class SyncService implements SpacesHost {
           scope: error is _FolderRemovals ? error.scope : (problem == SyncProblem.removals ? max(count, lists.ids.length) : 0),
           items: error is _FolderRemovals ? error.items : const [],
         );
-        return;
+        return false;
       }
-      if (!identical(session, _vault.session)) return;
+      if (!identical(session, _vault.session)) return false;
       if (_vault.revision != revision) {
         // The person changed something meanwhile: what the run read is out of date, and a new run merges that in
         _again = true;
-        return;
+        return false;
       }
       final keptOut = heldElsewhere(lists, null, result.doc);
       lists = applyScope(lists, null, result.doc);
@@ -1048,13 +1055,14 @@ class SyncService implements SpacesHost {
       // The vault's write lock checks the revision again once this has its turn: a save ahead of it makes the run out of date too
       if (!sameLists(lists, _vault.lists) && !await _vault.applySynced(lists, ifRevision: revision)) {
         _again = true;
-        return;
+        return false;
       }
       _states[key] = ScopeState(known: known, lastSyncAt: at, extra: result.state);
       await _saveStates();
       _status[key] = ScopeStatus(lastSyncAt: at);
       _removalChoice = null;
       _merged = true;
+      return !keeping;
     } finally {
       client?.close();
     }

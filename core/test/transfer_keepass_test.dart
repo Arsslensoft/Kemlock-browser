@@ -76,6 +76,16 @@ void main() {
     expect(preview['held'], containsPair('logins', 2));
   });
 
+  test('takes "the password is empty" as a credential of its own, which a database with a password does not open with', () async {
+    final token = (await open(base64Of('kdbx4-aeskdf-aes-chacha20.kdbx')))['token']! as String;
+    // Nothing typed and no key file: nothing to open it with
+    await expectLater(core.call('transferPreview', [token, null, null, null, false]), failure('importKdbxCredentialsMissing'));
+    // The empty password is then the key (so this database, which has a password, is not opened), and a typed one still opens it
+    await expectLater(core.call('transferPreview', [token, null, null, null, true]), failure('importKdbxWrongCredentials'));
+    final preview = await object(core, 'transferPreview', [token, databasePassword, null, null, false]);
+    expect(preview['held'], containsPair('logins', 2));
+  });
+
   test('opens an Argon2id database under a password and a key file, and refuses one without the key file', () async {
     final token = (await open(base64Of('kdbx4-argon2id-chacha20-keyfile.kdbx')))['token']! as String;
     await expectLater(core.call('transferPreview', [token, databasePassword]), failure('importKdbxWrongCredentials'));

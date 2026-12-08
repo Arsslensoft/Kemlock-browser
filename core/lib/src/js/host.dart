@@ -112,7 +112,7 @@ class PagePasskeys implements KmPasskeyAsserter {
 
 /// A passkey or security key made by the background in the connector page of the server (`passkeyCreation`). The options go as JSON
 /// beside whether to ask for the PRF output, and the answer comes back as JSON: `{credential, prf?}` with every binary value base64url,
-/// or `{error}` with `cancelled`, `connectorOld`, `unavailable` or `failed`.
+/// or `{error}` with `cancelled`, `exists` (the authenticator is registered already), `connectorOld`, `unavailable` or `failed`.
 class PagePasskeyCreator implements PasskeyCreator {
   PagePasskeyCreator(this._host);
 
@@ -133,7 +133,7 @@ class PagePasskeyCreator implements PasskeyCreator {
     final error = json['error'];
     if (error is String) {
       if (error == 'cancelled') return null;
-      throw CoreFailure(const {'connectorOld', 'unavailable'}.contains(error) ? error : 'failed', 'the passkey page said $error');
+      throw CoreFailure(const {'connectorOld', 'unavailable', 'exists'}.contains(error) ? error : 'failed', 'the passkey page said $error');
     }
     final credential = json['credential'];
     if (credential is! Map<String, Object?>) throw const CoreFailure('failed', 'the passkey page gave no credential');

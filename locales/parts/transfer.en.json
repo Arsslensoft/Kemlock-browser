@@ -83,6 +83,8 @@
   "transfer_keepass_keyFileChosen": "Key file: {name}",
   "transfer_keepass_keyFileRemove": "Remove the key file",
   "transfer_keepass_keyFileHint": "Add the key file as well if the database uses one; with a key file only, leave the password empty. A database that also needs a Windows user account can’t be opened here.",
+  "transfer_keepass_emptyPassword": "The database password is empty",
+  "transfer_keepass_emptyPasswordDetail": "Turn this on if the database was made with an empty password, with or without a key file.",
   "transfer_format_keepass": "KeePass database",
   "transfer_error_importKdbxKeePass1": "This is a KeePass 1 database (.kdb). Open it in KeePass 2 or KeePassXC, save it as .kdbx, and choose that file.",
   "transfer_error_importKdbxVersion": "This database’s version is not one Kemlock reads: it reads KeePass 2 databases of versions 3 and 4.",

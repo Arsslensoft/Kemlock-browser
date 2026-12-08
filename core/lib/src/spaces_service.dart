@@ -1096,8 +1096,8 @@ class SpacesService {
 
   // ─── Moving items ───────────────────────────────────────────────────
 
-  /// Puts the entry [id] of [kind] in the space [space] (null: the vault's own), in [collection] when it is a server space's.
-  /// Needs edit where the entry is, and where it goes.
+  /// Puts the entry [id] of [kind] in the space [space] (null: the vault's own), in [collection] when it is a server space's. When
+  /// the entry is in [space] already, only [collection] changes (`_recollect`). Needs edit where the entry is, and where it goes.
   Future<void> moveItem(String kind, String id, String? space, {String? collection}) async {
     _vault.requireSession();
     final target = space == null || space.isEmpty ? null : space;
@@ -1135,7 +1135,11 @@ class SpacesService {
         throw const CoreFailure(CoreFailure.invalid, 'this kind of item has no space');
     }
     final String? from = (find(lists) ?? _missing<({String? space})>()).space;
-    if ((from ?? '') == (target ?? '')) return;
+    if ((from ?? '') == (target ?? '')) {
+      // Another collection of the space the entry is in: it stays where it is, with its password and key as hidden as they were
+      if (target != null && collection != null) await _recollect(kind, id, target, collection);
+      return;
+    }
     // The server keeps a file under one item's id, and the browser holds no file's bytes to send again under the new owner's: a note
     // with files on the server stays where it is (the app moves such a note, which sends them again)
     if (kind == 'note' && lists.notes.any((note) => note.id == id && note.files.any((file) => kmServerFileId(file) != null))) {
@@ -1195,6 +1199,62 @@ class SpacesService {
       if ((now.space ?? '') != (from ?? '')) throw const CoreFailure(CoreFailure.stale, 'the item is not where it was');
       return _relinkedAfterMove(held, move(held), id, from, target);
     });
+  }
+
+  /// Puts the entry [id] of [kind], which is in the server space [space], in its collection [collection] (SP-L1; the web vault's
+  /// `recollect`). The entry keeps its id: the scope state names the new collection and the entry is stamped changed, so the next run
+  /// writes it there (sealed under that collection's key, with `If-Match`), which the server allows with edit on both collections. An
+  /// entry whose password or key this account may not see stays hidden: it can only go to a collection that hides it as well.
+  Future<void> _recollect(String kind, String id, String space, String collection) async {
+    if (_plainDav(space)) throw const CoreFailure(CoreFailure.invalid, 'a WebDAV space has no collections');
+    if (_host.syncSettings.spaces.any((s) => s.id == space)) {
+      throw const CoreFailure('space_readOnly', 'a space that moved to Kemlock Server');
+    }
+    final hold = _holds[space];
+    if (hold == null) throw const CoreFailure('space_notChecked', 'the space has not been checked yet');
+    final chain = hold.chain;
+    if (chain.collections[collection] == null) throw const CoreFailure(CoreFailure.invalid, 'no such collection');
+    final me = chain.member(hold.account);
+    if (!hold.compared || me == null || !me.isConfirmed) {
+      throw const CoreFailure('space_notChecked', 'the space is not one this account is confirmed in');
+    }
+    final current = _collectionOf(hold, id);
+    if (current == collection) return;
+    // Edit where the entry is, and where it goes
+    requireEdit(space, id);
+    if (!(chain.accessOf(hold.account, collection)?.edit ?? false)) {
+      throw const CoreFailure('space_readOnly', 'a collection where this account may not edit');
+    }
+    // A collection whose key waits for its replacement takes no write: the run would leave the entry where it is
+    if (chain.spaceKeyMarked || chain.markedCollections.contains(collection)) {
+      throw const CoreFailure('space_keysPending', 'the keys of that collection are being replaced');
+    }
+    if (kind == 'login' && hides(space, id) && !hidesPasswordsFrom(chain, hold.account, collection)) {
+      throw const CoreFailure('space_hidden', 'a login whose password is hidden');
+    }
+    if (kind == 'passkey' && !mayExportPasskey(space, id) && mayExportSpacePasskeyKey(chain, hold.account, collection)) {
+      throw const CoreFailure('space_passkeyKeyHidden', 'a passkey whose key this account may not take');
+    }
+    await _vault.saveChanged((held) {
+      final entry = entriesOf(liveListsOf(held)).where((e) => e.id == id).firstOrNull;
+      if (entry == null) throw const CoreFailure(CoreFailure.notFound, 'no such item');
+      if ((entry.spaceId ?? '') != space) throw const CoreFailure(CoreFailure.stale, 'the item is not where it was');
+      // The stamp is the change the run sees; nothing in the entry's content differs
+      return listsWithEntry(held, entry.stamped(_millis) as VaultEntry<Object?>);
+    });
+    final stored = _host.scopeStates[space] ?? const ScopeState(known: []);
+    _host.scopeStates[space] = ScopeState(
+      known: stored.known,
+      lastSyncAt: stored.lastSyncAt,
+      extra: withSpaceCollections(stored.extra, {...spaceCollectionsOf(stored.extra), id: collection}),
+    );
+    await _host.saveScopeStates();
+    _holds[space] = SpaceHold(
+      chain: chain,
+      account: hold.account,
+      collections: {...hold.collections, id: collection},
+      compared: hold.compared,
+    );
   }
 
   /// [moved], the lists with the entry [id] moved from [from] to [to], with the other entries that linked to it by its old item id now
@@ -1459,18 +1519,26 @@ class SpacesService {
 
   // ─── The sync run ───────────────────────────────────────────────────
 
+  /// Whether the last [runAll] went through in every scope and applied what it merged: the moment the deletions it dated are carried.
+  bool lastRunClean = false;
+
   /// Syncs every space once, after the vault's own scope: the account's confirmed spaces on Kemlock Server, then the WebDAV ones, each
   /// by where its Kemlock Server copy stands (`bridgeStepFor`, the app's scheduler): a WebDAV space that moved syncs both, each way,
   /// while its copy is open. A space that fails shows its problem on its row and leaves the others going. Answers true when the person
-  /// changed something meanwhile, so the run is made again.
-  Future<bool> runAll({RemovalChoice? choice}) async {
+  /// changed something meanwhile, so the run is made again. [deletedAt] dates the deletions from the Trash in every scope
+  /// (`mergeScope`'s `deletedAt`); [lastRunClean] then says whether every scope of the run went through and was applied.
+  Future<bool> runAll({RemovalChoice? choice, Map<String, int> deletedAt = const {}}) async {
+    lastRunClean = false;
     final settings = _host.syncSettings;
     final target = settings.kemlock;
     final davSpaces = [
       for (final space in settings.spaces)
         if (isSpaceId(space.id)) space,
     ];
-    if (target == null && davSpaces.isEmpty) return false;
+    if (target == null && davSpaces.isEmpty) {
+      lastRunClean = true;
+      return false;
+    }
     final revision = _vault.revision;
     final session = _vault.session;
     var lists = _vault.lists;
@@ -1489,7 +1557,11 @@ class SpacesService {
     /// Runs one scope; true when it went through with nothing of it failing on either side (a bridged run's failed side is a failure).
     Future<bool> scope(String key, Future<_ScopeRun> Function(Lists, ScopeState) sync) async {
       try {
-        final result = await sync(scopeLists(lists, key), states[key] ?? const ScopeState(known: []));
+        final held = states[key] ?? const ScopeState(known: []);
+        final result = await sync(
+          scopeLists(lists, key),
+          deletedAt.isEmpty ? held : ScopeState(known: held.known, lastSyncAt: held.lastSyncAt, extra: held.extra, deletedAt: deletedAt),
+        );
         // What the document holds under the id of an entry kept in another scope stays out of this one, and out of what it held
         final keptOut = heldElsewhere(lists, key, result.doc);
         lists = applyScope(lists, key, result.doc);
@@ -1728,6 +1800,7 @@ class SpacesService {
     }
     await _host.saveScopeStates();
     await _keepNotes(noted, startNotes);
+    lastRunClean = problems.values.every((problem) => problem == null);
     // A request whose login's password changed since is taken back (a `DELETE` an edit missed), now that the logins are the run's
     await clearRequestsByDate();
     return false;

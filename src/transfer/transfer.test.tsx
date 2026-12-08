@@ -516,6 +516,22 @@ describe('import', () => {
       expect(calls('transferPreview')[0]![1]).toEqual({ token: 'tok', keyFile: btoa('k') })
     })
 
+    it('opens a database made with the empty password, with its switch', async () => {
+      handlers.transferOpen = () => opened({ format: 'keepass', encrypted: true })
+      handlers.transferPreview = () => preview({ format: 'keepass' })
+      handlers.transferPlan = () => plan()
+      await open()
+      await chooseFile(new File(['x'], 'vault.kdbx'))
+      expect(text()).toContain('The database password is empty')
+      expect(button('Open').disabled).toBe(true)
+
+      await click(container.querySelector<HTMLInputElement>('input[role="switch"]')!)
+      expect(button('Open').disabled).toBe(false)
+      await click(button('Open'))
+      expect(calls('transferPreview')[0]![1]).toEqual({ token: 'tok', emptyPassword: true })
+      expect(text()).toContain('What it holds')
+    })
+
     it('reads the unencrypted XML export at once', async () => {
       handlers.transferOpen = () => opened({ format: 'keepass', encrypted: false })
       handlers.transferPreview = () => preview({ format: 'keepass' })

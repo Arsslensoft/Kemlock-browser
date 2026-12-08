@@ -54,6 +54,7 @@
   "account_error_noPassword": "This account has no master password to change here.",
   "account_error_addressMismatch": "That isn't the address of this account.",
   "account_error_connectorOld": "This server's connector page can't make security keys or passkeys yet. Update the server, or add one in the web vault.",
+  "account_error_exists": "This security key or authenticator is already registered on this account. Use a different one.",
   "account_error_cancelled": "Nothing was added: the prompt was closed or refused.",
   "account_error_breachOff": "The email breach lookup is off on this server.",
   "account_error_breachUnavailable": "Have I Been Pwned can't be reached through the server right now. Try again later.",

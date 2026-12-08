@@ -660,6 +660,81 @@ describe('items of a space', () => {
     expect(button(root, 'Copy the password of Orbit Cloud')).toBeNull()
   })
 
+  describe('between the collections of its space (SP-L1)', () => {
+    const inTeam: LoginView = login({
+      id: 'l1',
+      space: {
+        id: 's1',
+        name: 'Example Co',
+        canEdit: true,
+        passwordHidden: true,
+        collection: 'c1',
+        collectionName: 'Team',
+      },
+    })
+    const collection = (id: string, name: string, myAccess: string, marked = false) => ({
+      id,
+      name,
+      keyVersion: 1,
+      marked,
+      myAccess,
+      canGrant: false,
+      grants: [],
+      withoutGrant: [],
+    })
+
+    it('moves a login whose password is hidden to another collection it may edit, in the same space', async () => {
+      const move = vi.fn()
+      background.reset({
+        ...unlockedHandlers(world({ logins: [inTeam] })),
+        spaces: () => listing([row()]),
+        space: () =>
+          spaceView({
+            collections: [
+              collection('c1', 'Team', 'editHidden'),
+              collection('c2', 'Finance', 'editHidden'),
+              collection('c3', 'Archive', 'view'),
+              collection('c4', 'Waiting', 'edit', true),
+            ],
+          }),
+        moveItem: move as never,
+      })
+      const root = await openPopup()
+      await click(button(root, 'Logins 1'))
+      await click(button(root, 'Open Orbit Cloud'))
+      expect(text(root)).toContain('Team')
+      // The hidden password keeps it out of other spaces: the only Move is the collection's
+      const moves = () =>
+        [...root.querySelectorAll<HTMLButtonElement>('button')].filter(
+          (b) => b.textContent?.trim() === 'Move',
+        )
+      expect(moves()).toHaveLength(1)
+      await click(moves()[0]!)
+      // Only a collection the person may edit and that takes writes is offered: not the view-only one, nor the one whose key waits
+      const options = [...root.querySelectorAll('.space-move option')].map((o) => o.textContent)
+      expect(options).toEqual(['Finance'])
+      await click(moves().at(-1)!)
+      expect(move).toHaveBeenCalledWith({
+        itemKind: 'login',
+        id: 'l1',
+        space: 's1',
+        collection: 'c2',
+      })
+    })
+
+    it('offers nothing when the space has no other collection to go to', async () => {
+      background.reset({
+        ...unlockedHandlers(world({ logins: [inTeam] })),
+        spaces: () => listing([row()]),
+        space: () => spaceView({ collections: [collection('c1', 'Team', 'edit')] }),
+      })
+      const root = await openPopup()
+      await click(button(root, 'Logins 1'))
+      await click(button(root, 'Open Orbit Cloud'))
+      expect(button(root, 'Move')).toBeNull()
+    })
+  })
+
   it('offers no Edit or Delete on a login the person may only view', async () => {
     background.reset(unlockedHandlers(world({ logins: [viewOnly] })))
     const root = await openPopup()
