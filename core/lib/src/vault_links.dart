@@ -253,7 +253,7 @@ extension VaultLinks on VaultService {
   /// Saves backup codes' own members: name, websites, note, custom fields and links; the codes themselves never change here.
   Future<Map<String, Object?>> saveBackupCodes(String serviceId, Map<String, Object?> input) async {
     requireSession();
-    final current = _lists.backupServices.where((service) => service.id == serviceId).firstOrNull;
+    final current = live.backupServices.where((service) => service.id == serviceId).firstOrNull;
     if (current == null) throw const CoreFailure(CoreFailure.notFound, 'no such service');
     editGuard?.call(current.spaceId, serviceId);
     // The edit is made on the service the write holds, so a code used meanwhile stays used
@@ -273,7 +273,7 @@ extension VaultLinks on VaultService {
     final refs = input.containsKey('links') ? parseRefs(input['links']) : null;
     await _saveServices((held) => [for (final service in held) service.id == serviceId ? edit(service) : service]);
     final failures = refs == null ? const <String>[] : await setLinksOf('backup-codes', serviceId, refs);
-    final stored = _lists.backupServices.firstWhere((service) => service.id == serviceId);
+    final stored = live.backupServices.firstWhere((service) => service.id == serviceId);
     return {...backupViewOf(stored), if (failures.isNotEmpty) 'linkFailures': failures};
   }
 }

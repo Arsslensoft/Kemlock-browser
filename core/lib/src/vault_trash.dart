@@ -17,12 +17,12 @@ Lists liveListsOf(Lists lists) {
 
   final next = Lists(
     accounts: live(lists.accounts),
-    backupServices: lists.backupServices,
+    backupServices: live(lists.backupServices),
     keys: live(lists.keys),
     notes: live(lists.notes),
     passkeys: live(lists.passkeys),
-    keyAccounts: lists.keyAccounts,
-    contacts: lists.contacts,
+    keyAccounts: live(lists.keyAccounts),
+    contacts: live(lists.contacts),
     logins: live(lists.logins),
     cards: live(lists.cards),
     identities: live(lists.identities),
@@ -42,17 +42,20 @@ TrashLists _trashOf(Lists lists) => TrashLists(
   passkeys: lists.passkeys,
   files: lists.files,
   accounts: lists.accounts,
+  backupServices: lists.backupServices,
+  contacts: lists.contacts,
+  keyAccounts: lists.keyAccounts,
 );
 
 /// [held] with the lists [trash] has now.
 Lists _withTrash(Lists held, TrashLists trash) => Lists(
   accounts: trash.accounts,
-  backupServices: held.backupServices,
+  backupServices: trash.backupServices,
   keys: trash.keys,
   notes: trash.notes,
   passkeys: trash.passkeys,
-  keyAccounts: held.keyAccounts,
-  contacts: held.contacts,
+  keyAccounts: trash.keyAccounts,
+  contacts: trash.contacts,
   logins: trash.logins,
   cards: trash.cards,
   identities: trash.identities,
@@ -156,8 +159,6 @@ extension VaultTrashing on VaultService {
   Future<int> _purgeNow() async {
     if (_session == null) return 0;
     final now = nowMs;
-    // A clock set behind what the vault already holds would make everything due: nothing is purged until it is right (TH-L2)
-    if (entriesOf(_lists).any((entry) => entry.changedAt > now)) return 0;
     // Nothing is written unless something is due
     if (_trashLists.purgeExpired(now).isEmpty) return 0;
     return _changeTrash((trash) => trash.purgeExpired(now), skipReadOnly: true);

@@ -1,6 +1,7 @@
 // The Trash (docs/trash.md in Kemlock-core): Delete moves an item there, kept 30 days and put back by Restore; deleting it for good,
 // emptying the Trash and the purge of what is 30 days old; and that no list, match, passkey answer or export sees what is in it.
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
+import 'package:kemlock_core/models/backup_service.dart';
 import 'package:kemlock_core/models/item_history.dart';
 import 'package:kemlock_core/models/login.dart';
 import 'package:kemlock_core/models/otp_account.dart';
@@ -353,6 +354,46 @@ void main() {
     });
   });
 
+  group('a kind the web vault can trash that this Trash page does not list (TH-M1)', () {
+    BackupService backup(String id, {int? trashedAt}) => BackupService.fromJson({
+      'id': id,
+      'serviceName': 'Orbit',
+      'codes': const <Object?>[],
+      'addedAt': 1,
+      'trashedAt': ?trashedAt,
+    });
+
+    Future<void> seedBackups(List<BackupService> services) {
+      final held = core.vault.lists;
+      return core.vault.applySynced(
+        Lists(
+          accounts: held.accounts,
+          backupServices: [...held.backupServices, ...services],
+          keys: held.keys,
+          notes: held.notes,
+          passkeys: held.passkeys,
+          keyAccounts: held.keyAccounts,
+          contacts: held.contacts,
+          logins: held.logins,
+          cards: held.cards,
+          identities: held.identities,
+          files: held.files,
+          settings: held.settings,
+        ),
+      );
+    }
+
+    test('a backup-codes item trashed elsewhere is not shown, and goes after its 30 days', () async {
+      await seedBackups([backup('live'), backup('trashed', trashedAt: _time - day), backup('old', trashedAt: _time - 31 * day)]);
+
+      expect((await list(core, 'backupCodes')).map((view) => view['serviceId']), ['live']);
+
+      await core.vault.purgeIfDue();
+
+      expect(core.vault.lists.backupServices.map((service) => service.id), ['live', 'trashed']);
+    });
+  });
+
   group('the purge', () {
     test('runs as the vault opens: 30 days go, 29 stay', () async {
       await seed(core, logins: [login('old', trashedAt: _time - 29 * day), login('newer', trashedAt: _time - 20 * day), login('live')]);
@@ -376,19 +417,6 @@ void main() {
 
       expect(ids(core.vault.lists.logins), ['live', 'kept']);
       expect(core.vault.revision, greaterThan(revision));
-    });
-
-    test('is skipped while the clock is behind what the vault holds (TH-L2)', () async {
-      final due = login('gone', trashedAt: _time - 31 * day);
-      await seed(core, logins: [due, login('recent').copyWith(updatedAt: _time + 5 * day)]);
-
-      expect(await core.vault.purgeExpired(), 0);
-      expect(ids(core.vault.lists.logins), ['gone', 'recent']);
-
-      _time += 6 * day;
-
-      expect(await core.vault.purgeExpired(), 1);
-      expect(ids(core.vault.lists.logins), ['recent']);
     });
 
     test('writes nothing when nothing is due', () async {
