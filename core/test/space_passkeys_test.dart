@@ -116,6 +116,17 @@ void main() {
     });
   });
 
+  test('the view says whether the key may go back to the vault, and never holds it', () async {
+    await inSpace(chain: open, who: gus);
+    var note = (await list(core, 'passkeys')).single['space']! as Map<String, Object?>;
+    expect(note['keyHidden'], isTrue, reason: 'their grant hides passwords');
+    spaces.report(space, bob.id, open, collections: {id: everyone});
+    note = (await list(core, 'passkeys')).single['space']! as Map<String, Object?>;
+    expect(note['keyHidden'], isFalse);
+    expect(note['canEdit'], isTrue);
+    expect((await list(core, 'passkeys')).single.containsKey('privateKey'), isFalse);
+  });
+
   group('members and devices that may not', () {
     test('nobody signs in while the policy is off, an editor included, though the passkey stays listed', () async {
       await inSpace(chain: closed, who: bob);
