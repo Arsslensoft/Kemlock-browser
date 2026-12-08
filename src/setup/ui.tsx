@@ -19,6 +19,13 @@ export function browserName(): string {
   const agent = typeof navigator === 'undefined' ? '' : navigator.userAgent
   if (/Firefox\//.test(agent)) return 'Firefox'
   if (/Edg\//.test(agent)) return 'Edge'
+  if (/OPR\//.test(agent)) return 'Opera'
+  if (
+    /Safari\//.test(agent) &&
+    /Version\//.test(agent) &&
+    !/Chrome\/|Chromium\/|CriOS\/|FxiOS\//.test(agent)
+  )
+    return 'Safari'
   return 'Chrome'
 }
 
