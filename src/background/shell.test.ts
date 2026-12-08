@@ -19,7 +19,7 @@ afterEach(() => {
   h.done()
 })
 
-const pinSet = (pin = '2468', password = 'correct horse') =>
+const pinSet = (pin = '246810', password = 'correct horse') =>
   h.ok<PinStatus>({ kind: 'pinSet', password, pin })
 const pinUnlock = (pin: string) => h.send<PinResult>({ kind: 'pinUnlock', pin })
 const unlocked = async () => (await h.ok<PopupView>({ kind: 'popup' })).state.unlocked
@@ -29,9 +29,9 @@ describe('who may ask', () => {
     const asks = [
       { kind: 'changePassword', current: 'correct horse', next: 'another long password' },
       { kind: 'pinStatus' },
-      { kind: 'pinSet', password: 'correct horse', pin: '2468' },
+      { kind: 'pinSet', password: 'correct horse', pin: '246810' },
       { kind: 'pinRemove' },
-      { kind: 'pinUnlock', pin: '2468' },
+      { kind: 'pinUnlock', pin: '246810' },
       { kind: 'updatePasskey', id: 'x', label: 'y' },
     ]
     const menu = { ...popup, url: 'chrome-extension://kemlockid/src/menu/index.html' }
@@ -108,7 +108,7 @@ describe('the PIN', () => {
   })
 
   it('is refused for a wrong password, and sets nothing', async () => {
-    expect(await h.send({ kind: 'pinSet', password: 'wrong horse', pin: '2468' })).toEqual({
+    expect(await h.send({ kind: 'pinSet', password: 'wrong horse', pin: '246810' })).toEqual({
       ok: false,
       error: 'wrongPassword',
     })
@@ -119,7 +119,7 @@ describe('the PIN', () => {
     await pinSet()
     await h.ok({ kind: 'lock' })
     expect(h.mock.icons.at(-1)).toBe('icons/locked-16.png')
-    expect(await pinUnlock('2468')).toEqual({ ok: true, value: { ok: true } })
+    expect(await pinUnlock('246810')).toEqual({ ok: true, value: { ok: true } })
     expect(await unlocked()).toBe(true)
     expect(h.mock.icons.at(-1)).toBe('icons/unlocked-16.png')
     expect(h.mock.session.get('kemlock_session')).toMatch(/^fake-session/)
@@ -138,7 +138,7 @@ describe('the PIN', () => {
     expect(await pinUnlock('0000')).toEqual({ ok: true, value: { ok: false, wiped: true } })
     expect(h.mock.session.has(pinSessionKey)).toBe(false)
     // The right PIN is no use now
-    expect(await pinUnlock('2468')).toEqual({ ok: true, value: { ok: false, wiped: true } })
+    expect(await pinUnlock('246810')).toEqual({ ok: true, value: { ok: false, wiped: true } })
     expect(await unlocked()).toBe(false)
     expect(await h.ok<PinStatus>({ kind: 'pinStatus' })).toEqual({ available: true, set: false })
     expect(await h.ok<{ ok: boolean }>({ kind: 'unlock', password: 'correct horse' })).toMatchObject({
@@ -157,12 +157,23 @@ describe('the PIN', () => {
     ).toEqual({ ok: true, value: { ok: false, left: 2 } })
   })
 
+  it('is wiped without a try when the count was already at the limit, as a stopped worker leaves it', async () => {
+    await pinSet()
+    await h.ok({ kind: 'lock' })
+    const kept = h.mock.session.get(pinSessionKey) as { blob: string }
+    h.mock.session.set(pinSessionKey, { blob: kept.blob, tries: 5 })
+    // The right PIN is no use: the fifth try was under way and never answered
+    expect(await pinUnlock('246810')).toEqual({ ok: true, value: { ok: false, wiped: true } })
+    expect(h.mock.session.has(pinSessionKey)).toBe(false)
+    expect(await unlocked()).toBe(false)
+  })
+
   it('is gone with the browser session: a restart has the password', async () => {
     await pinSet()
     await h.ok({ kind: 'lock' })
     h.mock.session.clear()
     expect(await h.ok<PinStatus>({ kind: 'pinStatus' })).toEqual({ available: true, set: false })
-    expect(await pinUnlock('2468')).toEqual({ ok: true, value: { ok: false, wiped: true } })
+    expect(await pinUnlock('246810')).toEqual({ ok: true, value: { ok: false, wiped: true } })
   })
 
   it('is removed on request, and is not kept where the session is not closed to content scripts', async () => {
@@ -175,7 +186,7 @@ describe('the PIN', () => {
     delete (mock.chrome.storage.session as { setAccessLevel?: unknown }).setAccessLevel
     h = await harness({ mock, unlocked: true })
     expect(await h.ok<PinStatus>({ kind: 'pinStatus' })).toEqual({ available: false, set: false })
-    expect(await h.send({ kind: 'pinSet', password: 'correct horse', pin: '2468' })).toEqual({
+    expect(await h.send({ kind: 'pinSet', password: 'correct horse', pin: '246810' })).toEqual({
       ok: false,
       error: 'unsupported',
     })
@@ -186,7 +197,39 @@ describe('the PIN', () => {
     expect(await pinUnlock('0000')).toEqual({ ok: true, value: { ok: true } })
     h.done()
     h = await harness({ sample: false })
-    expect(await pinUnlock('2468')).toEqual({ ok: false, error: 'noVault' })
+    expect(await pinUnlock('246810')).toEqual({ ok: false, error: 'noVault' })
+  })
+})
+
+describe('"never lock"', () => {
+  it('is turned on only with the vault password, and any other time needs none', async () => {
+    expect(await h.send({ kind: 'saveSettings', settings: { autoLockMinutes: -1 } })).toEqual({
+      ok: false,
+      error: 'invalid',
+    })
+    expect(
+      await h.send({ kind: 'saveSettings', settings: { autoLockMinutes: -1 }, password: 'wrong horse' }),
+    ).toEqual({ ok: false, error: 'wrongPassword' })
+    expect(
+      await h.ok<{ autoLockMinutes: number }>({
+        kind: 'saveSettings',
+        settings: { autoLockMinutes: -1 },
+        password: 'correct horse',
+      }),
+    ).toMatchObject({ autoLockMinutes: -1 })
+    expect(
+      await h.ok<{ autoLockMinutes: number }>({ kind: 'saveSettings', settings: { autoLockMinutes: 15 } }),
+    ).toMatchObject({ autoLockMinutes: 15 })
+  })
+
+  it('is refused where the session is not closed to content scripts', async () => {
+    h.done()
+    const mock = installChromeMock()
+    delete (mock.chrome.storage.session as { setAccessLevel?: unknown }).setAccessLevel
+    h = await harness({ mock, unlocked: true })
+    expect(
+      await h.send({ kind: 'saveSettings', settings: { autoLockMinutes: -1 }, password: 'correct horse' }),
+    ).toEqual({ ok: false, error: 'unsupported' })
   })
 })
 

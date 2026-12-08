@@ -59,8 +59,9 @@ the phone.
   opened in the browser's sign-in window. The page is asked with `mode=create` in the fragment: its
   `options` are the server's creation options (binary values base64url), it answers
   `{ state, credential, prf? }` with the credential as `PublicKeyCredential.toJSON()` writes it, and
-  `prf=0` leaves the PRF extension out. The PRF output goes to the core, which wraps the root key with
-  it (`wrapRootWithPrf`) and wipes it; the page and the background see only the credential. A server
+  `prf=0` leaves the PRF extension out. The PRF output passes through the background (it reads the page's answer
+  and hands it to the core, never to another page or storage); the core wraps the root key with it
+  (`wrapRootWithPrf`) and wipes it. A server
   whose connector page still only asks (`credentials.get`) answers a creation with an assertion or
   an invalid request, which the extension reports as `connectorOld`. **This needs a server change:**
   `mode=create` in the connector page. A security key is never asked for a PRF output.

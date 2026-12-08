@@ -461,6 +461,41 @@ void main() {
       expect((await object(core, 'settings'))['clipboardSeconds'], 10);
     });
 
+    test('"never lock" is saved only with the vault password, which an unlock would check', () async {
+      await expectLater(
+        core.call('saveSettings', [
+          {'autoLockMinutes': -1},
+        ]),
+        failure(CoreFailure.invalid),
+      );
+      await expectLater(
+        core.call('saveSettings', [
+          {'autoLockMinutes': -1},
+          'not the password',
+        ]),
+        failure('wrongPassword'),
+      );
+      expect((await object(core, 'settings'))['autoLockMinutes'], 5);
+      final saved = await object(core, 'saveSettings', [
+        {'autoLockMinutes': -1},
+        password,
+      ]);
+      expect(saved['autoLockMinutes'], -1);
+      // Any other time needs nothing, and so does a change that keeps "never"
+      expect(
+        (await object(core, 'saveSettings', [
+          {'lockOnSleep': false},
+        ]))['autoLockMinutes'],
+        -1,
+      );
+      expect(
+        (await object(core, 'saveSettings', [
+          {'autoLockMinutes': 15},
+        ]))['autoLockMinutes'],
+        15,
+      );
+    });
+
     test('generates, with the word list it was given', () async {
       expect(
         await core.call('generate', [

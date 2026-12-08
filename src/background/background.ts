@@ -167,7 +167,7 @@ export class Background {
     void this.passkeys.requests.setSessionTrusted(d.vault.sessionTrusted)
     this.account = new AccountManager(d)
     // The live socket nudges a sync (and a look at the approvals) at once; the alarms stay as the floor
-    d.sync.live = new LiveManager({
+    const live = new LiveManager({
       upgrade: async () => (await d.core.liveUpgrade?.()) ?? null,
       onSync: async () => {
         await d.sync.run()
@@ -178,6 +178,9 @@ export class Background {
       now: () => d.now(),
       ping: () => void chrome.runtime.getPlatformInfo().catch(() => undefined),
     })
+    d.sync.live = live
+    // A rule that outlived the last worker would still set the headers of the next socket it matches
+    void live.clearStale()
     this.images = new ImageCodes({ d, say: (problem) => this.sayImage(problem) })
     // A code an image gave (or a migration's picture) is not kept past a lock
     d.vault.forgetters.add(() => void this.images.drop())
@@ -768,10 +771,12 @@ export class Background {
         await this.needOpen()
         return core.settings()
       },
-      saveSettings: async ({ settings }, sender) => {
+      saveSettings: async ({ settings, password }, sender) => {
         this.check(sender, pages)
         await this.needOpen()
-        const saved = await core.saveSettings(settings)
+        // "Never lock" leaves a copy of the vault's key on this device, which a browser that keeps nothing across a restart can't make safe
+        if (settings.autoLockMinutes === -1 && !this.d.vault.sessionTrusted) throw new BackgroundError('unsupported')
+        const saved = await core.saveSettings(settings, password)
         await mirrorPrefs(saved)
         await mirrorPasskeyPrefs(saved)
         await syncPasskeyScripts()

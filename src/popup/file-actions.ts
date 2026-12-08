@@ -120,19 +120,26 @@ export function openFilesTab(hash: string): void {
   void chrome.tabs.create({ url: chrome.runtime.getURL(`src/files/index.html#${hash}`) })
 }
 
-/** What files can do under [sync] (the sync status; null when the vault doesn't sync): where they are kept, or 'readOnly'. */
-export const fileSyncOf = (sync: SyncStatus | null): FileSync => sync?.fileSync ?? 'readOnly'
+/**
+ * What files can do under [sync] (the sync status): where they are kept, or 'readOnly'. A vault that syncs nowhere (null) keeps them in
+ * this browser ('local', as the core says): the pages that ask are the unlocked vault's, and a locked one has no status to read.
+ */
+export const fileSyncOf = (sync: SyncStatus | null): FileSync =>
+  sync === null ? 'local' : (sync.fileSync ?? 'readOnly')
 
 /** Whether files can be added, downloaded and removed: anywhere they are kept, which is every place but a locked vault's. */
 export const filesWritable = (sync: FileSync | undefined): boolean =>
   sync !== undefined && sync !== 'readOnly'
 
 /**
- * Whether a file can be read now. With Kemlock Server it has to be on the server (`onServer`); in the browser's own store or the WebDAV
- * folder, the core finds it when it is opened (and says so if it cannot).
+ * Whether a file can be tried now: anywhere the vault keeps files but a locked one. A file Kemlock Server doesn't hold yet may still be
+ * held by this browser until it goes up, and the core opens it from there; one nothing holds fails with a message (`fileError`).
  */
-export const fileReady = (sync: FileSync | undefined, onServer: boolean): boolean =>
-  sync === 'kemlock' ? onServer : filesWritable(sync)
+export const fileReady = (sync: FileSync | undefined): boolean => filesWritable(sync)
+
+/** Whether Kemlock Server holds the file, where the vault keeps its files there; anywhere else the question is not asked. */
+export const fileUploaded = (sync: FileSync | undefined, onServer: boolean): boolean =>
+  sync !== 'kemlock' || onServer
 
 /**
  * Where files can be changed from here: 'kemlock', 'webdav' or 'local' by where the vault keeps them, 'readOnly' for a locked vault.

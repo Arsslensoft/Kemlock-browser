@@ -23,7 +23,7 @@ import { ask } from './send'
 import { ShortcutsSection } from './shortcuts-settings'
 import { SyncCard } from './sync-card'
 import { PinSection } from './pin'
-import { AppearanceSection, AutoLockChoice, PasswordSection } from './shell-settings'
+import { AppearanceSection, AutoLockChoice, PasswordSection, passwordErrorText } from './shell-settings'
 import { WindowSection } from './shell-buttons'
 import { PasskeyUnlockCard } from './unlock-card'
 import { TransferCard } from './transfer-card'
@@ -46,14 +46,17 @@ export function SettingsPage(props: {
   const [grantedNow, setGrantedNow] = useState<boolean | undefined>()
   const hasAllSites = grantedNow ?? granted.value ?? false
 
-  const save = async (patch: Partial<SettingsValue>) => {
+  const save = async (patch: Partial<SettingsValue>, password?: string) => {
     try {
-      const next = await ask('saveSettings', { settings: patch })
+      const next = await ask('saveSettings', {
+        settings: patch,
+        ...(password === undefined ? {} : { password }),
+      })
       setSettings(next)
       setError(undefined)
       await props.vault.reload()
     } catch (failure) {
-      setError(errorMessage(failure))
+      setError(password === undefined ? errorMessage(failure) : passwordErrorText(failure))
     }
   }
 
@@ -94,7 +97,7 @@ export function SettingsPage(props: {
           <Group>
             <AutoLockChoice
               value={settings.autoLockMinutes}
-              onChange={(autoLockMinutes) => void save({ autoLockMinutes })}
+              onChange={(autoLockMinutes, password) => void save({ autoLockMinutes }, password)}
             />
             <Switch
               label={t('popup_lockOnSleep')}

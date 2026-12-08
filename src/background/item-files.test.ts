@@ -492,7 +492,7 @@ describe('without Kemlock Server', () => {
       },
       filesTab,
     )
-    h.core.disk.sync = { place: 'webdav', server: 'https://dav.example', running: false }
+    h.core.fileSync = 'readOnly'
     expect(await h.ok<FileView[]>({ kind: 'files' })).toHaveLength(1)
     expect((await h.ok<NoteFull>({ kind: 'revealNote', id: note.id })).attachments).toHaveLength(1)
     const unavailable = { ok: false, error: 'unavailable' }
@@ -527,7 +527,7 @@ describe('without Kemlock Server', () => {
   it('refuses a file with the item when the vault stopped syncing in between', async () => {
     syncsWithKemlock()
     const handle = await stage(bytesOf(4))
-    h.core.disk.sync = null
+    h.core.fileSync = 'readOnly'
     expect(await saveFile(null, { name: 'x', staged: { handle, name: 'x.txt' } })).toEqual({
       ok: false,
       error: 'unavailable',

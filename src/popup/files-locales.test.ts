@@ -91,9 +91,10 @@ describe('the files strings', () => {
     ])
   })
 
-  it('say Kemlock Server where files need it, and never promise a Premium: Kemlock is free', () => {
-    expect(filesEn.files_needSync).toBe('Files need Kemlock Server sync')
-    expect(fr.files_needSync).toContain('Kemlock Server')
+  it('say the vault must be unlocked where files are read-only, and never promise a Premium: Kemlock is free', () => {
+    // Read-only is a locked vault's: a vault that syncs nowhere keeps its files in the browser
+    expect(filesEn.files_needSync).toContain('unlocked')
+    expect(fr.files_needSync).toContain('déverrouillé')
     for (const text of [...Object.values(filesEn), ...Object.values(fr)])
       expect(text).not.toMatch(/premium|upgrade|paywall|subscri/i)
   })

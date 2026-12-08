@@ -47,7 +47,7 @@
   "files_locked": "Click the Kemlock button in the browser’s toolbar and type your password, then come back to this tab.",
   "files_lockedTitle": "Unlock in the toolbar.",
   "files_nameNeeded": "A file needs a name.",
-  "files_needSync": "Files need Kemlock Server sync",
+  "files_needSync": "Files can be changed only while the vault is unlocked. Unlock it in the toolbar.",
   "files_new": "New file",
   "files_noVault": "Kemlock has no vault in this browser yet.",
   "files_none": "No files yet. Add a file to keep it encrypted in your vault.",
@@ -55,7 +55,7 @@
   "files_noteHoldsNone": "The note holds no files yet ({limit} at most).",
   "files_noteHoldsOne": "The note holds 1 of {limit} files.",
   "files_notUploaded": "Not uploaded yet",
-  "files_notUploadedYet": "This file is not on the server yet, so it can’t be downloaded.",
+  "files_notUploadedYet": "This file is not on the server yet. It can be downloaded only from this browser, if it still holds it.",
   "files_open": "Open {name}",
   "files_preparing": "Preparing…",
   "files_remove": "Remove",
@@ -83,7 +83,7 @@
   "files_previewLoading": "Opening the file…",
   "files_previewLocked": "The vault locked, so the file was closed. Unlock it in the toolbar and open the file again.",
   "files_previewBadAddress": "This address names no file. Open a file from its page in Kemlock.",
-  "files_previewPdf": "The PDF opens in this tab with the browser’s own viewer.",
+  "files_previewPdf": "The PDF is shown with the browser’s own viewer.",
   "files_previewTruncated": "Only the first megabyte of the file is shown. Download the file to read the rest.",
   "files_previewUnsupported": "This kind of file can’t be previewed here. Download it to open it with another app."
 }

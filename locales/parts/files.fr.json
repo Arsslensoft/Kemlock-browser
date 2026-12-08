@@ -47,7 +47,7 @@
   "files_locked": "Cliquez sur le bouton Kemlock de la barre d’outils du navigateur et saisissez votre mot de passe, puis revenez à cet onglet.",
   "files_lockedTitle": "Déverrouillez depuis la barre d’outils.",
   "files_nameNeeded": "Un fichier a besoin d’un nom.",
-  "files_needSync": "Les fichiers nécessitent la synchronisation Kemlock Server",
+  "files_needSync": "Les fichiers ne peuvent être modifiés que lorsque le coffre est déverrouillé. Déverrouillez-le depuis la barre d’outils.",
   "files_new": "Nouveau fichier",
   "files_noVault": "Kemlock n’a pas encore de coffre dans ce navigateur.",
   "files_none": "Aucun fichier pour l’instant. Ajoutez-en un pour le garder chiffré dans votre coffre.",
@@ -55,7 +55,7 @@
   "files_noteHoldsNone": "La note ne contient encore aucun fichier ({limit} au plus).",
   "files_noteHoldsOne": "La note contient 1 fichier sur {limit}.",
   "files_notUploaded": "Pas encore envoyé",
-  "files_notUploadedYet": "Ce fichier n’est pas encore sur le serveur : il ne peut pas être téléchargé.",
+  "files_notUploadedYet": "Ce fichier n’est pas encore sur le serveur. Il ne peut être téléchargé que depuis ce navigateur, s’il le conserve encore.",
   "files_open": "Ouvrir {name}",
   "files_preparing": "Préparation…",
   "files_remove": "Retirer",
@@ -83,7 +83,7 @@
   "files_previewLoading": "Ouverture du fichier…",
   "files_previewLocked": "Le coffre s’est verrouillé : le fichier a été fermé. Déverrouillez-le dans la barre d’outils et rouvrez le fichier.",
   "files_previewBadAddress": "Cette adresse ne désigne aucun fichier. Ouvrez un fichier depuis sa page dans Kemlock.",
-  "files_previewPdf": "Le PDF s’ouvre dans cet onglet avec la visionneuse du navigateur.",
+  "files_previewPdf": "Le PDF est affiché avec la visionneuse du navigateur.",
   "files_previewTruncated": "Seul le premier mégaoctet du fichier est affiché. Téléchargez le fichier pour lire la suite.",
   "files_previewUnsupported": "Ce type de fichier ne peut pas être affiché ici. Téléchargez-le pour l’ouvrir avec une autre application."
 }

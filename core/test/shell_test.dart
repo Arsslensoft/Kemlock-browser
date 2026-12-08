@@ -59,11 +59,11 @@ void main() {
     });
 
     test('keeps the PIN wrap and the sealed session opening the vault', () async {
-      final blob = (await core.call('makePin', [password, '2468']))! as String;
+      final blob = (await core.call('makePin', [password, '246810']))! as String;
       final session = (await core.call('exportSession'))! as String;
       await core.call('changePassword', [password, next]);
       await core.call('lock');
-      expect(await object(core, 'unlockWithPin', ['2468', blob]), containsPair('ok', true));
+      expect(await object(core, 'unlockWithPin', ['246810', blob]), containsPair('ok', true));
       await core.call('lock');
       final again = await startCore(MemoryArea(area.values));
       expect(await again.call('restoreSession', [session]), isTrue);
@@ -72,23 +72,23 @@ void main() {
 
   group('the PIN', () {
     test('opens the locked vault with the right PIN only', () async {
-      final blob = (await core.call('makePin', [password, '2468']))! as String;
+      final blob = (await core.call('makePin', [password, '246810']))! as String;
       await core.call('lock');
       expect(await object(core, 'unlockWithPin', ['1357', blob]), {'ok': false});
       expect((await object(core, 'state'))['unlocked'], isFalse);
-      expect(await object(core, 'unlockWithPin', ['2468', blob]), {'ok': true});
+      expect(await object(core, 'unlockWithPin', ['246810', blob]), {'ok': true});
       expect(await core.call('logins'), hasLength(1));
     });
 
-    test('is made only once the password is right, and is not a PIN of one or two digits', () async {
-      await expectLater(core.call('makePin', ['wrong password entirely', '2468']), failure('wrongPassword'));
-      await expectLater(core.call('makePin', [password, '12']), failure(CoreFailure.invalid));
+    test('is made only once the password is right, and is not a PIN of fewer than six characters', () async {
+      await expectLater(core.call('makePin', ['wrong password entirely', '246810']), failure('wrongPassword'));
+      await expectLater(core.call('makePin', [password, '12345']), failure(CoreFailure.invalid));
       await expectLater(core.call('makePin', [password, '1' * 65]), failure(CoreFailure.invalid));
     });
 
     test('is a wrap that holds no clear key and differs each time', () async {
-      final first = (await core.call('makePin', [password, '2468']))! as String;
-      final second = (await core.call('makePin', [password, '2468']))! as String;
+      final first = (await core.call('makePin', [password, '246810']))! as String;
+      final second = (await core.call('makePin', [password, '246810']))! as String;
       expect(first, isNot(second));
       final json = jsonDecode(first) as Map<String, Object?>;
       expect(json.keys, containsAll(['v', 'salt', 'sealed']));
@@ -97,25 +97,28 @@ void main() {
 
     test('refuses a wrap that is not one', () async {
       await core.call('lock');
-      await expectLater(core.call('unlockWithPin', ['2468', 'nope']), failure(CoreFailure.invalid));
-      await expectLater(core.call('unlockWithPin', ['2468', '{"v":2}']), failure(CoreFailure.invalid));
-      await expectLater(core.call('unlockWithPin', ['2468', '{"v":1,"salt":"%%","sealed":"x"}']), failure(CoreFailure.invalid));
+      await expectLater(core.call('unlockWithPin', ['246810', 'nope']), failure(CoreFailure.invalid));
+      await expectLater(core.call('unlockWithPin', ['246810', '{"v":2}']), failure(CoreFailure.invalid));
+      await expectLater(core.call('unlockWithPin', ['246810', '{"v":1,"salt":"%%","sealed":"x"}']), failure(CoreFailure.invalid));
     });
 
     test('does not open a vault that was removed', () async {
-      final blob = (await core.call('makePin', [password, '2468']))! as String;
+      final blob = (await core.call('makePin', [password, '246810']))! as String;
       await core.call('removeVault');
-      await expectLater(core.call('unlockWithPin', ['2468', blob]), failure(CoreFailure.noVault));
+      await expectLater(core.call('unlockWithPin', ['246810', blob]), failure(CoreFailure.noVault));
     });
 
     test('says a wrap of keys the vault no longer has is stale', () async {
-      final blob = jsonDecode((await core.call('makePin', [password, '2468']))! as String) as Map<String, Object?>;
+      final blob = jsonDecode((await core.call('makePin', [password, '246810']))! as String) as Map<String, Object?>;
       // Another vault, made after this one was removed, has other keys
       await core.call('removeVault');
       final other = await startCore(MemoryArea());
       await other.call('createVault', [password]);
       await other.call('lock');
-      expect(await object(other, 'unlockWithPin', ['2468', jsonEncode(blob)]), {'ok': false, 'reason': 'stale'});
+      final active = other.vault.registry.active;
+      expect(await object(other, 'unlockWithPin', ['246810', jsonEncode(blob)]), {'ok': false, 'reason': 'stale'});
+      // The vault that wasn't opened is not left as the active one
+      expect(other.vault.registry.active, active);
     });
   });
 

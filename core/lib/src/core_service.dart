@@ -61,7 +61,12 @@ class CoreService {
     // An export that includes files reads them where the vault keeps them, and an import sweeps what it did not keep
     transfer
       ..sealedFile = itemFiles.sealedForExport
-      ..sweepFiles = itemFiles.sweep;
+      ..sweepFiles = itemFiles.sweep
+      ..keepFiles = itemFiles.keep
+      ..releaseFiles = itemFiles.release;
+    sync.spaces
+      ..bringFiles = itemFiles.bringHere
+      ..dropFiles = itemFiles.dropHere;
     customFields = CustomFieldDefs(sync);
     // A file that never went up is taken out once a run has merged, and the admin's fields are read again after one
     sync.afterMerge = () async {
@@ -530,7 +535,15 @@ class CoreService {
         vault.requireSession();
         return vault.settings();
       case 'saveSettings':
-        return vault.saveSettings(_object(args, 0));
+        final patch = _object(args, 0);
+        // "Never lock" keeps the vault's key on this device: whoever sits at an open browser doesn't get to turn it on without the password
+        if (patch['autoLockMinutes'] == -1 && vault.settings()['autoLockMinutes'] != -1) {
+          vault.requireSession();
+          final typed = args.length > 1 ? args[1] : null;
+          if (typed is! String || typed.isEmpty) throw const CoreFailure(CoreFailure.invalid, 'the password is missing');
+          await vault.verifyPassword(typed);
+        }
+        return vault.saveSettings(patch);
       case 'recentPasswords':
         return vault.recentPasswords();
       case 'addRecentPassword':

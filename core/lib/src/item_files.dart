@@ -293,6 +293,32 @@ class ItemFiles {
   /// The files being kept now, which a sweep leaves alone: their items are not saved yet.
   final _keeping = <String>{};
 
+  /// Keeps [ids] out of a sweep until [release]: files stored for an item that is not saved yet (an import's).
+  void keep(Iterable<String> ids) => _keeping.addAll(ids);
+
+  void release(Iterable<String> ids) => _keeping.removeAll(ids);
+
+  /// Takes this browser's copy of each of [files] out of its store, for files that Kemlock Server holds now and fetches on demand. A file
+  /// that is not on the server (no server id) is left, since this copy is the only one.
+  Future<void> dropHere(List<NoteAttachment> files) async {
+    final vaultId = _vaultId;
+    for (final file in files) {
+      if (kmServerFileId(file) == null) continue;
+      await _store.delete(vaultId, file.id);
+    }
+  }
+
+  /// Makes sure this browser's store holds each of [files], which an entry of [space] names: one the store lacks is fetched from the
+  /// WebDAV folder of [space] and kept (see [_readHere]). A WebDAV space's run uploads from the store and never fetches, so an entry
+  /// that moves into one needs its files here first. Fails (`failed`) for a file that is nowhere this device can reach.
+  Future<void> bringHere(String? space, List<NoteAttachment> files) async {
+    final vaultId = _vaultId;
+    for (final file in files) {
+      if (await _store.exists(vaultId, file.id)) continue;
+      wipe(await _readHere(space, file));
+    }
+  }
+
   /// Deletes this browser's copy of each file no note and no File item names. An entry that is only in a trash is still an entry, so
   /// its files stay; a file goes when its item is gone for good. A file being kept is left alone. Never throws: a file left is only
   /// bytes the vault holds the key to.
@@ -300,9 +326,13 @@ class ItemFiles {
     try {
       if (_vault.session == null) return;
       final vaultId = _vaultId;
-      final named = {for (final file in attachmentsOf(_vault.lists)) file.id};
       for (final stored in await _store.list(vaultId)) {
-        if (!named.contains(stored.id) && !_keeping.contains(stored.id)) await _store.delete(vaultId, stored.id);
+        if (_vault.session == null || _vaultId != vaultId) return;
+        if (_keeping.contains(stored.id)) continue;
+        // The names are read again for each file: an attach that ran while the store was listed or an earlier file deleted has named its
+        // files by now, and a list read before it would take them for files of no item
+        if (attachmentsOf(_vault.lists).any((file) => file.id == stored.id)) continue;
+        await _store.delete(vaultId, stored.id);
       }
     } catch (_) {
       // Tried again after the next change

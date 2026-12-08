@@ -24,6 +24,7 @@ import {
   fileDetail,
   fileError,
   fileReady,
+  fileUploaded,
   canPreview,
   fileSyncOf,
   filesWritable,
@@ -186,7 +187,7 @@ export function NotePage(props: {
                           <span class="label ellipsis">
                             {[
                               fileDetail(file),
-                              fileReady(fileSync, file.onServer) ? '' : t('files_notUploaded'),
+                              fileUploaded(fileSync, file.onServer) ? '' : t('files_notUploaded'),
                             ]
                               .filter((part) => part !== '')
                               .join(' · ')}
@@ -197,7 +198,7 @@ export function NotePage(props: {
                             {canPreview(file) && (
                               <LinkButton
                                 label={t('files_previewNamed', file.name)}
-                                disabled={!fileReady(fileSync, file.onServer)}
+                                disabled={!fileReady(fileSync)}
                                 onClick={() =>
                                   openPreview({ kind: 'note', id: note.id, attachmentId: file.id })
                                 }
@@ -207,9 +208,7 @@ export function NotePage(props: {
                             )}
                             <LinkButton
                               label={t('files_downloadNamed', file.name)}
-                              disabled={
-                                !fileReady(fileSync, file.onServer) || downloading !== undefined
-                              }
+                              disabled={!fileReady(fileSync) || downloading !== undefined}
                               onClick={() => void download(file.id, file.name)}
                             >
                               {downloading === file.id ? t('files_preparing') : t('files_download')}

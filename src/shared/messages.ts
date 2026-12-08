@@ -681,7 +681,7 @@ const pageSpecs: PageSpecs = {
   keepRemovals: {},
   signOut: {},
   settings: {},
-  saveSettings: { settings: req(settingsPatch) },
+  saveSettings: { settings: req(settingsPatch), password: opt(text(4096, 1)) },
   allSitesGranted: {},
   menu: {
     tabId: req(browserId),

@@ -1288,7 +1288,7 @@ export class FakeCore implements CoreApi {
   async makePin(password: string, pin: string): Promise<string> {
     this.log('makePin')
     const disk = this.need()
-    if (pin.length < 4 || pin.length > 64) throw new FakeError('invalid')
+    if (pin.length < 6 || pin.length > 64) throw new FakeError('invalid')
     if (password !== disk.password) {
       disk.wrongPasswords += 1
       throw new FakeError('wrongPassword')
@@ -1586,8 +1586,15 @@ export class FakeCore implements CoreApi {
     return { ...this.need().settings }
   }
 
-  async saveSettings(settings: Partial<Settings>): Promise<Settings> {
+  async saveSettings(settings: Partial<Settings>, password?: string): Promise<Settings> {
     const disk = this.need()
+    if (settings.autoLockMinutes === -1 && disk.settings.autoLockMinutes !== -1) {
+      if (password === undefined || password === '') throw new FakeError('invalid')
+      if (password !== disk.password) {
+        disk.wrongPasswords += 1
+        throw new FakeError('wrongPassword')
+      }
+    }
     disk.settings = { ...disk.settings, ...settings }
     return { ...disk.settings }
   }
@@ -1698,9 +1705,12 @@ export class FakeCore implements CoreApi {
   }
   /* Custom fields, links, code details, files (item format) ------------------------------- */
 
-  /** Whether files go up and down now: the switch, else whether the vault syncs with Kemlock Server. */
+  /** Where files are kept now, as the core says it: the switch, else by the sync place; a vault that syncs nowhere keeps them here ('local'), and a locked one reads only. */
   private fileSyncNow(): FileSync {
-    return this.fileSync ?? (this.disk.sync?.place === 'kemlock' ? 'kemlock' : 'readOnly')
+    if (this.fileSync !== undefined) return this.fileSync
+    if (!this.unlocked) return 'readOnly'
+    const place = this.disk.sync?.place
+    return place === 'kemlock' ? 'kemlock' : place === 'webdav' ? 'webdav' : 'local'
   }
 
   /** The item a ref names: what it is called and the line under it. */

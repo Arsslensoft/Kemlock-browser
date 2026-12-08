@@ -1041,7 +1041,8 @@ export interface CoreApi
   // End of added by setup
 
   settings(): Promise<Settings>
-  saveSettings(settings: Partial<Settings>): Promise<Settings>
+  /** `password` is needed to turn "never lock" on: the vault's key is then kept on this device, so the password is checked as an unlock checks it. */
+  saveSettings(settings: Partial<Settings>, password?: string): Promise<Settings>
 
   // Added by core: Kemlock Server's other ways in (design D4). Both answer as the sign-ins above do; the hooks they use (the
   // browser's identity flow, the passkey page) are given to the core when it loads (src/background/core/wasm.ts).
@@ -1384,7 +1385,7 @@ export interface PageApi
   // End of added by account
 
   settings(): Promise<Settings>
-  saveSettings(args: { settings: Partial<Settings> }): Promise<Settings>
+  saveSettings(args: { settings: Partial<Settings>; password?: string }): Promise<Settings>
   /** Asks for the all-sites permission (must run from a user gesture in a page). */
   allSitesGranted(): Promise<boolean>
 

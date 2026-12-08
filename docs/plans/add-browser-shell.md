@@ -33,7 +33,8 @@ Written 7 December 2026, on branch `gap/browser-ui` of Kemlock for browsers and 
   strong parameters as the password's key); the background keeps the wrap in `storage.session` only, so a
   browser restart asks for the password. Each try is written down before the core is asked, and the fifth
   wrong one wipes the wrap and says the password is needed. A PIN is not offered where the browser can't
-  say that its session is closed to content scripts (Safari).
+  say that its session is closed to content scripts (Safari). A PIN has six to 64 characters: with five tries
+  wiping it, six keeps a guess unlikely in the time the session lives.
 - **Lock after.** 4 hours and 8 hours are added to 1, 5, 15 and 60 minutes, then "When the browser
   restarts" (`0`: no idle time; the session ends with the browser) and "Never" (`-1`: no idle time, and the
   vault is reopened after a restart). Never keeps the vault's key on the device in `storage.local`, so

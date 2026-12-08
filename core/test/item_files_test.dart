@@ -294,6 +294,36 @@ void main() {
       expect(await kept('orphan'), isFalse);
     });
 
+    test('the copies of files the server holds are dropped from the store, and a file that is not on the server stays', () async {
+      await core.sync.fileBlobs.writeSealed(vaultId(), 'up', Uint8List.fromList([1]));
+      await core.sync.fileBlobs.writeSealed(vaultId(), 'here', Uint8List.fromList([2]));
+
+      await core.itemFiles.dropHere([attachment('up', onServer: true), attachment('here')]);
+
+      expect(await kept('up'), isFalse);
+      expect(await kept('here'), isTrue);
+    });
+
+    test('a sweep that runs while a file is attached does not take the new file', () async {
+      final staged = await stage(plain);
+      await core.sync.fileBlobs.writeSealed(vaultId(), 'orphan', Uint8List.fromList([2]));
+
+      // Started first, so it lists the store before the attach has written, and goes on after the attach has named its file
+      final sweeping = core.itemFiles.sweep();
+      await core.call('addAttachments', [
+        'n1',
+        [
+          {'handle': staged, 'name': 'scan.pdf'},
+        ],
+      ]);
+      await sweeping;
+      await core.itemFiles.sweep();
+
+      final added = core.vault.lists.notes.single.files.last;
+      expect(await kept(added.id), isTrue);
+      expect(await kept('orphan'), isFalse);
+    });
+
     test('a file this browser lacks, with no folder to fetch it from, does not open', () async {
       await expectLater(
         core.call('openItemFile', [
@@ -346,6 +376,41 @@ void main() {
       expect(opened['size'], plain.length);
       expect(served, ['GET /Kemlock/backmycodes-file-${sealed.entry.id}']);
       expect(await folderCore.sync.fileBlobs.readSealed(id, sealed.entry.id), sealed.sealed);
+      await folderCore.call('lock');
+    });
+
+    test('a file only the folder holds is brought into the store for a note that moves into a WebDAV space, and one nothing holds refuses', () async {
+      final sealed = await sealAttachment(plain, name: 'far.bin', now: 1);
+      final folderCore = await CoreService.start(
+        fakePlatform(
+          MemoryArea(),
+          clientFor: (_) => MockClient((request) async {
+            if (request.method == 'GET' && request.url.path == '/Kemlock/backmycodes-file-${sealed.entry.id}') {
+              return http.Response.bytes(sealed.sealed, 200);
+            }
+            return http.Response('', 404);
+          }),
+        ),
+        const CoreData(),
+      );
+      await folderCore.call('createVault', [password]);
+      await folderCore.sync.saveSyncSettings(
+        folderCore.sync.syncSettings.copyWith(
+          personal: const SyncTarget(
+            dav: DavAccount(url: 'https://dav.example.com/Kemlock/', username: 'me', password: 'pw'),
+            file: 'backmycodes-sync.json',
+            key: 'AAAA',
+          ),
+        ),
+      );
+      final id = folderCore.vault.registry.active;
+      expect(await folderCore.sync.fileBlobs.exists(id, sealed.entry.id), isFalse);
+
+      await folderCore.itemFiles.bringHere(null, [sealed.entry]);
+
+      expect(await folderCore.sync.fileBlobs.readSealed(id, sealed.entry.id), sealed.sealed);
+      final lost = await sealAttachment(plain, name: 'lost.bin', now: 1);
+      await expectLater(folderCore.itemFiles.bringHere(null, [lost.entry]), failure(CoreFailure.failed));
       await folderCore.call('lock');
     });
 

@@ -35,27 +35,26 @@ describe('the front tab', () => {
     expect((await pickFrontTab(api, undefined, base))?.id).toBe(20)
   })
 
-  it('is never the page’s own tab, nor any page of the extension: the web tab used last in that window is', async () => {
+  it('is none when the vault’s own tab is in front: the web tab behind it is hidden, so nothing is filled into it', async () => {
     const api = browser(
       {
         1: [
           web(10, { lastAccessed: 100 }),
           web(11, { lastAccessed: 300 }),
           own(12, { active: true, lastAccessed: 400 }),
-          { id: 13, url: `${base}src/setup/index.html`, lastAccessed: 500 },
         ],
+        2: [web(20, { active: true })],
       },
       1,
     )
-    expect((await pickFrontTab(api, 12, base))?.id).toBe(11)
+    expect(await pickFrontTab(api, 12, base)).toBeUndefined()
   })
 
-  it('leaves out the browser’s own pages', async () => {
-    const api = browser(
-      { 1: [{ id: 5, url: 'chrome://settings/', active: true }, web(6, { lastAccessed: 1 })] },
-      1,
-    )
-    expect((await pickFrontTab(api, undefined, base))?.id).toBe(6)
+  it('is none when another page of the extension, or a page of the browser, is in front', async () => {
+    const setup = browser({ 1: [web(10), { id: 13, url: `${base}src/setup/index.html`, active: true }] }, 1)
+    expect(await pickFrontTab(setup, 12, base)).toBeUndefined()
+    const settings = browser({ 1: [web(6, { lastAccessed: 1 }), { id: 5, url: 'chrome://settings/', active: true }] }, 1)
+    expect(await pickFrontTab(settings, undefined, base)).toBeUndefined()
   })
 
   it('takes a tab whose address the browser keeps to itself (no host access) as a web tab', async () => {
@@ -63,10 +62,8 @@ describe('the front tab', () => {
     expect((await pickFrontTab(api, 8, base))?.id).toBe(7)
   })
 
-  it('goes to another window when the focused one has no web tab, and is undefined when none has', async () => {
-    const api = browser({ 1: [own(1, { active: true })], 2: [web(20, { active: true })] }, 1)
-    expect((await pickFrontTab(api, 1, base))?.id).toBe(20)
-    const none = browser({ 1: [own(1, { active: true })] }, 1)
+  it('is none when no window is focused and none has a web tab', async () => {
+    const none = browser({ 1: [own(1, { active: true })] })
     expect(await pickFrontTab(none, 1, base)).toBeUndefined()
     expect(await pickFrontTab(browser({}), undefined, base)).toBeUndefined()
   })

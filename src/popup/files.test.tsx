@@ -202,6 +202,14 @@ describe('Home', () => {
     }
   })
 
+  it('offers New file to a vault that syncs nowhere, whose sync status is null', async () => {
+    background.reset(handlers({ files: () => [] }, null as never))
+    const root = await openPopup()
+    await click(button(root, 'Files 0'))
+    expect(text(root)).not.toContain(t('files_needSync'))
+    expect(button(root, t('files_new'))).not.toBeNull()
+  })
+
   it('lists the files read-only with another sync, and says what they need', async () => {
     background.reset(handlers({}, withoutServer))
     const root = await openPopup()
@@ -326,9 +334,9 @@ describe('a File item’s page', () => {
     }
   })
 
-  it('cannot download a file the server doesn’t hold yet', async () => {
+  it('says a file the server doesn’t hold yet, and still tries to download it: this browser may hold it', async () => {
     const root = await openFile({ revealFile: () => fileFull({ onServer: false }) })
-    expect(button(root, t('files_downloadNamed', 'lease.pdf'))?.disabled).toBe(true)
+    expect(button(root, t('files_downloadNamed', 'lease.pdf'))?.disabled).toBe(false)
     expect(text(root)).toContain(t('files_notUploadedYet'))
   })
 
@@ -607,7 +615,7 @@ describe('a note’s files', () => {
       revealNote: () => noteWith({ attachments: [attachment({ onServer: false })] }),
     })
     expect(text(root)).toContain(t('files_notUploaded'))
-    expect(button(root, t('files_downloadNamed', 'scan.pdf'))?.disabled).toBe(true)
+    expect(button(root, t('files_downloadNamed', 'scan.pdf'))?.disabled).toBe(false)
   })
 })
 

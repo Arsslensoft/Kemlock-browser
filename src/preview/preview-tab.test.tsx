@@ -18,9 +18,6 @@ vi.mock('../popup/send', async (importActual) => {
   }
 })
 
-const shownHere = vi.hoisted(() => [] as string[])
-vi.mock('./navigate', () => ({ showHere: (url: string) => shownHere.push(url) }))
-
 const t = (name: string, ...subs: (string | number)[]) => filesMessage('en', name, subs)
 const mountTab = () => mount(h(ToastProvider, null, h(PreviewTab, null)))
 
@@ -32,7 +29,6 @@ let downloads: string[]
 beforeEach(() => {
   fake = installFilesChrome()
   background.reset()
-  shownHere.length = 0
   created = []
   revoked = []
   downloads = []
@@ -125,12 +121,20 @@ describe('the preview tab', () => {
     expect(root.querySelector('pre')!.textContent).toHaveLength(1024 * 1024)
   })
 
-  it('hands a PDF to the browser’s viewer, in this tab, from a blob of the PDF type', async () => {
+  it('shows a PDF in a frame of this page, from a blob of the PDF type, and lets it go when the vault locks', async () => {
     location.hash = '#file/f1'
     background.reset(holding('lease.pdf', 'application/pdf', bytesOf('%PDF-1.4')))
-    await mountTab()
+    const root = await mountTab()
     expect(created[0]?.type).toBe('application/pdf')
-    expect(shownHere).toEqual(['blob:kemlock/1'])
+    expect(root.querySelector('iframe')?.getAttribute('src')).toBe('blob:kemlock/1')
+    background.set({ pageState: (() => vaultState({ unlocked: false })) as never })
+    await act(() => {
+      fake.lock()
+    })
+    await settle()
+    expect(root.querySelector('iframe')).toBeNull()
+    expect(text(root)).toContain(t('files_lockedTitle'))
+    expect(revoked).toEqual(['blob:kemlock/1'])
   })
 
   it('offers only the download of a kind it does not preview, and downloads under the file’s name', async () => {

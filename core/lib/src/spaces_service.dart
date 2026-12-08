@@ -153,6 +153,16 @@ class SpacesService {
   final VaultService _vault;
   final SpacesHost _host;
 
+  /// Brings the sealed [files] of an entry of [space] (null: the vault's own) into this browser's store, from where they are kept
+  /// (item_files.dart `bringHere`). A WebDAV space's run uploads files from the store and never fetches them, so a note that moves into
+  /// one must have its files here first. Set by the core service.
+  Future<void> Function(String? space, List<NoteAttachment> files)? bringFiles;
+
+  /// Takes the copies of [files] out of this browser's store (item_files.dart `dropHere`): the files a space's entries have on Kemlock
+  /// Server once the space moved there are fetched from it on demand, so the copies kept here are no longer needed. Set by the core
+  /// service.
+  Future<void> Function(List<NoteAttachment> files)? dropFiles;
+
   /// The chains this session verified, by the id the entries carry as their `spaceId`. Memory only: a locked core has none, so
   /// the logins of a space stay hidden until its chain is read again (fail closed).
   final Map<String, SpaceHold> _holds = {};
@@ -1172,6 +1182,12 @@ class SpacesService {
         await _host.saveScopeStates();
       }
     }
+    // A note's files that only the folder it comes from holds are fetched before it goes into a WebDAV space, whose run would name them in
+    // the folder and never find their bytes to upload
+    if (kind == 'note' && target != null && _plainDav(target)) {
+      final files = lists.notes.where((note) => note.id == id).expand((note) => note.files).toList();
+      if (files.isNotEmpty) await bringFiles?.call(from, files);
+    }
     await _vault.saveChanged((held) {
       // The entry may have gone, or moved, while the waits above went on: then there is nothing to move, and nothing is written
       final now = find(liveListsOf(held));
@@ -1380,6 +1396,19 @@ class SpacesService {
       );
     } finally {
       _moving.remove(id);
+    }
+    // The space's files are on the server now, and are fetched from it when opened: this browser's copies of them go. Never fails the move
+    try {
+      final lists = _vault.lists;
+      final onServer = [
+        for (final note in lists.notes)
+          if (note.spaceId == id) ...note.files,
+        for (final item in lists.files)
+          if (item.spaceId == id) item.file,
+      ].where((file) => kmServerFileId(file) != null).toList();
+      if (onServer.isNotEmpty) await dropFiles?.call(onServer);
+    } catch (_) {
+      // The copies stay: a sweep never takes a file an item names
     }
   }
 

@@ -154,6 +154,11 @@ export class LiveManager {
     }
   }
 
+  /** The worker started: a rule left by one that stopped, or by a browser that kept it, goes before anything is wanted. */
+  async clearStale(): Promise<void> {
+    await this.removeRule()
+  }
+
   private async removeRule(): Promise<void> {
     await chrome.declarativeNetRequest
       ?.updateSessionRules({ removeRuleIds: [liveRuleId] })
@@ -176,8 +181,10 @@ export class LiveManager {
       condition: {
         urlFilter: `|${url.href}|`,
         resourceTypes: ['websocket'],
-        // Only the extension's own requests, never a page's
+        // Only the extension's own requests, never a page's, and only to the server's own host
         tabIds: [-1],
+        ...(chrome.runtime?.id === undefined ? {} : { initiatorDomains: [chrome.runtime.id] }),
+        requestDomains: [url.hostname],
       },
     } as unknown as chrome.declarativeNetRequest.Rule
     await chrome.declarativeNetRequest.updateSessionRules({

@@ -455,6 +455,8 @@ export function installChrome(lang: 'en' | 'fr' = 'en'): FakeChrome {
           Object.assign(fake.storage, items)
         },
       },
+      // A browser that can keep the session to the extension's pages, so "never" is offered
+      session: { setAccessLevel: async () => undefined },
     },
   }
   Object.assign(globalThis, { chrome: chromeLike })

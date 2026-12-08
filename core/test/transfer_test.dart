@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:kemlock_core/crypto/attachment_core.dart' show kma1Length;
 import 'package:kemlock_core/features/import/importers.dart' show parseGoogleMigration;
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
 import 'package:kemlock_core/models/backup_service.dart';
@@ -551,8 +552,35 @@ void main() {
       final info = await object(core, 'transferExportInfo');
 
       expect(info['attachedFiles'], 2);
-      expect(info['fileBytes'], plain.length + 3);
+      expect(info['fileBytes'], kma1Length(plain.length) + kma1Length(3));
       expect(info['filesLimit'], maxExportFileBytes);
+    });
+
+    test('files an import stores are not swept before the merge that names them is written', () async {
+      final from = await vaultWithFiles();
+      final exported = await exportOf(from);
+      final into = await vaultWithItems();
+      final opened = await object(into, 'transferOpen', [exported['data']]);
+      final token = opened['token']! as String;
+      await object(into, 'transferPreview', [token, 'transfer password']);
+      var importing = true;
+      Future<void> sweeping() async {
+        while (importing) {
+          await into.itemFiles.sweep();
+        }
+      }
+
+      final sweeper = sweeping();
+      final applied = await object(into, 'transferApply', [token, {}]).whenComplete(() => importing = false);
+      await sweeper;
+
+      expect(applied['files'], {'stored': 2, 'missing': 0});
+      for (final note in into.vault.lists.notes.where((n) => n.files.isNotEmpty)) {
+        for (final file in note.files) {
+          expect(await into.sync.fileBlobs.exists(into.vault.registry.active, file.id), isTrue);
+        }
+      }
+      expect(await into.sync.fileBlobs.exists(into.vault.registry.active, into.vault.lists.files.single.file.id), isTrue);
     });
 
     test('an encrypted export that includes them is a zip, and imports into another vault with its files, which open', () async {

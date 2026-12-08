@@ -103,6 +103,7 @@ beforeEach(() => {
   capable = true
   autoFail = false
   vi.stubGlobal('chrome', {
+    runtime: { id: 'kemlock-extension-id' },
     declarativeNetRequest: {
       updateSessionRules: async (update: {
         removeRuleIds?: number[]
@@ -175,6 +176,13 @@ describe('the live address', () => {
 })
 
 describe('the live socket', () => {
+  it('removes a rule left by an earlier worker when the worker starts', async () => {
+    rules.present = true
+    await new LiveManager(deps()).clearStale()
+    expect(rules.present).toBe(false)
+    expect(rules.removed).toEqual([[liveRuleId]])
+  })
+
   it('connects with a rule that sets the headers of that one upgrade, and removes it after', async () => {
     const live = new LiveManager(deps())
     live.start()
@@ -186,6 +194,9 @@ describe('the live socket', () => {
     expect(rule.condition).toMatchObject({
       resourceTypes: ['websocket'],
       tabIds: [-1],
+      // Only the extension's own requests, and only to the server's host
+      initiatorDomains: ['kemlock-extension-id'],
+      requestDomains: ['km.example'],
       urlFilter: '|wss://km.example/kem/v1/live|',
     })
     expect(rule.action).toMatchObject({

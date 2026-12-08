@@ -24,7 +24,7 @@ import 'vault_service.dart';
 const minPasswordLength = 12;
 
 /// The shortest and longest PIN.
-const minPinLength = 4;
+const minPinLength = 6;
 const maxPinLength = 64;
 
 /// The version of a PIN's wrap.
