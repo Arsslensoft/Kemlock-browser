@@ -58,7 +58,7 @@ class PgpService {
   // ─── What the tools take from the vault ───────────────────────────────
 
   VaultKey _key(String id) {
-    for (final key in vault.lists.keys) {
+    for (final key in vault.live.keys) {
       if (key.id == id) return key;
     }
     throw const CoreFailure(CoreFailure.notFound, 'no such key');
@@ -72,7 +72,7 @@ class PgpService {
   }
 
   Contact _contact(String id) {
-    for (final contact in vault.lists.contacts) {
+    for (final contact in vault.live.contacts) {
       if (contact.id == id) return contact;
     }
     throw const CoreFailure(CoreFailure.notFound, 'no such contact');
@@ -80,9 +80,9 @@ class PgpService {
 
   /// The binary transferable public keys that check a signature: the contacts' and the vault's own PGP keys'.
   List<Uint8List> _verifiers() => [
-    for (final contact in vault.lists.contacts)
+    for (final contact in vault.live.contacts)
       if (contact.hasKey) unb64(contact.publicKey),
-    for (final key in vault.lists.keys)
+    for (final key in vault.live.keys)
       if (key.kind == KeyKind.pgp && key.publicKey != null) unb64(key.publicKey!),
   ];
 
@@ -96,7 +96,7 @@ class PgpService {
   Map<String, Map<String, Object?>> _people() {
     final now = _now;
     final people = <String, Map<String, Object?>>{};
-    for (final contact in vault.lists.contacts) {
+    for (final contact in vault.live.contacts) {
       final standing = contactStandingOf(contact, now);
       final info = standing.info;
       if (info == null) continue;
@@ -107,7 +107,7 @@ class PgpService {
         'checked': standing.checked,
       };
     }
-    for (final key in vault.lists.keys) {
+    for (final key in vault.live.keys) {
       if (key.kind != KeyKind.pgp) continue;
       final info = factsOf(key).info;
       if (info != null) people[info.primary.fingerprintHex] = {'kind': 'key', 'id': key.id, 'name': key.name, 'checked': true};
@@ -186,7 +186,7 @@ class PgpService {
     vault.requireSession();
     final passphrase = _passphrase(args);
     final keys = [
-      for (final key in vault.lists.keys)
+      for (final key in vault.live.keys)
         if (key.kind == KeyKind.pgp && !key.isOnCard) pgp.PgpSecretKey(unb64(key.privateKey), passphrase: passphrase),
     ];
     final result = await pgp.decrypt(
@@ -320,7 +320,7 @@ class PgpService {
       throw CoreFailure(error.problem == SshsigProblem.damaged ? 'sshDamaged' : 'sshNotSsh');
     }
     Map<String, Object?>? own;
-    for (final key in vault.lists.keys) {
+    for (final key in vault.live.keys) {
       if (key.kind != KeyKind.ssh || key.publicKey == null) continue;
       try {
         if (crypto.sshFingerprintOfSpki(unb64(key.publicKey!)) == signature.fingerprint) {

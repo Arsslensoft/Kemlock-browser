@@ -201,6 +201,11 @@ class CoreService {
     'revealIdentity',
     'saveIdentity',
     'deleteIdentity',
+    // The Trash (vault_trash.dart)
+    'trash',
+    'restoreFromTrash',
+    'deleteFromTrash',
+    'emptyTrash',
   };
 
   String _string(List<Object?> args, int at) {
@@ -214,6 +219,15 @@ class CoreService {
     if (value == null) return null;
     if (value is! String) throw CoreFailure(CoreFailure.invalid, 'argument ${at + 1} is not text');
     return value;
+  }
+
+  /// The list of text [args] holds at [at].
+  List<String> _strings(List<Object?> args, int at) {
+    final value = at < args.length ? args[at] : null;
+    if (value is! List<Object?> || value.any((item) => item is! String)) {
+      throw CoreFailure(CoreFailure.invalid, 'argument ${at + 1} is not a list of text');
+    }
+    return value.cast<String>();
   }
 
   int _index(List<Object?> args, int at) {
@@ -430,7 +444,7 @@ class CoreService {
         final page = Page.parse(_string(args, 0));
         if (page == null) return const SiteMatches(site: '').toJson();
         return vault.matcher
-            .match(page, logins: vault.lists.logins, accounts: vault.lists.accounts, passkeys: vault.lists.passkeys)
+            .match(page, logins: vault.live.logins, accounts: vault.live.accounts, passkeys: vault.live.passkeys)
             .toJson();
       case 'generate':
         return generate(_object(args, 0), words: CoreDataAccess(vault).wordList);
@@ -583,6 +597,14 @@ class CoreService {
       case 'deleteIdentity':
         await vault.deleteIdentity(_string(args, 0));
         return null;
+      case 'trash':
+        return vault.trash();
+      case 'restoreFromTrash':
+        return {'count': await vault.restoreFromTrash(_strings(args, 0))};
+      case 'deleteFromTrash':
+        return {'count': await vault.deleteFromTrash(_strings(args, 0))};
+      case 'emptyTrash':
+        return {'count': await vault.emptyTrash()};
     }
     final spaces = await _spacesCall(method, args);
     if (spaces != _noSpacesMethod) return spaces;

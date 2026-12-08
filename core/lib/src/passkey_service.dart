@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:kemlock_core/crypto/bytes.dart';
 import 'package:kemlock_core/features/passkeys/passkey_provider.dart';
 import 'package:kemlock_core/models/passkey.dart';
+import 'package:kemlock_core/vault/trash.dart' show TrashKind;
 
 import 'failure.dart';
 import 'vault_service.dart';
@@ -53,7 +54,7 @@ class PasskeyService {
   final VaultService vault;
 
   Passkey _passkey(String id) {
-    for (final passkey in vault.lists.passkeys) {
+    for (final passkey in vault.live.passkeys) {
       if (passkey.id == id) return passkey;
     }
     throw const CoreFailure(CoreFailure.notFound, 'no such passkey');
@@ -61,19 +62,15 @@ class PasskeyService {
 
   List<Map<String, Object?>> list() {
     vault.requireSession();
-    return [for (final (i, passkey) in vault.lists.passkeys.indexed) passkeyView(passkey, order: i)];
+    return [for (final (i, passkey) in vault.live.passkeys.indexed) passkeyView(passkey, order: i)];
   }
 
+  /// Moves a passkey to the Trash, where it stays 30 days and answers no site (vault_trash.dart): what Delete does. A passkey of a
+  /// space is changed only where the verified chain lets this account edit it (docs/plans/add-spaces.md).
   Future<void> delete(String id) async {
     vault.requireSession();
-    final held = _passkey(id);
-    // A passkey of a space is changed only where the verified chain lets this account edit it (docs/plans/add-spaces.md)
-    vault.editGuard?.call(held.spaceId, held.id);
-    // The links to the passkey go in the same write, worked out from the lists the write holds
-    await vault.saveChanged((lists) {
-      final removed = lists.passkeys.where((passkey) => passkey.id == id).firstOrNull;
-      return removed == null ? lists : vault.withoutEntry(lists, removed);
-    });
+    _passkey(id);
+    await vault.trashEntry(TrashKind.passkey, id);
   }
 
   /// The relying party id a request from [origin] may use (see `checkPasskeyRp`); needs no open vault, only the Public Suffix List.
@@ -97,9 +94,9 @@ class PasskeyService {
         continue;
       }
     }
-    final wanted = matchingPasskeys(rpId, ids, vault.lists.passkeys).map((passkey) => passkey.id).toSet();
+    final wanted = matchingPasskeys(rpId, ids, vault.live.passkeys).map((passkey) => passkey.id).toSet();
     return [
-      for (final (i, passkey) in vault.lists.passkeys.indexed)
+      for (final (i, passkey) in vault.live.passkeys.indexed)
         if (wanted.contains(passkey.id)) passkeyView(passkey, order: i),
     ];
   }
@@ -118,7 +115,7 @@ class PasskeyService {
         origin: origin,
         topOrigin: topOrigin,
         now: vault.nowMs,
-        held: vault.lists.passkeys,
+        held: vault.live.passkeys,
       );
     } on PasskeyRequestError catch (error) {
       throw passkeyFailure(error);

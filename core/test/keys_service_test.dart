@@ -242,7 +242,7 @@ void main() {
           {'name': 'Orbit', 'username': 'sam', 'password': 'p4ss', 'websites': <String>[]},
         ]),
       ]);
-      expect(core.vault.lists.keys, isEmpty);
+      expect(core.vault.live.keys, isEmpty);
       expect(core.vault.lists.logins, hasLength(1));
 
       final other = await object(core, 'generateKey', [

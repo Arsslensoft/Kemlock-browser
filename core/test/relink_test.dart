@@ -67,6 +67,15 @@ void Function(String?, String) readOnly(String id) => (space, entry) {
   if (entry == id) throw const CoreFailure('space_readOnly', 'a space where this account may not edit');
 };
 
+/// Deletes [id] for good, as a person does in two steps: Delete moves an item to the Trash, which keeps the links to it, and deleting it
+/// from the Trash takes it away with them.
+Future<void> deleteForGood(CoreService core, String method, String id) async {
+  await core.call(method, [id]);
+  await core.call('deleteFromTrash', [
+    [id],
+  ]);
+}
+
 void main() {
   late CoreService core;
 
@@ -75,14 +84,14 @@ void main() {
     await core.call('createVault', [password]);
   });
 
-  group('deleting an item', () {
+  group('deleting an item for good', () {
     test('a login linked to a note leaves the note with no link to it', () async {
       final login = await addLogin(core, 'Orbit');
       final note = await addNote(core, 'Recovery', links: [ref('login', login)]);
       expect(core.vault.lists.notes.single.links.names(login), isTrue);
       expect(core.vault.lists.logins.single.links.names(note), isTrue);
 
-      await core.call('deleteLogin', [login]);
+      await deleteForGood(core, 'deleteLogin', login);
 
       expect(core.vault.lists.logins, isEmpty);
       expect(core.vault.lists.notes.single.links, isEmpty);
@@ -96,7 +105,7 @@ void main() {
       expect(core.vault.lists.logins.single.links.names(note), isTrue);
       expect(core.vault.lists.accounts.single.links.names(note), isTrue);
 
-      await core.call('deleteNote', [note]);
+      await deleteForGood(core, 'deleteNote', note);
 
       expect(core.vault.lists.notes, isEmpty);
       expect(core.vault.lists.logins.single.links, isEmpty);
@@ -128,10 +137,10 @@ void main() {
       expect(core.vault.lists.notes.single.links.names(card), isTrue);
       expect(core.vault.lists.notes.single.links.names(identity), isTrue);
 
-      await core.call('deleteCard', [card]);
+      await deleteForGood(core, 'deleteCard', card);
       expect(core.vault.lists.notes.single.links.names(card), isFalse);
       expect(core.vault.lists.notes.single.links.names(identity), isTrue);
-      await core.call('deleteIdentity', [identity]);
+      await deleteForGood(core, 'deleteIdentity', identity);
 
       expect(core.vault.lists.notes.single.links, isEmpty);
     });
@@ -139,10 +148,16 @@ void main() {
     test('is one write: when it fails, the other ends keep their links', () async {
       final login = await addLogin(core, 'Orbit');
       final note = await addNote(core, 'Recovery', links: [ref('login', login)]);
+      await core.call('deleteLogin', [login]);
       core.vault.beforeWrite = (kind) async {
         if (kind == 'notes') throw StateError('the disk is full');
       };
-      await expectLater(core.call('deleteLogin', [login]), throwsA(isA<StateError>()));
+      await expectLater(
+        core.call('deleteFromTrash', [
+          [login],
+        ]),
+        throwsA(isA<StateError>()),
+      );
       core.vault.beforeWrite = null;
 
       expect(core.vault.lists.logins, hasLength(1));
@@ -155,7 +170,7 @@ void main() {
       final note = await addNote(core, 'Recovery', links: [ref('login', login)]);
       core.vault.editGuard = readOnly(note);
 
-      await core.call('deleteLogin', [login]);
+      await deleteForGood(core, 'deleteLogin', login);
 
       expect(core.vault.lists.logins, isEmpty);
       expect(core.vault.lists.notes.single.links.names(login), isTrue, reason: 'the read-only end is left as it was');
