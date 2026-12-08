@@ -229,6 +229,18 @@ describe('a File item’s page', () => {
       expect(button(root, label), label).not.toBeNull()
   })
 
+  it('offers a preview of a PDF, which opens the preview tab on the file, and none of other kinds', async () => {
+    const root = await openFile()
+    await click(button(root, t('files_previewNamed', 'lease.pdf')))
+    expect(fake.tabsCreated).toEqual(['chrome-extension://kemlock/src/preview/index.html#file/f1'])
+    unmountAll()
+    const other = await openFile({
+      revealFile: () => fileFull({ type: 'application/zip', fileName: 'lease.zip' }),
+    })
+    expect(button(other, t('files_previewNamed', 'lease.zip'))).toBeNull()
+    expect(button(other, t('files_downloadNamed', 'lease.zip'))).not.toBeNull()
+  })
+
   it('downloads the file piece by piece, saves it under its name and lets the core go of it', async () => {
     const root = await openFile({
       openItemFile: () => ({ handle: 'o1', size: 10, name: 'lease.pdf', type: 'application/pdf' }),
@@ -529,6 +541,24 @@ describe('a note’s files', () => {
     expect(button(root, t('files_downloadNamed', 'scan.pdf'))).not.toBeNull()
     expect(button(root, t('files_removeNamed', 'scan.pdf'))).toBeNull()
     expect(button(root, t('files_addFiles'))).toBeNull()
+  })
+
+  it('offers a preview of an attachment that can be, which opens the preview tab on it', async () => {
+    const root = await openNote({
+      revealNote: () =>
+        noteWith({
+          attachments: [
+            attachment({ id: 'a1', name: 'scan.pdf' }),
+            attachment({ id: 'a2', name: 'pack.zip', type: 'application/zip' }),
+          ],
+          files: 2,
+        }),
+    })
+    expect(button(root, t('files_previewNamed', 'pack.zip'))).toBeNull()
+    await click(button(root, t('files_previewNamed', 'scan.pdf')))
+    expect(fake.tabsCreated).toEqual([
+      'chrome-extension://kemlock/src/preview/index.html#note/n1/a1',
+    ])
   })
 
   it('opens the files tab to add files to the note', async () => {

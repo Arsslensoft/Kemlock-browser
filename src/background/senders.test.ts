@@ -56,6 +56,14 @@ describe('identifySender', () => {
     expect(from('/src/files/')).toBeNull()
   })
 
+  it('recognises the preview tab, and no other path of the extension as it', () => {
+    const self = { id: 'kemlockid', origins: ['chrome-extension://kemlockid'] }
+    const from = (path: string) =>
+      identifySender({ id: 'kemlockid', url: `chrome-extension://kemlockid${path}` }, self)
+    expect(from('/src/preview/index.html')).toMatchObject({ from: 'page', page: 'preview' })
+    expect(from('/src/preview/other.html')).toBeNull()
+  })
+
   it('recognises Safari extension pages and refuses unknown Safari extension paths', () => {
     const self = { id: 'kemlockid', origins: ['safari-web-extension://a1b2c3d4'] }
     expect(
