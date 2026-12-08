@@ -30,7 +30,7 @@
   "items_copyText": "Copy the text",
   "items_dateFormat": "Write the date as yyyy-mm-dd.",
   "items_dateInvalid": "Type a month and a year, such as 05/29.",
-  "items_deleteBody": "“{name}” is deleted from this vault.",
+  "items_deleteBody": "“{name}” moves to the Trash, where you can restore it for 30 days.",
   "items_deleteCard": "Delete card",
   "items_deleteCardTitle": "Delete this card?",
   "items_deleteIdentity": "Delete identity",

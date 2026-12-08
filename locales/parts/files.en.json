@@ -17,7 +17,7 @@
   "files_copyName": "Copy name",
   "files_currentFile": "Now: {name}",
   "files_delete": "Delete file",
-  "files_deleteBody": "“{name}” is deleted from this vault and from the server.",
+  "files_deleteBody": "“{name}” moves to the Trash, where you can restore it for 30 days.",
   "files_deleteTitle": "Delete this file?",
   "files_download": "Download",
   "files_downloadNamed": "Download {name}",

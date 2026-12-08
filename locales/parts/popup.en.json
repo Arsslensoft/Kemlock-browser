@@ -48,7 +48,7 @@
   "popup_countWeak": "{count} weak",
   "popup_countWithoutCode": "{count} without its MFA code",
   "popup_delete": "Delete",
-  "popup_deleteBody": "“{name}” is deleted from this vault. Its MFA code stays in MFA codes.",
+  "popup_deleteBody": "“{name}” moves to the Trash, where you can restore it for 30 days. Its MFA code stays in MFA codes.",
   "popup_deleteLogin": "Delete login",
   "popup_deleteTitle": "Delete this login?",
   "popup_digits": "Digits · 0 to 9",

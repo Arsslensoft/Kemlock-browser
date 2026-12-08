@@ -17,7 +17,7 @@
   "files_copyName": "Copier le nom",
   "files_currentFile": "Actuel : {name}",
   "files_delete": "Supprimer le fichier",
-  "files_deleteBody": "« {name} » est supprimé de ce coffre et du serveur.",
+  "files_deleteBody": "« {name} » est déplacé dans la corbeille, où vous pouvez le restaurer pendant 30 jours.",
   "files_deleteTitle": "Supprimer ce fichier ?",
   "files_download": "Télécharger",
   "files_downloadNamed": "Télécharger {name}",

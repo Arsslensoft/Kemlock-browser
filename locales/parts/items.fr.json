@@ -30,7 +30,7 @@
   "items_copyText": "Copier le texte",
   "items_dateFormat": "Écrivez la date sous la forme aaaa-mm-jj.",
   "items_dateInvalid": "Saisissez un mois et une année, comme 05/29.",
-  "items_deleteBody": "« {name} » est supprimé de ce coffre.",
+  "items_deleteBody": "« {name} » est déplacé dans la corbeille, où vous pouvez le restaurer pendant 30 jours.",
   "items_deleteCard": "Supprimer la carte",
   "items_deleteCardTitle": "Supprimer cette carte ?",
   "items_deleteIdentity": "Supprimer l’identité",
