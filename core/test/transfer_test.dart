@@ -12,6 +12,7 @@ import 'package:kemlock_core/models/backup_service.dart';
 import 'package:kemlock_core/models/login.dart';
 import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_core/models/vault_file.dart';
+import 'package:kemlock_core/vault/export_archive.dart' show buildExportArchive, isExportArchive, readExportArchive;
 import 'package:kemlock_core/vault/vault_export.dart' show exportVaultPlaintext;
 import 'package:kemlock_extension_core/src/browser.dart';
 import 'package:kemlock_extension_core/src/core_service.dart';
@@ -19,6 +20,7 @@ import 'package:kemlock_extension_core/src/failure.dart';
 import 'package:kemlock_extension_core/src/platform.dart';
 import 'package:kemlock_extension_core/src/qr.dart';
 import 'package:kemlock_extension_core/src/storage_area.dart';
+import 'package:kemlock_extension_core/src/transfer_service.dart' show maxExportFileBytes;
 import 'package:kemlock_extension_core/src/vault_service.dart' show VaultService;
 import 'package:test/test.dart';
 
@@ -370,6 +372,160 @@ void main() {
       expect(into.vault.lists.logins.single.spaceId, isNull);
       expect(into.vault.lists.notes.single.spaceId, isNull);
       expect(into.vault.lists.notes.single.files, isEmpty);
+    });
+  });
+
+  group('files in an export', () {
+    final plain = Uint8List.fromList(List.generate(70000, (i) => (i * 17) % 251));
+
+    Future<CoreService> vaultWithFiles() async {
+      final core = await vaultWithItems();
+      await core.vault.applySynced(Lists(notes: [const SecureNote(id: 'n1', title: 'Papers', text: 't', addedAt: 1)]));
+      final staged = await object(core, 'stageItemFile', [base64Encode(plain), null]);
+      await core.call('addAttachments', [
+        'n1',
+        [
+          {'handle': staged['handle'], 'name': 'scan.pdf', 'type': 'application/pdf'},
+        ],
+      ]);
+      final second = await object(core, 'stageItemFile', [base64Encode([1, 2, 3]), null]);
+      await core.call('saveFile', [
+        null,
+        {
+          'name': 'Tiny',
+          'staged': {'handle': second['handle'], 'name': 'tiny.bin'},
+        },
+      ]);
+      return core;
+    }
+
+    Future<Map<String, Object?>> exportOf(CoreService core, {bool include = true, String format = 'encrypted'}) =>
+        object(core, 'transferExport', [
+          {'format': format, 'password': password, 'exportPassword': 'transfer password', 'includeFiles': include},
+        ]);
+
+    test('says how many files an export could carry and how big they are', () async {
+      final core = await vaultWithFiles();
+
+      final info = await object(core, 'transferExportInfo');
+
+      expect(info['attachedFiles'], 2);
+      expect(info['fileBytes'], plain.length + 3);
+      expect(info['filesLimit'], maxExportFileBytes);
+    });
+
+    test('an encrypted export that includes them is a zip, and imports into another vault with its files, which open', () async {
+      final from = await vaultWithFiles();
+      final exported = await exportOf(from);
+      expect(exported['name'], endsWith('.zip'));
+      expect((exported['mime'], exported['filesMissing']), ('application/zip', 0));
+      final bytes = base64Decode(exported['data']! as String);
+      expect(isExportArchive(bytes), isTrue);
+      expect(readExportArchive(bytes).files, hasLength(2));
+
+      final into = await vaultWithItems();
+      final opened = await object(into, 'transferOpen', [exported['data']]);
+      expect((opened['format'], opened['encrypted'], opened['archiveFiles']), ('kemlock', true, 2));
+      final token = opened['token']! as String;
+      final preview = await object(into, 'transferPreview', [token, 'transfer password']);
+      expect(preview['attachedFiles'], 0);
+      final plan = await object(into, 'transferPlan', [token, {}]);
+      expect(plan['canImport'], true);
+      final applied = await object(into, 'transferApply', [token, {}]);
+
+      expect(applied['files'], {'stored': 2, 'missing': 0});
+      expect(into.vault.lists.notes.where((n) => n.id == 'n1').single.files.single.name, 'scan.pdf');
+      expect(into.vault.lists.files.single.name, 'Tiny');
+      final note = into.vault.lists.notes.firstWhere((n) => n.id == 'n1');
+      final handle =
+          (await object(into, 'openItemFile', [
+                {'kind': 'note', 'id': 'n1'},
+                note.files.single.id,
+              ]))['handle']!
+              as String;
+      final out = BytesBuilder();
+      for (var index = 0; ; index++) {
+        final piece = (await into.call('readOpened', [handle, index]))! as String;
+        if (piece.isEmpty) break;
+        out.add(base64Decode(piece));
+      }
+      expect(out.takeBytes(), plain);
+    });
+
+    test('without the choice, an encrypted export is the plain json file, and a plain export never carries files', () async {
+      final core = await vaultWithFiles();
+
+      final without = await exportOf(core, include: false);
+      final plainWith = await exportOf(core, format: 'plain');
+
+      expect(without['name'], endsWith('.json'));
+      expect(without['data'], isNull);
+      expect(plainWith['name'], endsWith('.json'));
+      expect(plainWith['data'], isNull);
+      expect(plainWith['text'], contains('"scheme": "plaintext"'));
+    });
+
+    test('an export without the files imports with the notes as before, and says the files are missing', () async {
+      final from = await vaultWithFiles();
+      final exported = await exportOf(from, include: false);
+      final into = await vaultWithItems();
+      final token = (await object(into, 'transferOpen', [file(exported['text']! as String)]))['token']! as String;
+
+      final preview = await object(into, 'transferPreview', [token, 'transfer password']);
+      await object(into, 'transferApply', [token, {}]);
+
+      expect(preview['attachedFiles'], 2);
+      expect(into.vault.lists.files, isEmpty);
+      expect(into.vault.lists.notes.firstWhere((n) => n.id == 'n1').files, isEmpty);
+    });
+
+    test('a file the vault no longer holds is left out of the archive and counted', () async {
+      final from = await vaultWithFiles();
+      final id = from.vault.lists.files.single.file.id;
+      await from.sync.fileBlobs.delete(from.vault.registry.active, id);
+
+      final exported = await exportOf(from);
+
+      expect(exported['filesMissing'], 1);
+      expect(readExportArchive(base64Decode(exported['data']! as String)).files, hasLength(1));
+    });
+
+    test('more files than an export holds are refused, and the export can be made without them', () async {
+      final core = await vaultWithItems();
+      final big = NoteAttachment(id: 'big', name: 'big.bin', size: 40 * 1024 * 1024, key: 'a2V5', addedAt: 1);
+      await core.vault.applySynced(
+        Lists(
+          notes: [
+            SecureNote(id: 'n1', title: 'Big', text: '', attachments: [big], addedAt: 1),
+          ],
+        ),
+      );
+
+      await expectLater(exportOf(core), failure('exportFilesTooLarge'));
+      expect((await exportOf(core, include: false))['name'], endsWith('.json'));
+    });
+
+    test('a file in an archive that its key does not open is left out and counted missing', () async {
+      final from = await vaultWithFiles();
+      final exported = await exportOf(from);
+      final archive = readExportArchive(base64Decode(exported['data']! as String));
+      final id = archive.files.keys.first;
+      final damaged = Uint8List.fromList(archive.files[id]!())..[20] ^= 1;
+      final zip = await buildExportArchive(
+        exportJson: archive.exportJson,
+        files: [
+          for (final entry in archive.files.entries)
+            (id: entry.key, name: null, bytes: () async => entry.key == id ? damaged : entry.value()),
+        ],
+      );
+      final into = await vaultWithItems();
+      final token = (await object(into, 'transferOpen', [base64Encode(zip)]))['token']! as String;
+      await object(into, 'transferPreview', [token, 'transfer password']);
+
+      final applied = await object(into, 'transferApply', [token, {}]);
+
+      expect((applied['files']! as Map<String, Object?>)['missing'], 1);
+      expect((applied['files']! as Map<String, Object?>)['stored'], 1);
     });
   });
 
