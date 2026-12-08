@@ -63,6 +63,39 @@ describe('the account request', () => {
     expect(h.core.accounts.asked).toEqual([])
   })
 
+  it('lets only the account page change how the account signs in or what protects it', async () => {
+    const guarded: AccountRequest[] = [
+      { op: 'totpOff', password: 'pw' },
+      { op: 'securityKeyAdd', name: 'Key' },
+      { op: 'securityKeyRemove', slot: 1, password: 'pw' },
+      { op: 'passkeyAdd', name: 'Key' },
+      { op: 'passkeyRemove', id: 'p1' },
+      { op: 'changePassword', current: 'a', next: 'b' },
+      { op: 'emailChange', newEmail: 'new@example.com', password: 'pw' },
+      { op: 'emailChangeCancel' },
+      { op: 'emailChangeConfirm', token: 'token-token' },
+      { op: 'deleteAccount', typed: 'sam@example.com', password: 'pw' },
+    ]
+    for (const sender of [popup, setup])
+      for (const request of guarded)
+        expect(await h.send({ kind: 'account', request }, sender), `${request.op}`).toEqual({
+          ok: false,
+          error: 'refused',
+        })
+    expect(h.core.accounts.asked).toEqual([])
+    // The account page is let through (the fake may still refuse for its own reasons)
+    await h.send({ kind: 'account', request: guarded[7]! }, accountPage)
+    expect(h.core.accounts.asked).toContain('emailChangeCancel')
+  })
+
+  it('lets the popup read the breach lookup', async () => {
+    const config = (await ask({ op: 'breachConfig' }, popup)) as { enabled: boolean }
+    expect(config.enabled).toBe(true)
+    expect(await ask({ op: 'breachCheck', email: 'sam@example.com' }, popup)).toEqual({
+      breaches: [],
+    })
+  })
+
   it('needs the vault to be open', async () => {
     await h.ok({ kind: 'lock' })
     expect(await h.send({ kind: 'account', request: { op: 'devices' } }, accountPage)).toEqual({
