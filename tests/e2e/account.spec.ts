@@ -72,7 +72,9 @@ test.describe('the account on a Kemlock Server', () => {
     const page = await kemlock.account('approvals')
     await expect(page.getByText(/no device is waiting/i)).toBeVisible()
     await control(page, /^devices$/i).click()
-    await expect(page.getByText(/Kemlock · (Chrome|Edge|Firefox)/).first()).toBeVisible()
+    await expect(
+      page.getByText(/Kemlock · (Chrome|Edge|Opera|Firefox|Safari)/).first(),
+    ).toBeVisible()
     await expect(page.getByText(/this browser/i).first()).toBeVisible()
   })
 
