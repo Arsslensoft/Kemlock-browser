@@ -7,6 +7,7 @@ import 'package:kemlock_core/core/storage/preferences_interface.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_device_key.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_passkey.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_sso.dart';
+import 'package:kemlock_core/vault/attachment_blob_store.dart';
 
 import 'browser.dart';
 
@@ -37,9 +38,10 @@ class CorePlatform {
     this.passkeys,
     this.ssoRedirect,
     this.decodeImage,
+    AttachmentBlobs? fileBlobs,
     this.version = '0.0.0',
     this.clock = DateTime.now,
-  });
+  }) : fileBlobs = fileBlobs ?? MemoryBlobs();
 
   /// `storage.local`, as the app's preferences.
   final PreferencesBackend storage;
@@ -72,6 +74,10 @@ class CorePlatform {
 
   /// An image's pixels, from a data URL; null where the browser can't decode one.
   final Future<Pixels?> Function(String dataUrl)? decodeImage;
+
+  /// Where the sealed (`KMA1`) files of notes and File items are kept for a vault that doesn't sync them with Kemlock Server: the
+  /// extension's IndexedDB. Only ciphertext goes in. Memory, where the platform gives none (tests).
+  final AttachmentBlobs fileBlobs;
 
   /// The extension's version, which Kemlock Server is told.
   final String version;

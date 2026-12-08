@@ -21,6 +21,7 @@ import '../storage_area.dart';
 import 'chrome_storage.dart';
 import 'device_keys.dart';
 import 'fetch_client.dart';
+import 'file_blobs.dart';
 import 'globals.dart';
 import 'host.dart';
 
@@ -69,6 +70,7 @@ class CoreBridge {
         browser: Browser.named(host.string('browser')) ?? Browser.fromUserAgent(userAgent()),
         sessionKey: unb64(key),
         decodeImage: decodeImage,
+        fileBlobs: IndexedDbBlobs(),
         version: host.string('version') ?? '0.0.0',
       );
       final data = CoreData(
