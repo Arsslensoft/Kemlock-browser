@@ -20,6 +20,7 @@ import type {
 import { spacePageSpecs } from './spaces-messages'
 import { keysPageSpecs } from './keys-messages'
 import { toolsPageSpecs } from './tools-messages'
+import { usernamePageSpecs } from './username-messages'
 import { reportsPageSpecs } from './reports-messages'
 import { trashPageSpecs } from './trash-messages'
 import type { PasskeyOutcome } from './passkeys'
@@ -560,6 +561,7 @@ const pageSpecs: PageSpecs = {
         'code',
         'backupCode',
         'generated',
+        'generatedUsername',
         'cardNumber',
         'cardCode',
         'cardPin',
@@ -586,6 +588,7 @@ const pageSpecs: PageSpecs = {
     loginId: opt(id),
     codeId: opt(id),
     newPassword: opt(text(1024, 1)),
+    newUsername: opt(text(1024, 1)),
     remember: opt(bool),
     picked: opt(bool),
     cardId: opt(id),
@@ -718,6 +721,11 @@ const pageSpecs: PageSpecs = {
   // Added by sends (end)
   // Keys, contacts and the PGP tools (docs/plans/add-keys.md)
   ...keysPageSpecs({ text, id, bool, int, oneOf, list, nullable, obj, req, opt }, itemExtras),
+  // The username generator's requests (src/shared/username-messages.ts)
+  ...usernamePageSpecs(
+    { text, id, bool, int, oneOf, list, nullable, obj, req, opt },
+    { menuToken, browserId, fieldId },
+  ),
   // Added by tools: the vault tools' requests (src/shared/tools-messages.ts)
   ...toolsPageSpecs({ bad, text, id, bool, int, oneOf, list, obj, req, opt }),
   // The security reports' requests (src/shared/reports-messages.ts)

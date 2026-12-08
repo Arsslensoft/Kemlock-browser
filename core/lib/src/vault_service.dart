@@ -19,6 +19,7 @@ import 'package:kemlock_core/features/accounts/otp.dart';
 import 'package:kemlock_core/features/accounts/otpauth.dart';
 import 'package:kemlock_core/features/accounts/service_names.dart';
 import 'package:kemlock_core/features/breaches/breach_scan.dart' show scanBreaches;
+import 'package:kemlock_core/features/generator/username_settings.dart';
 import 'package:kemlock_core/features/reports/leak_check_confirmation.dart';
 import 'package:kemlock_core/features/reports/report_dismiss.dart' as dismissals;
 import 'package:kemlock_core/features/reports/report_engine.dart' show report, reportUserInputs;
@@ -579,16 +580,13 @@ class VaultService {
       _settings = readSettings(await vault.loadEncryptedValue(keyExtensionSettings, session));
       _picks = readPicks(await vault.loadEncryptedValue(keyExtensionPicks, session));
       _loginOrder = readOrder(await vault.loadEncryptedValue(keyExtensionLoginOrder, session));
-      // Generated passwords are kept a month, and until a login holds them; a value that won't open doesn't keep the vault shut
+      // Generated passwords are kept a month, and until a login holds them, usernames three; a value that won't open doesn't keep the vault shut
       final stored = await vault
           .loadGenerated(session)
           .then<List<GeneratedPassword>>((list) => list, onError: (Object _) => const <GeneratedPassword>[]);
-      final since = nowMs - const Duration(days: generatedPasswordDays).inMilliseconds;
       final held = {for (final login in _lists.logins) ?login.password};
-      _generated = [
-        for (final item in stored)
-          if (item.at >= since && !held.contains(item.password)) item,
-      ];
+      // A username is kept 90 days whatever a login holds; a password 30 days and until a login holds it
+      _generated = keptGenerated(stored, nowMs: nowMs, heldPasswords: held);
     } catch (_) {
       _forget();
       rethrow;
@@ -1288,12 +1286,12 @@ class VaultService {
       if (passwordChanged && hook != null) unawaited(hook(current, saved).catchError((Object _) {}));
     }
     // A login that holds a generated password now holds it for good: it is no longer "recently generated"
-    if (password.isNotEmpty && _generated.any((item) => item.password == password)) {
+    if (password.isNotEmpty && _generated.any((item) => !item.isUsername && item.password == password)) {
       await _locked(() async {
         final session = requireSession();
         final next = [
           for (final item in _generated)
-            if (item.password != password) item,
+            if (item.isUsername || item.password != password) item,
         ];
         await vault.saveGenerated(next, session);
         _generated = next;
@@ -1325,30 +1323,58 @@ class VaultService {
 
   // ─── Recently generated passwords ─────────────────────────────────────
 
-  /// The passwords the generator made that no saved login holds, newest first, as `GeneratedPassword` in src/shared/api.ts.
-  /// (They are kept oldest first, each new one added at the end.)
+  /// The passwords and usernames the generator made that no saved login holds, newest first, as `GeneratedPassword` in
+  /// src/shared/api.ts. (They are kept oldest first, each new one added at the end.)
   List<Map<String, Object?>> recentPasswords() {
     requireSession();
     return [
-      for (final item in _generated.reversed) {'value': item.password, 'at': item.at, 'site': ?item.site},
+      for (final item in _generated.reversed)
+        {
+          'value': item.password,
+          'at': item.at,
+          'site': ?item.site,
+          if (item.isUsername) 'kind': 'username',
+          'via': ?item.via,
+        },
     ];
   }
 
-  /// Keeps a generated password (kept for [generatedPasswordDays] days, never synced or exported).
+  /// Keeps a generated password or username (kept for [generatedPasswordDays] days, usernames [generatedUsernameDays], never synced
+  /// or exported).
   Future<void> addRecentPassword(Map<String, Object?> password) async {
     requireSession();
     final value = asString(password['value']);
     if (value.isEmpty) throw const CoreFailure(CoreFailure.invalid, 'no password');
     final site = asOptionalString(password['site']);
     final at = asInt(password['at']) ?? nowMs;
+    final kind = password['kind'] == 'username' ? GeneratedKind.username : GeneratedKind.password;
     await _locked(() async {
       final session = requireSession();
-      final next = [..._generated.where((item) => item.password != value), GeneratedPassword(password: value, site: site, at: at)];
+      // The record this one replaces: an alias filled after it was made keeps the service that made it
+      final before = _generated.where((item) => item.password == value && item.kind == kind).firstOrNull;
+      final via = asOptionalString(password['via']) ?? before?.via;
+      final next = withGenerated(_generated, GeneratedPassword(password: value, site: site ?? before?.site, at: at, kind: kind, via: via));
       await vault.saveGenerated(next, session);
       _generated = next;
       await store.flush();
     });
   }
+
+  // ─── Username generator ───────────────────────────────────────────────
+
+  /// The username generator's settings of the open vault (kept encrypted in it, on this device only), the defaults when there are
+  /// none or a stored value won't open.
+  Future<UsernameSettings> usernameSettings() async {
+    final session = requireSession();
+    return vault.loadUsernameSettings(session).then<UsernameSettings>((settings) => settings, onError: (Object _) => const UsernameSettings());
+  }
+
+  /// Keeps [settings], the whole value.
+  Future<void> saveUsernameSettings(UsernameSettings settings) => _locked(() async {
+    final session = requireSession();
+    await vault.saveUsernameSettings(settings, session);
+    await store.flush();
+  });
 
   // ─── "Always suggest here" ────────────────────────────────────────────
 

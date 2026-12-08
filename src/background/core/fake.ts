@@ -75,6 +75,7 @@ import type { QrModules } from '../../shared/transfer'
 import { forgetPasskeys, passkeysOf } from './fake-passkey'
 import { KeysFake } from './fake-keys'
 import type { ToolsCoreApi } from '../../shared/tools-api'
+import type { UsernameCoreApi } from '../../shared/username-api'
 import type { ReportsCoreApi } from '../../shared/reports-api'
 import { fakeReportsMethods, healthOf, type ReportsDisk } from './fake-reports'
 import {
@@ -84,6 +85,7 @@ import {
   spaceNoteOf,
 } from './fake-space-reports'
 import { fakeToolsMethods } from './fake-tools'
+import { fakeUsernameMethods, type StoredUsername } from './fake-username'
 import type {
   CreatedPasskey,
   PasskeyCreationOptions,
@@ -408,6 +410,8 @@ export interface FakeDisk {
     merges?: { id: string; at: number; label: string; kept: unknown; removed: unknown[] }[]
     matching?: boolean
   }
+  /** The username generator's settings, tokens included (fake-username.ts). */
+  username?: StoredUsername
   /** The security reports' settings and dismissals (fake-reports.ts). */
   reports?: ReportsDisk
   /** Notes, cards and identities (fake-items.ts). */
@@ -1265,14 +1269,30 @@ export class FakeCore implements CoreApi {
   }
 
   async recentPasswords(): Promise<GeneratedPassword[]> {
-    const cutoff = this.now() - 30 * 24 * 3600_000
+    const day = 24 * 3600_000
     const held = new Set(this.need().logins.map((l) => l.password))
-    this.disk.recent = this.disk.recent.filter((p) => p.at >= cutoff && !held.has(p.value))
+    // A password is kept 30 days and until a login holds it; a username 90 days, whatever a login holds
+    this.disk.recent = this.disk.recent.filter((p) =>
+      p.kind === 'username'
+        ? p.at >= this.now() - 90 * day
+        : p.at >= this.now() - 30 * day && !held.has(p.value),
+    )
     return structuredClone(this.disk.recent)
   }
 
   async addRecentPassword(password: GeneratedPassword): Promise<void> {
-    this.need().recent.unshift({ ...password })
+    const recent = this.need().recent
+    // A username that is made again is one entry: the newest, with the service that made it
+    const before =
+      password.kind === 'username'
+        ? recent.find((p) => p.kind === 'username' && p.value === password.value)
+        : undefined
+    if (before !== undefined) recent.splice(recent.indexOf(before), 1)
+    recent.unshift({
+      ...password,
+      ...(password.via === undefined && before?.via !== undefined ? { via: before.via } : {}),
+      ...(password.site === undefined && before?.site !== undefined ? { site: before.site } : {}),
+    })
   }
 
   /* Matching, generating, health ------------------------------------------------------------ */
@@ -1900,8 +1920,14 @@ export class FakeCore implements CoreApi {
 
 // Added by tools: the vault tools' methods (src/background/core/fake-tools.ts) join the class
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging
-export interface FakeCore extends ToolsCoreApi, ReportsCoreApi {}
-Object.assign(FakeCore.prototype, fakeToolsMethods, fakeReportsMethods, fakeSpaceReportMethods)
+export interface FakeCore extends ToolsCoreApi, ReportsCoreApi, UsernameCoreApi {}
+Object.assign(
+  FakeCore.prototype,
+  fakeToolsMethods,
+  fakeReportsMethods,
+  fakeSpaceReportMethods,
+  fakeUsernameMethods,
+)
 
 export const twoStepSites = new Set(['github.com', 'orbit-cloud.com'])
 export const breachedPasswords = new Set(['password', '123456', 'qwerty'])

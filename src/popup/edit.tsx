@@ -26,6 +26,7 @@ import {
   type SiteRow,
 } from './site-rules'
 import { SpaceField } from './spaces'
+import { generateForLogin } from './username'
 
 export function EditLogin(props: {
   /** The login to change, or null for a new one. */
@@ -96,6 +97,16 @@ export function EditLogin(props: {
     try {
       setPassword(await ask('generate', { options: toOptions(await loadChoices()) }))
       setReveal(true)
+    } catch (failure) {
+      setError(errorMessage(failure))
+    }
+  }
+
+  const generateUsername = async () => {
+    try {
+      const first = siteRulesOf(sites).find((rule) => rule.match !== 'regex')
+      setUsername(await generateForLogin(first === undefined ? '' : hostOf(first.uri)))
+      setError(undefined)
     } catch (failure) {
       setError(errorMessage(failure))
     }
@@ -181,6 +192,14 @@ export function EditLogin(props: {
             value={username}
             autocomplete="off"
             onInput={setUsername}
+            trailing={
+              <IconButton
+                icon="refresh"
+                size={16}
+                label={t('username_generateFor')}
+                onClick={() => void generateUsername()}
+              />
+            }
           />
           {!hidden && (
             <div class="password-edit">

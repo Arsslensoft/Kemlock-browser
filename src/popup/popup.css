@@ -992,6 +992,18 @@ button.item-main:disabled {
   gap: 14px;
 }
 
+/* The Password and Username tabs under the generator's bar, and the username shown in the same box */
+
+.generator-tabs {
+  margin: 8px 16px 0;
+  flex: none;
+}
+
+.generated.username-output {
+  min-height: 40px;
+  font-size: 15px;
+}
+
 .generated {
   display: block;
   min-height: 52px;

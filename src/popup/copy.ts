@@ -15,6 +15,7 @@ const said: Record<What, string> = {
   code: 'popup_copiedCode',
   backupCode: 'popup_copiedBackupCode',
   generated: 'popup_copiedPassword',
+  generatedUsername: 'username_copied',
   cardNumber: 'items_copiedCardNumber',
   cardCode: 'items_copiedCardCode',
   cardPin: 'items_copiedCardPin',

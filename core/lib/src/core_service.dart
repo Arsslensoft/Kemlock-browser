@@ -23,6 +23,7 @@ import 'spaces_service.dart';
 import 'sync_service.dart';
 import 'tools_service.dart';
 import 'transfer_service.dart';
+import 'username_tools.dart';
 import 'vault_service.dart';
 
 /// Opens the vault's storage and answers calls.
@@ -31,7 +32,8 @@ class CoreService {
     : sync = SyncService(vault),
       keys = KeysService(vault),
       passkeys = PasskeyService(vault),
-      transfer = TransferService(vault) {
+      transfer = TransferService(vault),
+      usernames = UsernameTools(vault) {
     // Spaces: a change to an entry of one is checked against the verified chain, and an item's view says where it is
     vault.editGuard = sync.spaces.requireEdit;
     vault.spaceNote = (space, id, {login = false}) => sync.spaces.note(space, id, login: login);
@@ -63,6 +65,9 @@ class CoreService {
   final VaultService vault;
   final SyncService sync;
   final PasskeyService passkeys;
+
+  /// The username generator and its settings (username_tools.dart).
+  final UsernameTools usernames;
 
   /// Sends (sends.dart), which need the sync's Kemlock Server.
   late final SendsApi sends;
@@ -170,6 +175,7 @@ class CoreService {
     // Added by sends
     ...sendsMethods,
     ...keysMethods,
+    ...usernameMethods,
     ...ToolsService.methods,
     // The security reports (reports_service.dart)
     ...ReportsService.methods,
@@ -383,6 +389,7 @@ class CoreService {
   /// Answers [method] with [args], the JSON values `CoreApi`'s method takes in order; the result is JSON.
   Future<Object?> call(String method, [List<Object?> args = const []]) async {
     if (keys.handles(method)) return keys.call(method, args);
+    if (usernameMethods.contains(method)) return usernames.call(method, args);
     if (ToolsService.methods.contains(method)) return tools.call(method, args);
     if (ReportsService.methods.contains(method)) return reports.call(method, args);
     if (TransferService.methods.contains(method)) return transfer.call(method, args);

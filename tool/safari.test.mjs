@@ -27,7 +27,7 @@ describe('the Safari manifest', () => {
     expect(safari.manifest_version).toBe(3)
     for (const key of ['name', 'description', 'default_locale', 'icons', 'action', 'version'])
       expect(safari[key], key).toEqual(chrome[key])
-    expect(safari.optional_host_permissions).toEqual(['<all_urls>'])
+    expect(safari.optional_host_permissions).toEqual(chrome.optional_host_permissions)
   })
 
   it('runs the background as a page with scripts, not a service worker', async () => {

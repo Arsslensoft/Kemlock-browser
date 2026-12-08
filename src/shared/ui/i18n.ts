@@ -1,4 +1,5 @@
 // Strings come from the browser's _locales (locales/parts/*.json and locales/app/*.json).
+import { usernameErrorKey, usernameProblems } from '../username-api'
 
 /** A message by its name, with its numbered placeholders; the name itself when it is missing. */
 export function t(name: string, ...substitutions: (string | number)[]): string {
@@ -76,6 +77,8 @@ const knownErrors: Record<string, string> = {
   lost: 'files_error_lost',
   tooLarge: 'files_error_tooLarge',
   tooMany: 'files_error_tooMany',
+  // The username generator and its services
+  ...Object.fromEntries(usernameProblems.map((code) => [code, usernameErrorKey(code)])),
 }
 
 /** What went wrong, in words: the background's codes by name, anything else as it said it. */

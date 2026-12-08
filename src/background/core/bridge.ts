@@ -134,6 +134,10 @@ export const methods = [
   'sendsReadFile',
   'sendsReceivedText',
   'sendsClose',
+  // The username generator (src/shared/username-api.ts)
+  'usernameSettings',
+  'saveUsernameSettings',
+  'generateUsername',
   // Keys, contacts and the PGP tools (src/shared/keys-api.ts)
   'keys',
   'keyPublic',

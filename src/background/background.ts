@@ -63,6 +63,7 @@ import { SyncScheduler } from './sync'
 import { keepMs, TabStore, type PendingLogin } from './tabs'
 import { Toolbar } from './toolbar'
 import { toolsHandlers } from './tools'
+import { usernameHandlers } from './username'
 import { reportsHandlers } from './reports'
 import { trashHandlers } from './trash'
 import { transferHandlers } from './transfer'
@@ -564,6 +565,7 @@ export class Background {
             ...(message.cardId === undefined ? {} : { cardId: message.cardId }),
             ...(message.identityId === undefined ? {} : { identityId: message.identityId }),
             ...(message.newPassword === undefined ? {} : { newPassword: message.newPassword }),
+            ...(message.newUsername === undefined ? {} : { newUsername: message.newUsername }),
             ...(message.remember === undefined ? {} : { remember: message.remember }),
           },
           // Only the menu's Confirm screen, after the person saw the address, may fill an item the
@@ -816,6 +818,17 @@ export class Background {
         needOpen: () => this.needOpen(),
         touch: () => this.touch(),
         changed: () => this.changed(),
+      }),
+      // The username generator (src/background/username.ts)
+      ...usernameHandlers({
+        d: this.d,
+        check: (sender, allowed) => this.check(sender, allowed),
+        authorizeList: (sender, token) => this.authorizeList(sender, token),
+        authorizeMenu: (sender, tabId, frameId, fieldId, token) =>
+          this.authorizeMenu(sender, tabId, frameId, fieldId, token),
+        needOpen: () => this.needOpen(),
+        touch: () => this.touch(),
+        remember: (password) => this.filler.addRecent(password),
       }),
       // The security reports (src/background/reports.ts)
       ...reportsHandlers({

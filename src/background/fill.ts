@@ -49,6 +49,7 @@ export class Filler {
    */
   async fill(args: FillArgs, confirmed: boolean): Promise<void> {
     if (args.newPassword !== undefined) await this.fillNewPassword(args)
+    else if (args.newUsername !== undefined) await this.fillNewUsername(args)
     else if (args.cardId !== undefined || args.identityId !== undefined)
       await this.fillForm(args, confirmed)
     else if (args.loginId === undefined && args.codeId === undefined)
@@ -354,8 +355,25 @@ export class Filler {
     for (const field of fields) await this.send(args.tabId, entry, field.id, value)
   }
 
+  /**
+   * A generated username or alias: kept under Recently generated first (an alias already is, with its service), then in the field. Only
+   * a username field takes one, so a menu can't put an address into a password field.
+   */
+  private async fillNewUsername(args: FillArgs): Promise<void> {
+    const { now } = this.d
+    const entry = (await this.entries(args))[0]
+    const value = args.newUsername
+    if (entry === undefined || value === undefined || args.fieldId === undefined)
+      throw new BackgroundError('unknownField')
+    const target = this.field(entry, args.fieldId)!
+    if (target.kind !== 'username') throw new BackgroundError('unknownField')
+    const site = hostOf(entry.frame.address ?? '')
+    await this.addRecent({ value, at: now(), kind: 'username', ...(site === null ? {} : { site }) })
+    await this.send(args.tabId, entry, target.id, value)
+  }
+
   /** Recently generated: sealed in the vault where the core can, else in trusted session storage (or memory on Safari). */
-  async addRecent(password: { value: string; at: number; site?: string }): Promise<void> {
+  async addRecent(password: GeneratedPassword): Promise<void> {
     const { core, vault } = this.d
     if (core.addRecentPassword !== undefined) return core.addRecentPassword(password)
     if (!vault.sessionTrusted) {
@@ -377,12 +395,16 @@ export class Filler {
   /** Removes a saved password from the non-core recent list. */
   async forgetRecentFallback(password: string): Promise<void> {
     if (!this.d.vault.sessionTrusted) {
-      this.recentMemory = this.recentMemory.filter((p) => p.value !== password)
+      this.recentMemory = this.recentMemory.filter(
+        (p) => p.kind === 'username' || p.value !== password,
+      )
       return
     }
     const stored = (await chrome.storage.session.get(recentKey))[recentKey]
     if (!Array.isArray(stored)) return
-    const kept = (stored as GeneratedPassword[]).filter((p) => p.value !== password)
+    const kept = (stored as GeneratedPassword[]).filter(
+      (p) => p.kind === 'username' || p.value !== password,
+    )
     await chrome.storage.session.set({ [recentKey]: kept })
   }
 }
