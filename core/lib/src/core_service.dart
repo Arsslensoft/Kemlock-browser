@@ -52,9 +52,16 @@ class CoreService {
     tools = ToolsService(vault, sync);
     reports = ReportsService(vault, sync.spaces);
     itemFiles = ItemFiles(vault, sync);
+    // An export that includes files reads them where the vault keeps them, and an import sweeps what it did not keep
+    transfer
+      ..sealedFile = itemFiles.sealedForExport
+      ..sweepFiles = itemFiles.sweep;
     customFields = CustomFieldDefs(sync);
     // A file that never went up is taken out once a run has merged, and the admin's fields are read again after one
-    sync.afterMerge = itemFiles.settle;
+    sync.afterMerge = () async {
+      await itemFiles.settle();
+      await itemFiles.sweep();
+    };
     sync.afterRun = customFields.invalidate;
   }
 
@@ -353,10 +360,10 @@ class CoreService {
       case 'state':
         final state = vault.state();
         final status = vault.session == null ? null : sync.status();
-        // Files are listed with any place and go up and come down with Kemlock Server only
+        // Files are kept with Kemlock Server, in the WebDAV folder, or in this browser alone
         return {
           ...state,
-          'fileSync': sync.syncPlace == 'kemlock' ? 'kemlock' : 'readOnly',
+          'fileSync': vault.session == null ? 'readOnly' : sync.fileSync,
           'sync': ?status,
           'syncNotice': ?(status == null ? sync.notice : null),
         };

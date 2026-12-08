@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import 'package:kemlock_core/core/ids.dart';
 import 'package:kemlock_core/core/time.dart';
 import 'package:kemlock_core/crypto/account/encoding.dart' show wipe;
+import 'package:kemlock_core/crypto/attachment_core.dart' show kma1Length;
 import 'package:kemlock_core/crypto/aes_gcm.dart' show AesGcmAuthError;
 import 'package:kemlock_core/crypto/keys/keys.dart' as crypto;
 import 'package:kemlock_core/features/contacts/contact_key_info.dart';
@@ -37,7 +38,11 @@ import 'package:kemlock_core/models/passkey.dart';
 import 'package:kemlock_core/models/payment_card.dart';
 import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_core/models/vault_entry.dart' show VaultEntry;
+import 'package:kemlock_core/models/vault_file.dart';
 import 'package:kemlock_core/models/vault_key.dart';
+import 'package:kemlock_core/vault/attachment_blob_store.dart';
+import 'package:kemlock_core/vault/export_archive.dart';
+import 'package:kemlock_core/vault/export_files.dart';
 import 'package:kemlock_core/vault/qr_transfer.dart';
 import 'package:kemlock_core/vault/vault_export.dart';
 
@@ -58,9 +63,22 @@ const _skipListSize = 50;
 /// An export password's least length, as the app asks.
 const minExportPassword = 8;
 
+/// The most plain bytes of files an export that includes them holds: its archive goes to the page as base64 in one message, and
+/// what a page may read back as an import is `maxImportFile`, so an export made here opens here.
+const maxExportFileBytes = 38 * 1024 * 1024;
+
 /// What an opened file is held as between its steps.
 class _Opened {
-  _Opened({required this.format, required this.encrypted, this.text, this.detected, this.qrTexts, this.exporter, this.archiveFiles = 0});
+  _Opened({
+    required this.format,
+    required this.encrypted,
+    this.text,
+    this.detected,
+    this.qrTexts,
+    this.exporter,
+    this.archiveFiles = 0,
+    this.archive,
+  });
 
   /// The format's name for the page: `kemlock`, `google`, `aegis`, `twoFas`, `bitwarden`, `uris`, `cxf`, `csv`, or a QR transfer.
   final String format;
@@ -76,6 +94,9 @@ class _Opened {
 
   /// The attached files an archive holds.
   final int archiveFiles;
+
+  /// The archive the file came in, whose files go into this browser's store when its notes and File items are merged.
+  final ExportArchive? archive;
 
   /// What it holds, once it has opened.
   ImportPreview? preview;
@@ -101,6 +122,7 @@ class _Merged {
     required this.logins,
     required this.cards,
     required this.identities,
+    required this.files,
     required this.held,
   });
 
@@ -120,6 +142,9 @@ class _Merged {
   final List<PaymentCard> cards;
   final List<Identity> identities;
 
+  /// The File items it adds, each with its file in the archive the file came in.
+  final List<VaultFile> files;
+
   /// What the file held for the vault, by kind.
   final Map<String, int> held;
 
@@ -136,7 +161,7 @@ class _Merged {
     'keyAccounts': keyAccounts.length,
   };
 
-  int get total => adding.values.fold(0, (sum, count) => sum + count);
+  int get total => adding.values.fold(files.length, (sum, count) => sum + count);
 }
 
 Map<String, int> _held(ImportPreview preview) => {
@@ -163,6 +188,16 @@ class TransferService {
   TransferService(this.vault);
 
   final VaultService vault;
+
+  /// A file of an item as an archive holds it (sealed under its key), from this browser's store, or fetched from where the vault
+  /// syncs it; null when it can't be had (item_files.dart).
+  Future<Uint8List?> Function(VaultEntry<Object?> entry, NoteAttachment file)? sealedFile;
+
+  /// Deletes this browser's files that nothing names (item_files.dart), which an import that kept fewer notes than it stored can leave.
+  Future<void> Function()? sweepFiles;
+
+  /// This browser's store of sealed files, which an imported archive's files go into.
+  late final BlobAttachmentStore _files = BlobAttachmentStore(vault.platform.fileBlobs);
 
   /// The files opened and not yet merged or cancelled; a lock drops them.
   final _opened = <String, _Opened>{};
@@ -280,6 +315,7 @@ class TransferService {
         detected: detected,
         exporter: detected.exporter,
         archiveFiles: opened.archive?.files.length ?? 0,
+        archive: opened.archive,
       );
       return _opening(_keep(held), held);
     } on ImportReadError catch (error) {
@@ -369,7 +405,7 @@ class TransferService {
 
   /// What [read], the file [opened] held, shows of it: the preview the page gets, and the items kept here for the merge.
   Map<String, Object?> _previewOf(_Opened opened, ImportPreview read) {
-    final personal = _personal(read);
+    final personal = _personal(read, opened.archive);
     opened.preview = personal.preview;
     // The text is no longer needed, and a plain file's secrets are not kept longer than they are read
     opened.text = null;
@@ -398,20 +434,35 @@ class TransferService {
           {'id': unit.id, 'name': unit.name, 'shared': unit.shared, 'count': unitOf.values.where((id) => id == unit.id).length},
       ],
       'samples': _samples(read),
-      'attachedFiles': read.notes.fold<int>(0, (sum, note) => sum + note.files.length),
+      // The files its notes and File items name that its archive does not hold: they come in missing
+      'attachedFiles': _filesLeftOut(read, opened.archive),
       'spaceItems': personal.spaceItems,
     };
   }
 
   /// [read] with every item as the person's own (the browser has no destination to give an item of a shared space, which would be
-  /// stranded under a space it is not in) and every note without the files it names (the browser keeps no attachments), and how many items
-  /// came from a space.
-  ({ImportPreview preview, int spaceItems}) _personal(ImportPreview read) {
+  /// stranded under a space it is not in), and how many items came from a space. A note keeps the files its [archive] holds and no
+  /// other, and so does a File item, which comes in only with its file: without an archive no note keeps a file and no File item comes
+  /// in, since nothing would hold the bytes.
+  ({ImportPreview preview, int spaceItems}) _personal(ImportPreview read, ExportArchive? archive) {
     var spaceItems = 0;
     T own<T>(T item, String? spaceId, T Function() copy) {
       if (spaceId == null) return item;
       if (spaceId.isNotEmpty) spaceItems++;
       return copy();
+    }
+
+    bool held(NoteAttachment file) => archive?.files.containsKey(file.id) ?? false;
+
+    SecureNote note(SecureNote item) {
+      final kept = [for (final file in item.files) if (held(file)) file];
+      final same = kept.length == item.files.length;
+      // A note with files that are left out is changed even when it is the person's own (an empty id counts for no space)
+      return own(
+        item,
+        item.spaceId ?? (same ? null : ''),
+        () => item.copyWith(spaceId: unset, attachments: kept.isEmpty ? unset : kept),
+      );
     }
 
     final preview = ImportPreview(
@@ -420,16 +471,16 @@ class TransferService {
       skipped: read.skipped,
       passkeys: read.passkeys,
       keys: [for (final item in read.keys) own(item, item.spaceId, () => item.copyWith(spaceId: unset))],
-      notes: [
-        for (final item in read.notes)
-          // A note with files is changed even when it is the person's own (an empty id counts for no space)
-          own(item, item.spaceId ?? (item.files.isEmpty ? null : ''), () => item.copyWith(spaceId: unset, attachments: unset)),
-      ],
+      notes: [for (final item in read.notes) note(item)],
       keyAccounts: read.keyAccounts,
       contacts: read.contacts,
       logins: [for (final item in read.logins) own(item, item.spaceId, () => item.copyWith(spaceId: unset))],
       cards: [for (final item in read.cards) own(item, item.spaceId, () => item.copyWith(spaceId: unset))],
       identities: [for (final item in read.identities) own(item, item.spaceId, () => item.copyWith(spaceId: unset))],
+      files: [
+        for (final item in read.files)
+          if (held(item.file)) own(item, item.spaceId, () => item.copyWith(spaceId: unset)),
+      ],
       skips: read.skips,
       notices: read.notices,
       units: read.units,
@@ -438,6 +489,11 @@ class TransferService {
     );
     return (preview: preview, spaceItems: spaceItems);
   }
+
+  /// How many files [read]'s notes and File items name that [archive] doesn't hold.
+  int _filesLeftOut(ImportPreview read, ExportArchive? archive) => [
+    ...attachedFiles(notes: read.notes, files: read.files),
+  ].where((file) => !(archive?.files.containsKey(file.id) ?? false)).length;
 
   List<Map<String, Object?>> _samples(ImportPreview read) => [
     for (final account in read.accounts.take(_sampleSize))
@@ -503,6 +559,7 @@ class TransferService {
       // A card from another app matches on its number and expiry too, as the duplicate cleaner shows them
       cards: opened.cxf ? planCards(part, lists.cards).adds : newCards(part, lists.cards),
       identities: newIdentities(part, lists.identities),
+      files: newFiles(part, lists.files),
       held: _held(part),
     );
   }
@@ -564,6 +621,18 @@ class TransferService {
       ];
     }
 
+    // The files of the notes and File items that come in go into this browser's store first, so none is named that nothing holds. One
+    // that is missing from the archive or doesn't open with its key is left out, and its item shows it as missing.
+    final archive = opened.archive;
+    final report = archive == null
+        ? const ArchiveFilesReport()
+        : await storeArchiveFiles(
+            _files,
+            vault.registry.active,
+            attachedFiles(notes: merged.notes, files: merged.files),
+            archive,
+            plain: !opened.encrypted,
+          );
     var skipped = 0;
     // Built on the lists the write holds once it has the lock, so that what a change made meanwhile is kept, and what replacing would
     // change or take away in a space this account may not edit is left as it is and counted, rather than the whole import refused (the
@@ -581,6 +650,7 @@ class TransferService {
       final loginIds = {for (final login in held.logins) login.id};
       final cardIds = {for (final card in held.cards) card.id};
       final identityIds = {for (final identity in held.identities) identity.id};
+      final fileIds = {for (final file in held.files) file.id};
       final next = Lists(
         accounts: stamped(keepingNew(merged.accounts, before.accounts, held.accounts), held.accounts),
         backupServices: stamped(keepingNew(merged.services, before.backupServices, held.backupServices), held.backupServices),
@@ -616,8 +686,12 @@ class TransferService {
           for (final identity in merged.identities)
             if (identityIds.add(identity.id)) identity,
         ], held.identities),
-        // File items aren't imported, but the ones the vault holds stay
-        files: held.files,
+        // The File items whose file the archive held come in; the ones the vault holds stay
+        files: stamped([
+          ...held.files,
+          for (final item in merged.files)
+            if (fileIds.add(item.id)) item,
+        ], held.files),
       );
       // A code or a backup service the file leaves out is removed, and so are the links to it (a login's `accountId` naming the code, a
       // note naming the service), in the same write: none is left naming an item that is gone
@@ -631,7 +705,13 @@ class TransferService {
       return editable.lists;
     });
     _opened.remove(token);
-    return {'added': merged.adding, 'replaced': replace && hasCodes, 'skipped': skipped};
+    if (archive != null) await sweepFiles?.call();
+    return {
+      'added': merged.adding,
+      'replaced': replace && hasCodes,
+      'skipped': skipped,
+      if (archive != null) 'files': {'stored': report.stored.length, 'missing': report.absent.length + report.damaged.length},
+    };
   }
 
   /// What [incoming] does to the keys [held]: a PGP key the vault holds is combined with the imported copy (the app's `_importKeys`),
@@ -682,8 +762,10 @@ class TransferService {
         'keyAccounts': lists.keyAccounts.length,
       },
       'spaceItems': scope.spaceItems,
-      // The files its notes name and its File items hold, which this browser keeps no bytes of, so no export holds them
-      'attachedFiles': lists.notes.fold<int>(lists.files.length, (sum, note) => sum + note.files.length),
+      // The files its notes name and its File items hold: an encrypted export may carry them (`includeFiles`), up to `filesLimit` bytes
+      'attachedFiles': attachedFiles(notes: lists.notes, files: lists.files).length,
+      'fileBytes': attachedFiles(notes: lists.notes, files: lists.files).fold<int>(0, (sum, file) => sum + file.size),
+      'filesLimit': maxExportFileBytes,
       'cxf': {
         'sendable': {for (final kind in ExportKind.values) kind.name: plan.sendable(kind)},
         'leftOut': {for (final MapEntry(:key, :value) in plan.leftOut(kinds).entries) key.name: value},
@@ -713,7 +795,7 @@ class TransferService {
     final now = DateTime.fromMillisecondsSinceEpoch(vault.nowMs, isUtc: true);
     final scope = exportScope(vault.lists);
     final lists = scope.lists;
-    final attached = lists.notes.fold<int>(lists.files.length, (sum, note) => sum + note.files.length);
+    final attached = attachedFiles(notes: lists.notes, files: lists.files).length;
     final counts = <String, int>{
       'codes': lists.accounts.length,
       'backupServices': lists.backupServices.length,
@@ -767,6 +849,10 @@ class TransferService {
             opened.logins.length != lists.logins.length ||
             opened.notes.length != lists.notes.length) {
           throw const CoreFailure('exportCheckFailed');
+        }
+        // With the person's choice, the files go beside the export in a `.zip`, sealed as the vault keeps them
+        if (exportCarriesFiles(encrypted: true, includeFiles: options['includeFiles'] == true) && attached > 0) {
+          return {...file('kemlock-export-${_stamp()}.zip', 'application/zip', ''), ...await _archiveOf(json, lists)};
         }
         return file('kemlock-export-${_stamp()}.json', 'application/json', json);
       case 'plain':
@@ -826,6 +912,47 @@ class TransferService {
         );
     }
     throw const CoreFailure(CoreFailure.invalid, 'no such format');
+  }
+
+  /// The archive of the encrypted export [json] with the files [lists]'s notes and File items name: `data` (base64 of the `.zip`) and
+  /// `filesMissing`, the files that could not be had (not in this browser and not fetched from where the vault syncs them), which the
+  /// archive then lacks. Over [maxExportFileBytes] of files it fails with `exportFilesTooLarge`: the archive goes to the page in one
+  /// message. A fetched file is sealed again under its own key, which opens it as the stored one does.
+  Future<Map<String, Object?>> _archiveOf(String json, Lists lists) async {
+    final owners = <String, VaultEntry<Object?>>{};
+    final attached = <NoteAttachment>[];
+    for (final note in lists.notes) {
+      for (final file in note.files) {
+        owners.putIfAbsent(file.id, () => note);
+        attached.add(file);
+      }
+    }
+    for (final item in lists.files) {
+      owners.putIfAbsent(item.file.id, () => item);
+      attached.add(item.file);
+    }
+    final seen = <String>{};
+    final unique = [
+      for (final file in attached)
+        if (seen.add(file.id)) file,
+    ];
+    if (unique.fold<int>(0, (sum, file) => sum + (file.size > 0 ? kma1Length(file.size) : 0)) > maxExportFileBytes) {
+      throw const CoreFailure('exportFilesTooLarge');
+    }
+    final vaultId = vault.registry.active;
+    final missing = <String>[];
+    final zip = await buildExportArchive(
+      exportJson: json,
+      files: sealedArchiveFiles(unique, (id) async {
+        final held = await _files.readSealed(vaultId, id);
+        if (held != null) return held;
+        final file = unique.firstWhere((candidate) => candidate.id == id);
+        return sealedFile?.call(owners[id]!, file);
+      }),
+      missing: missing,
+    );
+    if (zip.length > maxImportFile * 3 ~/ 4) throw const CoreFailure('exportFilesTooLarge');
+    return {'data': base64Encode(zip), 'filesMissing': missing.length};
   }
 
   /// The vault's codes as QR codes, `format`: `google` (Google Authenticator's transfer codes, which any authenticator reads),
