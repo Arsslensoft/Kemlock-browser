@@ -42,7 +42,9 @@ function SendRow(props: { send: SendView; disabled: boolean; onOpen: (id: string
         class="item-main hov"
         aria-label={t('sends_openSend', name)}
         disabled={props.disabled}
-        onClick={() => props.onOpen(send.id)}
+        onClick={() => {
+          if (!props.disabled) props.onOpen(send.id)
+        }}
       >
         <Tile name={name} />
         <span class="grow lines">
