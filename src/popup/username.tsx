@@ -36,22 +36,44 @@ const kindNames: Record<UsernameKind, string> = {
 
 /**
  * A username by the saved settings, for a login's own form. An alias is made by a service, so its origin needs the browser's
- * permission: asked here when it isn't held (the click that came here is still the browser's gesture, which lasts a few seconds).
+ * permission. The browser grants one only to a request made in the click's own turn (Firefox refuses it after an await), so the
+ * caller loads the settings when its page opens and passes them: the request is then made before this function's first await. With
+ * no settings given they are asked for first, and the request may be refused where the gesture is not carried over.
  */
-export async function generateForLogin(website: string): Promise<string> {
-  const settings = await ask('usernameSettings')
+export async function generateForLogin(
+  website: string,
+  loaded?: UsernameSettings,
+): Promise<string> {
+  const origins = (settings: UsernameSettings): string[] => {
+    if (settings.type !== 'forwarded') return []
+    const info = serviceOf(settings)
+    return originsOf(info, settings.forwarders[info.id]?.baseUrl ?? '')
+  }
+  // `request` answers at once for an origin already held, so it is made first, with nothing awaited before it
+  const wanted = loaded === undefined ? [] : origins(loaded)
+  const early =
+    wanted.length === 0
+      ? undefined
+      : Promise.resolve(chrome.permissions.request({ origins: wanted })).catch(() => false)
+  const settings = loaded ?? (await ask('usernameSettings'))
   if (settings.type === 'forwarded') {
     const info = serviceOf(settings)
-    const origins = originsOf(info, settings.forwarders[info.id]?.baseUrl ?? '')
-    if (
-      origins.length > 0 &&
-      !(await chrome.permissions.contains({ origins })) &&
-      !(await Promise.resolve(chrome.permissions.request({ origins })).catch(() => false))
-    )
-      throw new Error(t('username_accessRefused', info.name))
+    const asked = origins(settings)
+    const granted =
+      early !== undefined
+        ? await early
+        : asked.length === 0 ||
+          (await chrome.permissions.contains({ origins: asked })) ||
+          (await Promise.resolve(chrome.permissions.request({ origins: asked })).catch(() => false))
+    if (!granted) throw new Error(t('username_accessRefused', info.name))
   }
   const site = website.trim()
   return (await ask('generateUsername', site === '' ? {} : { website: site })).value
+}
+
+/** The name of the service that makes the alias, when the saved settings make one; undefined for any other kind. */
+export function aliasServiceName(settings: UsernameSettings | undefined): string | undefined {
+  return settings?.type === 'forwarded' ? serviceOf(settings).name : undefined
 }
 
 /** What the person typed that isn't saved yet: the words, the addresses, and a service's token, base URL and domain. */

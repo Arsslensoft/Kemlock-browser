@@ -1,6 +1,9 @@
 {
   "username_accessRefused": "L’accès à {name} n’a pas été accordé, rien n’a été envoyé.",
   "username_addNumber": "Ajouter un nombre",
+  "username_aliasConfirmBody": "Kemlock va demander à {name} de créer un nouvel alias e-mail pour cet identifiant. Il est créé tout de suite chez ce service, même si vous n’enregistrez pas l’identifiant.",
+  "username_aliasConfirmTitle": "Créer un alias ?",
+  "username_aliasConfirmYes": "Créer l’alias",
   "username_baseEmail": "Votre adresse e-mail",
   "username_baseEmailHint": "Un message envoyé à nom+aléatoire@domaine arrive à cette adresse.",
   "username_baseUrl": "Adresse du serveur",

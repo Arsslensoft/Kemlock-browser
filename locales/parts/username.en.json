@@ -1,6 +1,9 @@
 {
   "username_accessRefused": "Access to {name} wasn’t given, so nothing was sent.",
   "username_addNumber": "Add a number",
+  "username_aliasConfirmBody": "Kemlock will ask {name} to make a new email alias for this login. It is created on their service right away, even if you don’t save the login.",
+  "username_aliasConfirmTitle": "Create an alias?",
+  "username_aliasConfirmYes": "Create the alias",
   "username_baseEmail": "Your email address",
   "username_baseEmailHint": "Mail sent to name+random@domain reaches this address.",
   "username_baseUrl": "Server address",

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import type { LoginInput } from '../shared/api'
 import {
   Button,
+  Confirm,
   IconButton,
   Notice,
   PageHeader,
@@ -26,7 +27,8 @@ import {
   type SiteRow,
 } from './site-rules'
 import { SpaceField } from './spaces'
-import { generateForLogin } from './username'
+import type { UsernameSettings } from '../shared/username-api'
+import { aliasServiceName, generateForLogin } from './username'
 
 export function EditLogin(props: {
   /** The login to change, or null for a new one. */
@@ -54,6 +56,15 @@ export function EditLogin(props: {
   const [note, setNote] = useState(login?.note ?? '')
   const [codeId, setCodeId] = useState(login?.codeId ?? '')
   const [reveal, setReveal] = useState(false)
+  // The username settings are loaded when the form opens, so that an alias service's permission can be asked in the click's own turn
+  const [usernameSettings, setUsernameSettings] = useState<UsernameSettings>()
+  const [confirmAlias, setConfirmAlias] = useState(false)
+  useEffect(() => {
+    void ask('usernameSettings')
+      .then(setUsernameSettings)
+      .catch(() => undefined)
+  }, [])
+  const aliasService = aliasServiceName(usernameSettings)
   // Saving an unread password would erase it, so an existing login saves only once it is read.
   // A password a grant hides is never read here: the form keeps it as it is (docs/plans/add-spaces.md)
   const hidden = login?.space?.passwordHidden === true
@@ -105,7 +116,9 @@ export function EditLogin(props: {
   const generateUsername = async () => {
     try {
       const first = siteRulesOf(sites).find((rule) => rule.match !== 'regex')
-      setUsername(await generateForLogin(first === undefined ? '' : hostOf(first.uri)))
+      setUsername(
+        await generateForLogin(first === undefined ? '' : hostOf(first.uri), usernameSettings),
+      )
       setError(undefined)
     } catch (failure) {
       setError(errorMessage(failure))
@@ -194,10 +207,10 @@ export function EditLogin(props: {
             onInput={setUsername}
             trailing={
               <IconButton
-                icon="refresh"
+                icon={aliasService === undefined ? 'refresh' : 'link'}
                 size={16}
-                label={t('username_generateFor')}
-                onClick={() => void generateUsername()}
+                label={aliasService === undefined ? t('username_generateFor') : t('username_createAlias')}
+                onClick={() => (aliasService === undefined ? void generateUsername() : setConfirmAlias(true))}
               />
             }
           />
@@ -260,6 +273,19 @@ export function EditLogin(props: {
           </Button>
         </div>
       </form>
+      {confirmAlias && aliasService !== undefined && (
+        <Confirm
+          title={t('username_aliasConfirmTitle')}
+          body={t('username_aliasConfirmBody', aliasService)}
+          confirmLabel={t('username_aliasConfirmYes')}
+          cancelLabel={t('popup_cancel')}
+          onCancel={() => setConfirmAlias(false)}
+          onConfirm={() => {
+            setConfirmAlias(false)
+            void generateUsername()
+          }}
+        />
+      )}
     </div>
   )
 }
