@@ -186,6 +186,10 @@ class CoreService {
     'setLinks',
     'saveCode',
     'saveBackupCodes',
+    // The history of an item (vault_history.dart)
+    'itemHistory',
+    'revealHistoryValue',
+    'restoreHistory',
     // Files of items (item_files.dart)
     ...itemFilesMethods,
     // Notes, cards and identities
@@ -551,6 +555,13 @@ class CoreService {
         vault.requireSession();
         final ref = _ref(args, 0);
         return {'linkFailures': await vault.setLinksOf(ref.kind, ref.id, _refs(args, 1))};
+      case 'itemHistory':
+        return vault.historyView(_ref(args, 0));
+      case 'revealHistoryValue':
+        return vault.revealHistoryValue(_ref(args, 0), _index(args, 1), _string(args, 2));
+      case 'restoreHistory':
+        await vault.restoreHistory(_ref(args, 0), _index(args, 1), _index(args, 2));
+        return null;
       case 'saveCode':
         return vault.saveCode(_string(args, 0), _object(args, 1));
       case 'saveBackupCodes':
