@@ -664,7 +664,7 @@ class TransferService {
   /// What an export of the open vault could hold, by kind, and what no format carries: nothing secret.
   Map<String, Object?> exportInfo() {
     vault.requireSession();
-    final plan = CredentialExportPlan.of(vault.lists);
+    final plan = CredentialExportPlan.of(vault.live);
     final scope = exportScope(vault.lists);
     final lists = scope.lists;
     final kinds = {for (final kind in ExportKind.values) kind};
@@ -813,7 +813,7 @@ class TransferService {
             if (wanted.contains(kind.name)) kind,
         };
         if (kinds.isEmpty) throw const CoreFailure(CoreFailure.invalid, 'no kind picked');
-        final plan = CredentialExportPlan.of(vault.lists);
+        final plan = CredentialExportPlan.of(vault.live);
         final written = writeCxf(plan.pick(kinds), now: vault.nowMs, accountId: vault.registry.active);
         return file(
           'kemlock-credentials-${_stamp()}.json',

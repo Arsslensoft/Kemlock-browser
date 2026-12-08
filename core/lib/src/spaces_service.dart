@@ -288,7 +288,7 @@ class SpacesService {
   }
 
   int _itemCount(String space) {
-    final lists = _vault.lists;
+    final lists = _vault.live;
     int count<T extends VaultEntry<T>>(List<T> list) => list.where((entry) => entry.spaceId == space).length;
     return count(lists.accounts) +
         count(lists.backupServices) +
@@ -457,7 +457,7 @@ class SpacesService {
   }
 
   List<_Item> _itemsOf(String space) {
-    final lists = _vault.lists;
+    final lists = _vault.live;
     return [
       for (final login in lists.logins)
         if (login.spaceId == space) (id: login.id, kind: 'login', name: login.name),

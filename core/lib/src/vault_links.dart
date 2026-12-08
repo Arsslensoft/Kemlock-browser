@@ -27,7 +27,7 @@ extension VaultLinks on VaultService {
   };
 
   VaultEntry<Object?> _entryOf(ItemRef ref) =>
-      findEntry(_lists, ref.kind, ref.id) ?? (throw const CoreFailure(CoreFailure.notFound, 'no such item'));
+      findEntry(live, ref.kind, ref.id) ?? (throw const CoreFailure(CoreFailure.notFound, 'no such item'));
 
   /// The value of one custom field of the item [ref], hidden or not: the page asks for one at a time.
   String revealField(ItemRef ref, int index) {
@@ -68,7 +68,7 @@ extension VaultLinks on VaultService {
     requireSession();
     final entry = _entryOf(ref);
     final items = [
-      for (final item in linkedItemsOf(_lists, entry, account: accountOwner?.call()))
+      for (final item in linkedItemsOf(live, entry, account: accountOwner?.call()))
         if (item.entry != null) item,
     ]..sort((a, b) => _byName(a.entry!, b.entry!));
     return [for (final item in items) _linkedView(item)];
@@ -80,7 +80,7 @@ extension VaultLinks on VaultService {
   List<Map<String, Object?>> linkCandidateViews(ItemRef? ref, String query) {
     requireSession();
     final owner = accountOwner?.call();
-    final lists = _lists;
+    final lists = live;
     final self = ref == null ? null : _entryOf(ref);
     final taken = <String>{
       if (self != null)
@@ -125,7 +125,7 @@ extension VaultLinks on VaultService {
   Future<List<String>> setLinksOf(String kind, String id, List<ItemRef> wanted) async {
     requireSession();
     final owner = accountOwner?.call();
-    final lists = _lists;
+    final lists = live;
     final self = findEntry(lists, kind, id) ?? (throw const CoreFailure(CoreFailure.notFound, 'no such item'));
     editGuard?.call(self.spaceId, self.id);
     final failed = <String>[];
@@ -227,7 +227,7 @@ extension VaultLinks on VaultService {
     requireSession();
     final current = _account(id);
     editGuard?.call(current.spaceId, id);
-    final lent = lentWebsites(_lists, current, account: accountOwner?.call()) != null;
+    final lent = lentWebsites(live, current, account: accountOwner?.call()) != null;
     // The edit is made on the code the write holds, so what a run wrote meanwhile (an HOTP counter) is not put back
     OtpAccount edit(OtpAccount held) {
       var next = held;
@@ -246,8 +246,8 @@ extension VaultLinks on VaultService {
     final refs = input.containsKey('links') ? parseRefs(input['links']) : null;
     await _saveAccounts((held) => [for (final account in held) account.id == id ? edit(account) : account]);
     final failures = refs == null ? const <String>[] : await setLinksOf('otp', id, refs);
-    final index = _lists.accounts.indexWhere((account) => account.id == id);
-    return {..._codeView(_lists.accounts[index], index), if (failures.isNotEmpty) 'linkFailures': failures};
+    final index = live.accounts.indexWhere((account) => account.id == id);
+    return {..._codeView(live.accounts[index], index), if (failures.isNotEmpty) 'linkFailures': failures};
   }
 
   /// Saves backup codes' own members: name, websites, note, custom fields and links; the codes themselves never change here.

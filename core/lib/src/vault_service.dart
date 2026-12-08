@@ -45,9 +45,11 @@ import 'package:kemlock_core/models/passkey.dart';
 import 'package:kemlock_core/models/payment_card.dart';
 import 'package:kemlock_core/models/report_settings.dart';
 import 'package:kemlock_core/models/secure_note.dart';
+import 'package:kemlock_core/models/trash.dart';
 import 'package:kemlock_core/models/vault_entry.dart';
 import 'package:kemlock_core/models/vault_key.dart';
 import 'package:kemlock_core/models/website_rule.dart';
+import 'package:kemlock_core/vault/trash.dart' show TrashChange, TrashEntry, TrashKind, TrashLists;
 import 'package:kemlock_core/vault/item_links.dart';
 import 'package:kemlock_core/vault/sealed_value.dart' show isAuthenticatedWrapNonce;
 import 'package:kemlock_core/vault/vault_registry.dart';
@@ -69,6 +71,7 @@ import 'views.dart';
 part 'vault_items.dart';
 part 'vault_links.dart';
 part 'vault_reports.dart';
+part 'vault_trash.dart';
 
 /// The count of wrong passwords, in the app's own key and format: `{"count": n, "last": ms}`, in the clear like the vault's
 /// config (openspec: harden-unlock-and-clipboard).
@@ -242,8 +245,23 @@ class VaultService {
   /// The open vault's keys, or null while it is locked.
   VaultSession? get session => _session;
 
-  /// What the open vault holds (empty while it is locked).
+  /// What the open vault holds (empty while it is locked), the items in the Trash too: what a write, a sync, a move or an import
+  /// works on. What is listed, searched, matched or offered is [live].
   Lists get lists => _lists;
+
+  Lists? _liveFor;
+  Lists _liveLists = const Lists();
+
+  /// What the open vault holds outside the Trash, as the popup lists it and the page menus, the passkey provider and the counts see it
+  /// (docs/trash.md in Kemlock-core): [lists] with every item that has a `trashedAt` left out. Worked out once for the lists the vault
+  /// holds, and the same object while nothing is in the Trash.
+  Lists get live {
+    if (!identical(_liveFor, _lists)) {
+      _liveLists = liveListsOf(_lists);
+      _liveFor = _lists;
+    }
+    return _liveLists;
+  }
 
   /// Counts the changes made in the browser since the vault opened, so a sync that raced one is thrown away.
   int get revision => _revision;
@@ -576,6 +594,8 @@ class VaultService {
     _session = session;
     _revision = 0;
     _healthKey = '';
+    // What was trashed 30 days ago goes when the vault opens, in silence
+    await _locked(_purgeQuietly);
   }
 
   void _forget() {
@@ -900,7 +920,10 @@ class VaultService {
   /// false: what the sync read is out of date, and the next run merges the change in.
   Future<bool> applySynced(Lists next, {int? ifRevision}) => _locked(() async {
     if (ifRevision != null && ifRevision != _revision) return false;
-    await _writeLists(next, requireSession());
+    final session = requireSession();
+    await _writeLists(next, session);
+    // What was trashed 30 days ago goes now, whichever device trashed it: a deletion the sync brought is already gone from `next`
+    if (identical(_session, session)) await _purgeQuietly();
     return true;
   });
 
@@ -944,14 +967,14 @@ class VaultService {
   // ─── Codes ────────────────────────────────────────────────────────────
 
   OtpAccount _account(String id) {
-    for (final account in _lists.accounts) {
+    for (final account in live.accounts) {
       if (account.id == id) return account;
     }
     throw const CoreFailure(CoreFailure.notFound, 'no such code');
   }
 
   Login _login(String id) {
-    for (final login in _lists.logins) {
+    for (final login in live.logins) {
       if (login.id == id) return login;
     }
     throw const CoreFailure(CoreFailure.notFound, 'no such login');
@@ -976,7 +999,7 @@ class VaultService {
 
   Map<String, Object?> _codeView(OtpAccount account, int order) {
     String? loginId;
-    for (final login in _lists.logins) {
+    for (final login in live.logins) {
       if (login.accountId == account.id) {
         loginId = login.id;
         break;
@@ -991,7 +1014,7 @@ class VaultService {
       backupCodesLeft: backup?.codes.where((code) => !code.used).length,
       space: spaceNote?.call(account.spaceId, account.id),
       // An item that lends websites is a linked one: only a code with links asks
-      lent: links == 0 ? null : lentWebsites(_lists, account, account: accountOwner?.call()),
+      lent: links == 0 ? null : lentWebsites(live, account, account: accountOwner?.call()),
       fields: fieldViews(account.fields),
       links: links,
     );
@@ -1000,8 +1023,8 @@ class VaultService {
   List<Map<String, Object?>> codes() {
     requireSession();
     return [
-      for (final (i, account) in _lists.accounts.indexed) _codeView(account, i),
-      for (final (i, account) in _lists.keyAccounts.indexed) keyAccountView(account, order: _lists.accounts.length + i),
+      for (final (i, account) in live.accounts.indexed) _codeView(account, i),
+      for (final (i, account) in live.keyAccounts.indexed) keyAccountView(account, order: live.accounts.length + i),
     ];
   }
 
@@ -1009,7 +1032,7 @@ class VaultService {
     requireSession();
     final wanted = ids.toSet();
     return [
-      for (final account in _lists.accounts)
+      for (final account in live.accounts)
         if (wanted.contains(account.id)) liveCode(account, now),
     ];
   }
@@ -1034,7 +1057,7 @@ class VaultService {
       throw const CoreFailure(CoreFailure.notAnOtpauth, 'not a code link');
     }
     Map<String, Object?>? existing;
-    for (final (i, held) in _lists.accounts.indexed) {
+    for (final (i, held) in live.accounts.indexed) {
       if (held.issuer == parsed.issuer && comparableSecret(held.secret) == comparableSecret(parsed.secret)) {
         existing = _codeView(held, i);
         break;
@@ -1049,7 +1072,7 @@ class VaultService {
     if (parsed == null || !isValidSecret(normalizeSecret(parsed.secret))) {
       throw const CoreFailure(CoreFailure.notAnOtpauth, 'not a code link');
     }
-    for (final held in _lists.accounts) {
+    for (final held in live.accounts) {
       if (held.issuer == parsed.issuer && comparableSecret(held.secret) == comparableSecret(parsed.secret)) {
         // The same account is saved already: it isn't added twice, but a login asked to link to it is
         if (linkTo != null) await linkCode(held.id, linkTo);
@@ -1060,7 +1083,7 @@ class VaultService {
     final account = parsed.copyWith(id: newUuid(), addedAt: nowMs, websites: host == null ? keep : [host]);
     await _saveAccounts((held) => [...held, account]);
     if (linkTo != null) await linkCode(account.id, linkTo);
-    return _codeView(_account(account.id), _lists.accounts.length - 1);
+    return _codeView(_account(account.id), live.accounts.length - 1);
   }
 
   /// Links the code to a login, or unlinks it; a login holds one code, and a code is linked from one login.
@@ -1154,7 +1177,7 @@ class VaultService {
     requireSession();
     final health = await VaultReports(this).health();
     return [
-      for (final (i, login) in _lists.logins.indexed)
+      for (final (i, login) in live.logins.indexed)
         loginView(
           login,
           order: _loginPlace(login.id, i),
@@ -1254,8 +1277,8 @@ class VaultService {
       // Looked at once now, so a bad input is refused before anything is written
       saved = edit(current);
       await _saveLogins((held) {
-        // Deleted while the write waited: there is nothing to save
-        if (!held.any((login) => login.id == id)) throw const CoreFailure(CoreFailure.notFound, 'no such login');
+        // Deleted, or moved to the Trash, while the write waited: there is nothing to save
+        if (!held.any((login) => login.id == id && !login.isTrashed)) throw const CoreFailure(CoreFailure.notFound, 'no such login');
         return [for (final login in held) login.id == id ? edit(login) : login];
       });
       // The request is taken back in the background: the save does not wait for a server, and the hook never fails it
@@ -1276,10 +1299,10 @@ class VaultService {
       });
     }
     final failures = refs == null ? const <String>[] : await VaultLinks(this).setLinksOf('login', saved.id, refs);
-    final index = _lists.logins.indexWhere((login) => login.id == saved.id);
+    final index = live.logins.indexWhere((login) => login.id == saved.id);
     // Deleted since the write: the person is told so, not handed a view of nothing
     if (index < 0) throw const CoreFailure(CoreFailure.notFound, 'no such login');
-    final stored = _lists.logins[index];
+    final stored = live.logins[index];
     return {
       ...loginView(
         stored,
@@ -1295,15 +1318,8 @@ class VaultService {
     };
   }
 
-  Future<void> deleteLogin(String id) async {
-    requireSession();
-    editGuard?.call(_login(id).spaceId, id);
-    // The links to the login go in the same write, worked out from the lists the write holds, so no item is left naming a login that is gone
-    await saveChanged((held) {
-      final removed = held.logins.where((login) => login.id == id).firstOrNull;
-      return removed == null ? held : VaultLinks(this).withoutEntry(held, removed);
-    });
-  }
+  /// Moves a login to the Trash, where it stays 30 days (vault_trash.dart): what Delete does.
+  Future<void> deleteLogin(String id) => trashEntry(TrashKind.login, id);
 
   // ─── Recently generated passwords ─────────────────────────────────────
 

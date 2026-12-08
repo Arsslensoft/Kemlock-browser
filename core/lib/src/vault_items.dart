@@ -101,15 +101,15 @@ extension VaultItems on VaultService {
   /// The notes, by title only.
   List<Map<String, Object?>> notes() {
     requireSession();
-    return [for (final (i, note) in _lists.notes.indexed) _noteView(note, i)];
+    return [for (final (i, note) in live.notes.indexed) _noteView(note, i)];
   }
 
   /// A note with its text and its files (their names, sizes and whether the server holds them).
   Map<String, Object?> revealNote(String id) {
     requireSession();
-    final note = _find(_lists.notes, id, 'note');
+    final note = _find(live.notes, id, 'note');
     return _noted(
-      noteFull(note, order: _lists.notes.indexOf(note), fields: fieldViews(note.fields), links: linkCount(note.id)),
+      noteFull(note, order: live.notes.indexOf(note), fields: fieldViews(note.fields), links: linkCount(note.id)),
       note.spaceId,
       note.id,
     );
@@ -122,7 +122,7 @@ extension VaultItems on VaultService {
     final text = asString(input['text']);
     if (title == null) throw const CoreFailure(CoreFailure.invalid, 'a note needs a title');
     if (text.length > noteTextLimit) throw const CoreFailure(CoreFailure.invalid, 'the note is too long');
-    final current = id == null ? null : _find(_lists.notes, id, 'note');
+    final current = id == null ? null : _find(live.notes, id, 'note');
     // Looked at once now, so a bad row is refused before anything is written; the edit itself is made on the note the write holds
     applyFields(current?.fields ?? const [], input['fields']);
     final refs = input.containsKey('links') ? parseRefs(input['links']) : null;
@@ -157,19 +157,12 @@ extension VaultItems on VaultService {
       await _saveNotes((held) => [for (final note in held) note.id == id ? edit(note) : note]);
     }
     final failures = refs == null ? const <String>[] : await VaultLinks(this).setLinksOf('note', saved.id, refs);
-    final stored = _find(_lists.notes, saved.id, 'note');
-    return {..._noteView(stored, _lists.notes.indexOf(stored)), if (failures.isNotEmpty) 'linkFailures': failures};
+    final stored = _find(live.notes, saved.id, 'note');
+    return {..._noteView(stored, live.notes.indexOf(stored)), if (failures.isNotEmpty) 'linkFailures': failures};
   }
 
-  Future<void> deleteNote(String id) async {
-    requireSession();
-    editGuard?.call(_find(_lists.notes, id, 'note').spaceId, id);
-    // The links to the note go in the same write, worked out from the lists the write holds
-    await saveChanged((held) {
-      final removed = held.notes.where((note) => note.id == id).firstOrNull;
-      return removed == null ? held : VaultLinks(this).withoutEntry(held, removed);
-    });
-  }
+  /// Moves a note to the Trash, where it stays 30 days (vault_trash.dart): what Delete does.
+  Future<void> deleteNote(String id) => trashEntry(TrashKind.note, id);
 
   // ─── Cards ────────────────────────────────────────────────────────────
 
@@ -185,7 +178,7 @@ extension VaultItems on VaultService {
   List<Map<String, Object?>> cards() {
     requireSession();
     final now = platform.clock();
-    return [for (final (i, card) in _lists.cards.indexed) _cardView(card, i, now)];
+    return [for (final (i, card) in live.cards.indexed) _cardView(card, i, now)];
   }
 
   Map<String, Object?> _cardView(PaymentCard card, int order, DateTime now) =>
@@ -194,9 +187,9 @@ extension VaultItems on VaultService {
   /// A card whole: number, security code and PIN too.
   Map<String, Object?> revealCard(String id) {
     requireSession();
-    final card = _find(_lists.cards, id, 'card');
+    final card = _find(live.cards, id, 'card');
     return _noted(
-      cardFull(card, order: _lists.cards.indexOf(card), now: platform.clock(), fields: fieldViews(card.fields), links: linkCount(card.id)),
+      cardFull(card, order: live.cards.indexOf(card), now: platform.clock(), fields: fieldViews(card.fields), links: linkCount(card.id)),
       card.spaceId,
       card.id,
     );
@@ -227,7 +220,7 @@ extension VaultItems on VaultService {
     final fromMonth = _month(input['validFromMonth'], 'the valid-from month');
     final fromYear = _year(input['validFromYear'], 'the valid-from year');
     final note = _line(input['note'], 'the note');
-    final before = id == null ? null : _find(_lists.cards, id, 'card');
+    final before = id == null ? null : _find(live.cards, id, 'card');
     // Looked at once now, so a bad row is refused before anything is written; an edit is made on the card the write holds
     final fields = applyFields(before?.fields ?? const [], input['fields']);
     final refs = input.containsKey('links') ? parseRefs(input['links']) : null;
@@ -255,7 +248,7 @@ extension VaultItems on VaultService {
       );
       await _saveCards((held) => [...held, saved]);
     } else {
-      final current = _find(_lists.cards, id, 'card');
+      final current = _find(live.cards, id, 'card');
       editGuard?.call(current.spaceId, id);
       // The members another write changes meanwhile (links, custom fields, files, a source) are the held card's, never the copy read above
       PaymentCard edit(PaymentCard held) {
@@ -280,26 +273,19 @@ extension VaultItems on VaultService {
 
       saved = edit(current);
       await _saveCards((held) {
-        // Deleted while the write waited: there is nothing to save
-        if (!held.any((card) => card.id == id)) throw const CoreFailure(CoreFailure.notFound, 'no such card');
+        // Deleted, or moved to the Trash, while the write waited: there is nothing to save
+        if (!held.any((card) => card.id == id && !card.isTrashed)) throw const CoreFailure(CoreFailure.notFound, 'no such card');
         return [for (final card in held) card.id == id ? edit(card) : card];
       });
     }
     final failures = refs == null ? const <String>[] : await VaultLinks(this).setLinksOf('card', saved.id, refs);
-    final stored = _find(_lists.cards, saved.id, 'card');
-    final index = _lists.cards.indexOf(stored);
+    final stored = _find(live.cards, saved.id, 'card');
+    final index = live.cards.indexOf(stored);
     return {..._cardView(stored, index, platform.clock()), if (failures.isNotEmpty) 'linkFailures': failures};
   }
 
-  Future<void> deleteCard(String id) async {
-    requireSession();
-    editGuard?.call(_find(_lists.cards, id, 'card').spaceId, id);
-    // The links to the card go in the same write, worked out from the lists the write holds
-    await saveChanged((held) {
-      final removed = held.cards.where((card) => card.id == id).firstOrNull;
-      return removed == null ? held : VaultLinks(this).withoutEntry(held, removed);
-    });
-  }
+  /// Moves a card to the Trash, where it stays 30 days (vault_trash.dart): what Delete does.
+  Future<void> deleteCard(String id) => trashEntry(TrashKind.card, id);
 
   // ─── Identities ───────────────────────────────────────────────────────
 
@@ -315,7 +301,7 @@ extension VaultItems on VaultService {
   List<Map<String, Object?>> identities() {
     requireSession();
     final now = platform.clock();
-    return [for (final (i, identity) in _lists.identities.indexed) _identityView(identity, i, now)];
+    return [for (final (i, identity) in live.identities.indexed) _identityView(identity, i, now)];
   }
 
   Map<String, Object?> _identityView(Identity identity, int order, DateTime now) => _noted(
@@ -327,11 +313,11 @@ extension VaultItems on VaultService {
   /// An identity whole: the number of each document too.
   Map<String, Object?> revealIdentity(String id) {
     requireSession();
-    final identity = _find(_lists.identities, id, 'identity');
+    final identity = _find(live.identities, id, 'identity');
     return _noted(
       identityFull(
         identity,
-        order: _lists.identities.indexOf(identity),
+        order: live.identities.indexOf(identity),
         now: platform.clock(),
         fields: fieldViews(identity.fields),
         links: linkCount(identity.id),
@@ -423,7 +409,7 @@ extension VaultItems on VaultService {
     final username = _line(input['username'], 'the username');
     final birth = _date(input['birthDate'], 'the birth date');
     final note = _line(input['note'], 'the note');
-    final current = id == null ? null : _find(_lists.identities, id, 'identity');
+    final current = id == null ? null : _find(live.identities, id, 'identity');
     if (current != null) editGuard?.call(current.spaceId, current.id);
     final refs = input.containsKey('links') ? parseRefs(input['links']) : null;
     final Identity saved;
@@ -486,24 +472,17 @@ extension VaultItems on VaultService {
       // Looked at once now, so a bad input is refused before anything is written
       saved = edit(current);
       await _saveIdentities((held) {
-        // Deleted while the write waited: there is nothing to save
-        if (!held.any((identity) => identity.id == id)) throw const CoreFailure(CoreFailure.notFound, 'no such identity');
+        // Deleted, or moved to the Trash, while the write waited: there is nothing to save
+        if (!held.any((identity) => identity.id == id && !identity.isTrashed)) throw const CoreFailure(CoreFailure.notFound, 'no such identity');
         return [for (final identity in held) identity.id == id ? edit(identity) : identity];
       });
     }
     final failures = refs == null ? const <String>[] : await VaultLinks(this).setLinksOf('identity', saved.id, refs);
-    final stored = _find(_lists.identities, saved.id, 'identity');
-    final index = _lists.identities.indexOf(stored);
+    final stored = _find(live.identities, saved.id, 'identity');
+    final index = live.identities.indexOf(stored);
     return {..._identityView(stored, index, platform.clock()), if (failures.isNotEmpty) 'linkFailures': failures};
   }
 
-  Future<void> deleteIdentity(String id) async {
-    requireSession();
-    editGuard?.call(_find(_lists.identities, id, 'identity').spaceId, id);
-    // The links to the identity go in the same write, worked out from the lists the write holds
-    await saveChanged((held) {
-      final removed = held.identities.where((identity) => identity.id == id).firstOrNull;
-      return removed == null ? held : VaultLinks(this).withoutEntry(held, removed);
-    });
-  }
+  /// Moves an identity to the Trash, where it stays 30 days (vault_trash.dart): what Delete does.
+  Future<void> deleteIdentity(String id) => trashEntry(TrashKind.identity, id);
 }

@@ -5,7 +5,7 @@
   "passkeys_gone": "This passkey is no longer in the vault.",
   "passkeys_deleteLabel": "Delete passkey",
   "passkeys_deleteTitle": "Delete this passkey?",
-  "passkeys_deleteBody": "Kemlock forgets the passkey of {user} at {site}, on every device that syncs. The site keeps its half until you remove it there, so keep another way to sign in.",
+  "passkeys_deleteBody": "Kemlock moves the passkey of {user} at {site} to the Trash for 30 days, then forgets it on every device that syncs. The site keeps its half until you remove it there, so keep another way to sign in.",
   "passkeys_website": "Website",
   "passkeys_displayName": "Name",
   "passkeys_created": "Made",

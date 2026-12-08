@@ -444,6 +444,12 @@ const pageArgs: Record<string, Spec> = {
   readOpened: rec({ handle: short(1), index: fc.integer({ min: 0, max: 100 }) }),
   closeOpened: rec({ handle: short(1) }),
   // Added by item format (end)
+  // Added by trash
+  trash: rec({}),
+  restoreFromTrash: rec({ ids }),
+  deleteFromTrash: rec({ ids }),
+  emptyTrash: rec({}),
+  // Added by trash (end)
 }
 
 const contextTarget = fc.oneof(

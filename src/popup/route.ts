@@ -21,6 +21,7 @@ export type Route =
   | { name: 'backupCodes' }
   | { name: 'generator' }
   | { name: 'recent' }
+  | { name: 'trash' }
   | { name: 'settings' }
   | { name: 'spaces'; open?: string }
   // Added by sends

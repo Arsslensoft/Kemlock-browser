@@ -20,6 +20,7 @@ import { spacePageSpecs } from './spaces-messages'
 import { keysPageSpecs } from './keys-messages'
 import { toolsPageSpecs } from './tools-messages'
 import { reportsPageSpecs } from './reports-messages'
+import { trashPageSpecs } from './trash-messages'
 import type { PasskeyOutcome } from './passkeys'
 import { parseAccountRequest } from './account'
 
@@ -702,6 +703,8 @@ const pageSpecs: PageSpecs = {
   ...toolsPageSpecs({ bad, text, id, bool, int, oneOf, list, obj, req, opt }),
   // The security reports' requests (src/shared/reports-messages.ts)
   ...reportsPageSpecs({ bad, text, id, bool, int, oneOf, list, obj, req, opt }),
+  // The Trash's requests (src/shared/trash-messages.ts)
+  ...trashPageSpecs({ bad, text, id, bool, int, oneOf, list, obj, req, opt }),
   // Added by passkeys (docs/plans/add-passkeys.md)
   passkeys: {},
   deletePasskey: { id: req(id) },

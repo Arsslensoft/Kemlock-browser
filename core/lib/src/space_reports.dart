@@ -246,7 +246,7 @@ extension SpaceReports on SpacesService {
   Future<Map<String, Object?>> requestPasswordChange(String space, String loginId) async {
     _vault.requireSession();
     final hold = _verifiedHold(space);
-    if (!_vault.lists.logins.any((login) => login.id == loginId && login.spaceId == space)) {
+    if (!_vault.live.logins.any((login) => login.id == loginId && login.spaceId == space)) {
       throw const CoreFailure(CoreFailure.notFound, 'no such login in the space');
     }
     if (!canManageCollection(hold.chain, hold.account, hold.collections[loginId])) {
@@ -361,7 +361,7 @@ extension SpaceReports on SpacesService {
       final cleared = requestsClearedByDate(
         requests: held,
         logins: [
-          for (final login in _vault.lists.logins)
+          for (final login in _vault.live.logins)
             if (login.spaceId == space && _mayClear(hold, login)) login,
         ],
         space: space,

@@ -33,6 +33,7 @@ import 'package:kemlock_core/models/vault_entry.dart';
 import 'package:kemlock_core/models/vault_file.dart';
 import 'package:kemlock_core/vault/attachment_seal.dart';
 import 'package:kemlock_core/vault/item_links.dart' show linkIdOf;
+import 'package:kemlock_core/vault/trash.dart' show TrashKind;
 
 import 'failure.dart';
 import 'item_extras.dart';
@@ -554,7 +555,7 @@ class ItemFiles {
   // ─── Notes' attachments ───────────────────────────────────────────────
 
   SecureNote _note(String id) {
-    for (final note in _vault.lists.notes) {
+    for (final note in _vault.live.notes) {
       if (note.id == id) return note;
     }
     throw const CoreFailure(CoreFailure.notFound, 'no such note');
@@ -696,7 +697,7 @@ class ItemFiles {
   // ─── File items ───────────────────────────────────────────────────────
 
   VaultFile _file(String id) {
-    for (final file in _vault.lists.files) {
+    for (final file in _vault.live.files) {
       if (file.id == id) return file;
     }
     throw const CoreFailure(CoreFailure.notFound, 'no such file');
@@ -705,18 +706,18 @@ class ItemFiles {
   Map<String, Object?>? _spaceOf(VaultFile file) => _vault.spaceNote?.call(file.spaceId, file.id);
 
   Map<String, Object?> _view(VaultFile file) =>
-      fileView(file, order: _vault.lists.files.indexOf(file), links: _vault.linkCount(file.id), space: _spaceOf(file));
+      fileView(file, order: _vault.live.files.indexOf(file), links: _vault.linkCount(file.id), space: _spaceOf(file));
 
   /// The File items, by name only: no file's key, and no text.
   List<Map<String, Object?>> files() {
     _vault.requireSession();
-    return [for (final file in _vault.lists.files) _view(file)];
+    return [for (final file in _vault.live.files) _view(file)];
   }
 
   Map<String, Object?> revealFile(String id) {
     _vault.requireSession();
     final file = _file(id);
-    return fileFull(file, order: _vault.lists.files.indexOf(file), links: _vault.linkCount(id), space: _spaceOf(file));
+    return fileFull(file, order: _vault.live.files.indexOf(file), links: _vault.linkCount(id), space: _spaceOf(file));
   }
 
   /// Saves a File item: a new one when [id] is null (it needs a staged file, which needs Kemlock Server), else its name, notes, pin,
@@ -840,17 +841,12 @@ class ItemFiles {
     }
   }
 
-  /// Deletes a File item; the server's file is deleted by the core's own run.
+  /// Moves a File item to the Trash (vault_trash.dart): what Delete does. Its server file stays while the item does, and the core's own
+  /// run deletes it once the item is deleted for good.
   Future<void> deleteFile(String id) async {
     _vault.requireSession();
-    final file = _file(id);
-    _vault.editGuard?.call(file.spaceId, id);
-    // The links to the File item go in the same write, worked out from the lists the write holds
-    await _vault.saveChanged((held) {
-      final removed = held.files.where((item) => item.id == id).firstOrNull;
-      return removed == null ? held : _vault.withoutEntry(held, removed);
-    });
-    pending.drop(file.file.id);
+    _file(id);
+    await _vault.trashEntry(TrashKind.file, id);
   }
 
   // ─── Opening ──────────────────────────────────────────────────────────
@@ -861,7 +857,7 @@ class ItemFiles {
   Future<Map<String, Object?>> openItemFile(ItemRef ref, String? attachmentId) async {
     _vault.requireSession();
     _requireKemlock();
-    final entry = findEntry(_vault.lists, ref.kind, ref.id) ?? (throw const CoreFailure(CoreFailure.notFound, 'no such item'));
+    final entry = findEntry(_vault.live, ref.kind, ref.id) ?? (throw const CoreFailure(CoreFailure.notFound, 'no such item'));
     final NoteAttachment file;
     switch (entry) {
       case final SecureNote note:

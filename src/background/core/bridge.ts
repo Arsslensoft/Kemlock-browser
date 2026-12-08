@@ -246,6 +246,11 @@ export const methods = [
   'openItemFile',
   'readOpened',
   'closeOpened',
+  // The Trash (src/shared/trash-api.ts)
+  'trash',
+  'restoreFromTrash',
+  'deleteFromTrash',
+  'emptyTrash',
 ] as const satisfies readonly (keyof CoreApi)[]
 
 /** The methods that answer nothing: the Dart side's `null` is `undefined` here. */
