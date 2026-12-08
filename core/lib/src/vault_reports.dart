@@ -812,6 +812,11 @@ extension VaultReports on VaultService {
     };
     final input = reports.reportInputFromVault(
       logins: logins,
+      // A passkey of the space, as for the personal report: it makes "a passkey is available" findings for the space's logins
+      passkeys: [
+        for (final passkey in _lists.passkeys)
+          if (covered(passkey.spaceId, passkey.id)) passkey,
+      ],
       accounts: [
         for (final account in live.accounts)
           if (covered(account.spaceId, account.id)) account,

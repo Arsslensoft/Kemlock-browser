@@ -196,6 +196,23 @@ describe('signing in with a passkey', () => {
     ])
   })
 
+  it('labels a passkey of a space with the space’s name beside the personal ones', async () => {
+    handlers.passkeyPrompt = () =>
+      prompt({
+        kind: 'get',
+        user: undefined,
+        choices: [
+          { id: 'p1', name: 'Orbit Cloud', detail: 'Sam' },
+          { id: 'p2', name: 'Orbit Cloud', detail: 'Family login', space: 'Family' },
+        ],
+      })
+    mount()
+    await vi.waitFor(() => expect(rows()).toHaveLength(2))
+    expect(rows()[0]!.textContent).not.toContain('Family')
+    expect(rows()[1]!.textContent).toContain(message('passkeys_sharedIn', ['Family']))
+    expect(rows()[1]!.textContent).toContain('Family login')
+  })
+
   it('stays out of the way of the site on request', async () => {
     handlers.passkeyPrompt = () => signIn
     handlers.passkeyAnswer = () => undefined

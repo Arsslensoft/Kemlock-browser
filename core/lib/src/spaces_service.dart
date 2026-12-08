@@ -24,6 +24,7 @@ import 'package:kemlock_core/features/spaces/space_bridge_plan.dart';
 import 'package:kemlock_core/features/spaces/space_chain.dart';
 import 'package:kemlock_core/features/spaces/space_chain_client.dart';
 import 'package:kemlock_core/features/spaces/space_head_store.dart';
+import 'package:kemlock_core/features/spaces/space_passkey_access.dart';
 import 'package:kemlock_core/features/spaces/space_keys.dart' show SpaceKeyring;
 import 'package:kemlock_core/features/spaces/space_move.dart';
 import 'package:kemlock_core/features/spaces/space_mover.dart';
@@ -54,6 +55,7 @@ import 'package:kemlock_core/models/backup_service.dart';
 import 'package:kemlock_core/models/identity.dart';
 import 'package:kemlock_core/models/login.dart';
 import 'package:kemlock_core/models/otp_account.dart';
+import 'package:kemlock_core/models/passkey.dart';
 import 'package:kemlock_core/models/payment_card.dart';
 import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_core/models/vault_entry.dart';
@@ -488,6 +490,44 @@ class SpacesService {
     return mine.every((id) => hold.chain.accessOf(hold.account, id)?.hidePasswords ?? true);
   }
 
+  /// The collection of the passkey [entryId] in [hold]: the scope state's, null while it isn't known (the core's rules then ask for any).
+  String? _passkeyCollection(SpaceHold hold, String entryId) => hold.collections[entryId];
+
+  /// The verified chain's hold of the server space [space] this account is confirmed in and compared, or null: a space not checked yet,
+  /// one whose fingerprint wasn't compared, or one this account isn't confirmed in gives a passkey nothing (fail closed).
+  SpaceHold? _passkeyHold(String space) {
+    final hold = _holds[space];
+    if (hold == null || !hold.compared) return null;
+    final me = hold.chain.member(hold.account);
+    return me == null || !me.isConfirmed ? null : hold;
+  }
+
+  /// Whether this account may sign in with the passkey [entryId] of [space] (null or empty: the vault's own, always). A WebDAV space has
+  /// no roles or policies, so every member may; a server space needs its verified chain, access to the collection and the policy
+  /// "Members can use shared passkeys" on (`mayUseSpacePasskey`).
+  bool mayUsePasskey(String? space, String entryId) {
+    if (space == null || space.isEmpty || _plainDav(space)) return true;
+    final hold = _passkeyHold(space);
+    if (hold == null) return false;
+    return mayUseSpacePasskey(hold.chain, hold.account, _passkeyCollection(hold, entryId));
+  }
+
+  /// Whether the passkey's private key may leave [space] for the vault (a move out): no grant that hides passwords, and the space allows
+  /// exports (`mayExportSpacePasskeyKey`). A WebDAV space has neither.
+  bool mayExportPasskey(String? space, String entryId) {
+    if (space == null || space.isEmpty || _plainDav(space)) return true;
+    final hold = _passkeyHold(space);
+    if (hold == null) return false;
+    return mayExportSpacePasskeyKey(hold.chain, hold.account, _passkeyCollection(hold, entryId));
+  }
+
+  /// Whether the server space [space] lets its members use shared passkeys (a passkey moved into one that doesn't would be shut away);
+  /// always for a WebDAV space.
+  bool _spaceAllowsPasskeys(String space) {
+    if (_plainDav(space)) return true;
+    return spaceAllowsPasskeyUse(_holds[space]?.chain);
+  }
+
   /// The ids of the logins whose password is hidden from this account: what nothing may show, copy, export or send.
   List<String> hiddenLoginIds() => [
     for (final login in _vault.lists.logins)
@@ -536,6 +576,8 @@ class SpacesService {
         if (identity.spaceId == space) (id: identity.id, kind: 'identity', name: identity.name),
       for (final key in lists.keys)
         if (key.spaceId == space) (id: key.id, kind: 'key', name: key.name),
+      for (final passkey in lists.passkeys)
+        if (passkey.spaceId == space) (id: passkey.id, kind: 'passkey', name: passkey.displayName),
       for (final file in lists.files)
         if (file.spaceId == space) (id: file.id, kind: 'file', name: file.name),
     ];
@@ -682,6 +724,9 @@ class SpacesService {
         'name': item.name,
         'canEdit': access?.edit ?? false,
         if (item.kind == 'login') 'passwordHidden': hides(id, item.id),
+        // A passkey a member can't sign in with (the policy, or no access) is listed and says so; its key is never in a view
+        if (item.kind == 'passkey') 'passkeyUse': mayUsePasskey(id, item.id),
+        if (item.kind == 'passkey') 'keyHidden': !mayExportPasskey(id, item.id),
         'collection': ?(hold == null ? null : _collectionOf(hold, item.id)),
         'collectionName': ?(hold == null ? null : _collectionNameOf(id, _collectionOf(hold, item.id))),
       });
@@ -701,9 +746,11 @@ class SpacesService {
       'policies': {
         'flags': [
           for (final flag in policies.keys)
-            if (policies[flag] == true) flag,
+            if (policies[flag] == true && flag != noPasskeyUsePolicy) flag,
         ]..sort(),
         if (master is Map<String, Object?> && master['minLength'] is int) 'minLength': master['minLength'],
+        // "Members can use shared passkeys": on unless the Owner turned `noPasskeyUse` on
+        'passkeyUse': policies[noPasskeyUsePolicy] != true,
       },
       'accountRecovery': policies['accountRecovery'] == true,
       'keys': {
@@ -1064,6 +1111,9 @@ class SpacesService {
       case 'key':
         find = (l) => _spaceOf(l.keys, id);
         move = (l) => _with(l, keys: [for (final e in l.keys) e.id == id ? e.inSpace(target) : e]);
+      case 'passkey':
+        find = (l) => _spaceOf(l.passkeys, id);
+        move = (l) => _with(l, passkeys: [for (final e in l.passkeys) e.id == id ? e.inSpace(target) : e]);
       default:
         throw const CoreFailure(CoreFailure.invalid, 'this kind of item has no space');
     }
@@ -1076,6 +1126,14 @@ class SpacesService {
     }
     // A login whose password a grant hides stays where it is: moving it to the vault, or to a space that doesn't hide it, would show it
     if (kind == 'login' && hides(from, id)) throw const CoreFailure('space_hidden', 'a login whose password is hidden');
+    // A passkey leaving a space hands its private key to the vault: only to a member who may be given it (no hidden passwords, exports
+    // allowed), and one going into a server space that has shut its passkeys would be useless there
+    if (kind == 'passkey') {
+      if (!mayExportPasskey(from, id)) throw const CoreFailure('space_passkeyKeyHidden', 'a passkey whose key this account may not take');
+      if (target != null && !_spaceAllowsPasskeys(target)) {
+        throw const CoreFailure('space_passkeysClosed', 'a space where members may not use shared passkeys');
+      }
+    }
     // Taking an entry out of a space is a write there, and so is putting one in
     requireEdit(from, id);
     if (target != null) {
@@ -1160,6 +1218,7 @@ class SpacesService {
     List<BackupService>? backupServices,
     List<VaultKey>? keys,
     List<SecureNote>? notes,
+    List<Passkey>? passkeys,
     List<Login>? logins,
     List<PaymentCard>? cards,
     List<Identity>? identities,
@@ -1168,7 +1227,7 @@ class SpacesService {
     backupServices: backupServices ?? l.backupServices,
     keys: keys ?? l.keys,
     notes: notes ?? l.notes,
-    passkeys: l.passkeys,
+    passkeys: passkeys ?? l.passkeys,
     keyAccounts: l.keyAccounts,
     contacts: l.contacts,
     logins: logins ?? l.logins,

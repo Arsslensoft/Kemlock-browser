@@ -265,7 +265,13 @@ export function SpacePage(props: {
             <ItemsByKind
               items={items}
               busy={busy}
-              onOpen={(item) => props.onRoute({ name: 'login', id: item.id })}
+              onOpen={(item) =>
+                props.onRoute(
+                  item.kind === 'passkey'
+                    ? { name: 'passkey', id: item.id }
+                    : { name: 'login', id: item.id },
+                )
+              }
               onOut={(item) =>
                 void act(
                   () => ask('moveItem', { itemKind: item.kind, id: item.id, space: null }),
@@ -421,6 +427,12 @@ export function SpacePage(props: {
                 {view.policies.flags.length === 0 && view.policies.minLength === undefined && (
                   <p class="muted">{t('spaces_policyNone')}</p>
                 )}
+                {/* "Members can use shared passkeys" is on unless the space turned it off, so it is always said */}
+                <p>
+                  {view.policies.passkeyUse === false
+                    ? t('spaces_policyPasskeysOff')
+                    : t('spaces_policyPasskeysOn')}
+                </p>
                 {view.policies.flags.map((flag) => (
                   <p key={flag}>{t('spaces_policyOn', flag)}</p>
                 ))}
@@ -490,14 +502,17 @@ function ItemsByKind(props: {
                         <span class="label ellipsis">{item.collectionName}</span>
                       )}
                       {!item.canEdit && <span class="label">{t('spaces_readOnly')}</span>}
+                      {item.kind === 'passkey' && item.passkeyUse === false && (
+                        <span class="label">{t('spaces_passkeyNoUse')}</span>
+                      )}
                     </span>
                   </span>
-                  {item.kind === 'login' && (
+                  {(item.kind === 'login' || item.kind === 'passkey') && (
                     <button type="button" class="link-btn hov" onClick={() => props.onOpen(item)}>
                       {t('spaces_open')}
                     </button>
                   )}
-                  {item.canEdit && item.passwordHidden !== true && (
+                  {item.canEdit && item.passwordHidden !== true && item.keyHidden !== true && (
                     <button
                       type="button"
                       class="link-btn quiet"
@@ -517,7 +532,7 @@ function ItemsByKind(props: {
   )
 }
 
-/** The vault's own items that can go in the space: a login, a code or a backup-code service the person picks. */
+/** The vault's own items that can go in the space: a login, a code, a backup-code service or a passkey the person picks. */
 function AddExisting(props: {
   vault: Vault
   space: string
@@ -526,6 +541,9 @@ function AddExisting(props: {
   onMove: (kind: SpaceItemKind, id: string, collection: string) => void
 }) {
   const [collection, setCollection] = useState('')
+  // A passkey is moved only after the person has read who can then sign in as them
+  const [asking, setAsking] = useState<{ id: string; site: string } | undefined>(undefined)
+  const passkeys = useLoad(() => ask('passkeys'))
   const own = [
     ...props.vault.logins
       .filter((login) => login.space === undefined)
@@ -543,6 +561,14 @@ function AddExisting(props: {
         kind: 'backupCodes' as const,
         id: backup.serviceId,
         name: backup.issuer,
+      })),
+    ...(passkeys.value ?? [])
+      .filter((passkey) => passkey.space === undefined)
+      .map((passkey) => ({
+        kind: 'passkey' as const,
+        id: passkey.id,
+        name: `${passkey.name} · ${passkey.userDisplayName ?? passkey.userName}`,
+        site: passkey.rpId,
       })),
   ]
   const mine = props.collections.filter(
@@ -562,6 +588,21 @@ function AddExisting(props: {
           onChange={setCollection}
         />
       )}
+      {asking !== undefined && (
+        <Confirm
+          title={t('passkeys_shareTitle')}
+          body={t('passkeys_shareWarning', asking.site)}
+          confirmLabel={t('spaces_moveIn')}
+          cancelLabel={t('popup_cancel')}
+          danger
+          busy={props.busy}
+          onCancel={() => setAsking(undefined)}
+          onConfirm={() => {
+            props.onMove('passkey', asking.id, collection)
+            setAsking(undefined)
+          }}
+        />
+      )}
       {own.length === 0 ? (
         <p class="muted">{t('spaces_nothingToAdd')}</p>
       ) : (
@@ -578,7 +619,11 @@ function AddExisting(props: {
                 type="button"
                 class="link-btn hov"
                 disabled={props.busy}
-                onClick={() => props.onMove(item.kind, item.id, collection)}
+                onClick={() =>
+                  item.kind === 'passkey'
+                    ? setAsking({ id: item.id, site: item.site })
+                    : props.onMove(item.kind, item.id, collection)
+                }
               >
                 {t('spaces_moveIn')}
               </button>

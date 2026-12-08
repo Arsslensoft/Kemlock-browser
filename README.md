@@ -88,6 +88,16 @@ one (below). To load a build unzipped:
 - The popup: the site in front comes first, with its login and its live code, Fill login and Fill
   code. Under it, every code (with the shared countdown) and login, search, the vault's own order
   and tags, password health, the generator, recently generated passwords, and Settings.
+- Passkeys in a shared space (2026-12-07): a passkey can be moved into a space like any other item, from its
+  page (Move) or from the space's page (Add one of yours), after a warning that everyone in the space who can
+  see it can sign in as you on that site. Where the extension answers a site's passkey request it offers the
+  space's passkeys beside your own, marked "Shared in <space>", and signs with them as the space's rules say:
+  a confirmed member with access, read-only members and members whose passwords are hidden included, while
+  the space's policy "Members can use shared passkeys" is on (it is, until the space turns it off). The key is
+  never shown or copied: a member whose passwords are hidden can sign in but can't take the passkey out of
+  the space, and neither can anyone while the space forbids export. A space not checked yet this session
+  gives no passkey (it fails closed), a passkey in a space is changed only by a member who may edit it, and
+  signing in changes nothing (the counter stays 0). Space passkeys never go into a file export.
 - In a page: Kemlock's button in a sign-in or code field, or the down arrow in the field, opens a menu
   drawn by the extension, which the page cannot read. Nothing fills until you pick an item, and an item
   fills only on its own site. On a look-alike address the menu says so and makes "Don't fill" the main

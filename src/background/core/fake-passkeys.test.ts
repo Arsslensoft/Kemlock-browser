@@ -9,7 +9,16 @@ import {
   derToRaw,
   verifies,
 } from '../test/passkey-kit'
-import { checkRp, create, derSignature, findIn, sign, type StoredPasskey } from './fake-passkeys'
+import {
+  checkRp,
+  create,
+  derSignature,
+  findIn,
+  mayUse,
+  sign,
+  view,
+  type StoredPasskey,
+} from './fake-passkeys'
 
 const hex = (bytes: Uint8Array) =>
   [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
@@ -160,6 +169,55 @@ describe('the fake core’s passkeys', () => {
       findIn(list, 'orbit-cloud.com', [first.credentialId]).map((entry) => entry.passkey.id),
     ).toEqual(['passkey-1'])
     expect(findIn(list, 'com', [])).toEqual([])
+  })
+})
+
+describe('the fake core’s passkeys of a space', () => {
+  const origin = 'https://orbit-cloud.com'
+  const shared = (canUse: boolean, canEdit = false) => ({
+    id: 'space-1',
+    name: 'Family',
+    canEdit,
+    canUse,
+  })
+  const made = async (space?: StoredPasskey['space']) => {
+    const { passkey } = await create([], creation(), origin, undefined, 1, 'p-1')
+    return { ...passkey, ...(space === undefined ? {} : { space }) }
+  }
+
+  it('are offered and signed with while the space lets this account', async () => {
+    const passkey = await made(shared(true))
+    expect(mayUse(passkey)).toBe(true)
+    expect(findIn([passkey], 'orbit-cloud.com', [])).toHaveLength(1)
+    expect((await sign(passkey, challenge, origin)).id).toBe(passkey.credentialId)
+  })
+
+  it('are neither found nor signed with once the space shuts them, though a creation still excludes them', async () => {
+    const passkey = await made(shared(false))
+    expect(mayUse(passkey)).toBe(false)
+    expect(findIn([passkey], 'orbit-cloud.com', [])).toEqual([])
+    await expect(sign(passkey, challenge, origin)).rejects.toThrow('passkeyNotAllowed')
+    await expect(
+      create(
+        [passkey],
+        creation({ excludeCredentials: [{ type: 'public-key', id: passkey.credentialId }] }),
+        origin,
+        undefined,
+        1,
+        'x',
+      ),
+    ).rejects.toThrow('passkeyInvalidState')
+  })
+
+  it('are viewed with their space and whether they can be used, and never their key', async () => {
+    const passkey = await made(shared(true, true))
+    const listed = view(passkey, 0)
+    expect(listed.space).toEqual({ id: 'space-1', name: 'Family', canEdit: true, keyHidden: false })
+    expect(listed.canUse).toBe(true)
+    expect(JSON.stringify(listed)).not.toContain(passkey.privateKey)
+    const own = view(await made(), 0)
+    expect(own.space).toBeUndefined()
+    expect(own.canUse).toBeUndefined()
   })
 })
 

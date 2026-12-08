@@ -174,7 +174,11 @@ function Body(props: {
             <Row
               key={choice.id}
               title={choice.name}
-              detail={choice.detail}
+              detail={
+                choice.space === undefined
+                  ? choice.detail
+                  : `${t('passkeys_sharedIn', choice.space)} · ${choice.detail}`
+              }
               disabled={busy}
               onClick={(event) => props.onAnswer(event, 'use', choice.id)}
             />
