@@ -49,5 +49,6 @@
   "menu_save": "Save",
   "menu_update": "Update",
   "menu_not_now": "Not now",
-  "menu_never": "Never for this site"
+  "menu_never": "Never for this site",
+  "menu_hide_here": "Hide Kemlock’s button on this site"
 }

@@ -59,6 +59,7 @@
   "transfer_import_google": "Vous quittez Google Authenticator ? Utilisez son option Transférer des comptes › Exporter, faites une capture d’écran du code QR affiché, et collez-la ici.",
   "transfer_source_images_one": "{count} image",
   "transfer_source_images_other": "{count} images",
+  "transfer_source_page": "Une image de la page d’où vous venez",
   "transfer_unread_images_one": "{count} image ne contenait aucun code QR lisible par Kemlock.",
   "transfer_unread_images_other": "{count} images ne contenaient aucun code QR lisible par Kemlock.",
   "transfer_password_title": "Ce fichier est chiffré",

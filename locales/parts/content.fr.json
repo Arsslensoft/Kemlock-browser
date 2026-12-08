@@ -49,5 +49,6 @@
   "menu_save": "Enregistrer",
   "menu_update": "Mettre à jour",
   "menu_not_now": "Pas maintenant",
-  "menu_never": "Jamais pour ce site"
+  "menu_never": "Jamais pour ce site",
+  "menu_hide_here": "Masquer le bouton Kemlock sur ce site"
 }

@@ -100,6 +100,11 @@ if (can.contextMenus)
   chrome.contextMenus.onClicked.addListener((info, tab) =>
     whenReady((background) => background.onMenuClicked(info, tab)),
   )
+// A browser that has no shortcuts (some Safari builds) has no listener to add
+if (can.commands)
+  chrome.commands.onCommand.addListener((command, tab) =>
+    whenReady((background) => background.onCommand(command, tab)),
+  )
 chrome.tabs.onUpdated.addListener((tabId, change) =>
   whenReady((background) => background.onTabUpdated(tabId, change)),
 )
