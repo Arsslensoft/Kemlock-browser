@@ -1,7 +1,8 @@
 // Writes src/shared/tokens.css from the app's mobile/lib/ui/theme/tokens.dart
 // (the app's checkout is found by tool/app.mjs)
 // for design decision 3: every colour of AppPalette and BmcTokens as a custom
-// property, light by default and dark when the system is. Run it after
+// property, light by default and dark when the system is, and either one by
+// the page's `data-theme` (src/shared/theme.ts). Run it after
 // changing tokens.dart; tool/tokens.test.mjs fails until it is.
 import { readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -99,6 +100,17 @@ export function tokensToCss(source) {
     '  :root {',
     scheme('dark').replace(/^ {2}/gm, '    '),
     '  }',
+    '}',
+    '',
+    // The person's own choice of light or dark, whatever the system is (the root's attribute beats the plain rules above)
+    ':root[data-theme="light"] {',
+    '  color-scheme: light;',
+    scheme('light'),
+    '}',
+    '',
+    ':root[data-theme="dark"] {',
+    '  color-scheme: dark;',
+    scheme('dark'),
     '}',
     '',
   ].join('\n')

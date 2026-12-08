@@ -18,6 +18,19 @@
   }
 }
 
+/* A theme the person chose (src/shared/theme.ts), whatever the system's is */
+:root[data-theme='dark'] {
+  --menu-sunken: #060607;
+  --menu-warn-line: rgba(255, 162, 76, 0.35);
+  --menu-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+
+:root[data-theme='light'] {
+  --menu-sunken: #f4f4f1;
+  --menu-warn-line: rgba(180, 83, 9, 0.3);
+  --menu-shadow: 0 4px 16px rgba(12, 13, 16, 0.14);
+}
+
 html,
 body {
   margin: 0;
@@ -223,6 +236,16 @@ p.muted {
     background: hsla(var(--hue), 70%, 45%, 0.14);
     color: hsl(var(--hue), 75%, 33%);
   }
+}
+
+:root[data-theme='light'] .tile {
+  background: hsla(var(--hue), 70%, 45%, 0.14);
+  color: hsl(var(--hue), 75%, 33%);
+}
+
+:root[data-theme='dark'] .tile {
+  background: hsla(var(--hue), 70%, 62%, 0.16);
+  color: hsl(var(--hue), 80%, 74%);
 }
 
 .words {

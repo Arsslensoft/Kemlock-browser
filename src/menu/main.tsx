@@ -5,9 +5,13 @@ import '../shared/fonts.css'
 import '../shared/tokens.css'
 import './menu.css'
 import { render } from 'preact'
+import { startTheme } from '../shared/theme'
 import { App } from './App'
 import { connect, parseHash } from './channel'
 import { PasskeyApp } from './passkey-card'
+
+// Light, dark or the system's, as the person chose in the popup's Settings
+startTheme()
 
 const hash = parseHash(location.hash)
 // Opened any other way (a page framing it, someone visiting it): nothing is shown, nothing fills
