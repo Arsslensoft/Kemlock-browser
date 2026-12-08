@@ -22,6 +22,7 @@ const files = [
   join(src, 'setup', 'accountScreens.tsx'),
   join(src, 'setup', 'stepScreens.tsx'),
   join(src, 'popup', 'account-actions.tsx'),
+  join(src, 'popup', 'email-breach.tsx'),
   join(src, 'background', 'account.ts'),
 ]
 const text = files.map((file) => readFileSync(file, 'utf8')).join('\n')
@@ -103,6 +104,17 @@ describe('the account strings', () => {
       'filesNeedPhone',
       'moveTooLate',
       'moveDone',
+      'wrongPassword',
+      'passwordProtocol',
+      'noPassword',
+      'addressMismatch',
+      'connectorOld',
+      'cancelled',
+      'breachOff',
+      'breachUnavailable',
+      'emailNotAllowed',
+      'emailProofRequired',
+      'noMail',
     ]
     expect(codes.filter((code) => !(`account_error_${code}` in en))).toEqual([])
   })
