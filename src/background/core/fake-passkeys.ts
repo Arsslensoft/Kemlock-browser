@@ -25,6 +25,11 @@ export interface StoredPasskey {
   privateKey: string
   addedAt: number
   updatedAt: number
+  /**
+   * The shared space it is in, with what the verified chain lets this account do (the real core works it out from the chain; the fake
+   * keeps the answer): `canUse` is false while the space's "Members can use shared passkeys" is off or the account has no access.
+   */
+  space?: { id: string; name: string; canEdit: boolean; canUse: boolean; keyHidden?: boolean }
 }
 
 /** An error the way the core's are: `KemlockError` whose message is the code. */
@@ -221,20 +226,37 @@ export function view(passkey: StoredPasskey, order: number): PasskeyView {
     createdAt: passkey.addedAt,
     changedAt: passkey.updatedAt,
     order,
+    ...(passkey.space === undefined
+      ? {}
+      : {
+          space: {
+            id: passkey.space.id,
+            name: passkey.space.name,
+            canEdit: passkey.space.canEdit,
+            keyHidden: passkey.space.keyHidden === true,
+          },
+          canUse: passkey.space.canUse,
+        }),
   }
 }
 
-/** The passkeys of exactly `rpId`, each credential once, limited to `allowed` when it names any. */
+/** Whether this account may sign in with the passkey: the vault's own always, one of a space as its chain says. */
+export const mayUse = (passkey: StoredPasskey): boolean => passkey.space?.canUse ?? true
+
+/** The passkeys of exactly `rpId`, each credential once, limited to `allowed` when it names any; none of a space that shuts them. */
 export function findIn(
   list: StoredPasskey[],
   rpId: string,
   allowed: string[],
+  /** A creation excludes against every passkey held, those this account can't sign in with too. */
+  includeUnusable = false,
 ): { passkey: StoredPasskey; order: number }[] {
   const wanted = rpId.toLowerCase().replace(/\.$/, '')
   const seen = new Set<string>()
   const out: { passkey: StoredPasskey; order: number }[] = []
   list.forEach((passkey, order) => {
     if (passkey.rpId.toLowerCase().replace(/\.$/, '') !== wanted) return
+    if (!includeUnusable && !mayUse(passkey)) return
     if (allowed.length > 0 && !allowed.includes(passkey.credentialId)) return
     if (seen.has(passkey.credentialId)) return
     seen.add(passkey.credentialId)
@@ -260,7 +282,7 @@ export async function create(
   const userHandle = fromBase64Url(options.user.id)
   if (challenge === '' || fromBase64Url(challenge) === null || userHandle === null || userHandle.length > 64)
     throw new PasskeyFakeError('passkeyEncoding')
-  const held = findIn(list, rpId, []).map((entry) => entry.passkey.credentialId)
+  const held = findIn(list, rpId, [], true).map((entry) => entry.passkey.credentialId)
   if ((options.excludeCredentials ?? []).some((excluded) => held.includes(excluded.id)))
     throw new PasskeyFakeError('passkeyInvalidState')
   const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [
@@ -313,6 +335,7 @@ export async function sign(
   origin: string,
   topOrigin?: string,
 ): Promise<PasskeyCredentialJson> {
+  if (!mayUse(passkey)) throw new PasskeyFakeError('passkeyNotAllowed')
   if (checkRp(origin, passkey.rpId) !== passkey.rpId) throw new PasskeyFakeError('passkeySecurity')
   if (challenge === '' || fromBase64Url(challenge) === null)
     throw new PasskeyFakeError('passkeyEncoding')

@@ -9,7 +9,15 @@
 /* ----------------------------------------------------------------------------------------------- */
 
 /** The kinds of item a space page lists. */
-export type SpaceItemKind = 'login' | 'code' | 'backupCodes' | 'note' | 'card' | 'identity' | 'key'
+export type SpaceItemKind =
+  | 'login'
+  | 'code'
+  | 'backupCodes'
+  | 'note'
+  | 'card'
+  | 'identity'
+  | 'key'
+  | 'passkey'
 
 /** What an item's view says of the space it is in. */
 export interface SpaceNote {
@@ -22,6 +30,8 @@ export interface SpaceNote {
   passwordHidden?: boolean
   /** The collection of a server space it is in. */
   collection?: string
+  /** A passkey only: its key may not go back to the vault (a grant hides passwords from this account, or exports are off). */
+  keyHidden?: boolean
   /** A login only: this account manages its collection, so it may ask the editors to change the password. */
   canRequestChange?: boolean
   /** A login only: a request to change its password stands. `at` is when the server took it, in Unix seconds. */
@@ -116,6 +126,10 @@ export interface SpaceItemView {
   canEdit: boolean
   /** A login whose password a grant hides: it can't be moved out. */
   passwordHidden?: boolean
+  /** A passkey only: this account may sign in with it. */
+  passkeyUse?: boolean
+  /** A passkey only: its key may not go back to the vault (a grant hides passwords from this account, or exports are off). */
+  keyHidden?: boolean
   collection?: string
 }
 
@@ -130,7 +144,12 @@ export interface SpaceView {
   members: SpaceMemberView[]
   collections: SpaceCollectionView[]
   items: SpaceItemView[]
-  policies: { flags: string[]; minLength?: number }
+  policies: {
+    flags: string[]
+    minLength?: number
+    /** "Members can use shared passkeys": on unless the space turned `noPasskeyUse` on. */
+    passkeyUse?: boolean
+  }
   /** Account recovery is on: the space's admins could reset a member's master password. */
   accountRecovery: boolean
   keys: { spaceKeyVersion: number; needReplacing: boolean }

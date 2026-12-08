@@ -324,7 +324,9 @@ function List({ channel, init, view }: AppProps & { view: MenuView }) {
             <Row
               key={p.id}
               title={p.name}
-              detail={`${t('passkeys_kind')} · ${p.detail}`}
+              detail={`${
+                p.space === undefined ? t('passkeys_kind') : t('passkeys_sharedIn', p.space)
+              } · ${p.detail}`}
               onClick={(event) => void choose(pressOf(event), p.id)}
             />
           ))}
