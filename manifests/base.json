@@ -32,7 +32,15 @@
     "clipboardWrite"
   ],
   "optional_permissions": ["webNavigation"],
-  "optional_host_permissions": ["<all_urls>"],
+  "optional_host_permissions": [
+    "<all_urls>",
+    "https://app.simplelogin.io/*",
+    "https://app.addy.io/*",
+    "https://relay.firefox.com/*",
+    "https://quack.duckduckgo.com/*",
+    "https://api.fastmail.com/*",
+    "https://api.forwardemail.net/*"
+  ],
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   }
