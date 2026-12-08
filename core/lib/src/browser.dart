@@ -1,10 +1,11 @@
 // Which browser the extension runs in, as Kemlock Server is told: a device named "Kemlock · Chrome" (add-kemlock-server-sync,
-// design 2) and a device type number for it (2 Chrome, 3 Firefox, 5 Edge, 20 Safari).
+// design 2) and a device type number for it (2 Chrome, 3 Firefox, 4 Opera, 5 Edge, 20 Safari).
 
 /// The browsers the extension is built for.
 enum Browser {
   chrome('Chrome', 2),
   firefox('Firefox', 3),
+  opera('Opera', 4),
   edge('Edge', 5),
   safari('Safari', 20);
 
@@ -22,20 +23,22 @@ enum Browser {
   /// What a device of this browser is to Kemlock Server.
   static const kemlockKind = 'kemlock-browser';
 
-  /// The browser a `User-Agent` names. Edge says `Edg/`, and says Chrome too; Firefox says `Firefox/`; Safari says `Safari/` and
-  /// `Version/` and never Chrome (every Chromium browser says `Safari/` too, with `Chrome/`); anything else is Chrome, whose engine
-  /// every other Chromium browser shares.
+  /// The browser a `User-Agent` names. Edge says `Edg/`, and says Chrome too; Opera (and Opera GX and Opera for Android) says `OPR/`, and
+  /// says Chrome too; Firefox says `Firefox/`; Safari says `Safari/` and `Version/` and never Chrome (every Chromium browser says
+  /// `Safari/` too, with `Chrome/`); anything else is Chrome, whose engine every other Chromium browser (Brave and Vivaldi, which
+  /// name themselves as Chrome) shares.
   static Browser fromUserAgent(String userAgent) {
     if (userAgent.contains('Edg/') || userAgent.contains('EdgA/') || userAgent.contains('EdgiOS/')) return edge;
+    if (userAgent.contains('OPR/')) return opera;
     if (userAgent.contains('Firefox/')) return firefox;
     if (userAgent.contains('Safari/') && userAgent.contains('Version/') && !_chromium.any(userAgent.contains)) return safari;
     return chrome;
   }
 
-  /// What only a Chromium browser's user agent holds (Chrome, Opera, Brave and Vivaldi say `Chrome/`; iOS's Chrome says `CriOS/`).
+  /// What only a Chromium browser's user agent holds (Chrome, Edge, Opera, Brave and Vivaldi say `Chrome/`; iOS's Chrome says `CriOS/`).
   static const _chromium = ['Chrome/', 'Chromium/', 'CriOS/', 'FxiOS/'];
 
-  /// The browser named by [name] (`chrome`, `edge`, `firefox` or `safari`), or null.
+  /// The browser named by [name] (`chrome`, `edge`, `firefox`, `opera` or `safari`), or null.
   static Browser? named(String? name) {
     for (final browser in values) {
       if (browser.name == name) return browser;

@@ -3,7 +3,7 @@
 //
 // - `init(host)`: the background's object, with the callbacks (`launchWebAuthFlow`, `cancelWebAuthFlow`, `passkeyAssertion`),
 //   `version`, `sessionKey` (base64, 32 bytes, kept in `storage.session`), `redirectUrl`, optionally `browser`
-//   (`chrome`, `edge`, `firefox` or `safari`; else read from the user agent), and the files it read from the extension's own files
+//   (`chrome`, `edge`, `firefox`, `opera` or `safari`; else read from the user agent), and the files it read from the extension's own files
 //   (`publicSuffixList`, `wordList`, `twoFactorDirectory`, `breachList`, `twoFactorList`, `passkeyList`, `strengthData`, as text). Answers a promise.
 // - `call(method, argsJson)`: a `CoreApi` method with its arguments as a JSON array. Answers a promise of JSON text, always an
 //   envelope: `{"ok": true, "value": …}` or `{"ok": false, "error": {"code", "message"}}`, so no failure crosses as an exception.
