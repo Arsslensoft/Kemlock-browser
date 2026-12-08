@@ -266,12 +266,20 @@ export class FakeTransfer {
     return { ...this.open('qr', false, links.map((link) => ({ link }))), codesRead: links.length, imagesUnread: images.length - links.length }
   }
 
-  async transferPreview(token: string, password?: string, mapping?: CsvMapping, keyFile?: string): Promise<TransferPreview> {
+  async transferPreview(
+    token: string,
+    password?: string,
+    mapping?: CsvMapping,
+    keyFile?: string,
+    emptyPassword?: boolean,
+  ): Promise<TransferPreview> {
     const opened = this.get(token)
     if (opened.format === 'keepass') {
-      if (password === undefined && keyFile === undefined) throw new TransferError('importKdbxCredentialsMissing')
+      // The empty password counts as a credential of its own, as the core's composite key does
+      const typed = password ?? (emptyPassword === true ? '' : undefined)
+      if (typed === undefined && keyFile === undefined) throw new TransferError('importKdbxCredentialsMissing')
       const given = keyFile === undefined ? undefined : decodeBase64(keyFile)
-      if (password !== opened.check || given !== opened.keyFile) throw new TransferError('importKdbxWrongCredentials')
+      if (typed !== opened.check || given !== opened.keyFile) throw new TransferError('importKdbxWrongCredentials')
     } else if (opened.encrypted && password !== opened.check) throw new TransferError('importBadPassword')
     if (opened.rows !== undefined) {
       const rows = opened.rows

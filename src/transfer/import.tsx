@@ -75,6 +75,8 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
   const [dragging, setDragging] = useState(false)
   // A KeePass database's key file: its name for the page, its bytes as base64 for the core, never kept past the import
   const [keyFile, setKeyFile] = useState<{ name: string; data: string } | undefined>()
+  // A KeePass database made with the empty password: that is part of its key, though nothing is typed
+  const [emptyPassword, setEmptyPassword] = useState(false)
   const token = useRef<string | undefined>(undefined)
   const planned = useRef(0)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -130,6 +132,7 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
     setFirst('')
     setSecond('')
     setKeyFile(undefined)
+    setEmptyPassword(false)
     setMode('merge')
     setExcluded([])
     setKeepChecks(false)
@@ -152,9 +155,11 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
         ...(secret === undefined || secret === '' ? {} : { password: secret }),
         ...(mapping === undefined ? {} : { mapping }),
         ...(keyFile === undefined ? {} : { keyFile: keyFile.data }),
+        ...(emptyPassword ? { emptyPassword: true } : {}),
       })
       setPassword('')
       setKeyFile(undefined)
+      setEmptyPassword(false)
       setPlan(undefined)
       setStep({ name: 'review', opened, preview, source })
     } catch (failure) {
@@ -318,7 +323,10 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
     if (step.name !== 'password') return
     if (kitMode) {
       if (first.trim() !== '' && second.trim() !== '') void readKit(step.opened, step.source)
-    } else if (password !== '' || (step.opened.format === 'keepass' && keyFile !== undefined))
+    } else if (
+      password !== '' ||
+      (step.opened.format === 'keepass' && (keyFile !== undefined || emptyPassword))
+    )
       void read(step.opened, step.source, password)
   }
 
@@ -451,6 +459,12 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
                 }}
               />
               <p class="muted small">{t('transfer_keepass_keyFileHint')}</p>
+              <Switch
+                label={t('transfer_keepass_emptyPassword')}
+                detail={t('transfer_keepass_emptyPasswordDetail')}
+                checked={emptyPassword}
+                onChange={setEmptyPassword}
+              />
             </>
           )}
           <div class="actions start">
@@ -459,7 +473,8 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
               type="submit"
               busy={busy}
               disabled={
-                password === '' && !(step.opened.format === 'keepass' && keyFile !== undefined)
+                password === '' &&
+                !(step.opened.format === 'keepass' && (keyFile !== undefined || emptyPassword))
               }
             >
               {t('transfer_password_open')}

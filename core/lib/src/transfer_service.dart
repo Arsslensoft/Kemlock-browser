@@ -329,8 +329,15 @@ class TransferService {
         final images = args.isNotEmpty && args[0] is List<Object?> ? (args[0]! as List<Object?>).whereType<String>().toList() : <String>[];
         return openQr(images);
       case 'transferPreview':
-        // Argument 3 is a generic CSV's column mapping, argument 4 a KeePass database's key file (base64).
-        return preview(_string(args, 0), _optionalString(args, 1), mapping: _mapping(args, 2), keyFile: _optionalString(args, 3));
+        // Argument 3 is a generic CSV's column mapping, argument 4 a KeePass database's key file (base64), argument 5 whether its
+        // password is the empty one.
+        return preview(
+          _string(args, 0),
+          _optionalString(args, 1),
+          mapping: _mapping(args, 2),
+          keyFile: _optionalString(args, 3),
+          emptyPassword: args.length > 4 && args[4] == true,
+        );
       case 'transferPreviewKit':
         final pieces = args.length > 1 ? args[1] : null;
         if (pieces is! List<Object?> || pieces.length > maxPieces || pieces.any((piece) => piece is! String)) {
@@ -435,8 +442,15 @@ class TransferService {
   }
 
   /// The file opened with [password] (and, for a KeePass database, [keyFile], the key file's bytes as base64; for a generic CSV, [mapping],
-  /// its column mapping), and what it holds, by kind, with what it left out.
-  Future<Map<String, Object?>> preview(String token, String? password, {Map<String, int>? mapping, String? keyFile}) async {
+  /// its column mapping; for a KeePass database, [emptyPassword] says its password is the empty one), and what it holds, by kind, with
+  /// what it left out.
+  Future<Map<String, Object?>> preview(
+    String token,
+    String? password, {
+    Map<String, int>? mapping,
+    String? keyFile,
+    bool emptyPassword = false,
+  }) async {
     vault.requireSession();
     final opened = _get(token);
     final ImportPreview read;
@@ -444,7 +458,7 @@ class TransferService {
       final texts = opened.qrTexts;
       final keepass = opened.keepass;
       read = keepass != null
-          ? await _readKeePass(keepass, password, keyFile)
+          ? await _readKeePass(keepass, password, keyFile, emptyPassword)
           : texts != null
           ? await readQrImport(texts, password: password, now: vault.nowMs)
           : await readImport(opened.text!, opened.detected!, password: password, now: vault.nowMs, csvMapping: mapping);
@@ -460,7 +474,7 @@ class TransferService {
   /// The key derivation runs on the core's own thread (dart2wasm has no isolates), which is the extension's background context: it is
   /// off every page but it stops everything else there while it runs, so a database asking for more than the browser can give
   /// ([_kdfMemoryKiB], [_kdfWork]) is refused as `tooHeavy` before any of it runs.
-  Future<ImportPreview> _readKeePass(Uint8List bytes, String? password, String? keyFile) async {
+  Future<ImportPreview> _readKeePass(Uint8List bytes, String? password, String? keyFile, bool emptyPassword) async {
     Uint8List? key;
     if (keyFile != null && keyFile.isNotEmpty) {
       try {
@@ -477,6 +491,8 @@ class TransferService {
         now: vault.nowMs,
         attachments: false,
         runKdf: runBoundedKdf,
+        maxArgon2MemoryKiB: _kdfMemoryKiB,
+        emptyPassword: emptyPassword,
       );
       return result.toPreview();
     } finally {

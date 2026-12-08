@@ -76,6 +76,7 @@ describe('the transfer requests', () => {
       { kind: 'transferPreview', token: 't', password: 5 },
       { kind: 'transferPreview', token: 't', keyFile: 5 },
       { kind: 'transferPreview', token: 't', keyFile: '' },
+      { kind: 'transferPreview', token: 't', emptyPassword: 'yes' },
     ]
     for (const message of bad)
       expect(parsePageMessage(message), JSON.stringify(message).slice(0, 80)).toBeNull()

@@ -83,6 +83,8 @@
   "transfer_keepass_keyFileChosen": "Fichier clé : {name}",
   "transfer_keepass_keyFileRemove": "Retirer le fichier clé",
   "transfer_keepass_keyFileHint": "Ajoutez aussi le fichier clé si la base en utilise un ; avec un fichier clé seul, laissez le mot de passe vide. Une base qui exige aussi un compte utilisateur Windows ne peut pas être ouverte ici.",
+  "transfer_keepass_emptyPassword": "Le mot de passe de la base est vide",
+  "transfer_keepass_emptyPasswordDetail": "Activez cette option si la base a été créée avec un mot de passe vide, avec ou sans fichier clé.",
   "transfer_format_keepass": "Base KeePass",
   "transfer_error_importKdbxKeePass1": "C’est une base KeePass 1 (.kdb). Ouvrez-la dans KeePass 2 ou KeePassXC, enregistrez-la en .kdbx, puis choisissez ce fichier.",
   "transfer_error_importKdbxVersion": "La version de cette base n’est pas lue par Kemlock : il lit les bases KeePass 2 des versions 3 et 4.",

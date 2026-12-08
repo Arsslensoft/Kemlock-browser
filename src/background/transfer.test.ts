@@ -252,6 +252,23 @@ describe('importing', () => {
     expect((await logins()).map((login) => login.name)).toContain('Fixture')
   })
 
+  it('opens a KeePass database made with the empty password only when it is said to be empty', async () => {
+    const data = file(
+      `KDBX-FAKE\n${JSON.stringify({ password: '', logins: [{ name: 'Fixture', username: 'u', password: 'p', websites: [] }] })}`,
+    )
+    const opened = await ask<TransferOpened>({ kind: 'transferOpen', data })
+    expect(await h.send({ kind: 'transferPreview', token: opened.token }, transfer)).toEqual({
+      ok: false,
+      error: 'importKdbxCredentialsMissing',
+    })
+    const preview = await ask<TransferPreview>({
+      kind: 'transferPreview',
+      token: opened.token,
+      emptyPassword: true,
+    })
+    expect(preview.format).toBe('keepass')
+  })
+
   it('opens an encrypted export only with its password, and the wrong one leaves the file open', async () => {
     const exported = await ask<ExportedFile>({
       kind: 'transferExport',

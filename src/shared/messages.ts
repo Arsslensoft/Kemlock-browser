@@ -789,6 +789,7 @@ const pageSpecs: PageSpecs = {
     password: opt(password),
     mapping: opt(csvMapping),
     keyFile: opt(text(23 * 1024 * 1024, 1)),
+    emptyPassword: opt(bool),
   },
   // A Recovery Kit has at most nine pieces (`maxPieces`), each a line of about 80 characters
   transferPreviewKit: { token: req(transferToken), pieces: req(list(text(300, 1), 9)) },
