@@ -1,7 +1,7 @@
 # Reproducible builds
 
-The extension is built into one zip per browser, `kemlock-<version>-chrome.zip` (for Chrome
-and Edge), `kemlock-<version>-firefox.zip` and `kemlock-<version>-safari.zip`. With Docker (or Podman,
+The extension is built into one zip per browser, `kemlock-<version>-chrome.zip` (for Chrome,
+Edge and Opera), `kemlock-<version>-firefox.zip` and `kemlock-<version>-safari.zip`. With Docker (or Podman,
 `CONTAINER_ENGINE=podman`) installed (the container has Node and the Dart SDK, so neither is needed), from a checkout of this repository:
 
 ```bash

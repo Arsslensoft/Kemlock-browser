@@ -2,7 +2,7 @@
 
 Thanks for helping out!
 
-This repository holds the Kemlock extension for Chrome, Edge and Firefox. Open an issue or a pull
+This repository holds the Kemlock extension for Chrome, Edge, Opera, Firefox and Safari. Open an issue or a pull
 request on [Arsslensoft/Kemlock-browser](https://github.com/Arsslensoft/Kemlock-browser). By taking
 part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). A security problem is not an issue: see
 [SECURITY.md](SECURITY.md).

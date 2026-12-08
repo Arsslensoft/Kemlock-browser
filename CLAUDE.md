@@ -1,6 +1,6 @@
 # Kemlock for browsers
 
-The Kemlock browser extension: TypeScript, Preact and Vite, built for Chrome (and Edge),
+The Kemlock browser extension: TypeScript, Preact and Vite, built for Chrome (and Edge and Opera),
 Firefox and Safari from `manifests/`. It moved here, with its history, from `extension/` in the Kemlock
 app's repository (`git@github.com:Arsslensoft/Kemlock.git`), which is checked out next to
 this one as `../kemlock`.
