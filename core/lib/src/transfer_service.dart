@@ -216,8 +216,9 @@ const _kdfMemoryKiB = 256 * 1024;
 /// The most work (memory in KiB times passes) a database's Argon2 may ask for here: about 1 GiB of memory passes.
 const _kdfWork = 1024 * 1024;
 
-/// Runs a KeePass key derivation as the core does everywhere, after checking it fits what the browser can do on one thread.
-Future<Uint8List> runBoundedKdf(Uint8List key, KdbxKdf kdf) {
+/// Runs a KeePass key derivation as the core does everywhere, after checking it fits what the browser can do on one thread (a refusal
+/// comes as a failed future, never thrown at the call).
+Future<Uint8List> runBoundedKdf(Uint8List key, KdbxKdf kdf) async {
   if (kdf is Argon2Kdf && (kdf.memoryKiB > _kdfMemoryKiB || kdf.memoryKiB * kdf.iterations > _kdfWork)) {
     throw const KdbxException(KdbxProblem.tooHeavy, 'browser');
   }
