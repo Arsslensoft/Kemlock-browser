@@ -114,6 +114,11 @@ export const methods = [
   'joinDavSpace',
   'leaveDavSpace',
   'syncSpaces',
+  'spaceReplaceKeys',
+  'moveDavSpace',
+  'closeDavCopy',
+  'mergeDavSpace',
+  'deleteDavFile',
   // End of added by spaces
   // Added by sends
   'sendsList',
@@ -272,6 +277,10 @@ const answersNothing = new Set<string>([
   'spaceDeleteHeld',
   'moveItem',
   'leaveDavSpace',
+  'moveDavSpace',
+  'closeDavCopy',
+  'mergeDavSpace',
+  'deleteDavFile',
   'sendsClose',
   'deleteKey',
   'deleteContact',

@@ -161,6 +161,11 @@ class CoreService {
     'joinDavSpace',
     'leaveDavSpace',
     'syncSpaces',
+    'spaceReplaceKeys',
+    'moveDavSpace',
+    'closeDavCopy',
+    'mergeDavSpace',
+    'deleteDavFile',
     // End of added by spaces
     // Added by sends
     ...sendsMethods,
@@ -338,6 +343,20 @@ class CoreService {
       case 'syncSpaces':
         await sync.syncSpacesNow();
         return spaces.list();
+      case 'spaceReplaceKeys':
+        return spaces.replaceKeys(_string(args, 0));
+      case 'moveDavSpace':
+        await spaces.moveDav(_string(args, 0));
+        return null;
+      case 'closeDavCopy':
+        await spaces.closeDavCopy(_string(args, 0));
+        return null;
+      case 'mergeDavSpace':
+        await spaces.mergeDav(_string(args, 0));
+        return null;
+      case 'deleteDavFile':
+        await spaces.deleteDavFile(_string(args, 0));
+        return null;
     }
     return _noSpacesMethod;
   }
