@@ -15,6 +15,8 @@ export interface Capabilities {
   identity: boolean
   /** `chrome.contextMenus`: the right-click menu. Safari on iOS has none. */
   contextMenus: boolean
+  /** `chrome.commands.onCommand`: the keyboard shortcuts of the manifest's `commands`. */
+  commands: boolean
   /** `chrome.scripting.registerContentScripts`: the content script for all frames, kept by the browser. */
   registerContentScripts: boolean
   /** `chrome.storage.session.setAccessLevel`: keeps content scripts out of the session storage. */
@@ -43,6 +45,7 @@ export function detect(api: unknown = (globalThis as { chrome?: unknown }).chrom
     contextMenus:
       hasFunction(api, 'contextMenus', 'create') &&
       hasFunction(api, 'contextMenus', 'onClicked', 'addListener'),
+    commands: hasFunction(api, 'commands', 'onCommand', 'addListener'),
     registerContentScripts:
       hasFunction(api, 'scripting', 'registerContentScripts') &&
       hasFunction(api, 'scripting', 'getRegisteredContentScripts') &&

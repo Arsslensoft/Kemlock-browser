@@ -11,6 +11,7 @@ const fullChrome = () => ({
   idle: { onStateChanged: { addListener: fn } },
   identity: { launchWebAuthFlow: fn, getRedirectURL: fn },
   contextMenus: { create: fn, onClicked: { addListener: fn } },
+  commands: { onCommand: { addListener: fn } },
   scripting: {
     registerContentScripts: fn,
     getRegisteredContentScripts: fn,
@@ -36,6 +37,7 @@ const nothing = {
   idle: false,
   identity: false,
   contextMenus: false,
+  commands: false,
   registerContentScripts: false,
   sessionAccessLevel: false,
 }
@@ -47,6 +49,7 @@ describe('detect', () => {
       idle: true,
       identity: true,
       contextMenus: true,
+      commands: true,
       registerContentScripts: true,
       sessionAccessLevel: true,
     })
@@ -58,6 +61,7 @@ describe('detect', () => {
       idle: false,
       identity: false,
       contextMenus: true,
+      commands: false,
       registerContentScripts: true,
       sessionAccessLevel: false,
     })

@@ -14,11 +14,13 @@ import {
 } from '../shared/ui/components'
 import { errorMessage, t } from '../shared/ui/i18n'
 import type { Vault } from './data'
+import { ExcludedSitesSection } from './excluded-sites'
 import { openSetup } from './links'
 import { PasskeySettings } from './passkeys'
 import { ReportSettingsSection } from './report-settings'
 import { RemoveKemlock } from './lock'
 import { ask } from './send'
+import { ShortcutsSection } from './shortcuts-settings'
 import { SyncCard } from './sync-card'
 import { PasskeyUnlockCard } from './unlock-card'
 import { TransferCard } from './transfer-card'
@@ -134,8 +136,18 @@ export function SettingsPage(props: {
               checked={settings.offerToSave}
               onChange={(offerToSave) => void save({ offerToSave })}
             />
+            <Switch
+              label={t('fill_onLoad')}
+              detail={t('fill_onLoadDetail')}
+              checked={settings.fillOnLoad === true}
+              onChange={(fillOnLoad) => void save({ fillOnLoad })}
+            />
           </Group>
         </Section>
+
+        <ExcludedSitesSection />
+
+        <ShortcutsSection />
 
         <ReportSettingsSection vault={props.vault} />
 
