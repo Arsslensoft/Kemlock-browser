@@ -123,13 +123,28 @@ read neither what it lists nor what is typed in it.
 ### Requirement: Nothing fills without a click
 
 The extension SHALL fill only when the person picks an item in the menu or
-the popup, clicks Fill or presses Enter on it, and SHALL never fill on page
-load or by itself.
+the popup, clicks Fill or presses Enter on it, or presses a keyboard
+shortcut they can see and change, and SHALL never fill on page load or by
+itself, except by the opt-in "Fill logins when a page loads" setting below.
 
 #### Scenario: Opening a sign-in page
 
 - **WHEN** a page with the site's login fields loads
 - **THEN** the fields stay empty until the person picks the login
+
+#### Scenario: Fill on page load, which the person turned on
+
+The setting is off by default and the person turns it on in Settings. It is
+the one exception to the requirement above, and it is narrow.
+
+- **WHEN** the setting is on and the top frame of a tab in front, on an
+  `https` address, has a sign-in form (a password field and no new-password
+  field), and the vault, which is unlocked, has exactly one login whose rule
+  matches the address
+- **THEN** that login fills once for that page
+- **AND** nothing fills on a look-alike address, an excluded site, an http
+  page, a frame inside the page, a tab behind another, a page with two
+  matching logins, or while the vault is locked
 
 ### Requirement: A click counts only on a menu in plain view
 

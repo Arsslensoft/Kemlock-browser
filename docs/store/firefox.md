@@ -36,6 +36,8 @@ event page with a document, so it uses the clipboard itself), and with Firefox's
 
 - `storage`, `alarms`, `idle`, `contextMenus`, `activeTab`, `scripting`, `notifications`, `clipboardRead` and
   `clipboardWrite`: as listed.
+- Keyboard shortcuts (`commands`) need no permission. Open Kemlock is Alt+Shift+K here, since Ctrl+Shift+K opens the
+  web console; the others are as chrome.md's.
 - Optional: all sites, `webNavigation` (with all sites, when the person turns on passkeys: it reads a frame's ancestors, and
   without it only a page's top frame is answered), and the sync server's address, each asked for by the extension at the moment
   it is needed. Firefox shows its own prompt for them.
