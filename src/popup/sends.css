@@ -6,3 +6,20 @@
   font-size: 13px;
   user-select: text;
 }
+
+/* A Send's link as a QR code: always black on white, so a reader finds it in either theme */
+.qr-frame {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.qr-frame svg.qr {
+  max-width: 100%;
+  height: auto;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px var(--line2);
+}

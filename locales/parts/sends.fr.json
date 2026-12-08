@@ -141,5 +141,8 @@
   "sends_lostReceived": "Kemlock ne conserve plus cet envoi, car son arrière-plan s’est arrêté pendant que la page était inactive. Ouvrez de nouveau le lien.",
   "sends_lostFile": "Kemlock ne conserve plus le fichier, car son arrière-plan s’est arrêté. Choisissez de nouveau le fichier et recréez l’envoi.",
   "sends_inputTooLong": "C’est trop long pour un lien d’envoi. Collez uniquement le lien.",
+  "sends_showQr": "Afficher le code QR",
+  "sends_qrLabel": "Code QR du lien de l’envoi {name}",
+  "sends_qrWarning": "Quiconque le scanne ouvre l’envoi. Il se masque de nouveau après une minute.",
   "sends_sendPassword": "Envoyer le mot de passe"
 }
