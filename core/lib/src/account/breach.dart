@@ -57,6 +57,8 @@ Future<Object?> breachCheck(AccountContext c, String email) async {
         throw const CoreFailure('emailNotAllowed');
       case 409:
         throw const CoreFailure('emailProofRequired');
+      case 429:
+        throw accountFailure(error);
     }
     rethrow;
   }
