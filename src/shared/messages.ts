@@ -2,7 +2,8 @@
 // Each part's messages are parsed into fresh objects of known fields, with
 // their sizes bounded, so nothing a sender adds, like an address, reaches
 // the background's handlers.
-import { cxfKinds } from './transfer'
+import { csvMappingFields, cxfKinds } from './transfer'
+import type { CsvMapping } from './transfer'
 import type {
   CardPart,
   ContentApi,
@@ -518,6 +519,17 @@ const transferOptions = obj({
   keepChecks: opt(bool),
 })
 const transferToken = text(128, 1)
+/** Which column of a CSV is which field: the fields Kemlock-core's mapping names, each a column index of the header. */
+const csvMapping: Parser<CsvMapping> = (value) => {
+  if (!isRecord(value)) return bad
+  const out: Record<string, number> = {}
+  for (const [field, column] of Object.entries(value)) {
+    if (!(csvMappingFields as readonly string[]).includes(field)) return bad
+    if (int(0, 4096)(column) === bad) return bad
+    out[field] = column as number
+  }
+  return out as CsvMapping
+}
 // Added by transfer (end)
 
 /** Each page request's arguments, as a spec. A method with none has `{}`. */
@@ -725,7 +737,7 @@ const pageSpecs: PageSpecs = {
   transferUnlock: { password: req(password) },
   transferOpen: { data: req(text(maxTransferData, 1)) },
   transferOpenQr: { images: req(pictures) },
-  transferPreview: { token: req(transferToken), password: opt(password) },
+  transferPreview: { token: req(transferToken), password: opt(password), mapping: opt(csvMapping) },
   // A Recovery Kit has at most nine pieces (`maxPieces`), each a line of about 80 characters
   transferPreviewKit: { token: req(transferToken), pieces: req(list(text(300, 1), 9)) },
   transferPlan: { token: req(transferToken), options: req(transferOptions) },
