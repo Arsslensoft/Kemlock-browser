@@ -1288,7 +1288,7 @@ export class FakeCore implements CoreApi {
   async makePin(password: string, pin: string): Promise<string> {
     this.log('makePin')
     const disk = this.need()
-    if (pin.length < 4 || pin.length > 64) throw new FakeError('invalid')
+    if (pin.length < 6 || pin.length > 64) throw new FakeError('invalid')
     if (password !== disk.password) {
       disk.wrongPasswords += 1
       throw new FakeError('wrongPassword')

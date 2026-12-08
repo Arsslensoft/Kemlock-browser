@@ -43,7 +43,7 @@
   "shell_pinField": "Code PIN",
   "shell_pinConfirm": "Code PIN, encore",
   "shell_pinMismatch": "Les deux codes PIN diffèrent.",
-  "shell_pinLength": "De 4 à 64 caractères.",
+  "shell_pinLength": "De 6 à 64 caractères.",
   "shell_pinPassword": "Mot de passe du coffre",
   "shell_pinPasswordHint": "Demandé pour que personne devant votre navigateur ouvert ne puisse définir un code PIN à lui.",
   "shell_pinWeak": "Un code PIN se devine plus facilement qu’un mot de passe. Choisissez-en un long, et sachez que cinq essais ratés le suppriment.",

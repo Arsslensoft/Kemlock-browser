@@ -22,7 +22,7 @@ export interface PinResult {
 }
 
 /** The shortest and longest PIN, and how many wrong tries wipe it. */
-export const pinMinLength = 4
+export const pinMinLength = 6
 export const pinMaxLength = 64
 export const pinMaxTries = 5
 

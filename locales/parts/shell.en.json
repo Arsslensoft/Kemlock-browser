@@ -43,7 +43,7 @@
   "shell_pinField": "PIN",
   "shell_pinConfirm": "PIN again",
   "shell_pinMismatch": "The two PINs differ.",
-  "shell_pinLength": "4 to 64 characters.",
+  "shell_pinLength": "6 to 64 characters.",
   "shell_pinPassword": "Vault password",
   "shell_pinPasswordHint": "Asked so that no one at your open browser can set a PIN of their own.",
   "shell_pinWeak": "A PIN is easier to guess than a password. Choose a long one, and know that five wrong tries remove it.",

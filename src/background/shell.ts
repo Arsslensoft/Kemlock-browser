@@ -115,6 +115,11 @@ export function shellHandlers(d: Deps, context: ShellContext): ShellHandlers {
         const record = await read()
         // No PIN, or it was wiped: the password is what is asked
         if (record === undefined) return { ok: false, wiped: true }
+        // A worker stopped in the middle of the last try leaves the count at the limit: there is no sixth
+        if (record.tries >= pinMaxTries) {
+          await chrome.storage.session.remove(pinSessionKey)
+          return { ok: false, wiped: true }
+        }
         const tries = record.tries + 1
         // Written before the answer is checked, so a try can't be taken back by stopping the worker
         await chrome.storage.session.set({ [pinSessionKey]: { blob: record.blob, tries } satisfies PinRecord })
