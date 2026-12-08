@@ -4,7 +4,7 @@
   "cmdFillCode": "Remplir le code MFA de cette page",
   "cmdGeneratePassword": "Mettre un nouveau mot de passe dans le champ actif",
   "cmdLock": "Verrouiller Kemlock",
-  "bgMenuAddCode": "Ajouter le code à Kemlock",
+  "bgMenuAddCode": "Ajouter le code MFA à Kemlock",
   "bgImage_unreadable": "Kemlock n’a pas pu lire cette image.",
   "bgImage_noQr": "Cette image ne contient aucun code QR.",
   "bgImage_notOtp": "Ce code QR n’est pas un code MFA.",

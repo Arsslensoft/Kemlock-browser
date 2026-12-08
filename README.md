@@ -102,9 +102,9 @@ one (below). To load a build unzipped:
   drawn by the extension, which the page cannot read. Nothing fills until you pick an item, and an item
   fills only on its own site. On a look-alike address the menu says so and makes "Don't fill" the main
   action.
-- Right-click an editable field for Fill login, Fill code and New password, and an image for "Add code
-  to Kemlock". "Add a code" in the popup reads a setup QR code on the page in front, or a pasted
-  `otpauth://` link. "Add code to Kemlock" reads the QR code in the picture you clicked (a data, blob or
+- Right-click an editable field for Fill login, Fill code and New password, and an image for "Add MFA
+  code to Kemlock". "Add a code" in the popup reads a setup QR code on the page in front, or a pasted
+  `otpauth://` link. "Add MFA code to Kemlock" reads the QR code in the picture you clicked (a data, blob or
   web address, or the picture on screen as a last resort) and opens Add a code with it filled in, or the
   transfer tab's import for a Google Authenticator export. If the vault is locked, unlock it first: the
   code waits five minutes.
@@ -210,7 +210,7 @@ Premium check.
 - Password health and the generator's work: worked out in the browser. Nothing about them is stored in
   the sync file or sent anywhere.
 - No telemetry, no analytics, no account of ours. The extension talks to the sync place you chose and to
-  nothing else, with these exceptions. "Add code to Kemlock" fetches the address of the picture you
+  nothing else, with these exceptions. "Add MFA code to Kemlock" fetches the address of the picture you
   right-clicked, from the background, with no cookies and no referrer, and only when you choose it (where
   the browser doesn't let it, the page's own script draws the picture instead). The other two are opt-in,
   both off by default and both to Have I Been Pwned:
@@ -230,7 +230,7 @@ Premium check.
 | `storage`                                 | The sealed vault, the sync state and the settings, in the extension's own storage, and the unlocked keys in its memory-only session one.                                                                              |
 | `alarms`                                  | The idle auto-lock, and sync every five minutes while the vault is open.                                                                                                                                              |
 | `idle`                                    | Lock the vault when the computer sleeps or its screen locks (Settings can turn it off).                                                                                                                               |
-| `contextMenus`                            | The right-click menu: Fill login, Fill code, New password, and "Add code to Kemlock" on an image.                                                                                                                     |
+| `contextMenus`                            | The right-click menu: Fill login, Fill code, New password, and "Add MFA code to Kemlock" on an image.                                                                                                                 |
 | `activeTab`                               | Fill, and read a setup QR code, in the tab in front when you ask from the popup or the right-click menu, with no standing access to it.                                                                               |
 | `scripting`                               | Put the content script in that tab for that use, and register it for all sites when you grant them.                                                                                                                   |
 | `clipboardWrite`, `clipboardRead`         | Copy a code or a password, and clear the clipboard later only if it still holds that value, which means reading it.                                                                                                   |

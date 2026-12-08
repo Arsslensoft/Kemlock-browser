@@ -199,7 +199,7 @@ Safari copies through the Mac app, not the page: a background timer has no click
    page's site is the account's website. (`tabs.captureVisibleTab` needs the click on the toolbar button:
    `activeTab`.)
 2. On a page whose only QR code holds a web address. Expect: "no code was found", nothing added.
-3. Right-click an image of a setup QR code. Expect: "Add code to Kemlock", then Add a code with that account
+3. Right-click an image of a setup QR code. Expect: "Add MFA code to Kemlock", then Add a code with that account
    filled in, in the popup or in a tab. (Not on iOS.) Also a `data:` image, a `blob:` image and an image from
    another site, and one with no code: a notification says so where Safari shows one, and nothing otherwise.
 

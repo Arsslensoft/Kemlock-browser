@@ -160,7 +160,7 @@ first).
 1. On a page that shows a setup QR code, click Add a code. Expect: the account, its name editable;
    Add. The page's site is the account's website.
 2. On a page whose only QR code holds a web address. Expect: "no code was found", nothing added.
-3. Right-click an image of a setup QR code. Expect: "Add code to Kemlock", then the popup open on Add a
+3. Right-click an image of a setup QR code. Expect: "Add MFA code to Kemlock", then the popup open on Add a
    code with that account filled in (a tab with the popup where Firefox won't open it from a menu).
 4. The same on a `data:` image, a `blob:` image (an image the page makes), an image from another site, and
    an SVG. Expect: the same each time. On an image with no QR code or one that is not an MFA code,

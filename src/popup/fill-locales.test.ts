@@ -28,7 +28,10 @@ const used = new Set([
     .map((m) => m[1]!)
     // The names built in code: a prefix and what it is for
     .filter((name) => !name.endsWith('_')),
-  ...[...manifest.matchAll(/__MSG_([A-Za-z0-9_]+)__/g)].map((m) => m[1]!),
+  // The name and the description are the base strings', not these
+  ...[...manifest.matchAll(/__MSG_([A-Za-z0-9_]+)__/g)]
+    .map((m) => m[1]!)
+    .filter((name) => !/^ext[A-Z]/.test(name)),
 ])
 
 const dynamic = [
@@ -93,7 +96,7 @@ describe('the strings of the autofill gaps', () => {
   })
 
   it('names an MFA code as one, in both languages', () => {
-    for (const [name, text] of Object.entries({ ...fillEn, ...fillFr }))
+    for (const [name, text] of [...Object.entries(fillEn), ...Object.entries(fillFr)])
       expect(
         text.replace(/(MFA codes?|codes? MFA|QR code|code QR|codes? PIN)/g, ''),
         name,

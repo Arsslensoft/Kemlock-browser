@@ -4,7 +4,7 @@
   "cmdFillCode": "Fill the MFA code for this page",
   "cmdGeneratePassword": "Put a new password in the field you are in",
   "cmdLock": "Lock Kemlock",
-  "bgMenuAddCode": "Add code to Kemlock",
+  "bgMenuAddCode": "Add MFA code to Kemlock",
   "bgImage_unreadable": "Kemlock could not read this picture.",
   "bgImage_noQr": "This picture holds no QR code.",
   "bgImage_notOtp": "This QR code is not an MFA code.",
