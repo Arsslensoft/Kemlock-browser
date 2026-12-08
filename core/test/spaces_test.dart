@@ -10,6 +10,7 @@ import 'package:kemlock_core/features/spaces/space_bridge.dart';
 import 'package:kemlock_core/features/sync/sync.dart';
 import 'package:kemlock_core/features/sync/sync_crypto.dart';
 import 'package:kemlock_core/features/sync/sync_merge.dart';
+import 'package:kemlock_core/models/item_history.dart';
 import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
@@ -189,6 +190,30 @@ void main() {
       expect(await core.call('hiddenLoginIds'), isEmpty);
       await core.call('moveItem', ['login', id, null, null]);
       expect((await list(core, 'logins')).single.containsKey('space'), isFalse);
+    });
+
+    test('leaves an item’s history behind when it goes into a space, and keeps it when it comes out (TH-H3)', () async {
+      await join();
+      final id = await addLogin('orbit');
+      await core.call('saveLogin', [
+        id,
+        {'name': 'orbit', 'username': 'sam', 'password': 'new-secret'},
+      ]);
+      expect(versionsOf(core.vault.lists.logins.single), isNotEmpty);
+
+      await core.call('moveItem', ['login', id, 'team', null]);
+
+      expect(core.vault.lists.logins.single.spaceId, 'team');
+      expect(versionsOf(core.vault.lists.logins.single), isEmpty);
+    });
+
+    test('refuses to move an item that is in the Trash (TH-H3)', () async {
+      await join();
+      final id = await addLogin('orbit');
+      await core.call('deleteLogin', [id]);
+
+      await expectLater(core.call('moveItem', ['login', id, 'team', null]), failure(CoreFailure.notFound));
+      expect(core.vault.lists.logins.single.spaceId, isNull);
     });
 
     test('keeps a note whose files the server holds where it is, since the browser cannot send them again', () async {
