@@ -103,7 +103,8 @@ describe('the right-click menu', () => {
   it('is made where there is one', async () => {
     await createMenus()
     expect(mock.menus.has(parentMenuId)).toBe(true)
-    expect(mock.menus.size).toBe(Object.keys(menuItems).length + 1)
+    // The parent, one item for each action, and the image item (Add code to Kemlock)
+    expect(mock.menus.size).toBe(Object.keys(menuItems).length + 2)
   })
 
   it('is left out where the browser has none (Safari on iOS), without failing', async () => {

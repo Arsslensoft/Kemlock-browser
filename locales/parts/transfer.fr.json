@@ -95,6 +95,7 @@
   "transfer_error_importKdbxTooHeavy": "Cette base demande plus de mémoire ou de temps pour s’ouvrir que Kemlock n’en autorise. Baissez ses réglages de dérivation de clé dans KeePass, enregistrez, puis réessayez.",
   "transfer_source_images_one": "{count} image",
   "transfer_source_images_other": "{count} images",
+  "transfer_source_page": "Une image de la page d’où vous venez",
   "transfer_unread_images_one": "{count} image ne contenait aucun code QR lisible par Kemlock.",
   "transfer_unread_images_other": "{count} images ne contenaient aucun code QR lisible par Kemlock.",
   "transfer_password_title": "Ce fichier est chiffré",

@@ -24,6 +24,7 @@ import type { ToolsCoreApi, ToolsPageApi } from './tools-api'
 import type { UsernameCoreApi, UsernamePageApi } from './username-api'
 import type { ReportsCoreApi, ReportsPageApi } from './reports-api'
 import type { TrashCoreApi, TrashPageApi } from './trash-api'
+import type { FillCoreApi, FillPageApi } from './fill-api'
 import type {
   CreatedPasskey,
   PasskeyAction,
@@ -639,7 +640,15 @@ export type ItemSecret = 'cardNumber' | 'cardCode' | 'cardPin' | 'documentNumber
 
 /** Card fields a form asks for. */
 export type CardPart =
-  'cardName' | 'cardNumber' | 'cardExp' | 'cardExpMonth' | 'cardExpYear' | 'cardCsc' | 'cardType'
+  | 'cardName'
+  | 'cardNumber'
+  | 'cardExp'
+  | 'cardExpMonth'
+  | 'cardExpYear'
+  | 'cardCsc'
+  | 'cardType'
+  // Added by fill: the card's PIN, for a field plainly labelled so
+  | 'cardPin'
 
 /** Identity and address fields a form asks for. */
 export type IdentityPart =
@@ -664,6 +673,12 @@ export type IdentityPart =
   | 'postalCode'
   | 'country'
   | 'countryName'
+  // Added by fill: the number of a document of the identity, for a field plainly labelled so (passport, driversLicence, idCard,
+  // taxNumber)
+  | 'passportNumber'
+  | 'licenceNumber'
+  | 'nationalId'
+  | 'taxId'
 
 export type FormPart = CardPart | IdentityPart
 
@@ -797,6 +812,11 @@ export interface Settings {
   clipboardSeconds: number
   /** Added by passkeys: Kemlock answers the browser's passkey requests (absent means on). */
   passkeys?: boolean
+  /**
+   * Opt-in (absent means off): a login fills by itself when its page loads, only for the one login a https page's top frame
+   * matches, never on a look-alike address or an excluded site.
+   */
+  fillOnLoad?: boolean
 }
 
 // Added by unlock (begin): unlocking the vault with a passkey, Windows Hello, Touch ID or a security key (PRF).
@@ -867,7 +887,7 @@ export interface PasskeyUnlockResult {
  * The Dart core, as the background sees it (src/background/core/). Implemented by core/ through
  * dart2wasm; `FakeCore` (src/background/core/fake.ts) stands in for it in tests.
  */
-export interface CoreApi extends ToolsCoreApi, ReportsCoreApi, TrashCoreApi, UsernameCoreApi {
+export interface CoreApi extends ToolsCoreApi, ReportsCoreApi, TrashCoreApi, UsernameCoreApi, FillCoreApi {
   // The vault (browser-vault spec)
   state(): Promise<VaultState>
   createVault(password: string): Promise<void>
@@ -1133,6 +1153,8 @@ export interface TabView {
   tabId: number
   address: string
   match: SiteMatch
+  /** Added by fill: the tab's frames have card or identity fields, so the card shows the cards and identities to fill them with. */
+  forms?: { card: boolean; identity: boolean }
 }
 
 export interface PopupView {
@@ -1150,7 +1172,7 @@ export type ServerCheck = { ok: true } | { ok: false; problem: SyncProblem }
  * The extension's own pages' requests. Each is `{ kind, ...args }` on the wire
  * (`PageRequest`), and the answer is the method's result, or `{ error }`.
  */
-export interface PageApi extends ToolsPageApi, ReportsPageApi, TrashPageApi, UsernamePageApi {
+export interface PageApi extends ToolsPageApi, ReportsPageApi, TrashPageApi, UsernamePageApi, FillPageApi {
   /** The tab in front, or the one named (the e2e tests open the popup as a tab with ?tabId=). */
   popup(args?: { tabId?: number }): Promise<PopupView>
   /**
@@ -1223,6 +1245,9 @@ export interface PageApi extends ToolsPageApi, ReportsPageApi, TrashPageApi, Use
     // From the menu only: the person confirmed the address on its Confirm screen (the picker or the
     // look-alike path), so the item may fill a site it doesn't match
     picked?: boolean
+    // From the popup only: the person confirmed the frame the popup showed them (an http page, a frame inside the page, another
+    // site than the login's), so the fill goes there
+    confirmed?: boolean
     // Added by items: fills the card's or the identity's fields the frame reported (docs/plans/add-items.md, decision 1)
     cardId?: string
     identityId?: string

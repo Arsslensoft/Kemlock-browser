@@ -136,6 +136,8 @@ class CoreService {
     'picks',
     'pickedHosts',
     'forgetPick',
+    'siteExclusions',
+    'setSiteExclusion',
     'checkServer',
     'passkeyUnlockInfo',
     'passkeyUnlockPrepare',
@@ -519,6 +521,11 @@ class CoreService {
         return vault.pickedHosts(_string(args, 0));
       case 'forgetPick':
         await vault.forgetPick(_string(args, 0), _string(args, 1));
+        return null;
+      case 'siteExclusions':
+        return vault.siteExclusions();
+      case 'setSiteExclusion':
+        await vault.setSiteExclusion(_string(args, 0), _string(args, 1), args.length > 2 && args[2] == true);
         return null;
       case 'checkServer':
         return sync.checkServer(_string(args, 0));

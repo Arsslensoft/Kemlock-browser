@@ -39,6 +39,8 @@ import trashEn from '../../locales/parts/trash.en.json'
 import trashFr from '../../locales/parts/trash.fr.json'
 import usernameEn from '../../locales/parts/username.en.json'
 import usernameFr from '../../locales/parts/username.fr.json'
+import fillEn from '../../locales/parts/fill.en.json'
+import fillFr from '../../locales/parts/fill.fr.json'
 import type {
   BackupCodeView,
   CardView,
@@ -325,6 +327,10 @@ export function unlockedHandlers(world: World = {}): Partial<Record<keyof PageAp
     rememberedSites: () => [],
     allSitesGranted: () => false,
     syncStatus: () => null,
+    // Added by fill
+    excludedSites: () => ({ sites: [], older: 0 }),
+    fillPlan: () => ({ confirm: null }),
+    takeImageCode: () => null,
   }
   return handlers
 }
@@ -351,6 +357,7 @@ const messageSets = {
     ...safariEn,
     ...trashEn,
     ...usernameEn,
+    ...fillEn,
   } as Record<string, string>,
   fr: {
     ...baseFr,
@@ -371,6 +378,7 @@ const messageSets = {
     ...safariFr,
     ...trashFr,
     ...usernameFr,
+    ...fillFr,
   } as Record<string, string>,
 }
 

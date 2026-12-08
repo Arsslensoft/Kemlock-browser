@@ -202,6 +202,31 @@ describe('the list for a field', () => {
     expect(channel.close).not.toHaveBeenCalled()
   })
 
+  it('hides Kemlock’s button on the site, after the gate lets the click count, and closes', async () => {
+    handlers.menu = () => orbit
+    handlers.hideButtonHere = () => undefined
+    mount()
+    await vi.waitFor(() => expect(rows()).toHaveLength(2))
+    button(en.menu_hide_here).click()
+    await vi.waitFor(() => expect(channel.close).toHaveBeenCalledWith(false))
+    expect(channel.permit).toHaveBeenCalledTimes(1)
+    expect(sent('hideButtonHere')).toEqual([
+      { kind: 'hideButtonHere', tabId: 4, frameId: 0, fieldId: 'f1', token: 'tok' },
+    ])
+  })
+
+  it('does not hide the button for a click the gate refuses', async () => {
+    handlers.menu = () => orbit
+    handlers.hideButtonHere = () => undefined
+    channel.permit.mockResolvedValue({ ok: false, why: 'covered' })
+    mount()
+    await vi.waitFor(() => expect(rows()).toHaveLength(2))
+    button(en.menu_hide_here).click()
+    await vi.waitFor(() => expect(shown()).toContain(en.menu_gate_covered))
+    expect(sent('hideButtonHere')).toEqual([])
+    expect(channel.close).not.toHaveBeenCalled()
+  })
+
   it('has a sentence for each reason a click is ignored', () => {
     vi.stubGlobal('chrome', { i18n: { getMessage: message } })
     expect(ignoredText('faded')).toBe(en.menu_gate_faded)

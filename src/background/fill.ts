@@ -2,6 +2,7 @@
 // site still matches the item, and sends the value to that tab and frame only. The content script
 // checks the field again. A code's secret never leaves the core: only the digits travel.
 import type { CardFull, GeneratedPassword, IdentityFull, PageApi } from '../shared/api'
+import type { FillPlan } from '../shared/fill-api'
 import { fillRefused, type FieldReport, type ToContent } from '../shared/messages'
 import { BackgroundError } from './errors'
 import { formValues } from './forms'
@@ -18,6 +19,9 @@ interface Entry {
   frameId: number
   frame: FrameRecord
 }
+
+/** A custom field to put on a page: its name and its value. */
+type CustomValue = { name: string; value: string }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const originOf = (address: string | null | undefined): string | null => {
@@ -45,9 +49,10 @@ export class Filler {
   /**
    * Fills. `confirmed` is the person's own pick in the menu after seeing the address (the picker
    * and the look-alike guard), which may fill an item the site doesn't match; otherwise the
-   * item must be one the frame's site offers.
+   * item must be one the frame's site offers. `strict` is the popup's: a login or a code is not put on an `http` page (`insecure`)
+   * without that confirmation either, as a card and an identity never are.
    */
-  async fill(args: FillArgs, confirmed: boolean): Promise<void> {
+  async fill(args: FillArgs, confirmed: boolean, strict = false): Promise<void> {
     if (args.newPassword !== undefined) await this.fillNewPassword(args)
     else if (args.newUsername !== undefined) await this.fillNewUsername(args)
     else if (args.cardId !== undefined || args.identityId !== undefined)
@@ -56,8 +61,10 @@ export class Filler {
       throw new BackgroundError('badRequest')
     else {
       const entries = await this.entries(args)
-      if (args.loginId !== undefined) await this.fillLogin(args, args.loginId, entries, confirmed)
-      if (args.codeId !== undefined) await this.fillCode(args, args.codeId, entries, confirmed)
+      if (args.loginId !== undefined)
+        await this.fillLogin(args, args.loginId, entries, confirmed, strict)
+      if (args.codeId !== undefined)
+        await this.fillCode(args, args.codeId, entries, confirmed, strict)
     }
     await this.d.autoLock.used()
   }
@@ -149,15 +156,22 @@ export class Filler {
     loginId: string,
     entries: Entry[],
     confirmed: boolean,
+    strict: boolean,
   ): Promise<void> {
     const { core } = this.d
     let filled = 0
+    let blocked: 'insecure' | undefined
     let secret: Awaited<ReturnType<typeof core.revealLogin>> | undefined
+    let custom: CustomValue[] | undefined
     for (const entry of entries) {
       if (entry.frame.address === null) continue
       const offered = (await siteMatch(core, entry.frame.address)).logins.includes(loginId)
       if (!offered && !confirmed) {
         if (args.fieldId !== undefined) throw new BackgroundError('noMatch')
+        continue
+      }
+      if (strict && !confirmed && !entry.frame.address.startsWith('https://')) {
+        blocked = 'insecure'
         continue
       }
       // The picker names every login: one whose password a grant hides is never put on a site the person chose (docs/plans/add-spaces.md)
@@ -176,13 +190,61 @@ export class Filler {
         await this.send(args.tabId, entry, username.id, secret.username)
       if (password !== undefined) await this.send(args.tabId, entry, password.id, secret.password)
       filled++
+      // The login's own fields (a customer number, a memorable word) go where the page names them
+      custom ??= await this.customValues(loginId)
+      await this.sendCustom(args.tabId, entry, custom)
       const host = hostOf(entry.frame.address)
       if (!offered && args.remember === true && host !== null)
         await rememberPick(core, host, loginId)
       if (password !== undefined) await this.codeToFollow(args.tabId, loginId, host)
     }
-    if (filled === 0)
+    if (filled === 0) {
+      if (blocked !== undefined) throw new BackgroundError(blocked)
       throw new BackgroundError(args.fieldId === undefined ? 'noMatch' : 'unknownField')
+    }
+  }
+
+  /**
+   * The text and hidden custom fields of a login that have a value, by name: what the page fields named like them take. A yes-or-no
+   * field and a field that follows another item have no page field to fill. Nothing that can't be had stops the fill.
+   */
+  private async customValues(loginId: string): Promise<CustomValue[]> {
+    const { core } = this.d
+    try {
+      const login = (await core.logins()).find((l) => l.id === loginId)
+      const wanted = (login?.fields ?? []).filter(
+        (field) => (field.kind === 'text' || field.kind === 'hidden') && field.hasValue,
+      )
+      if (wanted.length === 0) return []
+      const values = new Map(
+        (await core.revealFields({ kind: 'login', id: loginId })).map((v) => [v.index, v.value]),
+      )
+      return wanted.flatMap((field) => {
+        const value = values.get(field.index)
+        return value === undefined || value === '' || field.name.trim() === ''
+          ? []
+          : [{ name: field.name, value }]
+      })
+    } catch {
+      return []
+    }
+  }
+
+  /** Gives a frame the custom fields to put where its page names them; a frame that can't is left as it is. */
+  private async sendCustom(tabId: number, entry: Entry, fields: CustomValue[]): Promise<void> {
+    if (fields.length === 0) return
+    const origin = originOf(entry.frame.address)
+    if (origin === null) return
+    const message: ToContent = { kind: 'fillCustom', fields, origin }
+    const options =
+      entry.frame.documentId === undefined
+        ? { frameId: entry.frameId }
+        : { frameId: entry.frameId, documentId: entry.frame.documentId }
+    try {
+      await chrome.tabs.sendMessage(tabId, message, options)
+    } catch {
+      // The page went on: the login is filled all the same
+    }
   }
 
   /** The login has a code and the person wants it offered on the next page: remember that. */
@@ -201,8 +263,10 @@ export class Filler {
     codeId: string,
     entries: Entry[],
     confirmed: boolean,
+    strict: boolean,
   ): Promise<void> {
     const { core, now } = this.d
+    let blocked: 'insecure' | undefined
     const code = (await core.codes()).find((c) => c.id === codeId)
     if (code === undefined) throw new BackgroundError('failed')
     if (code.onSecurityKey) throw new BackgroundError('securityKey')
@@ -213,6 +277,10 @@ export class Filler {
       const offered = (await siteMatch(core, entry.frame.address)).codes.includes(codeId)
       if (!offered && !confirmed) {
         if (args.fieldId !== undefined) throw new BackgroundError('noMatch')
+        continue
+      }
+      if (strict && !confirmed && !entry.frame.address.startsWith('https://')) {
+        blocked = 'insecure'
         continue
       }
       // A field named by the right-click menu takes the code whatever Kemlock thought it was
@@ -227,8 +295,66 @@ export class Filler {
       if (!offered && args.remember === true && host !== null)
         await rememberPick(core, host, codeId)
     }
-    if (filled === 0)
+    if (filled === 0) {
+      if (blocked !== undefined) throw new BackgroundError(blocked)
       throw new BackgroundError(args.fieldId === undefined ? 'noMatch' : 'unknownField')
+    }
+  }
+
+  /**
+   * What a fill from the popup of this item would need the person to say yes to, before it is made: the first frame with fields for it
+   * that is `http`, is another site than the login's (or looks like one), or, for a card or an identity, is inside the page. Null
+   * when every frame would fill as it is. Fills nothing.
+   */
+  async plan(args: FillArgs): Promise<FillPlan['confirm']> {
+    const { core } = this.d
+    const kind =
+      args.cardId !== undefined
+        ? 'card'
+        : args.identityId !== undefined
+          ? 'identity'
+          : args.loginId === undefined
+            ? 'code'
+            : 'login'
+    let entries: Entry[]
+    try {
+      entries = await this.entries(args)
+    } catch {
+      return null
+    }
+    for (const entry of entries) {
+      const address = entry.frame.address
+      const origin = originOf(address)
+      if (address === null || origin === null) continue
+      const holds = entry.frame.fields.some((field) =>
+        kind === 'login'
+          ? field.kind === 'username' || field.kind === 'password'
+          : kind === 'code'
+            ? field.kind === 'code'
+            : field.kind === kind && field.part !== undefined,
+      )
+      if (!holds) continue
+      const ask = (reason: NonNullable<FillPlan['confirm']>['reason'], lookAlikeOf?: string) => ({
+        origin,
+        frameId: entry.frameId,
+        reason,
+        ...(lookAlikeOf === undefined ? {} : { lookAlikeOf }),
+      })
+      if (kind === 'login' || kind === 'code') {
+        const match = await siteMatch(core, address)
+        const offered =
+          kind === 'login'
+            ? match.logins.includes(args.loginId ?? '')
+            : match.codes.includes(args.codeId ?? '')
+        if (!offered)
+          return match.lookAlikeOf === undefined
+            ? ask('site')
+            : ask('lookAlike', match.lookAlikeOf)
+      }
+      if (!address.startsWith('https://')) return ask('insecure')
+      if ((kind === 'card' || kind === 'identity') && entry.frameId !== 0) return ask('frame')
+    }
+    return null
   }
 
   /**

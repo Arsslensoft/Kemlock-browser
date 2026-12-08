@@ -45,7 +45,13 @@ or a WebDAV folder. There is no Kemlock cloud in between and no account with us.
   (orbit-c1oud.com for orbit-cloud.com) gets a guard instead of your password.
 - The menu in the page is drawn by the extension, so the page can't read it or what you type in it.
 - New passwords from the app's generator, following the site's own rules, and "Save to Kemlock?" after a sign-up.
-- "Add a code" reads a setup QR code on the page in front, or a pasted otpauth:// link.
+- "Add a code" reads a setup QR code on the page in front, or a pasted otpauth:// link; right-click a picture
+  for "Add code to Kemlock".
+- Keyboard shortcuts for opening Kemlock, filling a login or a code, and a new password in the field you are in,
+  which you can change in the browser's own shortcuts page. Sites you tell Kemlock to stay out of, one kind at a
+  time (never offer to save, no button in fields, no passkeys).
+- Fills custom fields, a card's PIN and the numbers of an identity's documents where the page plainly asks for
+  them. An optional switch fills a login when its page loads, only when exactly one login matches.
 - Password health, worked out in the browser: reused, weak, and logins without their code.
 - Locks itself when the browser is idle or the computer sleeps. The vault is sealed as the phone seals one,
   and the app's own code opens it.
@@ -72,7 +78,14 @@ Kemlock Server ou un dossier WebDAV. Aucun cloud Kemlock au milieu, aucun compte
   adresse trompeuse (orbit-c1oud.com pour orbit-cloud.com) déclenche une alerte au lieu de votre mot de passe.
 - Le menu dans la page est dessiné par l'extension : la page ne peut lire ni son contenu ni ce que vous y tapez.
 - Nouveaux mots de passe du générateur de l'app, selon les règles du site, et « Enregistrer dans Kemlock ? » après une inscription.
-- « Ajouter un code » lit un QR code de configuration sur la page, ou un lien otpauth:// collé.
+- « Ajouter un code » lit un QR code de configuration sur la page, ou un lien otpauth:// collé ; un clic droit sur
+  une image propose « Ajouter le code à Kemlock ».
+- Raccourcis clavier pour ouvrir Kemlock, remplir un identifiant ou un code, et un nouveau mot de passe dans le
+  champ actif, modifiables dans la page des raccourcis du navigateur. Des sites que Kemlock laisse tranquilles, un
+  type à la fois (ne jamais proposer d'enregistrer, pas de bouton dans les champs, pas de clés d'accès).
+- Remplit les champs personnalisés, le code PIN d'une carte et les numéros des documents d'une identité là où la
+  page les demande clairement. Un réglage facultatif remplit un identifiant au chargement de sa page, seulement
+  quand un seul identifiant correspond.
 - Verrouillage automatique à l'inactivité ou à la mise en veille. Gratuit, sans Premium.
 
 L'extension s'installe sans accès aux sites web. L'accès à tous les sites est facultatif et n'ajoute que
@@ -90,7 +103,8 @@ Logiciel libre (GPL-3.0-or-later) : https://github.com/Arsslensoft/Kemlock-brows
   - `storage`: Keeps the sealed vault, the sync state and the settings in the extension's own storage, and the unlocked vault's keys in its memory-only session storage.
   - `alarms`: Runs the idle auto-lock timer and the five-minute sync while the vault is open.
   - `idle`: Locks the vault when the computer sleeps or its screen locks.
-  - `contextMenus`: Adds the right-click menu on editable fields (Fill login, Fill code, New password) and on images ("Add code to Kemlock").
+  - `contextMenus`: Adds the right-click menu on editable fields (Fill login, Fill code, New password) and on images ("Add code to Kemlock"). For an image the extension fetches the picture's address once, from its background, with no cookies and no referrer, only when the person chooses the item; where the browser refuses, the page's own script draws the picture instead.
+  - Keyboard shortcuts (`commands` in the manifest): open Kemlock, fill a login, fill a code, a new password in the field in focus, lock. They need no permission and send nothing anywhere.
   - `activeTab`: Fills a login or a code into, and reads a setup QR code from, the tab in front only when the person asks from the popup or the right-click menu.
   - `scripting`: Puts the content script into that tab for that use, and registers it for all sites once the person grants them.
   - `clipboardWrite`: Copies a code or a password the person asked to copy.

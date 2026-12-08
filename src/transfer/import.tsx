@@ -270,6 +270,18 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
     else setError(t('transfer_error_oneFile'))
   }
 
+  // A Google Authenticator export an image's right-click menu read ("Add code to Kemlock") waits here once the vault is open; it
+  // is reviewed like any other import (null when there is none, and a failure leaves the choice of a file as it was)
+  useEffect(() => {
+    ask('takeImageCode', { which: 'migration' }).then(
+      (taken) => {
+        if (taken !== null && taken.kind === 'migration')
+          void afterOpen(taken.opened, t('transfer_source_page'))
+      },
+      () => undefined,
+    )
+  }, [])
+
   // A picture pasted into the page is read as a QR code, as a screenshot of one is
   useEffect(() => {
     if (step.name !== 'choose') return

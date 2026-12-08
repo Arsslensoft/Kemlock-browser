@@ -38,7 +38,13 @@ export function withIssuer(link: string, issuer: string): string {
   }
 }
 
-export function AddCode(props: { vault: Vault; tab: TabView | undefined; onBack: () => void }) {
+export function AddCode(props: {
+  vault: Vault
+  tab: TabView | undefined
+  onBack: () => void
+  /** A code an image's right-click menu already read: shown as found, and the page in front is not scanned. */
+  prefill?: CodePreview
+}) {
   const { vault, tab } = props
   const tabId = tab?.tabId
   const say = useToast()
@@ -47,8 +53,8 @@ export function AddCode(props: { vault: Vault; tab: TabView | undefined; onBack:
   const [scanning, setScanning] = useState(false)
   const [error, setError] = useState<string | undefined>()
   const [none, setNone] = useState(false)
-  const [preview, setPreview] = useState<CodePreview | undefined>()
-  const [name, setName] = useState('')
+  const [preview, setPreview] = useState<CodePreview | undefined>(props.prefill)
+  const [name, setName] = useState(props.prefill === undefined ? '' : nameOf(props.prefill))
   const [linkTo, setLinkTo] = useState<string | undefined>()
   const [added, setAdded] = useState<CodeView | undefined>()
   const [linkedTo, setLinkedTo] = useState<string | undefined>()
@@ -83,7 +89,7 @@ export function AddCode(props: { vault: Vault; tab: TabView | undefined; onBack:
 
   // The page in front is read as "Add a code" opens
   useEffect(() => {
-    if (tabId !== undefined) void scan(tabId)
+    if (tabId !== undefined && props.prefill === undefined) void scan(tabId)
   }, [tabId])
 
   const attempt = async (work: () => Promise<CodeView>, offered?: string) => {

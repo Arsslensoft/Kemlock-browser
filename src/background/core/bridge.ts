@@ -83,6 +83,8 @@ export const methods = [
   'picks',
   'pickedHosts',
   'forgetPick',
+  'siteExclusions',
+  'setSiteExclusion',
   'checkServer',
   // Added by unlock
   'passkeyUnlockInfo',
@@ -278,6 +280,7 @@ const answersNothing = new Set<string>([
   'addRecentPassword',
   'rememberPick',
   'forgetPick',
+  'setSiteExclusion',
   'spaceTrust',
   'spaceAnswer',
   'spaceLeave',

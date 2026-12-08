@@ -104,6 +104,14 @@ const keyExtensionReportHits = 'backmycodes_extension_report_hits';
 /// deleted with it. Only the open vault can read or change them.
 const keyExtensionPicks = 'backmycodes_extension_picks';
 
+/// The sites the person keeps Kemlock out of, by name, `{host: [kind]}` with the kinds `save`, `button` and `passkeys`, sealed in the vault
+/// and never synced. The background keeps a digest of each host beside it (in the clear, as the vault is locked when a page asks), which
+/// is why an entry made before the names were kept shows only as a count.
+const keyExtensionExclusions = 'backmycodes_extension_exclusions';
+
+/// The kinds of exclusion a host may hold.
+const exclusionKinds = ['save', 'button', 'passkeys'];
+
 /// The files a save put in the vault that no run has uploaded yet, `[{item, kind, file, fresh}]`, sealed in the vault and never synced
 /// (item_files.dart): the bytes wait in memory, so an entry still listed here with no server file after the worker stopped is taken
 /// out again at the next unlock or run.
@@ -121,6 +129,7 @@ Map<String, Object?> defaultSettings() => {
   'buttonsOnPages': false,
   'offerToSave': true,
   'passkeys': true,
+  'fillOnLoad': false,
   'clipboardSeconds': 30,
 };
 
@@ -132,7 +141,7 @@ Map<String, Object?> readSettings(Object? raw, [Map<String, Object?>? base]) {
   if (minutes is int && const [1, 5, 15, 60].contains(minutes)) settings['autoLockMinutes'] = minutes;
   final seconds = raw['clipboardSeconds'];
   if (seconds is int && seconds >= 1 && seconds <= 3600) settings['clipboardSeconds'] = seconds;
-  for (final name in const ['lockOnSleep', 'codeAfterPassword', 'buttonsOnPages', 'offerToSave', 'passkeys']) {
+  for (final name in const ['lockOnSleep', 'codeAfterPassword', 'buttonsOnPages', 'offerToSave', 'passkeys', 'fillOnLoad']) {
     final value = raw[name];
     if (value is bool) settings[name] = value;
   }
@@ -149,6 +158,21 @@ Map<String, List<String>> readPicks(Object? raw) {
     if (key.isNotEmpty && ids.isNotEmpty) picks[key] = ids;
   }
   return picks;
+}
+
+/// The exclusions [raw] holds: hosts with their kinds; a kind that is not one, and a host left with none, are dropped.
+Map<String, List<String>> readExclusions(Object? raw) {
+  final out = <String, List<String>>{};
+  if (raw is! Map<String, Object?>) return out;
+  for (final MapEntry(:key, :value) in raw.entries) {
+    if (value is! List<Object?> || key.isEmpty) continue;
+    final kinds = [
+      for (final kind in exclusionKinds)
+        if (value.contains(kind)) kind,
+    ];
+    if (kinds.isNotEmpty) out[key] = kinds;
+  }
+  return out;
 }
 
 /// A save that failed and could not be written back whole: storage may hold part of the change, and the lists in memory are as they were.
@@ -240,6 +264,7 @@ class VaultService {
   VaultSession? _session;
   List<GeneratedPassword> _generated = [];
   Map<String, List<String>> _picks = {};
+  Map<String, List<String>> _exclusions = {};
   List<String> _loginOrder = [];
   Lists _lists = const Lists();
   Map<String, Object?> _settings = defaultSettings();
@@ -579,6 +604,7 @@ class VaultService {
       _deviceIgnores = await VaultReports(this)._loadDeviceIgnores(session);
       _settings = readSettings(await vault.loadEncryptedValue(keyExtensionSettings, session));
       _picks = readPicks(await vault.loadEncryptedValue(keyExtensionPicks, session));
+      _exclusions = readExclusions(await vault.loadEncryptedValue(keyExtensionExclusions, session));
       _loginOrder = readOrder(await vault.loadEncryptedValue(keyExtensionLoginOrder, session));
       // Generated passwords are kept a month, and until a login holds them, usernames three; a value that won't open doesn't keep the vault shut
       final stored = await vault
@@ -603,6 +629,7 @@ class VaultService {
     _session = null;
     _generated = [];
     _picks = {};
+    _exclusions = {};
     _loginOrder = [];
     _lists = const Lists();
     _settings = defaultSettings();
@@ -1437,6 +1464,40 @@ class VaultService {
         for (final MapEntry(:key, :value) in held.entries)
           if (key != name) key: value else if (left.isNotEmpty) key: left,
       };
+    });
+  }
+
+  // ─── Excluded sites ───────────────────────────────────────────────────
+
+  /// The sites excluded by name, each with what is left out there, sorted by host: `[{host, kinds}]` (`SiteExclusion` in src/shared/fill-api.ts).
+  List<Map<String, Object?>> siteExclusions() {
+    requireSession();
+    return [
+      for (final host in _exclusions.keys.toList()..sort()) {'host': host, 'kinds': [..._exclusions[host]!]},
+    ];
+  }
+
+  /// Turns [kind] on or off for [host]; a host with no kind left is forgotten. Sealed with the vault.
+  Future<void> setSiteExclusion(String host, String kind, bool on) async {
+    requireSession();
+    final name = _pickHost(host);
+    if (!exclusionKinds.contains(kind)) throw const CoreFailure(CoreFailure.invalid, 'no such kind');
+    await _locked(() async {
+      final session = requireSession();
+      final kinds = {...?_exclusions[name]};
+      if (on ? !kinds.add(kind) : !kinds.remove(kind)) return;
+      final next = {..._exclusions};
+      if (kinds.isEmpty) {
+        next.remove(name);
+      } else {
+        next[name] = [
+          for (final each in exclusionKinds)
+            if (kinds.contains(each)) each,
+        ];
+      }
+      await vault.saveEncryptedValue(keyExtensionExclusions, next, session);
+      _exclusions = next;
+      await store.flush();
     });
   }
 

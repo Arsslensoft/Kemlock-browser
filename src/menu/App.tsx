@@ -350,6 +350,18 @@ function List({ channel, init, view }: AppProps & { view: MenuView }) {
       channel.close(true)
     })
 
+  // Added by fill: the site's choice to have no Kemlock button in its fields (Settings › Excluded sites brings it back)
+  const hideHere = (press: Press) =>
+    guarded(press, async () => {
+      await ask('hideButtonHere', {
+        tabId: init.tabId,
+        frameId: init.frameId,
+        fieldId: init.fieldId,
+        token: init.token ?? '',
+      })
+      channel.close(false)
+    })
+
   return (
     <>
       {passkeys.length > 0 ? (
@@ -403,6 +415,11 @@ function List({ channel, init, view }: AppProps & { view: MenuView }) {
           {notice}
         </p>
       ) : null}
+      <div class="footer">
+        <button type="button" class="link" onClick={(event) => void hideHere(pressOf(event))}>
+          {t('menu_hide_here')}
+        </button>
+      </div>
     </>
   )
 }

@@ -44,5 +44,26 @@
   ],
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Ctrl+Shift+K", "mac": "Command+Shift+K" },
+      "description": "__MSG_cmdPopup__"
+    },
+    "fill-login": {
+      "suggested_key": { "default": "Ctrl+Shift+L", "mac": "Command+Shift+L" },
+      "description": "__MSG_cmdFillLogin__"
+    },
+    "fill-code": {
+      "suggested_key": { "default": "Ctrl+Shift+7", "mac": "Command+Shift+7" },
+      "description": "__MSG_cmdFillCode__"
+    },
+    "generate-password": {
+      "suggested_key": { "default": "Ctrl+Shift+9", "mac": "Command+Shift+9" },
+      "description": "__MSG_cmdGeneratePassword__"
+    },
+    "lock-vault": {
+      "description": "__MSG_cmdLock__"
+    }
   }
 }

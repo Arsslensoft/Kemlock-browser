@@ -95,6 +95,7 @@
   "transfer_error_importKdbxTooHeavy": "This database asks for more memory or time to open than Kemlock allows. Lower its key derivation settings in KeePass, save, and try again.",
   "transfer_source_images_one": "{count} picture",
   "transfer_source_images_other": "{count} pictures",
+  "transfer_source_page": "A picture on the page you came from",
   "transfer_unread_images_one": "{count} picture held no QR code Kemlock could read.",
   "transfer_unread_images_other": "{count} pictures held no QR code Kemlock could read.",
   "transfer_password_title": "This file is encrypted",
