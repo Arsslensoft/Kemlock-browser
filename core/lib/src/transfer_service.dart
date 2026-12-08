@@ -219,6 +219,10 @@ class TransferService {
   /// Deletes this browser's files that nothing names (item_files.dart), which an import that kept fewer notes than it stored can leave.
   Future<void> Function()? sweepFiles;
 
+  /// Keeps [ids] out of a sweep, and lets them go to it again (item_files.dart): the files an import stores wait for the write that names them.
+  void Function(Iterable<String> ids)? keepFiles;
+  void Function(Iterable<String> ids)? releaseFiles;
+
   /// This browser's store of sealed files, which an imported archive's files go into.
   late final BlobAttachmentStore _files = BlobAttachmentStore(vault.platform.fileBlobs);
 
@@ -688,6 +692,23 @@ class TransferService {
   /// Merges the file into the vault under [options], and saves it: counted as a change made here, so sync carries it.
   Future<Map<String, Object?>> apply(String token, Map<String, Object?> options) async {
     vault.requireSession();
+    final archive = _get(token).archive;
+    // The archive's files are kept out of a sweep from the moment they are stored until the merge that names them is written: a sweep
+    // between the two would take them for files of no item
+    final held = archive == null ? const <String>[] : archive.files.keys.toList();
+    keepFiles?.call(held);
+    final Map<String, Object?> answer;
+    try {
+      answer = await _apply(token, options);
+    } finally {
+      releaseFiles?.call(held);
+    }
+    // What the import stored and did not keep (it kept fewer notes than it stored) goes now
+    if (archive != null) await sweepFiles?.call();
+    return answer;
+  }
+
+  Future<Map<String, Object?>> _apply(String token, Map<String, Object?> options) async {
     final opened = _get(token);
     options = _merging(opened, options);
     final merged = await _merge(opened, options);
@@ -795,7 +816,6 @@ class TransferService {
       return editable.lists;
     });
     _opened.remove(token);
-    if (archive != null) await sweepFiles?.call();
     return {
       'added': merged.adding,
       'replaced': replace && hasCodes,

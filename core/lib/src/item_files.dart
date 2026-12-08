@@ -293,6 +293,11 @@ class ItemFiles {
   /// The files being kept now, which a sweep leaves alone: their items are not saved yet.
   final _keeping = <String>{};
 
+  /// Keeps [ids] out of a sweep until [release]: files stored for an item that is not saved yet (an import's).
+  void keep(Iterable<String> ids) => _keeping.addAll(ids);
+
+  void release(Iterable<String> ids) => _keeping.removeAll(ids);
+
   /// Deletes this browser's copy of each file no note and no File item names. An entry that is only in a trash is still an entry, so
   /// its files stay; a file goes when its item is gone for good. A file being kept is left alone. Never throws: a file left is only
   /// bytes the vault holds the key to.

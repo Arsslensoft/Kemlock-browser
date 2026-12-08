@@ -529,6 +529,33 @@ void main() {
       expect(info['filesLimit'], maxExportFileBytes);
     });
 
+    test('files an import stores are not swept before the merge that names them is written', () async {
+      final from = await vaultWithFiles();
+      final exported = await exportOf(from);
+      final into = await vaultWithItems();
+      final opened = await object(into, 'transferOpen', [exported['data']]);
+      final token = opened['token']! as String;
+      await object(into, 'transferPreview', [token, 'transfer password']);
+      var importing = true;
+      Future<void> sweeping() async {
+        while (importing) {
+          await into.itemFiles.sweep();
+        }
+      }
+
+      final sweeper = sweeping();
+      final applied = await object(into, 'transferApply', [token, {}]).whenComplete(() => importing = false);
+      await sweeper;
+
+      expect(applied['files'], {'stored': 2, 'missing': 0});
+      for (final note in into.vault.lists.notes.where((n) => n.files.isNotEmpty)) {
+        for (final file in note.files) {
+          expect(await into.sync.fileBlobs.exists(into.vault.registry.active, file.id), isTrue);
+        }
+      }
+      expect(await into.sync.fileBlobs.exists(into.vault.registry.active, into.vault.lists.files.single.file.id), isTrue);
+    });
+
     test('an encrypted export that includes them is a zip, and imports into another vault with its files, which open', () async {
       final from = await vaultWithFiles();
       final exported = await exportOf(from);
