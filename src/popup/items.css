@@ -1,11 +1,12 @@
 /* Notes, cards and identities: the lists beside Codes and Logins, and the pages of each (docs/plans/add-items.md). Uses the
    popup's tokens and rows; only what they don't have is here. */
 
-/* Five lists in the tab strip: each keeps its count, so the tabs are tight and the strip scrolls only when a language needs more */
+/* Up to seven lists in the tab strip: each tab keeps its whole label and count, and the strip scrolls sideways when they don't fit */
 .tabs.many {
   display: flex;
   overflow-x: auto;
   scrollbar-width: none;
+  overscroll-behavior-x: contain;
   gap: 1px;
 }
 
@@ -14,10 +15,9 @@
 }
 
 .tabs.many .tab {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 0 0 auto;
   gap: 3px;
-  padding: 0 5px;
+  padding: 0 8px;
   font-size: 12px;
   white-space: nowrap;
 }
