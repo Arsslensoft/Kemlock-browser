@@ -144,5 +144,6 @@
   "sends_showQr": "Afficher le code QR",
   "sends_qrLabel": "Code QR du lien de l’envoi {name}",
   "sends_qrWarning": "Quiconque le scanne ouvre l’envoi. Il se masque de nouveau après une minute.",
-  "sends_sendPassword": "Envoyer le mot de passe"
+  "sends_sendPassword": "Envoyer le mot de passe",
+  "sends_offlineNotice": "Le serveur est injoignable. Voici la liste telle qu’elle était le {time} : rien ne peut être ouvert, modifié ou créé tant que le serveur ne répond pas."
 }

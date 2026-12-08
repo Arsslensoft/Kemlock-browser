@@ -144,5 +144,6 @@
   "sends_showQr": "Show QR code",
   "sends_qrLabel": "QR code of the link to {name}",
   "sends_qrWarning": "Anyone who scans this opens the Send. It hides again after a minute.",
-  "sends_sendPassword": "Send the password"
+  "sends_sendPassword": "Send the password",
+  "sends_offlineNotice": "The server can’t be reached. This is the list as it was on {time}: nothing can be opened, changed or made until the server answers."
 }
