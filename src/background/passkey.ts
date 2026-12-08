@@ -9,7 +9,7 @@
 //   #options=<base64url JSON of PublicKeyCredentialRequestOptions>&state=<ours>&redirect=<this extension's redirect address>
 //
 // and the answer is `<redirect>#result=<base64url JSON>&state=<ours>`, the JSON `{ state, credential, prf? }` or `{ state, error }`
-// (`cancelled`, `unavailable`, `invalid`). Both states must be ours, and the answer must end on our own redirect address.
+// (`cancelled`, `unavailable`, `invalid`, and when making one `exists`). Both states must be ours, and the answer must end on our own redirect address.
 import { BackgroundError } from './errors'
 import { browserAuth, browserRedirectUrl } from './identity'
 
@@ -106,7 +106,8 @@ export function connectorAddress(server: string, asked: AskedOptions, state: str
 
 /**
  * The answer in the address the flow ended at: only on our own redirect address (its origin), only for our state (in the address
- * and in the answer). A `cancelled` answer throws `cancelled`; any other failure `failed`.
+ * and in the answer). A `cancelled` answer throws `cancelled`; when making a credential, `exists` (the authenticator holds one of the
+ * account's already) throws `exists`; any other failure `failed`.
  */
 export function readAnswer(
   redirected: string,
@@ -135,6 +136,7 @@ export function readAnswer(
   if (!isRecord(body) || body.state !== state) throw new BackgroundError('failed')
   if (typeof body.error === 'string') {
     if (body.error === 'cancelled') throw new BackgroundError('cancelled')
+    if (create && body.error === 'exists') throw new BackgroundError('exists')
     // A connector page of before it could make credentials reads the creation options as a request and calls them invalid
     throw new BackgroundError(create && body.error === 'invalid' ? 'connectorOld' : 'failed')
   }
@@ -236,8 +238,8 @@ export function creationAddress(server: string, asked: AskedCreation, state: str
 /**
  * The core's `passkeyCreation` hook: makes a passkey or security key on the server's own connector page, for the server's relying
  * party (WebAuthn binds an answer to the origin of the page that asks, so an extension page can't). Answers `{ credential, prf? }` as
- * JSON, null when the person closed the window or dismissed the prompt, and `{ error: 'connectorOld' }` when the server's page
- * answers a creation with an assertion or doesn't know the request.
+ * JSON, null when the person closed the window or dismissed the prompt, `{ error: 'exists' }` when the authenticator is already
+ * registered, and `{ error: 'connectorOld' }` when the server's page answers a creation with an assertion or doesn't know the request.
  */
 export async function passkeyCreation(
   creationJson: string,
@@ -260,6 +262,7 @@ export async function passkeyCreation(
     if (error instanceof BackgroundError) {
       if (error.code === 'cancelled') return null
       if (error.code === 'connectorOld') return JSON.stringify({ error: 'connectorOld' })
+      if (error.code === 'exists') return JSON.stringify({ error: 'exists' })
     }
     throw error
   }

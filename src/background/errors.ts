@@ -23,6 +23,8 @@ export type ErrorCode =
   | 'unverified'
   | 'noPermission'
   | 'cancelled'
+  /** The connector page made no credential: the authenticator holds one of the account's already (`InvalidStateError`). */
+  | 'exists'
   | 'badRequest'
 
 export class BackgroundError extends Error {

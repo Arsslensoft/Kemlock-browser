@@ -109,6 +109,7 @@ describe('the account strings', () => {
       'noPassword',
       'addressMismatch',
       'connectorOld',
+      'exists',
       'cancelled',
       'breachOff',
       'breachUnavailable',

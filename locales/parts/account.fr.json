@@ -54,6 +54,7 @@
   "account_error_noPassword": "Ce compte n'a pas de mot de passe principal à changer ici.",
   "account_error_addressMismatch": "Ce n'est pas l'adresse de ce compte.",
   "account_error_connectorOld": "La page de connexion de ce serveur ne sait pas encore créer de clés de sécurité ni de clés d'accès. Mettez le serveur à jour, ou ajoutez-en une dans le coffre web.",
+  "account_error_exists": "Cette clé de sécurité ou cet authentificateur est déjà enregistré sur ce compte. Utilisez-en un autre.",
   "account_error_cancelled": "Rien n'a été ajouté : la demande a été fermée ou refusée.",
   "account_error_breachOff": "La recherche de fuites par e-mail est désactivée sur ce serveur.",
   "account_error_breachUnavailable": "Have I Been Pwned n'est pas joignable par le serveur pour l'instant. Réessayez plus tard.",
