@@ -202,6 +202,14 @@ describe('Home', () => {
     }
   })
 
+  it('offers New file to a vault that syncs nowhere, whose sync status is null', async () => {
+    background.reset(handlers({ files: () => [] }, null as never))
+    const root = await openPopup()
+    await click(button(root, 'Files 0'))
+    expect(text(root)).not.toContain(t('files_needSync'))
+    expect(button(root, t('files_new'))).not.toBeNull()
+  })
+
   it('lists the files read-only with another sync, and says what they need', async () => {
     background.reset(handlers({}, withoutServer))
     const root = await openPopup()

@@ -120,8 +120,12 @@ export function openFilesTab(hash: string): void {
   void chrome.tabs.create({ url: chrome.runtime.getURL(`src/files/index.html#${hash}`) })
 }
 
-/** What files can do under [sync] (the sync status; null when the vault doesn't sync): where they are kept, or 'readOnly'. */
-export const fileSyncOf = (sync: SyncStatus | null): FileSync => sync?.fileSync ?? 'readOnly'
+/**
+ * What files can do under [sync] (the sync status): where they are kept, or 'readOnly'. A vault that syncs nowhere (null) keeps them in
+ * this browser ('local', as the core says): the pages that ask are the unlocked vault's, and a locked one has no status to read.
+ */
+export const fileSyncOf = (sync: SyncStatus | null): FileSync =>
+  sync === null ? 'local' : (sync.fileSync ?? 'readOnly')
 
 /** Whether files can be added, downloaded and removed: anywhere they are kept, which is every place but a locked vault's. */
 export const filesWritable = (sync: FileSync | undefined): boolean =>

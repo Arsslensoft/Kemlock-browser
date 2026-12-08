@@ -1705,9 +1705,12 @@ export class FakeCore implements CoreApi {
   }
   /* Custom fields, links, code details, files (item format) ------------------------------- */
 
-  /** Whether files go up and down now: the switch, else whether the vault syncs with Kemlock Server. */
+  /** Where files are kept now, as the core says it: the switch, else by the sync place; a vault that syncs nowhere keeps them here ('local'), and a locked one reads only. */
   private fileSyncNow(): FileSync {
-    return this.fileSync ?? (this.disk.sync?.place === 'kemlock' ? 'kemlock' : 'readOnly')
+    if (this.fileSync !== undefined) return this.fileSync
+    if (!this.unlocked) return 'readOnly'
+    const place = this.disk.sync?.place
+    return place === 'kemlock' ? 'kemlock' : place === 'webdav' ? 'webdav' : 'local'
   }
 
   /** The item a ref names: what it is called and the line under it. */
