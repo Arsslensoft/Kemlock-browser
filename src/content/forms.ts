@@ -170,12 +170,13 @@ const identityRules: [IdentityPart, RegExp][] = [
 ]
 
 // The number of a document, for a field that says which document it is. No `autocomplete` token names these, and a field is one only by
-// its words; a date, a country or a place of the document is not its number.
+// its words (an apostrophe and an accent are gone by then: "driver s licence", "numero"); a date, a country or a place of the document
+// is not its number.
 const documentRules: [IdentityPart, RegExp][] = [
   ['passportNumber', /\b(?:passport|passeport)\b/],
   [
     'licenceNumber',
-    /\b(?:driver['’]?s? licen[cs]e|driving licen[cs]e|permis de conduire|num[eé]ro de permis)\b/,
+    /\b(?:driver(?: ?s)? licen[cs]e|driving licen[cs]e|permis de conduire|num[eé]ro de permis)\b/,
   ],
   [
     'nationalId',
