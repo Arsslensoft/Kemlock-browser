@@ -1049,15 +1049,9 @@ class TransferService {
           notes: clear.notes,
           keys: clear.keys,
         );
-        // A code goes with the login that holds it; the rest has no Bitwarden item
-        final linked = {for (final login in clear.logins) ?login.accountId};
-        final noItem =
-            made.skipped +
-            clear.passkeys.length +
-            clear.files.length +
-            clear.contacts.length +
-            clear.backupServices.length +
-            clear.accounts.where((account) => !linked.contains(account.id)).length;
+        // The writer counts the codes no login holds and the keys it can't write ([BitwardenJsonExport.skipped]); the rest has no
+        // Bitwarden item
+        final noItem = made.skipped + clear.passkeys.length + clear.files.length + clear.contacts.length + clear.backupServices.length;
         return file(
           'kemlock-bitwarden-${_stamp()}.json',
           'application/json',
