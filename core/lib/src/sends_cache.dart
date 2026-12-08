@@ -3,6 +3,8 @@
 // What is kept is what the list shows and no more: a Send's id, kind, name, status and options. Never a link, a key or a password (the
 // link is rebuilt from a sealed key the server holds, and the key isn't kept here), so a copy of this holds nothing that opens a Send.
 // The list goes into the vault's encrypted storage, under the account it was read for, and is read back only for that account.
+import 'dart:convert';
+
 import 'package:http/http.dart' as http;
 import 'package:kemlock_core/features/sync/kemlock/km_api.dart' show KmError, KmProblem;
 
@@ -31,9 +33,17 @@ class SendsCache {
   final Future<Object?> Function() load;
   final Future<void> Function(Map<String, Object?> value) save;
 
-  /// Keeps [sends] (the list's views), read at [at] for [account].
-  Future<void> store(String account, int at, List<Map<String, Object?>> sends) =>
-      save({'account': account, 'at': at, 'sends': [for (final send in sends) _kept(send)]});
+  /// Keeps [sends] (the list's views), read at [at] for [account]. A list that is what is kept already, read less than
+  /// [refreshEvery] milliseconds after it, is not written again: each write seals the vault's storage and flushes it.
+  Future<void> store(String account, int at, List<Map<String, Object?>> sends, {int refreshEvery = 10 * 60 * 1000}) async {
+    final kept = [for (final send in sends) _kept(send)];
+    final value = await load();
+    if (value is Map<String, Object?> && value['account'] == account) {
+      final before = value['at'];
+      if (before is int && at >= before && at - before < refreshEvery && jsonEncode(value['sends']) == jsonEncode(kept)) return;
+    }
+    await save({'account': account, 'at': at, 'sends': kept});
+  }
 
   /// The list kept for [account], as it stands at [now]: a Send that the server has deleted by now is left out, and one that expired
   /// since reads as expired. Null when nothing is kept, it is another account's, or it doesn't read.
