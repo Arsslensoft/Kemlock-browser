@@ -6,6 +6,14 @@ import type { ComponentChildren } from 'preact'
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 import type { CodeView, LoginView, MenuView, PageApi, PendingSave } from '../shared/api'
 import { Wordmark } from '../shared/brand/brand'
+import {
+  forwarders,
+  originsOf,
+  usernameErrorKey,
+  usernameProblems,
+  type GeneratedUsername,
+  type UsernameSettings,
+} from '../shared/username-api'
 import { ask } from './ask'
 import type { Channel, Init } from './channel'
 import { markDifference, type Part } from './diff'
@@ -30,7 +38,11 @@ import { t } from './text'
  * What the menu asks the background to fill: `newPassword` is a suggestion that goes into the field
  * and its confirmation, `remember` is "Always suggest here" (the background's `fill`).
  */
-type FillArgs = Parameters<PageApi['fill']>[0] & { newPassword?: string; remember?: boolean }
+type FillArgs = Parameters<PageApi['fill']>[0] & {
+  newPassword?: string
+  newUsername?: string
+  remember?: boolean
+}
 
 const fillWith = (args: FillArgs) => ask('fill', args)
 
@@ -212,9 +224,23 @@ function MenuScreen({ channel, init }: AppProps) {
         {t('menu_guard_chip')}
       </span>,
     )
+  // A username field also offers to make a username or an alias (the Username screen below)
+  const generate =
+    view.field.kind === 'username' ? <GenerateLink onClick={() => setScreen('username')} /> : null
+  if (screen === 'username') return shell(<UsernameMenu channel={channel} init={init} />)
   if (screen === 'picker')
-    return shell(<Picker channel={channel} init={init} view={view} fromGuard={fromGuard} />)
-  return shell(<List channel={channel} init={init} view={view} />)
+    return shell(
+      <>
+        <Picker channel={channel} init={init} view={view} fromGuard={fromGuard} />
+        {generate}
+      </>,
+    )
+  return shell(
+    <>
+      <List channel={channel} init={init} view={view} />
+      {generate}
+    </>,
+  )
 }
 
 /** The wordmark every card starts with. */
@@ -366,6 +392,134 @@ function List({ channel, init, view }: AppProps & { view: MenuView }) {
         <p class="notice" role="alert">
           {notice}
         </p>
+      ) : null}
+    </>
+  )
+}
+
+/* A generated username or alias (the "Generate a username" link of a username field) */
+
+function GenerateLink({ onClick }: { onClick: () => void }) {
+  return (
+    <div class="footer">
+      <button type="button" class="link" onClick={onClick}>
+        {t('username_menuHeading')}
+      </button>
+    </div>
+  )
+}
+
+/** A failure of the generator in words, or the menu's general one. */
+function usernameFailure(error: unknown): string {
+  const code = error instanceof Error ? error.message : ''
+  return (usernameProblems as readonly string[]).includes(code)
+    ? t(usernameErrorKey(code))
+    : t('menu_fill_failed')
+}
+
+/**
+ * A word, a plus address or a catch-all address is made at once. An alias is made by a service, so it is asked for only by a click
+ * the gate let count, and for the address of the frame the menu was opened in (the background takes it from the frame). The service's
+ * origin must be allowed already: the toolbar popup's generator asks for it when its settings are saved.
+ */
+function UsernameMenu({ channel, init }: AppProps) {
+  const { notice, guarded } = useGuarded(channel)
+  const [settings, setSettings] = useState<UsernameSettings | null>(null)
+  const [made, setMade] = useState<GeneratedUsername | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [round, setRound] = useState(0)
+  useFirstFocus(made !== null || settings !== null)
+
+  const auth = {
+    ...(init.token !== undefined ? { token: init.token } : {}),
+    tabId: init.tabId,
+    frameId: init.frameId,
+    fieldId: init.fieldId,
+  }
+  const service = forwarders.find((info) => info.id === settings?.forwarder) ?? forwarders[0]!
+  const alias = settings?.type === 'forwarded'
+
+  useEffect(() => {
+    ask('usernameSettings', init.token !== undefined ? { token: init.token } : {}).then(
+      setSettings,
+      (failure) => setError(usernameFailure(failure)),
+    )
+  }, [])
+
+  const generate = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      if (alias) {
+        const origins = originsOf(service, settings?.forwarders[service.id]?.baseUrl ?? '')
+        const held = origins.length === 0 || (await chrome.permissions?.contains({ origins }))
+        if (held === false) {
+          setError(t('username_menuNeedsAccess', service.name))
+          return
+        }
+      }
+      setMade(await ask('generateUsername', auth))
+    } catch (failure) {
+      setError(usernameFailure(failure))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Not an alias: nothing leaves the device, so no click is needed to make one
+  useEffect(() => {
+    if (settings !== null && !alias) void generate()
+  }, [settings, round])
+
+  const make = (press: Press) => guarded(press, generate)
+  const use = (press: Press) =>
+    guarded(press, async () => {
+      if (made === null) throw new Error('nothing to use')
+      await fillWith({
+        tabId: init.tabId,
+        frameId: init.frameId,
+        fieldId: init.fieldId,
+        ...(init.token !== undefined ? { token: init.token } : {}),
+        newUsername: made.value,
+      })
+      channel.close(true)
+    })
+
+  return (
+    <>
+      <p class="lead">{t('username_menuHeading')}</p>
+      {busy ? <p class="muted">{t('username_menuWorking')}</p> : null}
+      {made !== null && !busy ? (
+        <Rows>
+          <Row
+            title={t('username_menuUse', made.value)}
+            detail={made.via !== undefined ? t('username_via', made.via) : ''}
+            onClick={(event) => void use(pressOf(event))}
+          />
+        </Rows>
+      ) : null}
+      {error !== null ? (
+        <p class="notice" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {notice !== null ? (
+        <p class="notice" role="alert">
+          {notice}
+        </p>
+      ) : null}
+      {settings !== null ? (
+        <div class="footer">
+          <button
+            type="button"
+            class="link"
+            disabled={busy}
+            onClick={(event) => (alias ? void make(pressOf(event)) : setRound(round + 1))}
+          >
+            {alias ? t('username_menuCreate', service.name) : t('username_menuAgain')}
+          </button>
+        </div>
       ) : null}
     </>
   )
