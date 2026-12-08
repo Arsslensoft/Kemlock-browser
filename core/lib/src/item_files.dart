@@ -298,6 +298,17 @@ class ItemFiles {
 
   void release(Iterable<String> ids) => _keeping.removeAll(ids);
 
+  /// Makes sure this browser's store holds each of [files], which an entry of [space] names: one the store lacks is fetched from the
+  /// WebDAV folder of [space] and kept (see [_readHere]). A WebDAV space's run uploads from the store and never fetches, so an entry
+  /// that moves into one needs its files here first. Fails (`failed`) for a file that is nowhere this device can reach.
+  Future<void> bringHere(String? space, List<NoteAttachment> files) async {
+    final vaultId = _vaultId;
+    for (final file in files) {
+      if (await _store.exists(vaultId, file.id)) continue;
+      wipe(await _readHere(space, file));
+    }
+  }
+
   /// Deletes this browser's copy of each file no note and no File item names. An entry that is only in a trash is still an entry, so
   /// its files stay; a file goes when its item is gone for good. A file being kept is left alone. Never throws: a file left is only
   /// bytes the vault holds the key to.
