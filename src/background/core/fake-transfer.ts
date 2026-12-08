@@ -338,6 +338,8 @@ export class FakeTransfer {
       counts,
       spaceItems: 0,
       attachedFiles: 0,
+      fileBytes: 0,
+      filesLimit: 38 * 1024 * 1024,
       cxf: {
         sendable: { logins: disk.logins.length, codes: disk.codes.length, passkeys: 0, notes: 0, cards: 0, identities: 0, keys: 0 },
         leftOut: {},
@@ -390,6 +392,7 @@ export class FakeTransfer {
       case 'encrypted': {
         const secret = request.exportPassword ?? ''
         if (secret.length < 8) throw new TransferError('exportTooShort')
+        // The fake vault holds no files, so there is nothing to carry: the archive is the export alone, as the core's is with none
         return file(
           `kemlock-export-${this.stamp()}.json`,
           'application/json',

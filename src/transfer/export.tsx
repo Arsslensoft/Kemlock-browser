@@ -6,7 +6,7 @@ import type { CxfKind, ExportedFile, ExportInfo, QrExport, TransferKind } from '
 import { cxfKinds, transferKinds } from '../shared/transfer'
 import { Badge, Button, Group, Notice, Section, Switch, TextField } from '../shared/ui/components'
 import { t } from '../shared/ui/i18n'
-import { download, type Saved } from './files'
+import { download, fromBase64, type Saved } from './files'
 import { QrImage } from './qr'
 import { ask, AskError } from './send'
 import { errorLine, kindLabel, tCount } from './text'
@@ -37,6 +37,8 @@ type Result =
       counts: ExportedFile['counts']
       leftOut: ExportedFile['leftOut']
       saved: Saved
+      /** With files: how many could not be had and are not in the archive. */
+      filesMissing?: number
     }
   | { kind: 'qr'; qr: QrExport; page: number }
 
@@ -75,6 +77,8 @@ export function ExportPanel(props: { info: ExportInfo; onLocked: () => void }) {
   const [secret, setSecret] = useState('')
   const [again, setAgain] = useState('')
   const [understood, setUnderstood] = useState(false)
+  // An encrypted export carries the attached files when the person says so (a plain export never does)
+  const [includeFiles, setIncludeFiles] = useState(false)
   const [kinds, setKinds] = useState<CxfKind[]>(() =>
     cxfKinds.filter((kind) => info.cxf.sendable[kind] > 0),
   )
@@ -99,6 +103,8 @@ export function ExportPanel(props: { info: ExportInfo; onLocked: () => void }) {
   }, [shown])
 
   const current = choices.find((one) => one.id === choice)!
+  const offersFiles = choice === 'encrypted' && info.attachedFiles > 0
+  const tooManyFiles = offersFiles && includeFiles && info.fileBytes > info.filesLimit
   const encrypts = choice === 'encrypted' || choice === 'qrKemlock'
   const held = heldBy(choice, info, kinds)
   const items = transferKinds.reduce((sum, kind) => sum + (held[kind] ?? 0), 0)
@@ -108,6 +114,7 @@ export function ExportPanel(props: { info: ExportInfo; onLocked: () => void }) {
     items > 0 &&
     (!encrypts || (secret.length >= minPassword && secret === again)) &&
     (!current.plain || understood) &&
+    !tooManyFiles &&
     (choice !== 'cxf' || kinds.length > 0)
 
   const pick = (next: Choice) => {
@@ -147,10 +154,11 @@ export function ExportPanel(props: { info: ExportInfo; onLocked: () => void }) {
           format,
           password,
           ...(choice === 'encrypted' ? { exportPassword: secret } : {}),
+          ...(offersFiles && includeFiles ? { includeFiles: true } : {}),
           ...(choice === 'cxf' ? { kinds } : {}),
         })
-        const { text, ...rest } = file
-        const kept = download(file.name, file.mime, text)
+        const { text, data, ...rest } = file
+        const kept = download(file.name, file.mime, data === undefined ? text : fromBase64(data))
         saved.current = kept
         setResult({
           kind: 'file',
@@ -158,6 +166,7 @@ export function ExportPanel(props: { info: ExportInfo; onLocked: () => void }) {
           counts: rest.counts,
           leftOut: rest.leftOut,
           saved: kept,
+          ...(rest.filesMissing === undefined ? {} : { filesMissing: rest.filesMissing }),
         })
       }
       forget()
@@ -259,6 +268,20 @@ export function ExportPanel(props: { info: ExportInfo; onLocked: () => void }) {
         {choice === 'csv' && <p class="muted small">{t('transfer_export_csvNote')}</p>}
       </Section>
 
+      {offersFiles && (
+        <Section title={t('transfer_export_files')}>
+          <Group pad>
+            <Switch
+              label={t('transfer_export_includeFiles')}
+              checked={includeFiles}
+              onChange={setIncludeFiles}
+            />
+            <p class="muted small">{t('transfer_export_includeFilesHint')}</p>
+          </Group>
+          {tooManyFiles && <Notice kind="error">{t('transfer_export_filesTooLarge')}</Notice>}
+        </Section>
+      )}
+
       {encrypts && (
         <Section title={t('transfer_export_protect')}>
           <Group pad>
@@ -351,6 +374,11 @@ export function ExportPanel(props: { info: ExportInfo; onLocked: () => void }) {
                     : `${one.title}: ${t(`transfer_export_left_${one.reason}`)}`,
                 )
                 .join(' · ')}
+            </Notice>
+          )}
+          {result.filesMissing !== undefined && result.filesMissing > 0 && (
+            <Notice kind="warn">
+              {tCount('transfer_export_filesMissing', result.filesMissing)}
             </Notice>
           )}
           <p class="muted small">{t('transfer_export_savedNote')}</p>

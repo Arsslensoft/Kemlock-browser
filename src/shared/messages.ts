@@ -736,6 +736,7 @@ const pageSpecs: PageSpecs = {
     format: req(oneOf('encrypted', 'plain', 'csv', 'links', 'cxf')),
     password: req(password),
     exportPassword: opt(password),
+    includeFiles: opt(bool),
     kinds: opt(list(oneOf(...cxfKinds), cxfKinds.length)),
   },
   transferExportQr: {
