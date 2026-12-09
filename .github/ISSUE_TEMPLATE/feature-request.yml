@@ -38,6 +38,7 @@ body:
       options:
         - Chrome
         - Edge
+        - Opera
         - Firefox
         - Firefox for Android
     validations:

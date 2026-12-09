@@ -47,7 +47,7 @@ function screenLocked(): (() => Promise<boolean>) | undefined {
 
 /**
  * Where the clipboard is. Firefox's event page has a DOM, so it copies itself; Safari's copies through the Mac app, and
- * its page has the editing commands to fall back on; Chrome and Edge copy through the offscreen document. __BROWSER__
+ * its page has the editing commands to fall back on; Chrome, Edge and Opera copy through the offscreen document. __BROWSER__
  * is fixed at build time, so Firefox's bundle drops the offscreen code, which web-ext lint refuses there.
  */
 function clipboardBackend(): ClipboardBackend {

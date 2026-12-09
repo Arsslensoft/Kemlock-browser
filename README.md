@@ -8,7 +8,7 @@
 <h3 align="center">Kemlock for browsers</h3>
 
 <p align="center">
-  Your Kemlock codes and logins in Chrome, Edge, Firefox and Safari.
+  Your Kemlock codes and logins in Chrome, Edge, Opera, Firefox and Safari.
 </p>
 
 <p align="center">
@@ -24,6 +24,7 @@
   <br>
   <img alt="Chrome" src="https://img.shields.io/badge/Chrome-supported-4285F4?logo=googlechrome&logoColor=white">
   <img alt="Edge" src="https://img.shields.io/badge/Edge-supported-0078D7?logo=microsoftedge&logoColor=white">
+  <img alt="Opera" src="https://img.shields.io/badge/Opera-supported-FF1B2D?logo=opera&logoColor=white">
   <img alt="Firefox" src="https://img.shields.io/badge/Firefox-supported-FF7139?logo=firefoxbrowser&logoColor=white">
   <img alt="Safari" src="https://img.shields.io/badge/Safari-supported-006CFF?logo=safari&logoColor=white">
   <img alt="Manifest V3" src="https://img.shields.io/badge/manifest-V3-555555">
@@ -59,12 +60,16 @@ websites. It syncs with your own Kemlock Server or WebDAV folder, as the
 
 ## Using the extension
 
-**Install.** Take `kemlock-<version>-chrome.zip` (Chrome and Edge), `kemlock-<version>-firefox.zip` or
+**Install.** Take `kemlock-<version>-chrome.zip` (Chrome, Edge and Opera), `kemlock-<version>-firefox.zip` or
 `kemlock-<version>-safari.zip` (Safari: see below) from the [latest release](https://github.com/Arsslensoft/Kemlock-browser/releases/latest), or build
 one (below). To load a build unzipped:
 
 - Chrome: `chrome://extensions`, turn on Developer mode, Load unpacked, pick `dist/chrome`.
 - Edge: `edge://extensions`, the same, with `dist/chrome`.
+- Opera: `opera://extensions`, turn on Developer mode, Load unpacked, pick `dist/chrome`: the same build as
+  Chrome's. Opera can also install the Chrome Web Store listing, and Kemlock from Opera Add-ons once it is
+  listed there ([docs/store/opera.md](docs/store/opera.md)). The extension APIs it needs are there in Opera
+  142; the rest is checked by hand, in [docs/opera-checklist.md](docs/opera-checklist.md).
 - Firefox: `about:debugging#/runtime/this-firefox`, Load Temporary Add-on, pick
   `dist/firefox/manifest.json`. Firefox keeps a temporary add-on until it restarts.
 - Safari: it runs an extension only from a Mac app. On a Mac with Xcode, `npm run build:safari`, then
@@ -142,9 +147,11 @@ setting `KEMLOCK_BROWSER_EXTENSION_IDS` (comma-separated, empty by default). A s
 SSO from the extension adds the extension's id to it, then restarts the server: the ids of the store
 builds, or the id of their own build.
 
-- Chrome and Edge: open `chrome://extensions` (`edge://extensions` in Edge), turn on Developer mode,
-  and the id, 32 letters, is under the extension's name. For the store build it is also the last part
-  of the store page's address.
+- Chrome, Edge and Opera: open `chrome://extensions` (`edge://extensions` in Edge, `opera://extensions` in
+  Opera), turn on Developer mode, and the id, 32 letters, is under the extension's name. For the Chrome Web Store
+  and Edge Add-ons builds it is also the last part of the store page's address. Opera Add-ons gives the
+  extension an id of its own, not the Chrome Web Store's, which `opera://extensions` shows with Developer mode on
+  (an Opera Add-ons page ends in a name, not in the id): a self-hoster whose users install from there adds both.
 - Firefox: the id is the one in the manifest, `kemlock@arsslensoft.com`; `about:support`, under
   Extensions, lists it as the add-on's ID.
 - An unpacked build has an id of its own, from the folder it was loaded from: add that one to test
@@ -234,15 +241,15 @@ Premium check.
 | `activeTab`                               | Fill, and read a setup QR code, in the tab in front when you ask from the popup or the right-click menu, with no standing access to it.                                                                               |
 | `scripting`                               | Put the content script in that tab for that use, and register it for all sites when you grant them.                                                                                                                   |
 | `clipboardWrite`, `clipboardRead`         | Copy a code or a password, and clear the clipboard later only if it still holds that value, which means reading it.                                                                                                   |
-| `offscreen` (Chrome and Edge)             | The clipboard from the background, which has no page of its own there. Firefox's background page does it directly.                                                                                                    |
-| `sidePanel` (Chrome and Edge)             | The vault in the browser's side panel, beside the page. Firefox's `sidebar_action` needs no permission.                                                                                                               |
+| `offscreen` (Chrome, Edge and Opera)      | The clipboard from the background, which has no page of its own there. Firefox's background page does it directly.                                                                                                    |
+| `sidePanel` (Chrome, Edge and Opera)      | The vault in the browser's side panel, beside the page. Firefox's `sidebar_action` needs no permission.                                                                                                               |
 | Optional: all websites (`<all_urls>`)     | Kemlock's button in fields on every site, asked for at setup and in Settings › Site access. Without it nothing here changes but the button.                                                                           |
 | (none: `commands`)                        | The keyboard shortcuts of the manifest need no permission, and nothing is asked for them.                                                                                                                             |
 | Optional: `webNavigation`                 | Passkeys: to tell whether a frame that asks for one is of another site than the page, asked for together with all websites when you turn the passkey switch on. Without it only the page's own top frame is answered. |
 | Optional: the sync server's address       | Asked for as soon as you type the address, before anything is sent to it: browsers send an extension no CORS headers, so it can't be reached without it.                                                              |
 | `identity` (SSO and passkey sign-in)      | The browser's own sign-in window for single sign-on and for a passkey on the Kemlock Server (`identity.launchWebAuthFlow`).                                                                                           |
 | `notifications`                           | Tell you that another device is waiting to sign in to your Kemlock account, so you can approve or deny it. Nothing else raises one.                                                                                   |
-| `web_accessible_resources`: the menu page | The in-page menu is an extension page in a frame, at an address that changes each browser session (Chrome and Edge), so a page can't find it.                                                                         |
+| `web_accessible_resources`: the menu page | The in-page menu is an extension page in a frame, at an address that changes each browser session (the Chrome build), so a page can't find it.                                                                        |
 
 The extension installs with no access to websites. Firefox's manifest declares that it collects no data
 (`data_collection_permissions`: `none`).
@@ -254,7 +261,17 @@ Server (no `identity.launchWebAuthFlow`), locking the instant the screen locks (
 the open vault across the background unloading (the vault locks then, until Safari's session storage is known to be
 closed to content scripts). [docs/plans/add-safari.md](docs/plans/add-safari.md) says why.
 
-**Minimum browsers.** Chrome and Edge 119, Firefox 140, Safari 18.4 (a first value, from what the core needs:
+**Opera.** It runs the Chrome build. Opera 142 (Chromium 159, Linux), loaded unpacked on 2026-12-08, has
+`chrome.offscreen` (an offscreen document was created), `chrome.sidePanel` (`open` and `setOptions` work) and
+`chrome.identity` (`launchWebAuthFlow`, and `getRedirectURL` gives `https://<id>.chromiumapp.org/`), and `idle`,
+`contextMenus`, `commands`, `scripting`, `declarativeNetRequest` session rules and `storage.session` access
+levels; every manifest permission was granted, and no site access at install. That was read from the extension's
+service worker: what a person sees and does (the side panel's look, autofill, passkeys, the clipboard from copy
+to clear, the single sign-on round trip) is checked by hand in [docs/opera-checklist.md](docs/opera-checklist.md).
+The side panel and `identity` are still looked for, not assumed, in case an Opera lacks them. Copying a code or
+a password needs the offscreen page, since the service worker has no clipboard of its own.
+
+**Minimum browsers.** Chrome and Edge 119, Opera 105 (Chromium 119), Firefox 140, Safari 18.4 (a first value, from what the core needs:
 [docs/safari-checklist.md](docs/safari-checklist.md) step 1 finds the real one). The Dart core is compiled to
 WebAssembly with WasmGC, which older versions lack.
 
@@ -288,7 +305,8 @@ KEMLOCK_SERVER_PASSWORD='master password' npm run test:e2e -- kemlock-server
 
 Firefox can't run them: [docs/firefox-checklist.md](docs/firefox-checklist.md) lists what is checked by
 hand there, and [docs/safari-checklist.md](docs/safari-checklist.md) what is checked by hand on a Mac for
-Safari. The store listings are drafted in [docs/store/](docs/store/).
+Safari. [docs/opera-checklist.md](docs/opera-checklist.md) is the hand check for Opera, which runs the Chrome
+build, but which Playwright can't drive. The store listings are drafted in [docs/store/](docs/store/).
 
 ## Building
 
@@ -322,7 +340,7 @@ release: the version is its tag's (`v0.2.0`), and the build puts it in the manif
 The commit is built twice, on two runners, with `tool/build.sh --version`, and it is tagged and
 released only if the two builds are the same bytes. Each
 [release](https://github.com/Arsslensoft/Kemlock-browser/releases) holds `kemlock-<version>-chrome.zip`
-(for Chrome and Edge), `kemlock-<version>-firefox.zip`, `kemlock-<version>-safari.zip`,
+(for Chrome, Edge and Opera), `kemlock-<version>-firefox.zip`, `kemlock-<version>-safari.zip`,
 `kemlock-<version>-safari-xcode.zip` (the Safari zip in an unsigned Xcode project, made on a Mac runner by
 [`safari-project.yml`](.github/workflows/safari-project.yml) after the release, with its sum in
 `SHA256SUMS-safari-xcode`) and `SHA256SUMS`, with the changes since the last release in its notes. To check one, run `tool/build.sh v<version>` and compare the sums

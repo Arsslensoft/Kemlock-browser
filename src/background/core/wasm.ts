@@ -73,8 +73,8 @@ function identityHooks(): CoreHooks {
 
 /**
  * The browser the core is told it runs in, when the build knows better than the user agent: Safari's says neither Chrome nor
- * Firefox, so the core would call it Chrome (core/lib/src/browser.dart). Chrome's own zip also runs in Edge, which only the user
- * agent tells, so the others are left to it.
+ * Firefox, so the core would call it Chrome (core/lib/src/browser.dart). Chrome's own zip also runs in Edge and Opera, which only the
+ * user agent tells, so the others are left to it.
  */
 export function browserHint(built: string | undefined): { browser?: string } {
   return built === 'safari' ? { browser: 'safari' } : {}

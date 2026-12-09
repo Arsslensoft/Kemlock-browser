@@ -108,8 +108,8 @@ test.describe('Kemlock Server', () => {
     const status = await kemlock.call('syncNow')
     expect(status.problem).toBeUndefined()
     expect(status).toMatchObject({ place: 'kemlock', account: email })
-    // The device is "Kemlock · Chrome", "· Edge" or "· Firefox", as the phone's device list shows it
-    expect(status.deviceName).toMatch(/^Kemlock · (Chrome|Edge|Firefox)/)
+    // The device is "Kemlock · Chrome", "· Edge", "· Opera", "· Firefox" or "· Safari", as the phone's device list shows it
+    expect(status.deviceName).toMatch(/^Kemlock · (Chrome|Edge|Opera|Firefox|Safari)/)
     expect(new URL(status.server).host).toBe(new URL(server).host)
 
     // The browser's own password is what unlocks it, not the account's

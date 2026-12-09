@@ -1,5 +1,5 @@
 // Copying, and clearing the clipboard later only if it still holds the copied value (design
-// decision 14). Chrome and Edge copy through the offscreen document (a service worker has no DOM);
+// decision 14). Chrome, Edge and Opera copy through the offscreen document (a service worker has no DOM);
 // Firefox's event page has `navigator.clipboard` itself; Safari's page copies through the Mac app when it can, and else with its
 // own editing commands. Safari's page can't read the clipboard back, so the Mac app clears it only if its change count is the one
 // the copy left (docs/plans/add-safari.md).
@@ -23,7 +23,7 @@ export const clipboardAlarm = 'kemlock-clipboard'
 const recordKey = 'kemlock_clipboard'
 const offscreenPath = 'src/offscreen/index.html'
 
-/** Chrome and Edge: the offscreen document (src/offscreen), opened when it is first needed. */
+/** Chrome, Edge and Opera: the offscreen document (src/offscreen), opened when it is first needed. */
 export function offscreenBackend(): ClipboardBackend {
   let opening: Promise<void> | undefined
   const ensure = () => {

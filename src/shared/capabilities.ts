@@ -1,5 +1,5 @@
-// What the browser has of the extension APIs the extension leans on (docs/plans/add-safari.md). Chrome, Edge and
-// Firefox have all but a few; Safari lacks several, and a missing API is `undefined`, so calling it at the top of the
+// What the browser has of the extension APIs the extension leans on (docs/plans/add-safari.md). Chrome, Edge, Opera
+// and Firefox have all but a few; Safari lacks several, and a missing API is `undefined`, so calling it at the top of the
 // background throws and the extension never starts. The background asks here, once, and goes without what is not there.
 //
 // This reads the browser, never its name: a Safari that gains `idle` gets the lock on a locked screen with no change here,
@@ -7,7 +7,7 @@
 
 /** What the background goes without when the browser has none of it. */
 export interface Capabilities {
-  /** `chrome.offscreen`: a document with a clipboard, for a service worker that has no DOM (Chrome and Edge). */
+  /** `chrome.offscreen`: a document with a clipboard, for a service worker that has no DOM (Chrome, Edge and Opera). */
   offscreen: boolean
   /** `chrome.idle`: the system's idle state, whose `locked` is a locked screen. Safari has none. */
   idle: boolean
