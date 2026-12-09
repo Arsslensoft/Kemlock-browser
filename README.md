@@ -68,9 +68,8 @@ one (below). To load a build unzipped:
 - Edge: `edge://extensions`, the same, with `dist/chrome`.
 - Opera: `opera://extensions`, turn on Developer mode, Load unpacked, pick `dist/chrome`: the same build as
   Chrome's. Opera can also install the Chrome Web Store listing, and Kemlock from Opera Add-ons once it is
-  listed there ([docs/store/opera.md](docs/store/opera.md)). Opera's own APIs differ a little from Chrome's
-  (the side panel and `identity` may be missing, and the extension goes without them; copying needs the
-  offscreen page): what works is checked by hand, in [docs/opera-checklist.md](docs/opera-checklist.md).
+  listed there ([docs/store/opera.md](docs/store/opera.md)). The extension APIs it needs are there in Opera
+  142; the rest is checked by hand, in [docs/opera-checklist.md](docs/opera-checklist.md).
 - Firefox: `about:debugging#/runtime/this-firefox`, Load Temporary Add-on, pick
   `dist/firefox/manifest.json`. Firefox keeps a temporary add-on until it restarts.
 - Safari: it runs an extension only from a Mac app. On a Mac with Xcode, `npm run build:safari`, then
@@ -242,8 +241,8 @@ Premium check.
 | `activeTab`                               | Fill, and read a setup QR code, in the tab in front when you ask from the popup or the right-click menu, with no standing access to it.                                                                               |
 | `scripting`                               | Put the content script in that tab for that use, and register it for all sites when you grant them.                                                                                                                   |
 | `clipboardWrite`, `clipboardRead`         | Copy a code or a password, and clear the clipboard later only if it still holds that value, which means reading it.                                                                                                   |
-| `offscreen` (Chromium)                    | The clipboard from the background, which has no page of its own there. Firefox's background page does it directly.                                                                                                    |
-| `sidePanel` (Chromium)                    | The vault in the browser's side panel, beside the page. Firefox's `sidebar_action` needs no permission.                                                                                                               |
+| `offscreen` (Chrome, Edge and Opera)      | The clipboard from the background, which has no page of its own there. Firefox's background page does it directly.                                                                                                    |
+| `sidePanel` (Chrome, Edge and Opera)      | The vault in the browser's side panel, beside the page. Firefox's `sidebar_action` needs no permission.                                                                                                               |
 | Optional: all websites (`<all_urls>`)     | Kemlock's button in fields on every site, asked for at setup and in Settings › Site access. Without it nothing here changes but the button.                                                                           |
 | (none: `commands`)                        | The keyboard shortcuts of the manifest need no permission, and nothing is asked for them.                                                                                                                             |
 | Optional: `webNavigation`                 | Passkeys: to tell whether a frame that asks for one is of another site than the page, asked for together with all websites when you turn the passkey switch on. Without it only the page's own top frame is answered. |
@@ -262,11 +261,15 @@ Server (no `identity.launchWebAuthFlow`), locking the instant the screen locks (
 the open vault across the background unloading (the vault locks then, until Safari's session storage is known to be
 closed to content scripts). [docs/plans/add-safari.md](docs/plans/add-safari.md) says why.
 
-**Opera.** It runs the Chrome build. Which of `offscreen`, `sidePanel` and `identity` current Opera versions have has
-not been confirmed. The side panel and `identity` are looked for, not assumed: without them there is no side
-panel button, and no single sign-on or passkey sign-in to Kemlock Server. Copying a code or a password needs the
-offscreen page, since the service worker has no clipboard of its own, so Opera without it can't copy.
-[docs/opera-checklist.md](docs/opera-checklist.md) checks all three by hand.
+**Opera.** It runs the Chrome build. Opera 142 (Chromium 159, Linux), loaded unpacked on 2026-12-08, has
+`chrome.offscreen` (an offscreen document was created), `chrome.sidePanel` (`open` and `setOptions` work) and
+`chrome.identity` (`launchWebAuthFlow`, and `getRedirectURL` gives `https://<id>.chromiumapp.org/`), and `idle`,
+`contextMenus`, `commands`, `scripting`, `declarativeNetRequest` session rules and `storage.session` access
+levels; every manifest permission was granted, and no site access at install. That was read from the extension's
+service worker: what a person sees and does (the side panel's look, autofill, passkeys, the clipboard from copy
+to clear, the single sign-on round trip) is checked by hand in [docs/opera-checklist.md](docs/opera-checklist.md).
+The side panel and `identity` are still looked for, not assumed, in case an Opera lacks them. Copying a code or
+a password needs the offscreen page, since the service worker has no clipboard of its own.
 
 **Minimum browsers.** Chrome and Edge 119, Opera 105 (Chromium 119), Firefox 140, Safari 18.4 (a first value, from what the core needs:
 [docs/safari-checklist.md](docs/safari-checklist.md) step 1 finds the real one). The Dart core is compiled to

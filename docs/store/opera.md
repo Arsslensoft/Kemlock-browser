@@ -59,5 +59,5 @@ Record the id here after the first listing is live: <the Opera Add-ons id>.
 2. Fill the form above and upload the zip at <https://addons.opera.com/developer/>.
 3. Opera 105 (Chromium 119) is the minimum.
 4. Before the first upload, and after a change that touches the side panel, the clipboard or SSO, run
-   [../opera-checklist.md](../opera-checklist.md) by hand in a current Opera: nobody has confirmed which of
-   those APIs it has.
+   [../opera-checklist.md](../opera-checklist.md) by hand in a current Opera. Its extension APIs were checked
+   in Opera 142 on 2026-12-08; what a person does with them is not yet.

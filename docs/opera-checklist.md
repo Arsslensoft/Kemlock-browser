@@ -1,14 +1,24 @@
 # Opera checklist
 
 Opera runs the Chrome build (`dist/chrome`, or the release's `kemlock-<version>-chrome.zip`), and the
-end-to-end tests (`npm run test:e2e`) run it in Chromium, not in Opera. What differs in Opera is not
-confirmed: it may lack `chrome.sidePanel`, `chrome.offscreen` or `chrome.identity`, which the code
-detects (`src/shared/capabilities.ts`, `useSidePanel` in `src/popup/surface.ts`). Without the side panel or
-`identity` the extension goes without them. Without `chrome.offscreen` it can't copy at all: the service
-worker has no clipboard of its own, so that is a blocker, not a fallback. So this is checked by hand, in the way
-of [firefox-checklist.md](firefox-checklist.md) and [safari-checklist.md](safari-checklist.md), and each
-step that depends on one of the three says what to expect with it and without it. Write down which
-the Opera you tried has.
+end-to-end tests (`npm run test:e2e`) run it in Chromium, not in Opera.
+
+**Checked on 2026-12-08: the APIs.** Opera 142.0.6098.9 (Chromium 159, Linux), the unpacked `dist/chrome`,
+evaluated in Kemlock's service worker. Present: `chrome.offscreen` (`createDocument` and `getContexts`, and an
+offscreen document was created), `chrome.sidePanel` (`open` and `setOptions` succeeded), `chrome.identity`
+(`launchWebAuthFlow`, and `getRedirectURL` returns `https://<id>.chromiumapp.org/`), `idle`, `contextMenus`,
+`commands`, `scripting.registerContentScripts`, `declarativeNetRequest.updateSessionRules` and
+`storage.session.setAccessLevel`. Every manifest permission was granted and no site access at install, as
+designed. That is all that was checked: it needed no clicks. Everything below needs a person and has not
+been run.
+
+The code still detects the side panel and `identity` (`src/shared/capabilities.ts`, `useSidePanel` in
+`src/popup/surface.ts`), for another Opera or an older one: without either the extension goes without it.
+Without `chrome.offscreen` it can't copy at all (the service worker has no clipboard of its own), so on such
+an Opera that is a blocker, not a fallback. It is a hand check, in the way of
+[firefox-checklist.md](firefox-checklist.md) and [safari-checklist.md](safari-checklist.md), and each step that
+depends on one of the three says what to expect with it and without it. Write down which the Opera you tried
+has.
 
 Run it on a current Opera, in a new profile, and record the run at the end.
 
@@ -42,8 +52,8 @@ Run it on a current Opera, in a new profile, and record the run at the end.
 1. Copy a code from the popup, paste in the second tab. Expect: the code.
 2. Wait the clipboard time (30 seconds) and paste again. Expect: nothing.
 3. The copy goes through the offscreen document, which shows under "Inspect views" on Kemlock's card in
-   `opera://extensions` while it is open. If Opera has no `chrome.offscreen`, the copy fails: record that
-   as a blocker, since Opera can't then be listed until the copy has another path.
+   `opera://extensions` while it is open. Opera 142 has `chrome.offscreen`; on an Opera without it the copy
+   fails: record that as a blocker, since Opera can't then be listed until the copy has another path.
 
 ## 5. Autofill and the in-page menu
 
@@ -106,6 +116,7 @@ Run it on a current Opera, in a new profile, and record the run at the end.
 
 ```
 Date:
+APIs checked in the service worker: Opera 142.0.6098.9, 2026-12-08 (see the top of this file)
 Opera version:     (Help › About Opera; the Chromium version it says)
 Installed from:    unpacked / Chrome Web Store / Opera Add-ons
 Build:             (commit or release)
