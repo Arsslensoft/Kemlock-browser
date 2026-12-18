@@ -36,5 +36,11 @@
     "vitest": "5.1.2",
     "web-ext": "10.9.0"
   },
-  "license": "GPL-3.0-or-later"
+  "license": "GPL-3.0-or-later",
+  "overrides": {
+    "css-what": "^8.1.0",
+    "multimatch": {
+      "minimatch": "^11.0.8"
+    }
+  }
 }
