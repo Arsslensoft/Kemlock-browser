@@ -13,7 +13,7 @@ dependencies:
   kemlock_core:
     git:
       url: https://github.com/Arsslensoft/Kemlock-core.git
-      ref: a5c4ea7922585ebf5837495b46a0f023b7d59132
+      ref: fef09d66aa3cb9519529d097e8b0ca32d18305bc
   web: ^1.1.1
   zxing2: ^0.2.4
 
