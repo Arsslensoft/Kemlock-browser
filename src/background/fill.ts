@@ -8,6 +8,7 @@ import { BackgroundError } from './errors'
 import { formValues } from './forms'
 import { rememberPick } from './picks'
 import { refuseHidden } from './spaces'
+import { deadFrames } from './liveness'
 import { injectContentScript } from './site-access'
 import { hostOf, siteMatch } from './site'
 import type { Deps } from './deps'
@@ -86,9 +87,26 @@ export class Filler {
       const frameId = args.frameId ?? 0
       const frame = (await tabs.get(args.tabId)).frames[frameId]
       if (frame === undefined) throw new BackgroundError('unknownField')
+      // A field of a document that is gone (the page reloaded) is not one to fill
+      if ((await deadFrames(args.tabId, [[frameId, frame]])).length > 0) {
+        await tabs.forgetFrame(args.tabId, frameId)
+        throw new BackgroundError('unknownField')
+      }
       return [{ frameId, frame }]
     }
     let entries = await this.reported(args.tabId, args.frameId)
+    // The tab's document may have been replaced since its frames reported (a reload gives the worker no address): what no longer
+    // answers is forgotten, and the script goes in again as it does for a tab that never had it
+    if (entries.length > 0) {
+      const dead = await deadFrames(
+        args.tabId,
+        entries.map((entry) => [entry.frameId, entry.frame]),
+      )
+      if (dead.length > 0) {
+        await tabs.forgetFrames(args.tabId)
+        entries = []
+      }
+    }
     if (entries.length === 0) {
       // Without access to all sites, the popup's click is what lets the script in (activeTab)
       try {

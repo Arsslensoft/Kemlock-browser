@@ -467,3 +467,43 @@ test.describe('autofill, without access to all sites', () => {
     await expect(password(page)).toHaveValue(ORBIT.password)
   })
 })
+
+// What the toolbar popup's Fill login asks of the background: `fill` with the tab. The popup itself can't be opened by a test,
+// nor given activeTab, so access to the fixture site stands in for the click (the script goes in by `executeScript` either way).
+test.describe('the fill the popup asks for, without access to all sites, on a page that was replaced', () => {
+  test.use({ allSites: false, siteAccess: [`https://${hosts.orbit}/*`] })
+
+  test.beforeEach(async ({ kemlock }) => {
+    await kemlock.createVault()
+  })
+
+  test('fills again after the page reloaded', async ({ kemlock }) => {
+    const { loginId } = await kemlock.seedOrbit()
+    const page = await kemlock.visit(hosts.orbit, '/signin')
+    const tabId = await kemlock.tabId(page)
+    await kemlock.call('fill', { tabId, loginId })
+    await expect(email(page)).toHaveValue(ORBIT.username)
+    await expect(password(page)).toHaveValue(ORBIT.password)
+
+    // The script is gone with the document, and the background was told of no new address
+    await page.reload()
+    await expect(email(page)).toHaveValue('')
+    await kemlock.call('fill', { tabId, loginId })
+    await expect(email(page)).toHaveValue(ORBIT.username)
+    await expect(password(page)).toHaveValue(ORBIT.password)
+  })
+
+  test('fills again on another page of the site', async ({ kemlock }) => {
+    const { loginId } = await kemlock.seedOrbit()
+    const page = await kemlock.visit(hosts.orbit, '/signin')
+    const tabId = await kemlock.tabId(page)
+    await kemlock.call('fill', { tabId, loginId })
+    await expect(password(page)).toHaveValue(ORBIT.password)
+
+    await page.goto(kemlock.site.url(hosts.orbit, '/signin-2step'))
+    await expect(email(page)).toHaveValue('')
+    await kemlock.call('fill', { tabId, loginId })
+    await expect(email(page)).toHaveValue(ORBIT.username)
+    await expect(password(page)).toHaveValue(ORBIT.password)
+  })
+})

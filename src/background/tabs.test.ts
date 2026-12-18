@@ -64,6 +64,19 @@ describe('TabStore', () => {
     expect(await tabs.tabIds()).toEqual([])
   })
 
+  it('forgets one frame, and the menu it opened, and no other', async () => {
+    const tabs = new TabStore()
+    await tabs.update(1, (s) => {
+      s.frames[0] = frame
+      s.frames[3] = frame
+      s.menu = { frameId: 3, fieldId: 'f', token: 'tok', at: 1 }
+    })
+    await tabs.forgetFrame(1, 0)
+    expect(await tabs.get(1)).toMatchObject({ frames: { 3: frame }, menu: { frameId: 3 } })
+    await tabs.forgetFrame(1, 3)
+    expect(await tabs.get(1)).toEqual({ frames: {} })
+  })
+
   it('caps tracked frames per tab while preserving frame 0 (KB-6)', async () => {
     const tabs = new TabStore()
     await tabs.update(1, (s) => {

@@ -6,8 +6,10 @@ import { Controller, type Call } from './controller'
 import { originOfUrl } from './frame'
 
 const marker = Symbol.for('kemlock.content')
+/** Set by the first instance of a frame, called by a later one: report the frame's fields again. */
+const reportKey = Symbol.for('kemlock.content.report')
 
-type Marked = typeof globalThis & { [marker]?: boolean }
+type Marked = typeof globalThis & { [marker]?: boolean; [reportKey]?: () => void }
 
 /** A request to the background, whose answer is `{ ok, value }` or `{ ok: false, error }`. */
 const call: Call = async (kind, args) => {
@@ -19,8 +21,12 @@ const call: Call = async (kind, args) => {
 
 function start(): void {
   const scope = globalThis as Marked
-  // Injected twice (registered, then by the popup's activeTab): the first stays
-  if (scope[marker] === true) return
+  // Injected twice (registered, then by the popup's activeTab): the first stays. The background injects again when it forgot
+  // what the frame reported (the tab's other frames went), so the one that stays tells it its fields again
+  if (scope[marker] === true) {
+    scope[reportKey]?.()
+    return
+  }
   scope[marker] = true
   const doc = document
   const label = chrome.i18n.getMessage('content_button_label') || 'Fill with Kemlock'
@@ -35,6 +41,10 @@ function start(): void {
     origin: window.origin || location.origin,
     isTop: window === window.top,
   })
+
+  scope[reportKey] = () => {
+    if (chrome.runtime?.id) void controller.reportAgain()
+  }
 
   // The extension was reloaded or removed: the orphaned script lets go of the page
   const guard =

@@ -97,6 +97,11 @@ export type ToContent =
   | { kind: 'imageRect'; src: string }
   /** Added by fill: a login's custom fields, by name, to put into the page fields that name them; `{ ok, filled }`. */
   | { kind: 'fillCustom'; fields: { name: string; value: string }[]; origin: string }
+  /**
+   * Is the content script still in this frame's document? Answers `{ ok: true }`. A frame whose document was replaced (a reload, or a
+   * real navigation) has no script to answer, so the background learns that what it stored of the frame is stale.
+   */
+  | { kind: 'ping' }
 
 /** What a frame answers `contextTarget` with: the field it registered, or null. */
 export interface ContextTarget {

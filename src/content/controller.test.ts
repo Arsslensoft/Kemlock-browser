@@ -80,6 +80,18 @@ describe('finding fields', () => {
     expect(added[0].style.getPropertyValue('--kemlock-width')).not.toBe('')
   })
 
+  it('reports the fields again when asked, though they did not change', async () => {
+    document.body.innerHTML = signIn
+    const c = make()
+    await c.scan()
+    await c.scan()
+    expect(calls.filter((call) => call.kind === 'fields')).toHaveLength(1)
+    await c.reportAgain()
+    const reports = calls.filter((call) => call.kind === 'fields')
+    expect(reports).toHaveLength(2)
+    expect(reports[1]).toEqual(reports[0])
+  })
+
   it('places no button when the background says buttons are off', async () => {
     buttons = false
     document.body.innerHTML = signIn
@@ -197,6 +209,10 @@ describe('filling', () => {
       '1',
       '3',
     ])
+  })
+
+  it('answers a ping, so the background knows the document is still its own', () => {
+    expect(make().handle({ kind: 'ping' })).toEqual({ ok: true })
   })
 
   it('ignores messages that are not its own', () => {

@@ -299,9 +299,11 @@ describe('the frame gate', () => {
     await report(shop, cardFields)
     await h.ok({ kind: 'fill', tabId: 7, cardId: id }, popup)
     expect(
-      h.mock.sentToTabs.every(
-        (sent) => (sent.message as { origin?: string }).origin === 'https://shop.example.com',
-      ),
+      h.mock.sentToTabs
+        .filter((sent) => (sent.message as { kind: string }).kind !== 'ping')
+        .every(
+          (sent) => (sent.message as { origin?: string }).origin === 'https://shop.example.com',
+        ),
     ).toBe(true)
   })
 })

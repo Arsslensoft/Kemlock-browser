@@ -199,6 +199,14 @@ export class TabStore {
     })
   }
 
+  /** One frame of a tab went away (its document was replaced): what it reported is no longer anything's, nor is a menu it opened. */
+  forgetFrame(tabId: number, frameId: number): Promise<void> {
+    return this.update(tabId, (state) => {
+      delete state.frames[frameId]
+      if (state.menu?.frameId === frameId) delete state.menu
+    })
+  }
+
   /**
    * Drops what has waited longer than [keepMs]: a sent login, card or identity nobody answered, and a code that was to follow a
    * password. A card is a full number and a code, so it does not sit in memory longer than the offer to save it lives.
