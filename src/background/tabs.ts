@@ -200,6 +200,25 @@ export class TabStore {
   }
 
   /**
+   * One frame of a tab went away (its document was replaced): what it reported is no longer anything's, nor is a menu it opened.
+   * `documentId` is the document that was found gone: a record of another document (the frame reported again while the answer was
+   * awaited) is a new one's and stays.
+   */
+  forgetFrame(tabId: number, frameId: number, documentId?: string): Promise<void> {
+    return this.update(tabId, (state) => {
+      const known = state.frames[frameId]
+      if (
+        known?.documentId !== undefined &&
+        documentId !== undefined &&
+        known.documentId !== documentId
+      )
+        return
+      delete state.frames[frameId]
+      if (state.menu?.frameId === frameId) delete state.menu
+    })
+  }
+
+  /**
    * Drops what has waited longer than [keepMs]: a sent login, card or identity nobody answered, and a code that was to follow a
    * password. A card is a full number and a code, so it does not sit in memory longer than the offer to save it lives.
    */

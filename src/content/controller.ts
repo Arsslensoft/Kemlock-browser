@@ -165,6 +165,15 @@ export class Controller {
     this.identityCapture.afterScan()
   }
 
+  /**
+   * Reports the frame's fields again, whether or not they changed: the background forgot what this frame reported (a second
+   * injection asks for it) and waits to hear it.
+   */
+  reportAgain(): Promise<void> {
+    this.lastReports = null
+    return this.scan()
+  }
+
   /** A rescan soon: forms that appear later, a field that changes, a page that moves. */
   schedule(): void {
     if (this.stopped || this.scanTimer !== undefined) return
@@ -476,6 +485,8 @@ export class Controller {
         if (typeof fieldId !== 'string') return { ok: false }
         return this.openMenu(fieldId, 'auto').then((ok) => ({ ok }))
       }
+      case 'ping':
+        return { ok: true }
       case 'closeMenus':
         this.frame?.close(false)
         this.prompt?.close(false)

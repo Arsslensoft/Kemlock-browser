@@ -1,7 +1,7 @@
-// Access to web pages is the person's to give (design decision 15). Installed with none, the
-// extension asks at setup, and later in Settings › Site access, for all sites. While it holds that
-// access the content script is registered for every frame; without it, the popup and the
-// right-click menu inject the script into the tab in front through `activeTab`.
+// Access to web pages is the person's to give (design decision 15). Installed with none (setup doesn't ask), the
+// extension asks only in Settings › Site access, for all sites. While it holds that access the content script is
+// registered for every frame; without it, the popup and the right-click menu inject the script into the tab in front
+// through `activeTab`.
 
 import { detect } from '../shared/capabilities'
 

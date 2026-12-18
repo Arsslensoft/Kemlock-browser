@@ -8,7 +8,9 @@
 // all-sites permission as a granted one: the browser's permission prompt is not something a test
 // can click, and "Allow access to all sites" is asked for by the extension, not decided by it.
 // The code that runs is the build's, byte for byte, but for those lines of the manifest.
-// `test.use({ allSites: false })` loads the stock manifest instead.
+// `test.use({ allSites: false })` loads the stock manifest instead. `siteAccess`, with `allSites: false`, puts those match
+// patterns in the copy's `host_permissions`: access to a few sites stands in for `activeTab`, which a test can't be given (the
+// toolbar popup's click is what grants it), so the popup's fill can inject the script as it would with the click.
 import {
   test as base,
   chromium,
@@ -62,6 +64,8 @@ export type Call = <K extends keyof PageApi>(
 
 export interface LaunchOptions {
   allSites: boolean
+  /** Match patterns the copy's manifest holds as granted host permissions, when `allSites` is false. */
+  siteAccess: string[]
   headless: boolean
   slowMo: number
 }
@@ -105,6 +109,9 @@ export class Kemlock {
       manifest.optional_permissions = (manifest.optional_permissions ?? []).filter(
         (name) => name !== 'webNavigation',
       )
+    } else if (options.siteAccess.length > 0) {
+      // No registered script: access to these sites only lets `scripting.executeScript` in, as activeTab does
+      manifest.host_permissions = options.siteAccess
     }
     await writeFile(path, JSON.stringify(manifest, null, 2))
     const kemlock = new Kemlock(site, options, profileDir, extensionDir, testInfo)
@@ -501,7 +508,10 @@ export function menuItem(menu: Frame, name: string | RegExp) {
 /** The click gate wants the menu in plain view for half a second (autofill spec); a person takes longer than this. */
 export const GATE_MS = 700
 
-export const test = base.extend<{ kemlock: Kemlock; allSites: boolean }, { site: SiteServer }>({
+export const test = base.extend<
+  { kemlock: Kemlock; allSites: boolean; siteAccess: string[] },
+  { site: SiteServer }
+>({
   site: [
     // eslint-disable-next-line no-empty-pattern
     async ({}, use) => {
@@ -513,11 +523,12 @@ export const test = base.extend<{ kemlock: Kemlock; allSites: boolean }, { site:
     { scope: 'worker' },
   ],
   allSites: [true, { option: true }],
-  kemlock: async ({ site, allSites, headless, launchOptions }, use, testInfo) => {
+  siteAccess: [[], { option: true }],
+  kemlock: async ({ site, allSites, siteAccess, headless, launchOptions }, use, testInfo) => {
     site.dav.reset()
     site.posts.length = 0
     const slowMo = launchOptions.slowMo ?? 0
-    const kemlock = await Kemlock.launch(site, { allSites, headless, slowMo }, testInfo)
+    const kemlock = await Kemlock.launch(site, { allSites, siteAccess, headless, slowMo }, testInfo)
     await use(kemlock)
     await kemlock.close()
   },

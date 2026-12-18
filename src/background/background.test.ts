@@ -30,6 +30,7 @@ const loginFields = [
   { id: 'p', kind: 'password' },
 ]
 const flush = () => vi.advanceTimersByTimeAsync(10)
+const isPing = (sent: { message: unknown }) => (sent.message as { kind: string }).kind === 'ping'
 const fills = (h: Harness) =>
   h.mock.sentToTabs.filter((sent) => (sent.message as { kind: string }).kind === 'fill')
 
@@ -476,12 +477,14 @@ describe('filling', () => {
   it('says so when the page refuses', async () => {
     const [login] = await logins()
     await report(h, orbit, loginFields)
-    h.mock.tabReply = () => ({ ok: false })
+    h.mock.tabReply = (sent) => ({ ok: isPing(sent) })
     expect(await h.send({ kind: 'fill', tabId: 7, loginId: login.id })).toEqual({
       ok: false,
       error: 'failed',
     })
-    h.mock.tabReply = () => {
+    // The script answers a ping, then the frame goes in the middle of the fill
+    h.mock.tabReply = (sent) => {
+      if (isPing(sent)) return { ok: true }
       throw new Error('the frame went')
     }
     expect(await h.send({ kind: 'fill', tabId: 7, loginId: login.id })).toEqual({
@@ -557,7 +560,9 @@ describe('filling', () => {
     await report(h, 'https://accounts.orbit-cloud.com/code', [{ id: 'c', kind: 'code' }], 8)
     await flush()
     expect(
-      h.mock.sentToTabs.filter((s) => s.tabId === 8 && !('value' in (s.message as object))),
+      h.mock.sentToTabs.filter(
+        (s) => s.tabId === 8 && !('value' in (s.message as object)) && !isPing(s),
+      ),
     ).toEqual([])
   })
 })
@@ -755,8 +760,8 @@ describe('the in-page menu', () => {
       { id: 'n2', kind: 'newPassword' },
     ])
     let keptBeforeFill: number | undefined
-    h.mock.tabReply = () => {
-      keptBeforeFill ??= h.core.disk.recent.length
+    h.mock.tabReply = (sent) => {
+      if (!isPing(sent)) keptBeforeFill ??= h.core.disk.recent.length
     }
     await h.ok(
       {
@@ -838,7 +843,8 @@ describe('the right-click menu', () => {
       id: 7,
     } as chrome.tabs.Tab)
   const target = { fieldId: 'x', kind: 'username' }
-  const kinds = () => h.mock.sentToTabs.map((s) => (s.message as { kind: string }).kind)
+  const kinds = () =>
+    h.mock.sentToTabs.filter((s) => !isPing(s)).map((s) => (s.message as { kind: string }).kind)
 
   beforeEach(() => {
     h.mock.tabReply = (sent) =>
