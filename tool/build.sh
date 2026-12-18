@@ -24,7 +24,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/.." && pwd)"
 engine="${CONTAINER_ENGINE:-docker}"
-image=kemlock-extension:node-26.13.0-dart-3.13.5
+image=kemlock-extension:node-26.13.0-dart-3.14.3
 
 usage() {
   echo "usage: $0 [--here] [--version <x.y.z>] [<commit>]" >&2

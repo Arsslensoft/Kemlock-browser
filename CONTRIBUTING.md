@@ -12,7 +12,7 @@ app's (README.md, What comes from the app). Change those in the app, then copy o
 again here.
 
 Set up with `npm ci` and, for the Dart core in `core/`, `cd core && dart pub get`. Node 26.13.0 and
-Dart 3.13.5 are what CI and the release build with. The build needs the Dart SDK, since it compiles
+Dart 3.14.3 are what CI and the release build with. The build needs the Dart SDK, since it compiles
 the core to WebAssembly, and `git`, which fetches Kemlock-core at the commit `core/pubspec.lock` names.
 
 ## Pull requests
@@ -98,7 +98,7 @@ Dependabot does not propose a new major version of TypeScript (`ignore` in `.git
 typescript-eslint does not support TypeScript 7 yet, so it stays on 6 until it does.
 
 Dependabot cannot bump the Node tarball and its SHA-256 in `tool/docker/Containerfile`, nor its
-Debian image, nor the Dart SDK (its pin, 3.13.5, with the SDK's SHA-256 in the Containerfile, the
+Debian image, nor the Dart SDK (its pin, 3.14.3, with the SDK's SHA-256 in the Containerfile, the
 `sdk` of the `setup-dart` steps in the workflows, `tool/build.sh`'s image name and `environment.sdk`
 in `core/pubspec.yaml`). Bump them by hand, in one pull request, with the Node version in the
 workflows' `node-version`, `tool/build.sh` and `docs/reproducible-builds.md`. The core's pub packages
