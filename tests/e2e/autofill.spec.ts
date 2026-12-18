@@ -493,7 +493,9 @@ test.describe('the fill the popup asks for, without access to all sites, on a pa
     await expect(password(page)).toHaveValue(ORBIT.password)
   })
 
-  test('fills again on another page of the site', async ({ kemlock }) => {
+  // Not a regression test of the reload bug: with access to the site, the browser tells the worker the new address on a real
+  // navigation, so this passes without the ping too. It checks that the fill still works across a navigation inside the site.
+  test('fills after a navigation to another page of the site', async ({ kemlock }) => {
     const { loginId } = await kemlock.seedOrbit()
     const page = await kemlock.visit(hosts.orbit, '/signin')
     const tabId = await kemlock.tabId(page)

@@ -8,7 +8,7 @@ import { BackgroundError } from './errors'
 import { formValues } from './forms'
 import { rememberPick } from './picks'
 import { refuseHidden } from './spaces'
-import { deadFrames } from './liveness'
+import { checkFrames, pingFrame } from './liveness'
 import { injectContentScript } from './site-access'
 import { hostOf, siteMatch } from './site'
 import type { Deps } from './deps'
@@ -45,6 +45,9 @@ const guardedParts = new Set<string>([
 
 /** How long a tab just given the script is waited for to report its fields. */
 const reportWaitMs = 1500
+
+/** How long the frames that reported may stay the same before a tab's other frames are no longer waited for. */
+const steadyMs = 200
 
 export class Filler {
   /** In-memory fallback for recently generated passwords when `storage.session` is not restricted to trusted contexts (Safari). */
@@ -87,23 +90,30 @@ export class Filler {
       const frameId = args.frameId ?? 0
       const frame = (await tabs.get(args.tabId)).frames[frameId]
       if (frame === undefined) throw new BackgroundError('unknownField')
-      // A field of a document that is gone (the page reloaded) is not one to fill
-      if ((await deadFrames(args.tabId, [[frameId, frame]])).length > 0) {
-        await tabs.forgetFrame(args.tabId, frameId)
+      // A field of a document that is gone (the page reloaded) is not one to fill. A frame that only didn't answer in time (a busy
+      // page) keeps what it reported: the fill goes on, and fails by itself if the script is not there
+      if ((await pingFrame(args.tabId, frameId, frame.documentId)) === 'gone') {
+        await tabs.forgetFrame(args.tabId, frameId, frame.documentId)
         throw new BackgroundError('unknownField')
       }
       return [{ frameId, frame }]
     }
     let entries = await this.reported(args.tabId, args.frameId)
-    // The tab's document may have been replaced since its frames reported (a reload gives the worker no address): what no longer
-    // answers is forgotten, and the script goes in again as it does for a tab that never had it
+    // The frames that went, and must report again before the fill is done
+    const expected = new Set<number>()
+    // The tab's document may have been replaced since its frames reported (a reload gives the worker no address): the frames that
+    // no longer answer are forgotten, and the script goes in again as it does for a tab that never had it. The live ones tell
+    // their fields again when it does, and one that merely didn't answer in time keeps what it reported
     if (entries.length > 0) {
-      const dead = await deadFrames(
+      const { gone, unknown } = await checkFrames(
         args.tabId,
         entries.map((entry) => [entry.frameId, entry.frame]),
       )
-      if (dead.length > 0) {
-        await tabs.forgetFrames(args.tabId)
+      if (gone.length > 0 || unknown.length > 0) {
+        for (const [frameId, frame] of gone) {
+          expected.add(frameId)
+          await tabs.forgetFrame(args.tabId, frameId, frame.documentId)
+        }
         entries = []
       }
     }
@@ -114,9 +124,17 @@ export class Filler {
       } catch {
         throw new BackgroundError('noPermission')
       }
+      // Until the first frame has reported, or, when frames went, until each of them has or the set stops growing
+      let size = -1
+      let steady = 0
       for (let waited = 0; waited <= reportWaitMs; waited += 100) {
         entries = await this.reported(args.tabId, args.frameId)
-        if (entries.length > 0) break
+        if (entries.length > 0) {
+          if ([...expected].every((id) => entries.some((entry) => entry.frameId === id))) break
+          steady = entries.length === size ? steady + 100 : 0
+          size = entries.length
+          if (steady >= steadyMs) break
+        }
         await sleep(100)
       }
     }

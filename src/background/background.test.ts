@@ -477,7 +477,7 @@ describe('filling', () => {
   it('says so when the page refuses', async () => {
     const [login] = await logins()
     await report(h, orbit, loginFields)
-    h.mock.tabReply = () => ({ ok: false })
+    h.mock.tabReply = (sent) => ({ ok: isPing(sent) })
     expect(await h.send({ kind: 'fill', tabId: 7, loginId: login.id })).toEqual({
       ok: false,
       error: 'failed',

@@ -62,6 +62,16 @@ describe('the content script injected twice', () => {
     expect(made).toEqual({ controllers: 1, scan: 1, reportAgain: 2 })
   })
 
+  it('lets a script start again once the first found its extension gone', async () => {
+    await inject()
+    ;(chrome.runtime as { id?: string }).id = undefined
+    document.dispatchEvent(new Event('focusin'))
+    expect(made.controllers).toBe(1)
+    ;(chrome.runtime as { id?: string }).id = 'kemlockid'
+    await inject()
+    expect(made.controllers).toBe(2)
+  })
+
   it('asks nothing of a controller whose extension went away', async () => {
     await inject()
     ;(chrome.runtime as { id?: string }).id = undefined

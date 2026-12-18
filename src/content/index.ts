@@ -42,9 +42,10 @@ function start(): void {
     isTop: window === window.top,
   })
 
-  scope[reportKey] = () => {
+  const report = () => {
     if (chrome.runtime?.id) void controller.reportAgain()
   }
+  scope[reportKey] = report
 
   // The extension was reloaded or removed: the orphaned script lets go of the page
   const guard =
@@ -52,6 +53,11 @@ function start(): void {
     (...args: A) => {
       if (!chrome.runtime?.id) {
         controller.stop()
+        // Let a script injected after the extension came back start: this frame's guard is its own, not a newer one's
+        if (scope[reportKey] === report) {
+          delete scope[marker]
+          delete scope[reportKey]
+        }
         return
       }
       fn(...args)

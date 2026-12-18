@@ -221,7 +221,11 @@ export function installChromeMock(): ChromeMock {
       sendMessage: async (tabId: number, message: unknown, options?: SentToTab['options']) => {
         const sent = { tabId, message: clone(message), options }
         mock.sentToTabs.push(sent)
-        return mock.tabReply(sent)
+        const answer = await mock.tabReply(sent)
+        // A content script answers a ping unless the test says otherwise
+        return (message as { kind?: string }).kind === 'ping' && answer === undefined
+          ? { ok: true }
+          : answer
       },
       captureVisibleTab: async () => mock.captured,
       create: async ({ url }: { url?: string }) => {

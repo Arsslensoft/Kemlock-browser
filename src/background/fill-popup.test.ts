@@ -208,7 +208,8 @@ describe('what the popup asks before it fills', () => {
       })
     ).id
     await report(shop, cardFields, 3)
-    h.mock.tabReply = () => ({ ok: false })
+    // The frames answer a ping; the top frame will not vouch
+    h.mock.tabReply = (sent) => ({ ok: (sent.message as { kind: string }).kind === 'ping' })
     expect(
       await h.send({ kind: 'fill', tabId: 7, cardId: card, frameId: 3, confirmed: true }, popup),
     ).toEqual({ ok: false, error: 'unverified' })

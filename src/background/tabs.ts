@@ -199,9 +199,20 @@ export class TabStore {
     })
   }
 
-  /** One frame of a tab went away (its document was replaced): what it reported is no longer anything's, nor is a menu it opened. */
-  forgetFrame(tabId: number, frameId: number): Promise<void> {
+  /**
+   * One frame of a tab went away (its document was replaced): what it reported is no longer anything's, nor is a menu it opened.
+   * `documentId` is the document that was found gone: a record of another document (the frame reported again while the answer was
+   * awaited) is a new one's and stays.
+   */
+  forgetFrame(tabId: number, frameId: number, documentId?: string): Promise<void> {
     return this.update(tabId, (state) => {
+      const known = state.frames[frameId]
+      if (
+        known?.documentId !== undefined &&
+        documentId !== undefined &&
+        known.documentId !== documentId
+      )
+        return
       delete state.frames[frameId]
       if (state.menu?.frameId === frameId) delete state.menu
     })
