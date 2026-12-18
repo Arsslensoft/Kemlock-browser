@@ -310,7 +310,7 @@ build, but which Playwright can't drive. The store listings are drafted in [docs
 
 ## Building
 
-The build compiles the Dart core (`core/`) to WebAssembly, so it needs the Dart SDK 3.13.5 (the
+The build compiles the Dart core (`core/`) to WebAssembly, so it needs the Dart SDK 3.14.3 (the
 version CI and the release container use) beside Node 26.13.0, and `git` to fetch Kemlock-core, which
 `core/pubspec.lock` pins to a commit. `tool/build.sh` needs neither: it builds in a container that has them.
 

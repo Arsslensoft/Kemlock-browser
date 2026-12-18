@@ -189,8 +189,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: 086891e0b4bf9398bf06add897bfc77440cb0a2a
-      resolved-ref: 086891e0b4bf9398bf06add897bfc77440cb0a2a
+      ref: "086891e0b4bf9398bf06add897bfc77440cb0a2a"
+      resolved-ref: "086891e0b4bf9398bf06add897bfc77440cb0a2a"
       url: "https://github.com/Arsslensoft/Kemlock-core.git"
     source: git
     version: "0.1.0"
@@ -499,4 +499,4 @@ packages:
     source: hosted
     version: "0.2.4"
 sdks:
-  dart: ">=3.13.5 <4.0.0"
+  dart: ">=3.14.3 <4.0.0"

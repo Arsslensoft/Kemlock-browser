@@ -51,8 +51,8 @@ runs:
       if: inputs.dart == 'true'
       shell: bash
       env:
-        DART_VERSION: 3.13.5
-        DART_SHA256: ea864bc64df30a6b8bdf30b2e32550f7717d9a890de8f40293aeabb924fe232b
+        DART_VERSION: 3.14.3
+        DART_SHA256: 648ebde962aab334099dcb5f9bbbce7c58e7b89a343ae8b28290c9723bfabe02
       # As above: $GITHUB_PATH, and DART_SDK in $GITHUB_ENV, get fixed paths under RUNNER_TEMP only
       run: | # zizmor: ignore[github-env]
         set -euo pipefail

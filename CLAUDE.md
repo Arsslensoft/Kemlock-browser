@@ -23,7 +23,7 @@ this one as `../kemlock`.
 `tool/app.mjs` finds the app's checkout: `$KEMLOCK_APP`, or `../kemlock`. Only the
 generators (`npm run tokens`, `npm run locales`, `tool/icons/render.sh`) and the tests that
 compare with the app read it. The build reads nothing outside this repository but what
-`core/pubspec.lock` pins: it needs the Dart SDK (3.13.5) and fetches Kemlock-core, at its pinned commit,
+`core/pubspec.lock` pins: it needs the Dart SDK (3.14.3) and fetches Kemlock-core, at its pinned commit,
 and the pub packages (run `dart pub get --enforce-lockfile` in `core/` first). The release container
 (`tool/build.sh`) has the SDK. When the app's tokens, strings, logo, fonts or field cases change, run
 the generator or copy the file again, and commit that here.

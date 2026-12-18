@@ -72,7 +72,7 @@ AMO asks for the source of anything built. The same files the release is built f
 3. The core's source: the pinned commit of Kemlock-core, in the archive's `core/` or named in the
    build notes, as the build needs it (task 3.2).
 4. Build instructions, in the notes above and in the archive's README: Node 26.13.0 and the Dart SDK
-   3.13.5, `npm ci && npm run build`, the zip from `dist/firefox`, or `tool/build.sh v<version>` for the
+   3.14.3, `npm ci && npm run build`, the zip from `dist/firefox`, or `tool/build.sh v<version>` for the
    container build that gives the release's exact bytes
    ([docs/reproducible-builds.md](../reproducible-builds.md)).
 

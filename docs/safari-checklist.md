@@ -23,7 +23,7 @@ left over. Step 13 is for an iPhone or iPad.
 - A Mac with the Xcode that has the Safari you test (Xcode's Settings › Components has the macOS and iOS
   SDKs), and Node 26.13.0 for the build.
 - A build, in either of two ways:
-  - from the repository: `npm ci`, `cd core && dart pub get --enforce-lockfile` (the Dart SDK 3.13.5 compiles
+  - from the repository: `npm ci`, `cd core && dart pub get --enforce-lockfile` (the Dart SDK 3.14.3 compiles
     the core), then `npm run build:safari`; or
   - from a release: unzip `kemlock-<version>-safari.zip`, or take the release's
     `kemlock-<version>-safari-xcode.zip`, which is the project of step 1 already made.

@@ -118,7 +118,7 @@ async function writeLocales(outDir) {
 }
 
 /** The Dart SDK the core is built with (the Containerfile's, and the pubspec's `sdk`). */
-export const dartVersion = '3.13.5'
+export const dartVersion = '3.14.3'
 
 /** The arguments of `dart compile wasm` for the core's entry, writing core.wasm and its loader core.mjs as [out]. */
 export function dartCompileArgs(out) {
