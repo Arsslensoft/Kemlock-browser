@@ -459,6 +459,18 @@ export function Home(props: {
             {searching && logins.length > 0 && (
               <h2 class="label-caps list-title">{t('popup_logins')}</h2>
             )}
+            {/* The empty state has its own; with logins listed, a new one is made here, as notes, cards and identities are */}
+            {!searching && vault.logins.length > 0 && (
+              <div class="items-head">
+                <Button
+                  kind="ghost"
+                  icon="plus"
+                  onClick={() => props.onRoute({ name: 'edit', id: null })}
+                >
+                  {t('popup_newLogin')}
+                </Button>
+              </div>
+            )}
             {!searching && (
               <LeakBanner settings={vault.reports} onChanged={() => void vault.reload()} />
             )}
