@@ -139,7 +139,7 @@ export class Controller {
   /* ------------------------------------------------------------------------------------------ */
 
   /** Reads the frame, reports what changed, and keeps the buttons where the fields are. */
-  async scan(): Promise<void> {
+  async scan(asked = false): Promise<void> {
     if (this.stopped) return
     const scan = withForms(
       scanFrame(this.doc, this.nameOf, this.geometry),
@@ -153,7 +153,10 @@ export class Controller {
     if (signature !== this.lastReports && !(this.lastReports === null && signature === '')) {
       this.lastReports = signature
       try {
-        const answer = await this.deps.call('fields', { fields: scan.reports })
+        const answer = await this.deps.call('fields', {
+          fields: scan.reports,
+          ...(asked ? { asked: true } : {}),
+        })
         this.buttons = answer.buttons
       } catch {
         this.buttons = false
@@ -169,9 +172,9 @@ export class Controller {
    * Reports the frame's fields again, whether or not they changed: the background forgot what this frame reported (a second
    * injection asks for it) and waits to hear it.
    */
-  reportAgain(): Promise<void> {
+  reportAgain(asked = false): Promise<void> {
     this.lastReports = null
-    return this.scan()
+    return this.scan(asked)
   }
 
   /** A rescan soon: forms that appear later, a field that changes, a page that moves. */
@@ -303,8 +306,7 @@ export class Controller {
     let token: string
     try {
       who = await this.identity()
-      const opened = await this.deps.call('openMenu', { fieldId: id })
-      token = opened?.token ?? ''
+      token = await this.menuToken(id)
       if (token === '') return false
     } catch {
       return false
@@ -332,6 +334,20 @@ export class Controller {
     this.frame = frame
     if (via !== 'auto') frame.focus()
     return true
+  }
+
+  /**
+   * The background's token for a menu on the field [id]. When it doesn't know the field (it forgot the frame's report, as when a
+   * single-page site changes its address), the frame reports again and asks once more.
+   */
+  private async menuToken(id: string): Promise<string> {
+    try {
+      return (await this.deps.call('openMenu', { fieldId: id }))?.token ?? ''
+    } catch {
+      await this.reportAgain()
+      if (this.stopped || !this.registry.has(id)) return ''
+      return (await this.deps.call('openMenu', { fieldId: id }))?.token ?? ''
+    }
   }
 
   private frameFor(
@@ -487,6 +503,8 @@ export class Controller {
       }
       case 'ping':
         return { ok: true }
+      case 'report':
+        return this.reportAgain(true).then(() => ({ ok: true }))
       case 'closeMenus':
         this.frame?.close(false)
         this.prompt?.close(false)

@@ -1096,7 +1096,7 @@ export class Background {
     return {
       frame: async (_message, sender) => ({ tabId: sender.tabId, frameId: sender.frameId }),
 
-      fields: async ({ fields }, sender) => {
+      fields: async ({ fields, asked }, sender) => {
         const address = frameAddress(sender)
         await tabs.update(sender.tabId, (state) => {
           state.frames[sender.frameId] = {
@@ -1120,7 +1120,8 @@ export class Background {
           !(host !== null && (await isButtonHidden(host)))
         if (sender.frameId === 0) void this.refreshBadge(sender.tabId, address)
         void this.codeAfterPassword(sender, address, fields)
-        void this.fillOnLoad(sender, address, fields)
+        // A report the background asked for after the address changed is of the page that was there: it is not filled again
+        if (asked !== true) void this.fillOnLoad(sender, address, fields)
         return { buttons }
       },
 
@@ -1461,6 +1462,11 @@ export class Background {
       if (change.url !== undefined) {
         this.forgetAutoFilled(tabId)
         await this.d.tabs.forgetFrames(tabId)
+        // The browser says the same of a single-page site changing its address, whose documents stay: their frames say their fields
+        // again, or the button's menu finds none. A new document's script reports by itself; one that is gone answers nothing
+        void chrome.tabs
+          .sendMessage(tabId, { kind: 'report' } satisfies ToContent)
+          .catch(() => undefined)
         // Requests of a document that is gone are over; a single-page site's, whose document stays, are not
         await this.passkeys.reap(tabId)
       }

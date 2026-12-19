@@ -300,6 +300,50 @@ describe('the menu frame', () => {
     expect(calls.find((call) => call.kind === 'closeMenu')?.args).toEqual({ token: 'menu-tok' })
   })
 
+  it('reports its fields again when the background asks, even when they did not change', async () => {
+    document.body.innerHTML = signIn
+    const c = make()
+    await c.scan()
+    calls = []
+    expect(await c.handle({ kind: 'report' })).toEqual({ ok: true })
+    expect(calls.map((call) => call.kind)).toEqual(['fields'])
+    // Said as asked for, so fill on page load leaves the page it already handled
+    expect(calls[0].args).toMatchObject({ asked: true })
+  })
+
+  it('reports again and asks once more when the background forgot the field (a single-page site changed its address)', async () => {
+    document.body.innerHTML = signIn
+    let forgot = true
+    const call = vi.fn(async (kind: string, args: unknown) => {
+      calls.push({ kind, args })
+      if (kind === 'fields') {
+        forgot = false
+        return { buttons: true }
+      }
+      if (kind === 'frame') return { tabId: 4, frameId: 0 }
+      if (kind === 'openMenu') {
+        if (forgot) throw new Error('unknownField')
+        return { token: 'menu-tok' }
+      }
+      return undefined
+    }) as unknown as Call
+    controller = new Controller({
+      doc: document,
+      call,
+      pageUrl: 'chrome-extension://abc/src/menu/index.html',
+      label: 'Fill with Kemlock',
+      origin: 'https://orbit.test',
+      isTop: true,
+      geometry,
+    })
+    await controller.scan()
+    forgot = true
+    calls = []
+    expect(await controller.handle({ kind: 'openMenu', fieldId: 'f1' })).toEqual({ ok: true })
+    expect(calls.map((c) => c.kind)).toEqual(['frame', 'openMenu', 'fields', 'openMenu'])
+    expect(controller.menuOpen).toBe(true)
+  })
+
   it('opens on no field it does not know', async () => {
     document.body.innerHTML = signIn
     const c = make()

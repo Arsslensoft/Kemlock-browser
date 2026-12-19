@@ -413,6 +413,17 @@ describe('fill on page load', () => {
     expect(fills()).toEqual([])
   })
 
+  it('does not fill again the page a single-page site kept when its address changed (a report the background asked for)', async () => {
+    await on()
+    await report(orbit, loginFields)
+    await until(() => fills().length === 2)
+    h.mock.sentToTabs.length = 0
+    await h.bg.onTabUpdated(7, { status: 'loading', url: `${orbit}?step=2` })
+    await h.ok({ kind: 'fields', fields: loginFields, asked: true }, content(orbit))
+    await waits()
+    expect(fills()).toEqual([])
+  })
+
   it('does not fill a sign-up, a code form, or a page with no password field', async () => {
     await on()
     await report(orbit, [

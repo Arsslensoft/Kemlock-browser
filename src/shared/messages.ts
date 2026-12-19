@@ -102,6 +102,11 @@ export type ToContent =
    * real navigation) has no script to answer, so the background learns that what it stored of the frame is stale.
    */
   | { kind: 'ping' }
+  /**
+   * The tab's address changed, and the background forgot what its frames reported. A frame whose document stayed (a single-page
+   * site's `history.pushState` or `replaceState`, which the browser reports as a page loading) reports its fields again.
+   */
+  | { kind: 'report' }
 
 /** What a frame answers `contextTarget` with: the field it registered, or null. */
 export interface ContextTarget {
@@ -901,6 +906,7 @@ const contentSpecs: { [K in keyof ContentApi]: Record<string, Field> } = {
       if (fields === bad) return bad
       return new Set(fields.map((field) => field.id)).size === fields.length ? fields : bad
     }),
+    asked: opt(bool),
   },
   sent: { username: req(text(1024)), password: req(password), newPassword: opt(password) },
   cardSent: {
