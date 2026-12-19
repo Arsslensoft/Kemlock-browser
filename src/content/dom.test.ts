@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest'
-import { fieldNames, readFields, type Geometry } from './dom'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { elementsAtPoint, fieldNames, pageGeometry, readFields, type Geometry } from './dom'
 import { findCodeFields, findLoginFields } from './fields'
 
 /** A layout for jsdom, which has none: each field a box in view, unless a test moves it off screen. */
@@ -89,6 +89,94 @@ describe('readFields', () => {
     const fields = readFields(document, fieldNames(), layout())
     expect(fields.map((f) => f.words)).toEqual([['c', 'Verification code']])
     expect(findCodeFields(fields)).toEqual([{ id: 'f1', character: null }])
+  })
+})
+
+describe('elementsAtPoint', () => {
+  /** jsdom has no layout: each root answers a point with the list given. */
+  function answers(root: Document | ShadowRoot, list: Element[]) {
+    Object.defineProperty(root, 'elementsFromPoint', { configurable: true, value: () => list })
+  }
+
+  // Authentik's sign-in: the field two web components deep, as the browser draws it
+  function authentik() {
+    page('<ak-flow-executor></ak-flow-executor>')
+    const executor = document.querySelector('ak-flow-executor')!
+    const outer = executor.attachShadow({ mode: 'open' })
+    outer.innerHTML = '<ak-stage-identification></ak-stage-identification>'
+    const stage = outer.querySelector('ak-stage-identification')!
+    const inner = stage.attachShadow({ mode: 'open' })
+    inner.innerHTML =
+      '<form><input id="ak-identifier-input" name="uidField" autocomplete="username webauthn"></form>'
+    const input = inner.querySelector('input')!
+    const form = inner.querySelector('form')!
+    const { body, documentElement } = document
+    answers(document, [executor, body, documentElement])
+    answers(outer, [stage, executor, body, documentElement])
+    answers(inner, [input, form, stage, executor, body, documentElement])
+    return { executor, stage, input, form }
+  }
+
+  afterEach(() => {
+    delete (document as { elementsFromPoint?: unknown }).elementsFromPoint
+  })
+
+  it('goes into open shadow roots, the innermost element first', () => {
+    const { executor, stage, input, form } = authentik()
+    expect(elementsAtPoint(document, 50, 20)).toEqual([
+      input,
+      form,
+      stage,
+      executor,
+      document.body,
+      document.documentElement,
+    ])
+  })
+
+  it("takes a field inside a web component for seen, not covered by its own host (Authentik's sign-in)", () => {
+    authentik()
+    const geometry: Geometry = { ...layout(), elementsAt: pageGeometry(document).elementsAt }
+    const fields = readFields(document, fieldNames(), geometry)
+    expect(fields.map((f) => [f.words[0], f.visible])).toEqual([['uidField', true]])
+    expect(findLoginFields(fields)).toMatchObject({ username: 'f1' })
+  })
+
+  it("opens a web component under one of Kemlock's own hosts too (the menu's edge over a short field)", () => {
+    const { executor, stage, input, form } = authentik()
+    const menu = document.createElement('div')
+    menu.attachShadow({ mode: 'closed' })
+    document.body.append(menu)
+    answers(document, [menu, executor, document.body, document.documentElement])
+    const below = elementsAtPoint(document, 50, 20).filter((element) => element !== menu)
+    expect(below.slice(0, 4)).toEqual([input, form, stage, executor])
+  })
+
+  it('stops at a host whose root has nothing of its own at the point', () => {
+    page('<x-card></x-card>')
+    const host = document.querySelector('x-card')!
+    const root = host.attachShadow({ mode: 'open' })
+    answers(document, [host, document.body])
+    answers(root, [host, document.body])
+    expect(elementsAtPoint(document, 1, 1)).toEqual([host, document.body])
+  })
+
+  it('leaves a closed root shut', () => {
+    page('<x-closed></x-closed>')
+    const host = document.querySelector('x-closed')!
+    host.attachShadow({ mode: 'closed' }).innerHTML = '<input>'
+    answers(document, [host, document.body])
+    expect(elementsAtPoint(document, 1, 1)).toEqual([host, document.body])
+  })
+
+  it('a field a page element covers stays covered', () => {
+    const { input } = authentik()
+    const cover = document.createElement('div')
+    document.body.append(cover)
+    answers(document, [cover, document.body, document.documentElement])
+    const geometry: Geometry = { ...layout(), elementsAt: pageGeometry(document).elementsAt }
+    const fields = readFields(document, fieldNames(), geometry)
+    expect(fields.map((f) => f.visible)).toEqual([false])
+    expect(input.isConnected).toBe(true)
   })
 })
 

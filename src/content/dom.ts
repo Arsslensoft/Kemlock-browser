@@ -15,9 +15,27 @@ export interface Geometry {
   viewport(): { width: number; height: number }
 }
 
+/**
+ * The elements at a point, topmost first, through open shadow roots. A document's `elementsFromPoint` stops at each shadow host
+ * (a web component such as Authentik's `ak-flow-executor`), so a field inside one would look covered by its own host: each
+ * host with an open root has the elements of its root at the point just before it, and so on down. A closed root (Kemlock's
+ * own button and menu) is not opened.
+ */
+export function elementsAtPoint(doc: Document, x: number, y: number): Element[] {
+  const open = (list: Element[], depth: number): Element[] =>
+    list.flatMap((element) => {
+      const root = element.shadowRoot
+      if (root === null || depth > 32) return [element]
+      // The root's own elements: its list also has the page's around it, retargeted, which are already here
+      const own = root.elementsFromPoint(x, y).filter((inner) => inner.getRootNode() === root)
+      return [...open(own, depth + 1), element]
+    })
+  return open(doc.elementsFromPoint(x, y), 0)
+}
+
 export const pageGeometry = (doc: Document): Geometry => ({
   rect: (element) => element.getBoundingClientRect(),
-  elementsAt: (x, y) => doc.elementsFromPoint(x, y),
+  elementsAt: (x, y) => elementsAtPoint(doc, x, y),
   viewport: () => ({
     width: doc.defaultView?.innerWidth ?? 0,
     height: doc.defaultView?.innerHeight ?? 0,
