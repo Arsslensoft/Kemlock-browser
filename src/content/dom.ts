@@ -26,8 +26,13 @@ export function elementsAtPoint(doc: Document, x: number, y: number): Element[] 
     list.flatMap((element) => {
       const root = element.shadowRoot
       if (root === null || depth > 32) return [element]
-      // The root's own elements: its list also has the page's around it, retargeted, which are already here
-      const own = root.elementsFromPoint(x, y).filter((inner) => inner.getRootNode() === root)
+      // The root's own elements over its host: its list, in paint order, also has the host and the page around it. One listed
+      // after the host is painted under the host's own box (a field at z-index -1 behind it), so the person doesn't see it
+      const list = root.elementsFromPoint(x, y)
+      const at = list.indexOf(element)
+      const own = (at >= 0 ? list.slice(0, at) : list).filter(
+        (inner) => inner.getRootNode() === root,
+      )
       return [...open(own, depth + 1), element]
     })
   return open(doc.elementsFromPoint(x, y), 0)

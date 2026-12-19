@@ -167,6 +167,15 @@ describe('elementsAtPoint', () => {
     answers(document, [host, document.body])
     expect(elementsAtPoint(document, 1, 1)).toEqual([host, document.body])
   })
+  it("keeps a field its own host paints over covered (a field at z-index -1 behind the host's background)", () => {
+    const { executor, stage } = authentik()
+    const { body, documentElement } = document
+    answers(executor.shadowRoot!, [executor, stage, body, documentElement])
+    expect(elementsAtPoint(document, 50, 20)).toEqual([executor, body, documentElement])
+    const geometry: Geometry = { ...layout(), elementsAt: pageGeometry(document).elementsAt }
+    expect(readFields(document, fieldNames(), geometry).map((f) => f.visible)).toEqual([false])
+  })
+
 
   it('a field a page element covers stays covered', () => {
     const { input } = authentik()
