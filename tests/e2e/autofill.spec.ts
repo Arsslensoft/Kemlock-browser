@@ -111,6 +111,17 @@ test.describe('autofill, with access to all sites', () => {
       await expect(menu.getByText('work@example.com').first()).toBeVisible()
     })
 
+    test("fields inside a web component's open shadow roots get a button and fill (Authentik's sign-in)", async ({
+      kemlock,
+    }) => {
+      const page = await kemlock.visit(hosts.orbit, '/shadow')
+      await expect.poll(() => kemlock.hasButton(page, email(page))).toBe(true)
+      expect(await kemlock.hasButton(page, password(page))).toBe(true)
+      await pick(kemlock, page, email(page))
+      await expect(email(page)).toHaveValue(ORBIT.username)
+      await expect(password(page)).toHaveValue(ORBIT.password)
+    })
+
     test('only visible fields are filled', async ({ kemlock }) => {
       const page = await kemlock.visit(hosts.orbit, '/hidden')
       await pick(kemlock, page, email(page))

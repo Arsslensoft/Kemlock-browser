@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sign in</title>
+    <link rel="stylesheet" href="/page.css" />
+  </head>
+  <body>
+    <!-- A sign-in drawn by web components, as Authentik's is: the fields two open shadow roots deep -->
+    <sign-in-flow></sign-in-flow>
+    <script>
+      customElements.define(
+        'sign-in-stage',
+        class extends HTMLElement {
+          connectedCallback() {
+            this.attachShadow({ mode: 'open' }).innerHTML = `
+              <form method="post" action="/session">
+                <label for="email">Email</label>
+                <input id="email" name="uidField" type="text" autocomplete="username webauthn" />
+                <label for="password">Password</label>
+                <input id="password" name="password" type="password" autocomplete="current-password" />
+                <button type="submit">Sign in</button>
+              </form>`
+          }
+        },
+      )
+      customElements.define(
+        'sign-in-flow',
+        class extends HTMLElement {
+          connectedCallback() {
+            this.attachShadow({ mode: 'open' }).innerHTML =
+              '<main><h1>Sign in</h1><sign-in-stage></sign-in-stage></main>'
+          }
+        },
+      )
+    </script>
+  </body>
+</html>
