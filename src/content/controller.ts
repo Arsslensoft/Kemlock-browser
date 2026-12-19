@@ -14,7 +14,7 @@ import { CardCapture, IdentityCapture } from './form-capture'
 import { fillFormEntry, longestAlternative, mostAlternatives } from './form-fill'
 import { MenuFrame, type FrameMode } from './frame'
 import { findImage, imageDataUrl } from './image'
-import { plainAt } from './gate'
+import { pressableAt } from './gate'
 import { boundsOf, placeBadge, type Box } from './place'
 import { siteRulesOf } from './rules'
 import { strictlyVisible } from './strict'
@@ -291,7 +291,7 @@ export class Controller {
     const badge = this.badges.get(id)
     if (badge === undefined) return
     const small = { width: 8, height: 8 }
-    const plain = plainAt(badge.host, event.clientX, event.clientY, this.raw, small)
+    const plain = pressableAt(badge.host, event.clientX, event.clientY, this.raw, small)
     if (!plain.ok) return
     void this.openMenu(id, 'click')
   }

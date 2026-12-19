@@ -156,6 +156,7 @@ export function plainView(
   geometry: Geometry,
   needSize: { width: number; height: number } = leastSize,
   own: ReadonlySet<Element> = noElements,
+  overlays = true,
 ): Plain {
   if (!host.isConnected) return { ok: false, why: 'detached' }
   const style = styleVerdict(host)
@@ -173,7 +174,8 @@ export function plainView(
     return { ok: false, why: 'clipped' }
   for (const [x, y] of samplePoints(rect))
     if (!onTopAt(host, x, y, geometry)) return { ok: false, why: 'covered' }
-  if (coverOver(host, geometry, own)) return { ok: false, why: 'covered' }
+  if (overlays ? coverOver(host, geometry, own) : otherTopLayer(host, own).length > 0)
+    return { ok: false, why: 'covered' }
   return { ok: true }
 }
 
@@ -187,6 +189,24 @@ export function plainAt(
   own?: ReadonlySet<Element>,
 ): Plain {
   const plain = plainView(host, geometry, needSize, own)
+  if (!plain.ok) return plain
+  return onTopAt(host, x, y, geometry) ? plain : { ok: false, why: 'covered' }
+}
+
+/**
+ * A press on a field's button counts as plainAt says, but a page element that lets presses through does not cover the button. A
+ * press only opens the menu, as the down arrow does with no check at all, and the menu, on the top layer, has its own gate before
+ * anything is filled. A page's modal wrapper is such an element: X's sign-in draws its dialog in a fixed, full-page layer that takes
+ * no pointer, and the button in its field took no press.
+ */
+export function pressableAt(
+  host: Element,
+  x: number,
+  y: number,
+  geometry: Geometry,
+  needSize: { width: number; height: number },
+): Plain {
+  const plain = plainView(host, geometry, needSize, noElements, false)
   if (!plain.ok) return plain
   return onTopAt(host, x, y, geometry) ? plain : { ok: false, why: 'covered' }
 }

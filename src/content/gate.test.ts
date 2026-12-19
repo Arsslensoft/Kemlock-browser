@@ -7,6 +7,7 @@ import {
   otherTopLayer,
   plainAt,
   plainView,
+  pressableAt,
   samplePoints,
   signatureOf,
 } from './gate'
@@ -158,6 +159,27 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
     expect(plainView(host, boxes(overlay))).toEqual({ ok: false, why: 'covered' })
     overlay.style.position = 'absolute'
     expect(coverOver(host, boxes(overlay))).toBe(true)
+  })
+
+  it("takes a press on a field's button under a page layer that lets presses through (X's modal wrapper), and not under a popover", () => {
+    const overlay = decoy()
+    const small = { width: 8, height: 8 }
+    expect(plainAt(host, 250, 200, boxes(overlay), small)).toEqual({ ok: false, why: 'covered' })
+    expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({ ok: true })
+    // What is drawn on top of it where it was pressed still covers it, and so does a page's own popover
+    const top: Geometry = { ...boxes(overlay), elementsAt: () => [other, host] }
+    expect(pressableAt(host, 250, 200, top, small)).toEqual({ ok: false, why: 'covered' })
+    const popover = document.createElement('div')
+    popover.setAttribute('popover', 'manual')
+    popover.setAttribute('data-open', '')
+    document.body.append(popover)
+    expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({
+      ok: false,
+      why: 'covered',
+    })
+    popover.remove()
+    host.style.opacity = '0'
+    expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({ ok: false, why: 'faded' })
   })
 
   it('lets a click-through overlay be over a menu on the top layer, and not one off it', () => {
