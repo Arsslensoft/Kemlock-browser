@@ -38,13 +38,28 @@ export function elementsAtPoint(doc: Document, x: number, y: number): Element[] 
   return open(doc.elementsFromPoint(x, y), 0)
 }
 
+/**
+ * The part of the viewport the page is drawn in: without its scroll bars. The window's inner size has them, and a card placed
+ * against it lies partly under the bar on a page that scrolls (Linux and Windows draw a bar that takes room), where nothing
+ * of it is found on top, so its gate took no click. The root scroller's client size is the viewport without them (in quirks
+ * mode too, where that is the body); a document with none falls back to the inner size.
+ */
+export function viewportOf(doc: Document): { width: number; height: number } {
+  const view = doc.defaultView
+  const outer = { width: view?.innerWidth ?? 0, height: view?.innerHeight ?? 0 }
+  const root = doc.scrollingElement
+  if (root === null) return outer
+  const inner = (client: number, whole: number) => (client > 0 ? Math.min(client, whole) : whole)
+  return {
+    width: inner(root.clientWidth, outer.width),
+    height: inner(root.clientHeight, outer.height),
+  }
+}
+
 export const pageGeometry = (doc: Document): Geometry => ({
   rect: (element) => element.getBoundingClientRect(),
   elementsAt: (x, y) => elementsAtPoint(doc, x, y),
-  viewport: () => ({
-    width: doc.defaultView?.innerWidth ?? 0,
-    height: doc.defaultView?.innerHeight ?? 0,
-  }),
+  viewport: () => viewportOf(doc),
 })
 
 // Inputs that never take text typed into them

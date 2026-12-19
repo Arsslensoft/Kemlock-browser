@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { elementsAtPoint, fieldNames, pageGeometry, readFields, type Geometry } from './dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  elementsAtPoint,
+  fieldNames,
+  pageGeometry,
+  readFields,
+  viewportOf,
+  type Geometry,
+} from './dom'
 import { findCodeFields, findLoginFields } from './fields'
 
 /** A layout for jsdom, which has none: each field a box in view, unless a test moves it off screen. */
@@ -160,13 +167,6 @@ describe('elementsAtPoint', () => {
     expect(elementsAtPoint(document, 1, 1)).toEqual([host, document.body])
   })
 
-  it('leaves a closed root shut', () => {
-    page('<x-closed></x-closed>')
-    const host = document.querySelector('x-closed')!
-    host.attachShadow({ mode: 'closed' }).innerHTML = '<input>'
-    answers(document, [host, document.body])
-    expect(elementsAtPoint(document, 1, 1)).toEqual([host, document.body])
-  })
   it("keeps a field its own host paints over covered (a field at z-index -1 behind the host's background)", () => {
     const { executor, stage } = authentik()
     const { body, documentElement } = document
@@ -176,6 +176,13 @@ describe('elementsAtPoint', () => {
     expect(readFields(document, fieldNames(), geometry).map((f) => f.visible)).toEqual([false])
   })
 
+  it('leaves a closed root shut', () => {
+    page('<x-closed></x-closed>')
+    const host = document.querySelector('x-closed')!
+    host.attachShadow({ mode: 'closed' }).innerHTML = '<input>'
+    answers(document, [host, document.body])
+    expect(elementsAtPoint(document, 1, 1)).toEqual([host, document.body])
+  })
 
   it('a field a page element covers stays covered', () => {
     const { input } = authentik()
@@ -265,13 +272,6 @@ describe('the page, read and judged', () => {
     })
   })
 
-  it("doesn't take an email field alone for a username when it doesn't say so", () => {
-    page('<input type="email" name="newsletter">')
-    expect(findLoginFields(read())).toMatchObject({ username: null, password: null })
-  })
-
-  it('tells a sign-up form: the username, a new password and its confirmation', () => {
-    page(`
   it("takes the field a page offers passkeys in for the username, its password hidden till the next step (Amazon's)", () => {
     page(`
       <form>
@@ -285,6 +285,13 @@ describe('the page, read and judged', () => {
     expect(findLoginFields(read())).toMatchObject({ username: null, password: null })
   })
 
+  it("doesn't take an email field alone for a username when it doesn't say so", () => {
+    page('<input type="email" name="newsletter">')
+    expect(findLoginFields(read())).toMatchObject({ username: null, password: null })
+  })
+
+  it('tells a sign-up form: the username, a new password and its confirmation', () => {
+    page(`
       <input name="user" placeholder="Username">
       <input type="password" name="password" maxlength="32">
       <input type="password" name="confirm_password" maxlength="64">`)
@@ -296,5 +303,36 @@ describe('the page, read and judged', () => {
       newPasswordMaxLength: 32,
       newPasswordRules: null,
     })
+  })
+})
+
+describe('viewportOf', () => {
+  // jsdom has no scrolling element; a browser's, in standards mode, is the root
+  beforeEach(() =>
+    Object.defineProperty(document, 'scrollingElement', {
+      configurable: true,
+      get: () => document.documentElement,
+    }),
+  )
+  afterEach(() => Reflect.deleteProperty(document, 'scrollingElement'))
+  const client = (width: number, height: number) => {
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(width)
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(height)
+  }
+  afterEach(() => vi.restoreAllMocks())
+
+  it("leaves out the page's scroll bars, where a card placed against the window's edge was found covered", () => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(2559)
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(1352)
+    client(2544, 1337)
+    expect(viewportOf(document)).toEqual({ width: 2544, height: 1337 })
+    expect(pageGeometry(document).viewport()).toEqual({ width: 2544, height: 1337 })
+  })
+
+  it('takes the window when the page has no size of its own to give', () => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1280)
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(800)
+    client(0, 0)
+    expect(viewportOf(document)).toEqual({ width: 1280, height: 800 })
   })
 })
