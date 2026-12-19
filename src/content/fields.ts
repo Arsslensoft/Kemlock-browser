@@ -193,6 +193,10 @@ function loginCandidate(field: FieldDescription): LoginCandidate | null {
   if (field.autocomplete.includes('username') || field.autocomplete.includes('email'))
     return candidate('username', true)
   if (field.type === 'password') return candidate(saysNew ? 'newPassword' : 'password', false)
+  // A page asks for passkeys in the field where the person types who they are: Amazon's first step has only
+  // `autocomplete="webauthn"` on a text field named email, its password hidden until the next step
+  if (field.autocomplete.includes('webauthn') && (field.type === 'text' || field.type === 'email'))
+    return candidate('username', true)
   if (field.type === 'email') return candidate('username', false)
   // A plain text field may be the username before a password, unless it is a code or a search
   if (field.type !== 'text') return null

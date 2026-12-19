@@ -272,6 +272,19 @@ describe('the page, read and judged', () => {
 
   it('tells a sign-up form: the username, a new password and its confirmation', () => {
     page(`
+  it("takes the field a page offers passkeys in for the username, its password hidden till the next step (Amazon's)", () => {
+    page(`
+      <form>
+        <input type="text" name="email" autocomplete="webauthn" inputmode="email">
+        <input type="password" name="password" style="display: none">
+        <button>Continue</button>
+      </form>`)
+    expect(findLoginFields(read())).toMatchObject({ username: 'f1', password: null })
+    // A code field that offers passkeys is still a code field
+    page('<input name="otp" autocomplete="one-time-code webauthn">')
+    expect(findLoginFields(read())).toMatchObject({ username: null, password: null })
+  })
+
       <input name="user" placeholder="Username">
       <input type="password" name="password" maxlength="32">
       <input type="password" name="confirm_password" maxlength="64">`)
