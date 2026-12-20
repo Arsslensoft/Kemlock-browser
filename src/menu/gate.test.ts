@@ -156,6 +156,29 @@ describe('Gate for a menu that opened by itself (KB-3)', () => {
     expect(gate.verdict(500, true)).toEqual({ ok: false, why: 'wait' })
   })
 
+  it('takes a click at the usual time and with no move once the person came in with the down arrow', () => {
+    const gate = new Gate({ tracked: false })
+    gate.expectMove()
+    gate.pageSays(plain(), 0)
+    gate.pageSays(plain(), 500)
+    expect(gate.verdict(500, true)).toEqual({ ok: false, why: 'wait' })
+    gate.cameIn()
+    expect(gate.verdict(500, true)).toEqual({ ok: true })
+  })
+
+  it('counts the half second from the down arrow, as for a list the arrow opens', () => {
+    const gate = new Gate({ tracked: false })
+    gate.expectMove()
+    gate.pageSays(plain(), 0)
+    gate.pageSays(plain(), 2000)
+    gate.cameIn()
+    gate.restart(2000)
+    gate.pageSays(plain(), 2100)
+    expect(gate.verdict(2100, true)).toEqual({ ok: false, why: 'wait' })
+    gate.pageSays(plain(), 2500)
+    expect(gate.verdict(2500, true)).toEqual({ ok: true })
+  })
+
   it('does not change a menu the person asked for', () => {
     const gate = new Gate({ tracked: false })
     gate.pageSays(plain(), 0)

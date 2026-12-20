@@ -154,6 +154,9 @@ function open(
       } else if (data.kind === 'focus') {
         // The person moved into a menu drawn without the focus (the down arrow in its field): from here it is as if they asked for it
         endPassive()
+        // As a list the arrow opens: its half second in plain view starts at the arrow
+        gate.cameIn()
+        gate.restart(now())
         win.document.documentElement.classList.remove('waiting')
         focusFirstRow(win.document)
       } else if (data.kind === 'state') {

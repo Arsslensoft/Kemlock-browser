@@ -60,6 +60,14 @@ export class Gate {
     this.needMove = true
   }
 
+  /**
+   * The person moved into the menu with the down arrow in its field (a trusted key the content script saw): from here it is a menu
+   * they asked for, whose clicks wait the usual time and no move.
+   */
+  cameIn(): void {
+    this.needMove = false
+  }
+
   /** The pointer really moved over the menu (not a stationary pointer the browser re-reports when a menu appears under it). */
   moved(at: number): void {
     this.movedAt ??= at
