@@ -4,6 +4,7 @@
 // (design 13 of add-browser-extension), which an extension page can't do. A secret goes only where the server must see it to check it.
 import '../failure.dart';
 import 'account_context.dart';
+import 'credentials.dart' show freshProof;
 
 const _factor = '/account/two-factor';
 
@@ -29,13 +30,12 @@ Future<Object?> totpBegin(AccountContext c) async {
   return {'secret': enrolment['secret'], 'uri': enrolment['uri']};
 }
 
-/// Turns the authenticator app on with a code from it. Beside another step that is on, [proof] is the fresh proof.
-Future<Object?> totpConfirm(AccountContext c, String code, String? proof) async {
-  await c.call(
-    'POST',
-    '$_factor/totp/confirm',
-    body: {'code': code.trim(), if (proof != null && proof.trim().isNotEmpty) 'proof': proof.trim()},
-  );
+/// Turns the authenticator app on with a code from it. The server always wants a fresh proof for this (crates/kemlock-api-kem/src/routes/
+/// two_step.rs): [password] while no second step is on (made into a fresh OPAQUE login right before the request), else [proofCode], a code
+/// of a step that is on. Only an account with nothing to prove with may send none; a refusal reaches the page as the server's own words.
+Future<Object?> totpConfirm(AccountContext c, String code, {String? proofCode, String? password}) async {
+  final proof = await freshProof(c, code: proofCode, password: password);
+  await asFailure(() => c.call('POST', '$_factor/totp/confirm', body: {'code': code.trim(), 'proof': ?proof}));
   return const <String, Object?>{};
 }
 
@@ -45,18 +45,17 @@ Future<Object?> emailBegin(AccountContext c, String address) async {
   return const <String, Object?>{};
 }
 
-Future<Object?> emailConfirm(AccountContext c, String address, String code, String? proof) async {
-  await c.call(
-    'POST',
-    '$_factor/email/confirm',
-    body: {'address': address.trim(), 'code': code.trim(), if (proof != null && proof.trim().isNotEmpty) 'proof': proof.trim()},
-  );
+/// Turns the email step on. [code] is the one mailed to [address] by [emailBegin] and is not the proof: [proofCode] or [password] is, as
+/// for [totpConfirm].
+Future<Object?> emailConfirm(AccountContext c, String address, String code, {String? proofCode, String? password}) async {
+  final proof = await freshProof(c, code: proofCode, password: password);
+  await asFailure(() => c.call('POST', '$_factor/email/confirm', body: {'address': address.trim(), 'code': code.trim(), 'proof': ?proof}));
   return const <String, Object?>{};
 }
 
 Future<Object?> emailOff(AccountContext c, String proof) async {
   if (proof.trim().isEmpty) throw const CoreFailure('proofNeeded');
-  await c.call('DELETE', '$_factor/email', body: {'proof': proof.trim()});
+  await asFailure(() => c.call('DELETE', '$_factor/email', body: {'proof': proof.trim()}));
   return const <String, Object?>{};
 }
 

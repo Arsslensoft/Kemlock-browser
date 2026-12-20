@@ -61,14 +61,22 @@ class _Routes {
   });
 }
 
-/// A creator that only counts the times it is asked, and says the person dismissed the prompt.
-class _CountingCreator implements PasskeyCreator {
+/// A creator that makes an attestation (and no PRF output), and counts the times it is asked.
+class _MakingCreator implements PasskeyCreator {
   int asked = 0;
 
   @override
   Future<NewCredential?> create(Map<String, Object?> options, Uri server, {required bool prf}) async {
     asked += 1;
-    return null;
+    return (
+      credential: <String, Object?>{
+        'id': 'cred-1',
+        'rawId': 'AAEC',
+        'type': 'public-key',
+        'response': {'attestationObject': 'YXR0', 'clientDataJSON': 'Y2xp'},
+      },
+      prfOutput: null,
+    );
   }
 }
 
@@ -191,6 +199,36 @@ void main() {
     });
   });
 
+  group('the profile', () {
+    test('says whether the master password can be the fresh proof from here: the first protocol and no Secret Key only', () async {
+      final server = _Routes();
+      server.routes['GET /kem/v1/account/profile'] = (_) => _json({'email': 'me@example.com', 'hasPassword': true});
+      final c = await _context(server.client);
+      const cases = {
+        <String, Object?>{'authProtocolVersion': 1, 'secretKeyVersion': 0}: true,
+        <String, Object?>{}: true,
+        <String, Object?>{'authProtocolVersion': 2, 'secretKeyVersion': 0}: false,
+        <String, Object?>{'authProtocolVersion': 1, 'secretKeyVersion': 1}: false,
+        <String, Object?>{'authProtocolVersion': 1, 'secretKeyVersion': 2}: false,
+      };
+      for (final MapEntry(key: prelogin, value: proves) in cases.entries) {
+        server.routes['POST /kem/v1/auth/prelogin'] = (_) => _json(prelogin);
+        final view = await profileView(c) as Map<String, Object?>;
+        expect(view['passwordProof'], proves, reason: '$prelogin');
+        expect(view['hasPassword'], isTrue);
+      }
+      expect(server.bodies['POST /kem/v1/auth/prelogin'], {'email': 'me@example.com'});
+    });
+
+    test('leaves the password offered when the server can not say, as the call itself then says why', () async {
+      final server = _Routes();
+      server.routes['GET /kem/v1/account/profile'] = (_) => _json({'email': 'me@example.com'});
+      final c = await _context(server.client);
+
+      expect((await profileView(c) as Map<String, Object?>)['passwordProof'], isTrue);
+    });
+  });
+
   group('the security keys and passkeys', () {
     test('are listed, a key with its slot and name, a passkey with whether it opens the vault', () async {
       final server = _Routes();
@@ -236,7 +274,7 @@ void main() {
       expect(server.bodies['DELETE /kem/v1/account/two-factor/totp'], {'proof': '222222'});
     });
 
-    test('take their fresh proof before the person is asked to make a credential', () async {
+    test('take their fresh proof after the credential is made, since a login state is short-lived', () async {
       final server = _Routes();
       var options = 0;
       server.routes['POST /kem/v1/account/two-factor/webauthn'] = (_) {
@@ -247,13 +285,89 @@ void main() {
         options += 1;
         return _json({'options': <String, Object?>{}});
       };
-      final creator = _CountingCreator();
+      final creator = _MakingCreator();
       final c = await _context(server.client);
-      // The profile the password proof starts from is not there, so the proof fails
+      // The profile the password proof starts from is not there, so the proof fails, and only after the credential was made
       await expectLater(securityKeyAdd(c, creator, 'Key', password: 'a password'), throwsA(anything));
       await expectLater(passkeyAdd(c, creator, 'Key', password: 'a password'), throwsA(anything));
-      expect(creator.asked, 0);
-      expect(options, 0);
+      expect(options, 2);
+      expect(creator.asked, 2);
+      expect(server.bodies.keys.where((key) => key.contains('confirm') || key == 'POST /kem/v1/account/passkeys'), isEmpty);
+    });
+
+    test('are stored with the code proof, a key on the confirm route and a passkey on its own', () async {
+      final server = _Routes();
+      server.routes['POST /kem/v1/account/two-factor/webauthn'] = (_) => _json({'options': <String, Object?>{}});
+      server.routes['POST /kem/v1/account/two-factor/webauthn/confirm'] = (_) => _json({
+        'enabled': true,
+        'keys': [
+          {'id': 1, 'name': 'Key'},
+        ],
+      });
+      server.routes['POST /kem/v1/account/passkeys/options'] = (_) => _json({'options': <String, Object?>{}});
+      server.routes['POST /kem/v1/account/passkeys'] = (_) => _json({'id': 'p1', 'name': 'Laptop', 'prf': false}, 201);
+      final c = await _context(server.client);
+
+      await securityKeyAdd(c, _MakingCreator(), ' Key ', code: ' 123456 ');
+      final key = server.bodies['POST /kem/v1/account/two-factor/webauthn/confirm']! as Map<String, Object?>;
+      expect(key['name'], 'Key');
+      expect(key['proof'], '123456');
+
+      await passkeyAdd(c, _MakingCreator(), 'Laptop', code: '654321');
+      final passkey = server.bodies['POST /kem/v1/account/passkeys']! as Map<String, Object?>;
+      expect(passkey['proof'], '654321');
+      expect(passkey.containsKey('prf'), isFalse);
+    });
+
+    test('are sent with no proof when none was given, which the server answers in its own words', () async {
+      final server = _Routes();
+      server.routes['POST /kem/v1/account/passkeys/options'] = (_) => _json({'options': <String, Object?>{}});
+      server.routes['POST /kem/v1/account/passkeys'] = (_) => _json({'detail': 'a fresh proof is needed to add a sign-in method'}, 400);
+      final c = await _context(server.client);
+
+      await expectLater(
+        passkeyAdd(c, _MakingCreator(), 'Laptop'),
+        throwsA(isA<CoreFailure>().having((e) => e.toString(), 'text', contains('a fresh proof is needed'))),
+      );
+      expect((server.bodies['POST /kem/v1/account/passkeys']! as Map<String, Object?>).containsKey('proof'), isFalse);
+    });
+
+    test('a passkey is removed with its fresh proof in the body, and not without one', () async {
+      final server = _Routes();
+      const id = '77777777-7777-4777-8777-777777777777';
+      server.routes['DELETE /kem/v1/account/passkeys/$id'] = (_) => http.Response('', 204);
+      final c = await _context(server.client);
+
+      await expectLater(passkeyRemove(c, id), _failure('proofNeeded'));
+      await expectLater(passkeyRemove(c, id, code: '  '), _failure('proofNeeded'));
+      expect(server.bodies, isEmpty, reason: 'nothing is sent without a proof');
+      await passkeyRemove(c, id, code: ' 111111 ');
+      expect(server.bodies['DELETE /kem/v1/account/passkeys/$id'], {'proof': '111111'});
+      await expectLater(passkeyRemove(c, '../x', code: '1'), throwsA(anything));
+    });
+
+    test('a request that carries the password proved again is not run again after a 401', () async {
+      final server = _Routes();
+      var asked = 0;
+      server.routes['POST /kem/v1/account/passkeys'] = (_) {
+        asked += 1;
+        return _json({'title': 'no'}, 401);
+      };
+      final c = await _context(server.client);
+
+      await expectLater(
+        c.call(
+          'POST',
+          '/account/passkeys',
+          body: {
+            'proof': {
+              'password': {'loginState': 'LS', 'finalization': 'Zmlu'},
+            },
+          },
+        ),
+        throwsA(isA<KmError>()),
+      );
+      expect(asked, 1, reason: 'its login state is spent: no token renewal and second try');
     });
 
     test('are not made when the browser gives no page that makes them', () async {

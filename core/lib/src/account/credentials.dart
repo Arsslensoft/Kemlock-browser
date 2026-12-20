@@ -31,10 +31,24 @@ Future<Object?> profileView(AccountContext c) async {
     'name': textOf(profile['name']),
     'sso': profile['sso'] == true,
     'hasPassword': profile['hasPassword'] != false,
+    'passwordProof': await _passwordProves(c, textOf(profile['email'])),
     'pendingEmail': textOf(profile['pendingEmail']),
     'twoStep': profile['twoStep'] == true,
     'mail': profile['mail'] == true,
   };
+}
+
+/// Whether the master password can be the fresh proof from here: the core makes it as a fresh OPAQUE login of the first protocol with
+/// no Secret Key (`passwordProof`), and refuses any other account with `passwordProtocol`, so those are asked a code or a key instead.
+/// Answers true when the server can't say (the call itself then says why).
+Future<bool> _passwordProves(AccountContext c, String? email) async {
+  if (email == null || email.isEmpty) return true;
+  try {
+    final prelogin = await KmAuthApi(c.api, clock: c.clock).prelogin(c.server, email);
+    return prelogin.authProtocolVersion == 1 && prelogin.secretKeyVersion == 0;
+  } on Object {
+    return true;
+  }
 }
 
 /// The address the server holds for the account now (a change of address leaves the one the session was opened with behind).

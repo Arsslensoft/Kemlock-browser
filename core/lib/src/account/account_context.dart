@@ -23,9 +23,13 @@ class AccountContext {
   KmApi get api => connection.api;
   Uri get server => connection.server;
 
-  /// One request under `/kem/v1` with the access token. A 204 answers an empty object, and a 404 null when [absentIsNull].
-  Future<Map<String, Object?>?> call(String method, String route, {Object? body, bool absentIsNull = false}) =>
-      connection.call((token) => api.call(method, server, route, token: token, body: body, absentIsNull: absentIsNull));
+  /// One request under `/kem/v1` with the access token. A 204 answers an empty object, and a 404 null when [absentIsNull]. A body that
+  /// carries the password proved again (`loginState`, at the top or in `proof.password`) is not run again after a 401: its login state is
+  /// spent, and the answer is the server refusing the proof, not a token that ended.
+  Future<Map<String, Object?>?> call(String method, String route, {Object? body, bool absentIsNull = false}) => connection.call(
+    (token) => api.call(method, server, route, token: token, body: body, absentIsNull: absentIsNull),
+    replay: !kmCarriesLoginState(body),
+  );
 }
 
 /// A time as the pages take it: epoch milliseconds, or null.
@@ -38,6 +42,17 @@ String? textOf(Object? value) => value is String ? value : null;
 Map<String, Object?> objectOf(Object? value, String what) =>
     value is Map<String, Object?> ? value : throw CoreFailure(CoreFailure.failed, 'an answer without $what');
 
+/// The code a 400 stands for. Most are just `badRequest`; the refusals of a fresh proof (`crates/kemlock-api-kem/src/routes/two_step.rs`)
+/// have words of their own, so the page says what to do instead of a generic refusal.
+String _refusal(String? detail) {
+  final text = (detail ?? '').toLowerCase();
+  if (text.contains('fresh proof is needed')) return 'proofNeeded';
+  if (text.contains('not the password')) return 'proofNotPassword';
+  if (text.contains('wrong or has run out')) return 'proofWrong';
+  if (text.contains('login state') || text.contains('login has expired')) return 'proofExpired';
+  return 'badRequest';
+}
+
 /// What [error] is as the one code the pages read: the engine's own failures named by their kind (`rateLimited`, `sessionEnded`,
 /// `phraseMismatch`, `pieceChecksum`, ...), never their text, which can carry what was typed.
 Object accountFailure(Object error) {
@@ -47,7 +62,7 @@ Object accountFailure(Object error) {
     case KmError(:final problem, :final status, :final message):
       final code = switch (problem) {
         KmProblem.server => switch (status) {
-          400 || 422 => 'badRequest',
+          400 || 422 => _refusal(message),
           403 => 'forbidden',
           404 => 'notFound',
           409 => 'conflict',
@@ -64,5 +79,17 @@ Object accountFailure(Object error) {
       return const CoreFailure('unreadable');
     default:
       return error;
+  }
+}
+
+/// Runs [request] and throws what a failure of it is as the one code the pages read ([accountFailure]), so the words of the server's
+/// refusal of a fresh proof reach the page from the call itself, not only through the service that dispatches it.
+Future<T> asFailure<T>(Future<T> Function() request) async {
+  try {
+    return await request();
+  } on Object catch (error) {
+    final failure = accountFailure(error);
+    if (identical(failure, error)) rethrow;
+    throw failure;
   }
 }

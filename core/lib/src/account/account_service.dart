@@ -163,11 +163,11 @@ class AccountService {
       case 'totpBegin':
         return _withAccount(totpBegin);
       case 'totpConfirm':
-        return _withAccount((c) => totpConfirm(c, _text(a, 'code'), _optional(a, 'proof')));
+        return _withAccount((c) => totpConfirm(c, _text(a, 'code'), proofCode: _code(a), password: _pw(a)));
       case 'emailBegin':
         return _withAccount((c) => emailBegin(c, _text(a, 'address')));
       case 'emailConfirm':
-        return _withAccount((c) => emailConfirm(c, _text(a, 'address'), _text(a, 'code'), _optional(a, 'proof')));
+        return _withAccount((c) => emailConfirm(c, _text(a, 'address'), _text(a, 'code'), proofCode: _code(a), password: _pw(a)));
       case 'emailOff':
         return _withAccount((c) => emailOff(c, _text(a, 'proof')));
       case 'recoveryCode':
@@ -186,7 +186,7 @@ class AccountService {
       case 'passkeyAdd':
         return _withAccount((c) => passkeyAdd(c, _vault.platform.passkeyCreator, _text(a, 'name'), code: _code(a), password: _pw(a)));
       case 'passkeyRemove':
-        return _withAccount((c) => passkeyRemove(c, _text(a, 'id')));
+        return _withAccount((c) => passkeyRemove(c, _text(a, 'id'), code: _code(a), password: _pw(a)));
       // The master password, the sign-in address and erasing the account
       case 'profile':
         return _withAccount(profileView);

@@ -154,6 +154,35 @@ describe('parseAccountRequest for the sign-in, the keys and the breach lookup', 
     expect(parseAccountRequest({ op: 'passkeyAdd', name: 'x'.repeat(101) })).toBeNull()
   })
 
+  it('carries the fresh proof of every change that asks one, as a code or the password', () => {
+    expect(parseAccountRequest({ op: 'totpConfirm', code: '123456', password: 'pw' })).toEqual({
+      op: 'totpConfirm',
+      code: '123456',
+      password: 'pw',
+    })
+    expect(
+      parseAccountRequest({
+        op: 'emailConfirm',
+        address: 'sam@example.com',
+        code: '1',
+        proof: '2',
+      }),
+    ).toEqual({ op: 'emailConfirm', address: 'sam@example.com', code: '1', proof: '2' })
+    expect(parseAccountRequest({ op: 'passkeyRemove', id: 'p1', proof: '123456' })).toEqual({
+      op: 'passkeyRemove',
+      id: 'p1',
+      proof: '123456',
+    })
+    expect(parseAccountRequest({ op: 'passkeyRemove', id: 'p1', password: 'pw' })).toEqual({
+      op: 'passkeyRemove',
+      id: 'p1',
+      password: 'pw',
+    })
+    // A blank proof is no proof
+    expect(parseAccountRequest({ op: 'passkeyRemove', id: 'p1', proof: '' })).toBeNull()
+    expect(parseAccountRequest({ op: 'totpConfirm', code: '123456', password: 1 })).toBeNull()
+  })
+
   it('reads the breach lookup', () => {
     expect(parseAccountRequest({ op: 'breachConfig', extra: 1 })).toEqual({ op: 'breachConfig' })
     expect(parseAccountRequest({ op: 'breachCheck', email: 'sam@example.com' })).toEqual({
