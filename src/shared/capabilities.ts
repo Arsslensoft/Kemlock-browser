@@ -22,6 +22,12 @@ export interface Capabilities {
   /** `chrome.storage.session.setAccessLevel`: keeps content scripts out of the session storage. */
   sessionAccessLevel: boolean
   /**
+   * `chrome.runtime.getBrowserInfo`, which Gecko has: its session storage is the extension's own pages' alone, with no
+   * `setAccessLevel` to say so (MDN: "By default, it's not exposed to content scripts"). Another engine may shim the function
+   * (Orion, a WebKit browser, does), so this says only that the browser can be asked: `limitSessionToTrusted` asks for the vendor.
+   */
+  sessionTrustedByDefault: boolean
+  /**
    * `chrome.declarativeNetRequest.updateSessionRules`: sets the headers of the live socket's upgrade, which a `WebSocket` can't
    * (the server authenticates the upgrade with `Authorization` and `DPoP`). Without it the extension polls.
    */
@@ -56,20 +62,43 @@ export function detect(api: unknown = (globalThis as { chrome?: unknown }).chrom
       hasFunction(api, 'scripting', 'getRegisteredContentScripts') &&
       hasFunction(api, 'scripting', 'unregisterContentScripts'),
     sessionAccessLevel: hasFunction(api, 'storage', 'session', 'setAccessLevel'),
+    sessionTrustedByDefault:
+      hasFunction(api, 'runtime', 'getBrowserInfo') &&
+      hasFunction(api, 'storage', 'session', 'get'),
     liveHeaders:
       hasFunction(api, 'declarativeNetRequest', 'updateSessionRules') &&
       typeof (globalThis as { WebSocket?: unknown }).WebSocket === 'function',
   }
 }
 
+/** Whether the browser says it is Gecko's, by the vendor of `runtime.getBrowserInfo`; an error or any other vendor is a no. */
+async function isMozilla(can: Capabilities): Promise<boolean> {
+  if (!can.sessionTrustedByDefault) return false
+  try {
+    const info = await (
+      chrome.runtime as unknown as {
+        getBrowserInfo: () => Promise<{ vendor?: unknown } | undefined>
+      }
+    ).getBrowserInfo()
+    return info?.vendor === 'Mozilla'
+  } catch {
+    return false
+  }
+}
+
 /**
  * Keeps the session storage to the extension's own pages (design decision 5), where the browser can say so, and answers whether
- * it is so. A browser that can't say (Safari has no `setAccessLevel`) may let a content script read the session storage, so
- * nothing that opens the vault may be kept there: the answer is false, and the vault locks when the background unloads. The
- * Safari checklist (step 10) checks Safari's default; if it is the extension's pages only, this can answer true there.
+ * it is so. Firefox can't say, and keeps it so by default: it is known by its vendor (`Mozilla`) from `getBrowserInfo`, as another
+ * engine may have the function and still let a content script read the session storage. Any other browser that can't say (Safari
+ * has no `setAccessLevel`) may let a content script read it, so nothing that opens the vault may be kept there: the answer is
+ * false, and the vault locks when the background unloads. The Safari checklist (step 10) checks Safari's default; if it is the
+ * extension's pages only, this can answer true there.
  */
 export async function limitSessionToTrusted(): Promise<boolean> {
-  if (!detect().sessionAccessLevel) return false
+  const can = detect()
+  // Firefox: the session storage is closed to content scripts already, and keeping the open vault there is what lets it
+  // outlive the background page that Firefox unloads after half a minute of quiet
+  if (!can.sessionAccessLevel) return isMozilla(can)
   try {
     await chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
     return true
