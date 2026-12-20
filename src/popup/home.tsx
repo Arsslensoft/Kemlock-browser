@@ -8,6 +8,7 @@ import {
   Ring,
   Tabs,
   useLoad,
+  useOnReturn,
   useToastBottom,
 } from '../shared/ui/components'
 import { formatDate, t } from '../shared/ui/i18n'
@@ -144,6 +145,12 @@ export function Home(props: {
   // Files are listed from the background, never with their contents; a vault that can't list them shows none
   const filesLoaded = useLoad(() => ask('files'))
   const allFiles = filesLoaded.value ?? []
+  // What another tab added (a file from the New item menu's files tab, a passkey a site made) shows when the person comes back
+  useOnReturn(() => {
+    void recent.reload()
+    void passkeysLoaded.reload()
+    void filesLoaded.reload()
+  })
   const setQuery = (next: string) => props.onUi({ ...props.ui, query: next })
   const setList = (next: HomeList) => props.onUi({ ...props.ui, list: next })
   const setTag = (next: string | null) => props.onUi({ ...props.ui, tag: next })

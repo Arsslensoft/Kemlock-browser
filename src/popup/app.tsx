@@ -2,7 +2,7 @@
 import type { ComponentChild } from 'preact'
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 import type { PopupView } from '../shared/api'
-import { Notice, useLoad } from '../shared/ui/components'
+import { Notice, useLoad, useOnReturn } from '../shared/ui/components'
 import { errorMessage, t } from '../shared/ui/i18n'
 import { useVaultLock } from '../shared/vault-lock'
 import { AddCode } from './add-code'
@@ -46,6 +46,8 @@ function Unlocked(props: {
   onRemoved: () => void
 }) {
   const loaded = useLoad(loadVault)
+  // The vault again when the person comes back to this page: another tab may have changed it meanwhile
+  useOnReturn(() => void loaded.reload())
   const [stack, setStack] = useState<Route[]>([{ name: 'home' }])
   const [homeUi, setHomeUi] = useState<HomeUi>(homeStart)
   // Bumped by each choice made on Home in the two panes: the page it opens is mounted afresh, as a page that keeps what it was given

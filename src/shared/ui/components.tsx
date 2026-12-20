@@ -664,6 +664,36 @@ export interface Loaded<T> {
   reload: () => Promise<void>
 }
 
+/** How close the events of one return come; a second within it is the same return. */
+const returnWindowMs = 250
+
+/**
+ * Calls `again` each time the page is shown or focused anew. Another tab may change the vault while this page stays open (a file
+ * added in the files tab while the vault's tab or the side panel stays open), so a page loads what it shows again when the person
+ * comes back to it.
+ */
+export function useOnReturn(again: () => void): void {
+  const latest = useRef(again)
+  latest.current = again
+  useEffect(() => {
+    // Coming back to a tab fires both events: one call for the two
+    let last = -Infinity
+    const returned = () => {
+      if (document.visibilityState !== 'visible') return
+      const now = Date.now()
+      if (now - last < returnWindowMs) return
+      last = now
+      latest.current()
+    }
+    window.addEventListener('focus', returned)
+    document.addEventListener('visibilitychange', returned)
+    return () => {
+      window.removeEventListener('focus', returned)
+      document.removeEventListener('visibilitychange', returned)
+    }
+  }, [])
+}
+
 /** Runs `load` on mount and when `deps` change, and again on `reload()`; the newest run wins. */
 export function useLoad<T>(load: () => Promise<T>, deps: readonly unknown[] = []): Loaded<T> {
   const [state, setState] = useState<{ value?: T; error?: string; loading: boolean }>({
