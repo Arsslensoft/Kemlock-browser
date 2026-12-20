@@ -1044,6 +1044,134 @@ describe('saving logins', () => {
     expect(await logins()).toHaveLength(1)
   })
 
+  it('compares usernames without regard to case', async () => {
+    // The vault holds sam@example.com with this password: the same account, so nothing to offer
+    await sent({ username: 'SAM@Example.com', password: 'Orbit-Cloud-7731!' }, orbit)
+    expect(await pending()).toBeNull()
+    // A different password is an update of that login, not a second login of another case
+    await sent({ username: 'SAM@Example.com', password: 'Changed-On-The-Site-5' }, orbit)
+    const [login] = await logins()
+    expect(await pending()).toEqual({
+      site: 'orbit-cloud.com',
+      username: 'sam@example.com',
+      updateOf: login.id,
+    })
+    await h.ok({ kind: 'answerSave', tabId: 7, save: true })
+    expect(await logins()).toHaveLength(1)
+    expect(await h.ok({ kind: 'showPassword', id: login.id })).toBe('Changed-On-The-Site-5')
+  })
+
+  it('never offers a send with no username as a new login', async () => {
+    await sent({ username: '', password: 'Harbor-Pass-2026' })
+    expect(await pending()).toBeNull()
+    await sent({ username: '', password: 'old-one', newPassword: 'Brand-New-Pass-9' })
+    expect(await pending()).toBeNull()
+    await h.ok({ kind: 'answerSave', tabId: 7, save: true })
+    expect((await logins()).some((l) => l.websites.includes('harbornotes.app'))).toBe(false)
+  })
+
+  it('updates the login whose password was the current one, when a change form has no username', async () => {
+    const jo = await h.core.saveLogin(null, {
+      name: 'Orbit Cloud (Jo)',
+      username: 'jo@example.com',
+      password: 'Jo-Pass-1',
+      websites: ['orbit-cloud.com'],
+    })
+    // Two logins on the site: the current password tells which one
+    await sent({ username: '', password: 'Jo-Pass-1', newPassword: 'Jo-Brand-New-2' }, orbit)
+    expect(await pending()).toEqual({
+      site: 'orbit-cloud.com',
+      username: 'jo@example.com',
+      updateOf: jo.id,
+    })
+    await h.ok({ kind: 'answerSave', tabId: 7, save: true })
+    expect(await h.ok({ kind: 'showPassword', id: jo.id })).toBe('Jo-Brand-New-2')
+    // A current password no login held, with two logins to choose from: nothing is offered
+    await sent({ username: '', password: 'nobody-had-this', newPassword: 'Another-New-3' }, orbit)
+    expect(await pending()).toBeNull()
+    expect(await logins()).toHaveLength(2)
+  })
+
+  it('updates the site’s only editable login with a password alone, and offers nothing once the vault holds it', async () => {
+    await sent({ username: '', password: 'Orbit-Cloud-7731!' }, orbit)
+    expect(await pending()).toBeNull()
+    await sent({ username: '', password: 'Changed-On-The-Site-5' }, orbit)
+    const [login] = await logins()
+    expect(await pending()).toEqual({
+      site: 'orbit-cloud.com',
+      username: 'sam@example.com',
+      updateOf: login.id,
+    })
+    await h.ok({ kind: 'answerSave', tabId: 7, save: true })
+    expect(await h.ok({ kind: 'showPassword', id: login.id })).toBe('Changed-On-The-Site-5')
+    expect(await logins()).toHaveLength(1)
+  })
+
+  it('never moves a view-only login’s change onto the login the person may edit', async () => {
+    const jo = await h.core.saveLogin(null, {
+      name: 'Orbit Cloud (Jo)',
+      username: 'jo@example.com',
+      password: 'Jo-Pass-1',
+      websites: ['orbit-cloud.com'],
+    })
+    // The sample login is a shared one the person may only view
+    const real = h.core.logins.bind(h.core)
+    vi.spyOn(h.core, 'logins').mockImplementation(async () =>
+      (await real()).map((login) =>
+        login.id === jo.id
+          ? login
+          : {
+              ...login,
+              space: { id: 'space-1', name: 'Family', canEdit: false, keyHidden: false },
+            },
+      ),
+    )
+    await sent({ username: '', password: 'Orbit-Cloud-7731!', newPassword: 'Their-New-4' }, orbit)
+    expect(await pending()).toBeNull()
+    // A current password no login held falls back to the one login that may be edited
+    await sent({ username: '', password: 'nobody-had-this', newPassword: 'Their-New-5' }, orbit)
+    expect(await pending()).toEqual({
+      site: 'orbit-cloud.com',
+      username: 'jo@example.com',
+      updateOf: jo.id,
+    })
+  })
+
+  it('offers nothing when two logins differ only in the case of the username, unless one is the one typed', async () => {
+    const save = (username: string) =>
+      h.core.saveLogin(null, {
+        name: username,
+        username,
+        password: 'Old-Pass-1',
+        websites: ['harbornotes.app'],
+      })
+    const bob = await save('Bob')
+    await save('bob')
+    await sent({ username: 'BOB', password: 'New-Pass-2' })
+    expect(await pending()).toBeNull()
+    await sent({ username: 'Bob', password: 'New-Pass-2' })
+    expect(await pending()).toEqual({ site: 'harbornotes.app', username: 'Bob', updateOf: bob.id })
+  })
+
+  it('keeps no current password for a send that has a username', async () => {
+    await sent({ username: 'sam', password: '' })
+    await sent({ username: '', password: 'old-one', newPassword: 'Brand-New-Pass-9' })
+    const kept = (await h.bg['d'].tabs.get(7)).pending
+    expect(kept).toMatchObject({ username: 'sam', password: 'Brand-New-Pass-9' })
+    expect(kept).not.toHaveProperty('previous')
+  })
+
+  it('keeps the current password of a change form only as the rest of the send is kept', async () => {
+    await sent(
+      { username: '', password: 'Orbit-Cloud-7731!', newPassword: 'Brand-New-Pass-9' },
+      orbit,
+    )
+    const kept = (await h.bg['d'].tabs.get(7)).pending
+    expect(kept).toMatchObject({ password: 'Brand-New-Pass-9', previous: 'Orbit-Cloud-7731!' })
+    await h.ok({ kind: 'lock' })
+    expect(JSON.stringify(await h.bg['d'].tabs.get(7))).not.toContain('Orbit-Cloud-7731!')
+  })
+
   it('asks once, when the next page has loaded', async () => {
     await sent({ username: 'sam', password: 'Harbor-Pass-2026' })
     await h.bg.onTabUpdated(7, { status: 'loading', url: 'https://harbornotes.app/welcome' })
@@ -1536,16 +1664,13 @@ describe('what the content script and the menu picker add', () => {
       site: 'harbornotes.app',
       username: 'sam',
     })
-    // Another site's second step does not join
+    // Another site's second step does not join, and a password with no username is never a new login
     await h.ok({ kind: 'sent', username: 'alex', password: '' }, content(url))
     await h.ok(
       { kind: 'sent', username: '', password: 'Other-Pass-2026' },
       content('https://evil.test/'),
     )
-    expect(await h.ok({ kind: 'pendingSave', tabId: 7 })).toEqual({
-      site: 'evil.test',
-      username: '',
-    })
+    expect(await h.ok({ kind: 'pendingSave', tabId: 7 })).toBeNull()
   })
 })
 

@@ -9,6 +9,7 @@ import type {
   CoreApi,
   FormGate,
   GeneratedPassword,
+  LoginView,
   MenuLogin,
   MenuView,
   PageApi,
@@ -1130,7 +1131,8 @@ export class Background {
         const host = address === null ? null : hostOf(address)
         // A sign-up sends its new password alone; a sign-in in two steps sends the username, then the
         // password, which go together when they are of one site and close in time
-        const saved = newPassword !== undefined && newPassword !== '' ? newPassword : password
+        const changing = newPassword !== undefined && newPassword !== ''
+        const saved = changing ? newPassword : password
         if (address === null || host === null || (username === '' && saved === '')) return
         // Never persist plaintext credentials while the vault is locked (and no sweep alarm runs)
         if (!(await this.d.core.state()).unlocked) return
@@ -1142,9 +1144,12 @@ export class Background {
             before.host === host &&
             before.prompted !== true &&
             now() - before.at < keepMs
+          const named = username !== '' ? username : joins ? before.username : ''
           state.pending = {
-            username: username !== '' ? username : joins ? before.username : '',
+            username: named,
             password: saved !== '' ? saved : joins ? before.password : '',
+            // A form that changes a password sends the current one too: with no username to go by, it says which login this is
+            ...(named === '' && changing && password !== '' ? { previous: password } : {}),
             frameId: sender.frameId,
             address,
             host,
@@ -1308,17 +1313,54 @@ export class Background {
     if (!(await core.settings()).offerToSave || (await isNeverSave(pending.host))) return null
     const match = await core.match(pending.address)
     const site = match.site === '' ? pending.host : match.site
-    const same = (await core.logins()).filter(
-      (login) => match.logins.includes(login.id) && login.username === pending.username,
-    )
+    const onSite = (await core.logins()).filter((login) => match.logins.includes(login.id))
+    if (pending.username === '') return this.offerWithoutUsername(pending, site, onSite)
+    // A site's account is the same whatever the case the form was typed in
+    const name = pending.username.toLowerCase()
+    const same = onSite.filter((login) => login.username.toLowerCase() === name)
     if (same.length === 0) return { site, username: pending.username }
     for (const login of same)
       if ((await core.revealLogin(login.id)).password === pending.password) return null
     // A login of a space the person may only view is not theirs to update (docs/plans/add-spaces.md)
     const editable = same.filter((login) => login.space?.canEdit !== false)
-    return editable[0] === undefined
-      ? null
-      : { site, username: pending.username, updateOf: editable[0].id }
+    // "Bob" and "bob" both there: the one typed the same way, else none (nothing says which is meant)
+    const exact = editable.filter((login) => login.username === pending.username)
+    const target = exact.length === 1 ? exact[0] : editable.length === 1 ? editable[0] : undefined
+    return target === undefined ? null : { site, username: target.username, updateOf: target.id }
+  }
+
+  /**
+   * A password with no username (a second step that lost its first, a change of password on a page with no username field) is
+   * never a new login. It updates the login whose password was the form's current one, if that is one login and the person may edit
+   * it. When no login held that password, it updates the site's one login the person may edit. With more than one candidate, or
+   * none, nothing is offered.
+   */
+  private async offerWithoutUsername(
+    pending: PendingLogin,
+    site: string,
+    onSite: LoginView[],
+  ): Promise<PendingSave | null> {
+    const { core } = this.d
+    const passwords = new Map<string, string>()
+    for (const login of onSite) passwords.set(login.id, (await core.revealLogin(login.id)).password)
+    if (onSite.some((login) => passwords.get(login.id) === pending.password)) return null
+    const canEdit = (login: LoginView) => login.space?.canEdit !== false
+    // The current password names its login among all of the site's, a login the person may only view (docs/plans/add-spaces.md)
+    // included: a view-only login's change is not an excuse to overwrite the one login they may edit
+    const owners =
+      pending.previous === undefined
+        ? []
+        : onSite.filter((login) => passwords.get(login.id) === pending.previous)
+    const editable = onSite.filter(canEdit)
+    const target =
+      owners.length > 0
+        ? owners.length === 1 && canEdit(owners[0])
+          ? owners[0]
+          : undefined
+        : editable.length === 1
+          ? editable[0]
+          : undefined
+    return target === undefined ? null : { site, username: target.username, updateOf: target.id }
   }
 
   /** Saves or updates, from what the vault holds now and not from what the prompt said. */

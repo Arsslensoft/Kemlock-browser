@@ -22,10 +22,11 @@ export interface MenuGrant {
   at: number
 }
 
-/** The one save prompt the background asked the tab's top frame to show. */
+/** The one save prompt the background asked the tab's top frame to show, and which of the tab's offers it shows. */
 export interface SavePromptGrant {
   token: string
   at: number
+  kind?: 'login' | 'card' | 'identity'
 }
 
 /** A form that was sent, kept until the next page has loaded and the person has answered. */
@@ -35,9 +36,18 @@ export interface PendingLogin {
   frameId: number
   address: string
   host: string
+  /** The registrable site of the page that sent it (a two-step sign-in's steps may be on different hosts of one site). */
+  site?: string
   at: number
-  /** The prompt was asked for already, so a later load doesn't ask again. */
+  /**
+   * The current password of a form that changes one: it says which of the site's logins the new password is for when the form has
+   * no username. Kept with the rest of the send and dropped with it.
+   */
+  previous?: string
+  /** The prompt was asked for already, so a later load doesn't ask again (but see `closed`). */
   prompted?: boolean
+  /** The person closed the prompt without answering: it is not shown again. */
+  closed?: boolean
 }
 
 /**
@@ -55,8 +65,10 @@ export interface PendingCard {
   frameId: number
   address: string
   host: string
+  site?: string
   at: number
   prompted?: boolean
+  closed?: boolean
 }
 
 /** A form with an identity was sent, kept as a sent card is (docs/plans/add-items.md). */
@@ -74,8 +86,10 @@ export interface PendingIdentity {
   frameId: number
   address: string
   host: string
+  site?: string
   at: number
   prompted?: boolean
+  closed?: boolean
 }
 
 /** A login with a linked code was filled: the next code field on its site offers the code. */
