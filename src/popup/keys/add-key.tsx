@@ -8,6 +8,7 @@ import type {
   PgpKeyType,
   Source,
 } from '../../shared/keys-api'
+import { pgpKeyTypes } from '../../shared/keys-api'
 import {
   Button,
   Notice,
@@ -71,7 +72,6 @@ const algorithmLabels: Record<string, string> = {
   'ml-kem-1024': 'ML-KEM-1024',
 }
 
-const pgpTypes: PgpKeyType[] = ['pqCat5', 'pqStandard', 'pqGnupg', 'ed25519', 'rsa4096']
 /** The expiries offered, in years; 0 is never. The app's own default is two years. */
 const expiries = [1, 2, 5, 0] as const
 
@@ -160,7 +160,7 @@ function Generate(props: { onAdded: (id: string) => void; data: KeysData }) {
             label={t('keys_generateAlgorithm')}
             value={pgpType}
             disabled={busy}
-            options={pgpTypes.map((value) => ({
+            options={pgpKeyTypes.map((value) => ({
               value,
               label:
                 value === 'pqCat5'

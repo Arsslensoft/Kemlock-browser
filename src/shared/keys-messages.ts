@@ -1,7 +1,7 @@
 // The requests of the keys, contacts and PGP tools that the extension's pages may send, as specs for the parser in ./messages
 // (each is parsed into a fresh object of known fields, with its sizes bounded, so nothing a sender adds reaches the
 // background's handlers). The parsers are handed in as `helpers` because messages.ts holds them and imports this file.
-import { maxFileBytes, type KeysPageApi } from './keys-api'
+import { maxFileBytes, pgpKeyTypes, type KeysPageApi } from './keys-api'
 
 type Parse = (value: unknown) => unknown
 interface Field {
@@ -59,7 +59,7 @@ export function keysPageSpecs(
           kind: req(oneOf('ssh', 'signing', 'exchange', 'pgp')),
           algorithm: opt(text(32, 1)),
           bits: opt(int(1024, 16_384)),
-          type: opt(oneOf('ed25519', 'pqStandard', 'pqGnupg', 'rsa4096')),
+          type: opt(oneOf(...pgpKeyTypes)),
           name: req(text(256, 1)),
           email: opt(text(320, 1)),
           expiresInYears: opt(nullable(int(1, 100))),

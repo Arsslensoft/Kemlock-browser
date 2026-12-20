@@ -119,7 +119,10 @@ export interface Source {
   base64?: string
 }
 
-export type PgpKeyType = 'pqCat5' | 'ed25519' | 'pqStandard' | 'pqGnupg' | 'rsa4096'
+/** The kinds of PGP key the add page offers, in its order; the background's check takes these and no other. */
+export const pgpKeyTypes = ['pqCat5', 'pqStandard', 'pqGnupg', 'ed25519', 'rsa4096'] as const
+
+export type PgpKeyType = (typeof pgpKeyTypes)[number]
 
 export type GenerateKeyInput =
   | {
