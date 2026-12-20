@@ -125,10 +125,10 @@ test.describe('the popup', () => {
     await openSection(popup, 'Generator')
     await expect(popup.getByLabel(/length/i).first()).toHaveValue('32')
 
-    // Passphrase: five words by default
+    // Passphrase: five words by default, joined by a hyphen. The output changes a moment after the click, so the test waits for
+    // its shape: a count of the letters' runs read at once could be the random password's
     await control(popup, /passphrase/i).click()
-    const words = ((await output.innerText()).match(/[A-Za-z]+/g) ?? []).length
-    expect(words).toBeGreaterThanOrEqual(5)
+    await expect(output).toHaveText(/^[a-z]+(?:-[a-z]+){4,}$/)
   })
 
   test('health tags reused and weak passwords and logins without their code', async ({
