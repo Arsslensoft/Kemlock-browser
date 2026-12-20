@@ -43,6 +43,7 @@ const scoreOf = (password: string): number =>
 beforeEach(() => {
   handlers = {
     popup: () => ({ state: existing }),
+    allSitesGranted: () => false,
     passwordStrength: (args) => ({ score: scoreOf(String(args.password)), guessesLog10: 3 }),
   }
   vi.mocked(ask).mockReset()
@@ -554,5 +555,70 @@ describe('setting up again', () => {
     expect(heading()).toBe('Kemlock was removed from this browser')
     await click('Set up again')
     expect(heading()).toBe('A password for this browser')
+  })
+})
+
+describe('the last step and access to all sites', () => {
+  /** From the place step, for a vault that exists, to the end of setup with no sync. */
+  const toEnd = async () => {
+    await open()
+    await click('Not now')
+    expect(heading()).toBe('Kemlock is ready')
+  }
+
+  it('asks for all sites from the button’s own click, and says when it was given', async () => {
+    await toEnd()
+    expect(text()).toContain('Fill on every site')
+    expect(request).not.toHaveBeenCalled()
+    await click('Allow on all sites')
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(request).toHaveBeenCalledWith({ origins: ['<all_urls>'] })
+    expect(text()).toContain('Kemlock can now offer your logins on every site.')
+    expect(text()).not.toContain('Allow on all sites')
+    // The background is told, to register the script where the browser doesn't say
+    expect(vi.mocked(ask).mock.calls.filter(([kind]) => kind === 'allSitesGranted')).toHaveLength(2)
+    expect(button('Open Kemlock')).toBeDefined()
+  })
+
+  it('finishes all the same when access is refused, and can be asked again', async () => {
+    await toEnd()
+    request.mockImplementation(() => Promise.resolve(false))
+    await click('Allow on all sites')
+    expect(text()).toContain('Access to all sites wasn’t given.')
+    expect(button('Open Kemlock')).toBeDefined()
+    expect(button('Close this tab')).toBeDefined()
+    request.mockImplementation(() => Promise.resolve(true))
+    await click('Allow on all sites')
+    expect(text()).toContain('Kemlock can now offer your logins on every site.')
+  })
+
+  it('treats a prompt that fails as a refusal', async () => {
+    await toEnd()
+    request.mockImplementation(() => Promise.reject(new Error('no gesture')))
+    await click('Allow on all sites')
+    expect(text()).toContain('Access to all sites wasn’t given.')
+  })
+
+  it('can be left for later, and asks nothing', async () => {
+    await toEnd()
+    await click('Not now')
+    expect(text()).not.toContain('Fill on every site')
+    expect(request).not.toHaveBeenCalled()
+    expect(button('Open Kemlock')).toBeDefined()
+  })
+
+  it('does not ask for what the browser already gave', async () => {
+    handlers.allSitesGranted = () => true
+    await toEnd()
+    expect(text()).not.toContain('Fill on every site')
+    expect(text()).not.toContain('Allow on all sites')
+  })
+
+  it('asks when the background cannot say what is held', async () => {
+    handlers.allSitesGranted = () => {
+      throw new Error('unsupported')
+    }
+    await toEnd()
+    expect(text()).toContain('Allow on all sites')
   })
 })

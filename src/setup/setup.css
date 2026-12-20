@@ -1054,6 +1054,12 @@ button:disabled {
   font-weight: 600;
 }
 
+.site-access > p:not(.hint) {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
 .next {
   margin: 0;
   padding-inline-start: 22px;
