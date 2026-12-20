@@ -69,8 +69,8 @@ describe('finding fields', () => {
       kind: 'fields',
       args: {
         fields: [
-          { id: 'f1', kind: 'username' },
-          { id: 'f2', kind: 'password' },
+          { id: 'f1', kind: 'username', form: 'g1' },
+          { id: 'f2', kind: 'password', form: 'g1' },
         ],
       },
     })

@@ -71,6 +71,22 @@ describe('fill login', () => {
     expect(h.mock.createdTabs).toEqual([])
   })
 
+  it('fills the form of the field the person is in, not the frame’s first', async () => {
+    await report(h, orbit, [
+      { id: 'u1', kind: 'username', form: 'g1' },
+      { id: 'p1', kind: 'password', form: 'g1' },
+      { id: 'u2', kind: 'username', form: 'g2' },
+      { id: 'p2', kind: 'password', form: 'g2' },
+    ])
+    focused({ fieldId: 'u2', kind: 'username' })
+    await press('fill-login')
+    expect(
+      fills()
+        .map((fill) => fill.fieldId)
+        .sort(),
+    ).toEqual(['p2', 'u2'])
+  })
+
   it('fills the page’s form when no field is in focus and the site has one login', async () => {
     await report(h, orbit, loginFields)
     focused(null)

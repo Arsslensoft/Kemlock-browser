@@ -47,6 +47,11 @@ export interface FieldReport {
   group?: string
   /** A card or identity field the person is in: a fill with no field named fills its block. */
   focus?: boolean
+  /**
+   * A sign-in field's form: an opaque name, the same for the fields of one form in the frame, left out for a field in no form. A
+   * fill of one field puts the username and password of its form, not the frame's.
+   */
+  form?: string
 }
 
 /**
@@ -829,6 +834,7 @@ const pageSpecs: PageSpecs = {
 }
 
 const maxGroupLength = 32
+const signInKinds: FieldKind[] = ['username', 'password', 'newPassword']
 const formPart = oneOf<FormPart>(...cardParts, ...identityParts)
 
 const fieldReport = obj<FieldReport>({
@@ -839,6 +845,7 @@ const fieldReport = obj<FieldReport>({
   part: opt(formPart),
   group: opt(text(maxGroupLength, 1)),
   focus: opt(bool),
+  form: opt(text(maxGroupLength, 1)),
 })
 
 /**
@@ -860,6 +867,7 @@ function parseField(raw: unknown): FieldReport | Bad {
   if (field.boxes !== undefined && field.kind !== 'code') return bad
   if (!partFits(field)) return bad
   if (field.focus !== undefined && field.kind !== 'card' && field.kind !== 'identity') return bad
+  if (field.form !== undefined && !signInKinds.includes(field.kind)) return bad
   return field
 }
 

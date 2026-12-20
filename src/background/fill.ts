@@ -34,6 +34,30 @@ const originOf = (address: string | null | undefined): string | null => {
   }
 }
 
+/**
+ * The username and password a login fills in [fields] of a frame. One field named ([target]) in a form fills that form's: the
+ * password and username beside it, or the username alone on a sign-in's first step, whose form has no password. No field
+ * named, or one in no form, fills the frame's first of each. A form with no field of a kind takes the frame's one in no form.
+ */
+export function signInFieldsOf(
+  fields: FieldReport[],
+  target: FieldReport | undefined,
+): { username?: FieldReport; password?: FieldReport } {
+  const form = target?.form
+  // A field in the target's form, else one in no form (a username in a web component beside a password in the page's form), and
+  // never one in another form
+  const first = (kind: FieldReport['kind']) =>
+    form === undefined
+      ? fields.find((f) => f.kind === kind)
+      : (fields.find((f) => f.kind === kind && f.form === form) ??
+        fields.find((f) => f.kind === kind && f.form === undefined))
+  const isPassword = target?.kind === 'password' || target?.kind === 'newPassword'
+  return {
+    username: target?.kind === 'username' ? target : first('username'),
+    password: isPassword ? target : first('password'),
+  }
+}
+
 /** The parts a block fill leaves out: they are put only into the field the person targets. */
 const guardedParts = new Set<string>([
   'cardPin',
@@ -224,13 +248,7 @@ export class Filler {
       // The picker names every login: one whose password a grant hides is never put on a site the person chose (docs/plans/add-spaces.md)
       if (!offered) await refuseHidden(core, loginId)
       const target = this.field(entry, args.fieldId)
-      const fields = entry.frame.fields
-      const username =
-        target?.kind === 'username' ? target : fields.find((f) => f.kind === 'username')
-      const password =
-        target?.kind === 'password' || target?.kind === 'newPassword'
-          ? target
-          : fields.find((f) => f.kind === 'password')
+      const { username, password } = signInFieldsOf(entry.frame.fields, target)
       if (target?.kind === 'code' || (username === undefined && password === undefined)) continue
       secret ??= await core.revealLogin(loginId)
       if (username !== undefined && secret.username !== '')

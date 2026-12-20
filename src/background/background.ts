@@ -1622,11 +1622,14 @@ export class Background {
         known !== undefined && known.address === address
           ? known
           : { url: url ?? '', origin: null, address, fields: [] }
+      // The field's form is as the frame last reported it: the target names no form
+      const form = frame.fields.find((field) => field.id === target.fieldId)?.form
       frame.fields = [
         ...frame.fields.filter((field) => field.id !== target.fieldId),
         {
           id: target.fieldId,
           kind: target.kind,
+          ...(form === undefined ? {} : { form }),
           ...(target.boxes === undefined ? {} : { boxes: target.boxes }),
           ...(target.rules === undefined ? {} : { rules: target.rules }),
           ...(target.part === undefined ? {} : { part: target.part }),

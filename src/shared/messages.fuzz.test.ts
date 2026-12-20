@@ -68,7 +68,7 @@ const fieldId = short(1)
 const fieldReport = fc.oneof(
   rec(
     { id: fieldId, kind: fc.constantFrom('username', 'password', 'newPassword') },
-    { rules: short() },
+    { rules: short(), form: short(1) },
   ),
   rec(
     { id: fieldId, kind: fc.constant('code') },

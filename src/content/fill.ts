@@ -4,7 +4,7 @@
 // have fired. A code in boxes takes one character each. Hidden fields never take a value (spec).
 
 import { pageGeometry, type Geometry } from './dom'
-import type { Registered } from './scan'
+import { editable, type Registered } from './scan'
 import { inReach, strictlyVisible, type Box } from './strict'
 
 /** The value setter of HTMLInputElement, taken once, before a page script could change it. */
@@ -28,8 +28,6 @@ export function setValue(input: HTMLInputElement, value: string): void {
   input.dispatchEvent(new Event('change', { bubbles: true }))
 }
 
-const canTakeText = (input: HTMLInputElement) => !input.disabled && !input.readOnly
-
 /**
  * Fills [entry] with [value]: its one element, or one character into each of its boxes in order.
  * False, with nothing written, when any element of the entry is gone, hidden, covered, out of reach or locked.
@@ -46,7 +44,7 @@ export function fillEntry(
   const elements = entry.elements as HTMLInputElement[]
   if (elements.length === 0) return false
   for (const element of elements) {
-    if (!element.isConnected || !canTakeText(element)) return false
+    if (!element.isConnected || !editable(element)) return false
     const place = geometry ?? pageGeometry(element.ownerDocument)
     if (!strictlyVisible(element, place) || !inReach(element, place, near)) return false
   }
