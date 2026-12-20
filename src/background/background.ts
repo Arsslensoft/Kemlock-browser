@@ -66,7 +66,7 @@ import { frameAddress, type ContentSender, type ExtensionPage, type PageSender }
 import { sendsHandlers } from './sends'
 import { allSitesGranted, injectContentScript, syncContentScripts } from './site-access'
 import { refuseHidden, spacePageHandlers } from './spaces'
-import { hostOf, siteMatch } from './site'
+import { hostOf, sameOrParentHost, siteMatch } from './site'
 import { SyncScheduler } from './sync'
 import {
   keepMs,
@@ -119,6 +119,8 @@ export const menuGraceMs = 60_000
 const touchEveryMs = 5000
 /** The wait after a form is sent before a prompt on a page that didn't navigate. */
 const promptAfterMs = 2500
+/** How long the first step of a sign-in waits for its second when the second is on another host. */
+const otherHostMs = 60_000
 /** How long after a send its prompt comes back on each page of the site, until the person answers or closes it. */
 const reshowMs = 2 * 60_000
 
@@ -1212,12 +1214,15 @@ export class Background {
         await tabs.update(sender.tabId, (state) => {
           this.supersedes(state, 'login')
           const before = state.pending
-          // The steps of a sign-in may be on different hosts of one site (login.example.com, then auth.example.com)
+          // The steps of a sign-in may be on the same host, or on a host and its parent (login.example.com, then example.com), for as
+          // long as an offer is kept. Two subdomains of one site (accounts.example.com, then mail.example.com) are joined only when
+          // the second step comes within a minute: where the name is not on the Public Suffix List they are two people's, and a
+          // minute is too short for a person to be on the other's page by chance.
           const joins =
             before !== undefined &&
             (before.site ?? before.host) === site &&
             before.prompted !== true &&
-            now() - before.at < keepMs
+            now() - before.at < (sameOrParentHost(before.host, host) ? keepMs : otherHostMs)
           const named = username !== '' ? username : joins ? before.username : ''
           state.pending = {
             username: named,

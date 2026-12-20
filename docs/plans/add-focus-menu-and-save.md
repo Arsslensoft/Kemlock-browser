@@ -57,8 +57,10 @@ fill on page load), and the menu still takes a click only in plain view (src/men
 1. The save prompt shows again on each page of the tab, of the same site, for two minutes after the
    send, until the person answers or closes it (a sign-in that goes through redirects or a "Signing
    in…" page no longer loses it).
-2. A two-step sign-in joins its username and password when both are of the same registrable site
-   (login.x.com then auth.x.com), not only of the same host.
+2. A two-step sign-in joins its username and password when both are of the same registrable site and the
+   same host, or a host and its parent (login.x.com then x.com, a site and its www), the second within a
+   minute of the first when the hosts differ. Two subdomains (login.x.com and auth.x.com) are not joined:
+   where the name is not on the Public Suffix List they may be two people's.
 3. A send with no username is never offered as a new login. A password alone (a second step that lost
    its first, a change of password with no username field) updates the site's login whose password was
    the form's current password, when that is exactly one login the person may edit; otherwise nothing

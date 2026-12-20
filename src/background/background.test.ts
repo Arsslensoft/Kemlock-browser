@@ -1238,12 +1238,38 @@ describe('saving logins', () => {
     expect(JSON.stringify(await h.bg['d'].tabs.get(7))).not.toContain('Orbit-Cloud-7731!')
   })
 
-  it('joins the steps of a sign-in of one site on different hosts', async () => {
+  it('joins the steps of a sign-in on a host and its parent, or its www', async () => {
     await sent({ username: 'sam', password: '' }, 'https://login.harbornotes.app/sign-in')
-    await sent(
-      { username: '', password: 'Harbor-Pass-2026' },
-      'https://auth.harbornotes.app/password',
-    )
+    await sent({ username: '', password: 'Harbor-Pass-2026' }, 'https://harbornotes.app/password')
+    expect(await pending()).toEqual({ site: 'harbornotes.app', username: 'sam' })
+    await h.ok({ kind: 'answerSave', tabId: 7, save: false })
+    await sent({ username: 'ann', password: '' }, 'https://harbornotes.app/sign-in')
+    await sent({ username: '', password: 'Harbor-Pass-2027' }, 'https://www.harbornotes.app/pw')
+    expect(await pending()).toEqual({ site: 'harbornotes.app', username: 'ann' })
+  })
+
+  it('joins the steps on two subdomains of one site when the second comes within a minute, and not later (KB-13)', async () => {
+    await sent({ username: 'sam', password: '' }, 'https://accounts.harbornotes.app/sign-in')
+    await vi.advanceTimersByTimeAsync(20_000)
+    await sent({ username: '', password: 'Harbor-Pass-2026' }, 'https://mail.harbornotes.app/pw')
+    expect(await pending()).toEqual({ site: 'harbornotes.app', username: 'sam' })
+    await h.ok({ kind: 'answerSave', tabId: 7, save: false })
+    await sent({ username: 'ann', password: '' }, 'https://accounts.harbornotes.app/sign-in')
+    await vi.advanceTimersByTimeAsync(61_000)
+    await sent({ username: '', password: 'Harbor-Pass-2027' }, 'https://mail.harbornotes.app/pw')
+    // The password is alone, and a password alone is no new login
+    expect(await pending()).toBeNull()
+  })
+
+  it('joins a host and its parent for as long as an offer is kept, and the same host too', async () => {
+    await sent({ username: 'sam', password: '' }, 'https://login.harbornotes.app/sign-in')
+    await vi.advanceTimersByTimeAsync(120_000)
+    await sent({ username: '', password: 'Harbor-Pass-2026' }, 'https://harbornotes.app/pw')
+    expect(await pending()).toEqual({ site: 'harbornotes.app', username: 'sam' })
+    await h.ok({ kind: 'answerSave', tabId: 7, save: false })
+    await sent({ username: 'sam', password: '' }, 'https://harbornotes.app/sign-in')
+    await vi.advanceTimersByTimeAsync(120_000)
+    await sent({ username: '', password: 'Harbor-Pass-2026' }, 'https://harbornotes.app/pw')
     expect(await pending()).toEqual({ site: 'harbornotes.app', username: 'sam' })
   })
 

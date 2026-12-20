@@ -12,6 +12,17 @@ export function hostOf(address: string): string | null {
   }
 }
 
+/**
+ * Whether two hosts are the same or one is a parent of the other (`login.example.com` and `example.com`, a site and its `www`).
+ * Siblings are not: on a host whose users' subdomains are not on the Public Suffix List, two of them are two people's.
+ */
+export function sameOrParentHost(a: string, b: string): boolean {
+  const [x, y] = [a.toLowerCase(), b.toLowerCase()]
+  if (x === y) return true
+  const [child, parent] = x.length > y.length ? [x, y] : [y, x]
+  return parent.includes('.') && child.endsWith(`.${parent}`)
+}
+
 /** What the core matches the address with, and the items picked on this host before ("Always suggest here"). */
 export async function siteMatch(core: CoreApi, address: string | null): Promise<SiteMatch> {
   const host = address === null ? null : hostOf(address)
