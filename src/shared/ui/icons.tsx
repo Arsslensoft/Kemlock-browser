@@ -203,6 +203,58 @@ const shapes: Record<string, () => JSX.Element> = {
       <path d="M15 3v18" />
     </>
   ),
+  // The tab strip of Home, in the Kemlock app's choices (vault_items.dart): MFA codes a timer, logins the password box, notes a sticky
+  // note, identities a badge, files a file, passkeys a fingerprint. Lucide's timer, rectangle-ellipsis, sticky-note, id-card, file and
+  // fingerprint-pattern
+  timer: () => (
+    <>
+      <line x1="10" x2="14" y1="2" y2="2" />
+      <line x1="12" x2="15" y1="14" y2="11" />
+      <circle cx="12" cy="14" r="8" />
+    </>
+  ),
+  password: () => (
+    <>
+      <rect width="20" height="12" x="2" y="6" rx="2" />
+      <path d="M12 12h.01" />
+      <path d="M17 12h.01" />
+      <path d="M7 12h.01" />
+    </>
+  ),
+  stickyNote: () => (
+    <>
+      <path d="M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z" />
+      <path d="M15 3v5a1 1 0 0 0 1 1h5" />
+    </>
+  ),
+  idCard: () => (
+    <>
+      <path d="M13 19a4 4 0 0 0-8 0" />
+      <path d="M16 10h2" />
+      <path d="M16 14h2" />
+      <circle cx="9" cy="12" r="3" />
+      <rect width="20" height="14" x="2" y="5" rx="2" />
+    </>
+  ),
+  file: () => (
+    <>
+      <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+      <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+    </>
+  ),
+  fingerprint: () => (
+    <>
+      <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" />
+      <path d="M14 13.12c0 2.38 0 6.38-1 8.88" />
+      <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" />
+      <path d="M2 12a10 10 0 0 1 18-6" />
+      <path d="M2 16h.01" />
+      <path d="M21.8 16c.2-2 .131-5.354 0-6" />
+      <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2" />
+      <path d="M8.65 22c.21-.66.45-1.32.57-2" />
+      <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />
+    </>
+  ),
 }
 
 export type IconName =
@@ -238,6 +290,12 @@ export type IconName =
   | 'star'
   | 'expand'
   | 'panel'
+  | 'timer'
+  | 'password'
+  | 'stickyNote'
+  | 'idCard'
+  | 'file'
+  | 'fingerprint'
 
 /** An icon at `size` px; `weight` is the stroke width (the mockups use 1.8, and 2 or more for small marks). */
 export function Icon({

@@ -323,16 +323,55 @@ export function Home(props: {
               class="many"
               onSelect={(id) => setList(homeLists.includes(id) ? (id as HomeList) : 'codes')}
               tabs={[
-                { id: 'codes', label: t('popup_codes'), count: vault.codes.length },
-                { id: 'logins', label: t('popup_logins'), count: vault.logins.length },
+                {
+                  id: 'codes',
+                  label: t('popup_codes'),
+                  icon: 'timer' as const,
+                  count: vault.codes.length,
+                },
+                {
+                  id: 'logins',
+                  label: t('popup_logins'),
+                  icon: 'password' as const,
+                  count: vault.logins.length,
+                },
                 ...(hasPasskeys
-                  ? [{ id: 'passkeys', label: t('passkeys_tab'), count: allPasskeys.length }]
+                  ? [
+                      {
+                        id: 'passkeys',
+                        label: t('passkeys_tab'),
+                        icon: 'fingerprint' as const,
+                        count: allPasskeys.length,
+                      },
+                    ]
                   : []),
-                { id: 'notes', label: t('items_notes'), count: vault.notes.length },
-                { id: 'cards', label: t('items_cards'), count: vault.cards.length },
-                { id: 'identities', label: t('items_identities'), count: vault.identities.length },
+                {
+                  id: 'notes',
+                  label: t('items_notes'),
+                  icon: 'stickyNote' as const,
+                  count: vault.notes.length,
+                },
+                {
+                  id: 'cards',
+                  label: t('items_cards'),
+                  icon: 'card' as const,
+                  count: vault.cards.length,
+                },
+                {
+                  id: 'identities',
+                  label: t('items_identities'),
+                  icon: 'idCard' as const,
+                  count: vault.identities.length,
+                },
                 ...(hasFilesTab
-                  ? [{ id: 'files', label: t('files_tab'), count: allFiles.length }]
+                  ? [
+                      {
+                        id: 'files',
+                        label: t('files_tab'),
+                        icon: 'file' as const,
+                        count: allFiles.length,
+                      },
+                    ]
                   : []),
               ]}
             />

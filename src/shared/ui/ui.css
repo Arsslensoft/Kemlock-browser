@@ -762,7 +762,8 @@ a {
   flex: 1;
 }
 
-/* A segmented control: Codes and Logins, Random and Passphrase */
+/* A segmented control: Codes and Logins, Random and Passphrase. However many tabs there are they share one row evenly (the account
+   page's own rules make its strip a wrapping flex row instead). */
 
 .tabs,
 fieldset.kind {
@@ -774,6 +775,12 @@ fieldset.kind {
   border: 0;
   border-radius: 13px;
   background: var(--raised);
+}
+
+.tabs {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
 }
 
 .tab,
@@ -793,6 +800,37 @@ fieldset.kind {
   transition:
     background 0.2s,
     color 0.2s;
+}
+
+/* Where the visually hidden label of a compact tab is positioned from */
+.tab {
+  position: relative;
+  min-width: 0;
+}
+
+/* The words of a tab in a strip that can fall back to icons: what does not fit a narrow tab is cut with an ellipsis instead of
+   spilling out of it (the words of other strips wrap as they always did) */
+.tabs.iconic .tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A strip whose words do not fit its row (Tabs decides, by measuring): each tab an icon with its count under it */
+.tabs.compact .tab {
+  flex-direction: column;
+  gap: 2px;
+  height: 40px;
+  padding: 0 2px;
+  line-height: 1;
+}
+
+.tabs.compact .tab-count {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 10.5px;
+  white-space: nowrap;
 }
 
 .tab.on,
