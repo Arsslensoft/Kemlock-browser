@@ -38,6 +38,72 @@ describe('scanFrame', () => {
     expect(newPasswords).toHaveLength(2)
   })
 
+  describe('a sign-in whose only password field is called new by its autocomplete', () => {
+    const signIn = (reports: { kind: string; signIn?: boolean }[]) =>
+      reports.find((r) => r.kind === 'newPassword')?.signIn
+
+    it('reports the field as a new password that a saved login fills too (practice.expandtesting.com/login)', () => {
+      const { reports } = scan(`
+        <form id="login" action="/authenticate"><input type="text" id="username" name="username" autocomplete="off"><input type="password" id="password" name="password" autocomplete="new-password"><button type="submit">Login</button></form>`)
+      expect(reports.map((r) => r.kind)).toEqual(['username', 'newPassword'])
+      expect(signIn(reports)).toBe(true)
+      expect(reports[0]).not.toHaveProperty('signIn')
+    })
+
+    it('says nothing for a sign-up form: a confirmation, or two password fields', () => {
+      expect(
+        signIn(
+          scan(`<form><input name="email" type="email">
+            <input type="password" name="pw" autocomplete="new-password">
+            <input type="password" name="pw2" autocomplete="new-password" aria-label="Confirm password"></form>`)
+            .reports,
+        ),
+      ).toBeUndefined()
+      expect(
+        signIn(
+          scan(`<form><input name="email" type="email">
+            <input type="password" name="a" autocomplete="new-password">
+            <input type="password" name="b" autocomplete="new-password"></form>`).reports,
+        ),
+      ).toBeUndefined()
+    })
+
+    it('says nothing when a second password field is in the form, even a hidden one', () => {
+      expect(
+        signIn(
+          scan(`<form><input name="email" type="email">
+            <input type="password" name="pw" autocomplete="new-password">
+            <input type="password" name="extra" style="display: none"></form>`).reports,
+        ),
+      ).toBeUndefined()
+    })
+
+    it('says nothing when the field’s own words say it is new', () => {
+      expect(
+        signIn(
+          scan(`<form><input name="email" type="email">
+            <input type="password" name="new_password" autocomplete="new-password"></form>`)
+            .reports,
+        ),
+      ).toBeUndefined()
+      expect(
+        signIn(
+          scan(`<form><input name="email" type="email">
+            <input type="password" name="pw" aria-label="New password" autocomplete="new-password"></form>`)
+            .reports,
+        ),
+      ).toBeUndefined()
+    })
+
+    it('changes the signature of the report', () => {
+      const flagged = scan(`<form><input name="u" autocomplete="username">
+        <input type="password" name="pw" autocomplete="new-password"></form>`).reports
+      expect(signatureOfReports(flagged)).not.toBe(
+        signatureOfReports(flagged.map(({ signIn: _signIn, ...rest }) => rest)),
+      )
+    })
+  })
+
   it('reports a code field, and six one-character boxes as one code', () => {
     const one = scan('<input name="otp" autocomplete="one-time-code">')
     expect(one.reports).toEqual([{ id: 'f1', kind: 'code' }])

@@ -2,6 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { fillRefused, parseContentMessage, parseContextTarget, parsePageMessage } from './messages'
 
 describe('parseContentMessage', () => {
+  it('keeps a sign-in flag on a new password, and refuses it on another field', () => {
+    const fields = (field: object) =>
+      parseContentMessage({ kind: 'fields', fields: [field] }) as { fields: object[] } | null
+    expect(fields({ id: 'p', kind: 'newPassword', form: 'g1', signIn: true })?.fields).toEqual([
+      { id: 'p', kind: 'newPassword', form: 'g1', signIn: true },
+    ])
+    expect(fields({ id: 'p', kind: 'password', signIn: true })).toBeNull()
+    expect(fields({ id: 'p', kind: 'newPassword', signIn: 'yes' })).toBeNull()
+  })
+
   it('keeps the known fields only', () => {
     expect(
       parseContentMessage({

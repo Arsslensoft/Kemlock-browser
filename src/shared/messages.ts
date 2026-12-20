@@ -52,6 +52,11 @@ export interface FieldReport {
    * fill of one field puts the username and password of its form, not the frame's.
    */
   form?: string
+  /**
+   * A new password that is the only password field of its form and is called new by its `autocomplete` alone (a sign-in that
+   * mislabels its field): a saved login picked in the form fills it too. The generator is still offered on it.
+   */
+  signIn?: boolean
 }
 
 /**
@@ -860,6 +865,7 @@ const fieldReport = obj<FieldReport>({
   group: opt(text(maxGroupLength, 1)),
   focus: opt(bool),
   form: opt(text(maxGroupLength, 1)),
+  signIn: opt(bool),
 })
 
 /**
@@ -882,6 +888,7 @@ function parseField(raw: unknown): FieldReport | Bad {
   if (!partFits(field)) return bad
   if (field.focus !== undefined && field.kind !== 'card' && field.kind !== 'identity') return bad
   if (field.form !== undefined && !signInKinds.includes(field.kind)) return bad
+  if (field.signIn !== undefined && field.kind !== 'newPassword') return bad
   return field
 }
 

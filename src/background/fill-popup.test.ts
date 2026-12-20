@@ -518,6 +518,36 @@ describe('a pick in one field fills its form', () => {
     expect(await pick('p1')).toEqual(['p1', 'u1'])
   })
 
+  it('puts the password into a form’s only password field that a sign-in calls new, and into no other new password', async () => {
+    await report(orbit, [
+      { id: 'u', kind: 'username', form: 'g1' },
+      { id: 'p', kind: 'newPassword', form: 'g1', signIn: true },
+    ])
+    expect(await pick('u')).toEqual(['p', 'u'])
+    expect(await pick(undefined)).toEqual(['p', 'u'])
+    expect(await pick('p')).toEqual(['p', 'u'])
+    // A sign-up's new password and its confirmation carry no such flag
+    await report(orbit, [
+      { id: 'u', kind: 'username', form: 'g1' },
+      { id: 'p', kind: 'newPassword', form: 'g1' },
+      { id: 'c', kind: 'newPassword', form: 'g1' },
+    ])
+    expect(await pick('u')).toEqual(['u'])
+    // Another form's flagged field is not borrowed
+    await report(orbit, [
+      { id: 'u', kind: 'username', form: 'g1' },
+      { id: 'p', kind: 'newPassword', form: 'g2', signIn: true },
+    ])
+    expect(await pick('u')).toEqual(['u'])
+    // A password that is called so wins over the flagged one
+    await report(orbit, [
+      { id: 'u', kind: 'username', form: 'g1' },
+      { id: 'p', kind: 'password', form: 'g1' },
+      { id: 'n', kind: 'newPassword', form: 'g1', signIn: true },
+    ])
+    expect(await pick('u')).toEqual(['p', 'u'])
+  })
+
   it('puts the username alone when its form has no password: a sign-in’s first step', async () => {
     await report(orbit, [
       { id: 'u', kind: 'username', form: 'g1' },

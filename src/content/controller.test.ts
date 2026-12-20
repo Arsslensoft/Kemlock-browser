@@ -552,6 +552,19 @@ describe('forms being sent', () => {
     expect(sent()).toHaveLength(1)
   })
 
+  it('sends a sign-in whose only password field is called new by its autocomplete, for the background to save as the login’s password', async () => {
+    document.body.innerHTML = `<form id="login" action="/authenticate"><input type="text" name="username" autocomplete="off"><input type="password" name="password" autocomplete="new-password"><button type="submit">Login</button></form>`
+    const c = make()
+    await c.scan()
+    $('[name=username]').value = 'practice'
+    $('[name=password]').value = 'SuperSecretPassword!'
+    submit(c, document.getElementById('login') as HTMLFormElement)
+    // No current password beside it: the background takes the new one as the login's (src/background/background.ts, `sent`)
+    expect(sent()).toEqual([
+      { username: 'practice', password: '', newPassword: 'SuperSecretPassword!' },
+    ])
+  })
+
   it('sends nothing for an empty form', async () => {
     document.body.innerHTML = signIn
     const c = make()

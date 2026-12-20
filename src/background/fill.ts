@@ -46,15 +46,18 @@ export function signInFieldsOf(
   const form = target?.form
   // A field in the target's form, else one in no form (a username in a web component beside a password in the page's form), and
   // never one in another form
-  const first = (kind: FieldReport['kind']) =>
+  const first = (kind: FieldReport['kind'], test: (f: FieldReport) => boolean = () => true) =>
     form === undefined
-      ? fields.find((f) => f.kind === kind)
-      : (fields.find((f) => f.kind === kind && f.form === form) ??
-        fields.find((f) => f.kind === kind && f.form === undefined))
+      ? fields.find((f) => f.kind === kind && test(f))
+      : (fields.find((f) => f.kind === kind && f.form === form && test(f)) ??
+        fields.find((f) => f.kind === kind && f.form === undefined && test(f)))
   const isPassword = target?.kind === 'password' || target?.kind === 'newPassword'
   return {
     username: target?.kind === 'username' ? target : first('username'),
-    password: isPassword ? target : first('password'),
+    // A form whose only password field is a sign-in's, called new by its autocomplete alone, takes the login's password there
+    password: isPassword
+      ? target
+      : (first('password') ?? first('newPassword', (f) => f.signIn === true)),
   }
 }
 
