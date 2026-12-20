@@ -15,11 +15,30 @@ export interface Sent {
   newPassword?: string
 }
 
+/** Whether [node] is inside [scope], across the boundaries of open shadow roots (`contains` stops at each). */
+export function inScope(scope: ParentNode, node: Node): boolean {
+  if (scope.contains(node)) return true
+  const root = node.getRootNode()
+  return root instanceof ShadowRoot && inScope(scope, root.host)
+}
+
 /** The registered fields that belong to [scope]: the form, or the whole frame for a form-less page. */
-function within(scope: ParentNode | null, element: FieldElement): boolean {
+export function within(scope: ParentNode | null, element: FieldElement): boolean {
   if (scope === null) return true
-  if (scope instanceof HTMLFormElement) return element.form === scope || scope.contains(element)
-  return scope.contains(element)
+  if (scope instanceof HTMLFormElement) return element.form === scope || inScope(scope, element)
+  return inScope(scope, element)
+}
+
+/** The nearest ancestor of [element] (itself included) that [selector] matches, from inside an open shadow root outwards too. */
+function closestAcross(element: Element, selector: string): Element | null {
+  let current: Element | null = element
+  while (current !== null) {
+    const found = current.closest(selector)
+    if (found !== null) return found
+    const root: Node = current.getRootNode()
+    current = root instanceof ShadowRoot ? root.host : null
+  }
+  return null
 }
 
 /**
@@ -44,7 +63,8 @@ export function readSent(registry: Registry, scope: ParentNode | null): Sent | n
 
 /** Whether a press on [target] may be a form being sent: a button or a submit, not a link or a field. */
 export function sendsForm(target: Element): HTMLElement | null {
-  const button = target.closest(
+  const button = closestAcross(
+    target,
     'button, input[type=submit], input[type=button], input[type=image], [role=button]',
   )
   if (!(button instanceof HTMLElement)) return null
@@ -55,7 +75,8 @@ export function sendsForm(target: Element): HTMLElement | null {
 /** The form a button belongs to, if any. */
 export function formOf(button: HTMLElement): HTMLFormElement | null {
   if (button instanceof HTMLButtonElement || button instanceof HTMLInputElement) return button.form
-  return button.closest('form')
+  const form = closestAcross(button, 'form')
+  return form instanceof HTMLFormElement ? form : null
 }
 
 /** The same values twice in a row are one send. */

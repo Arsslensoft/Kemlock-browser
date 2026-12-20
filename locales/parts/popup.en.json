@@ -99,6 +99,8 @@
   "popup_linkField": "Paste an otpauth:// link",
   "popup_linkToLogin": "Link to the {name} login",
   "popup_linked": "Linked.",
+  "popup_listOnFocus": "Show the list when a sign-in field is selected",
+  "popup_listOnFocusDetail": "Asks for access to all sites, like the button. The down arrow in a field opens the list whenever either is on.",
   "popup_listsLabel": "MFA codes and logins",
   "popup_loading": "Loading…",
   "popup_lockAfter1": "1 minute",

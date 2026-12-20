@@ -84,12 +84,34 @@ function start(): void {
   )
   doc.addEventListener(
     'focusin',
-    guard(() => controller.schedule()),
+    guard((event: Event) => {
+      controller.schedule()
+      controller.focused(event)
+    }),
     options,
+  )
+  doc.addEventListener(
+    'focusout',
+    guard((event: Event) => controller.blurred(event)),
+    options,
+  )
+  doc.addEventListener(
+    'input',
+    guard((event: Event) => controller.typed(event)),
+    options,
+  )
+  window.addEventListener(
+    'blur',
+    guard(() => controller.windowBlurred()),
+  )
+  doc.addEventListener(
+    'visibilitychange',
+    guard(() => controller.visibilityChanged()),
   )
   doc.addEventListener(
     'keydown',
     guard((event: KeyboardEvent) => {
+      controller.keyed(event)
       if (event.key === 'ArrowDown') controller.arrowDown(event)
       else if (event.isTrusted && event.key === 'Escape' && controller.menuOpen) {
         controller.closeMenu(true)
@@ -99,10 +121,7 @@ function start(): void {
   )
   doc.addEventListener(
     'pointerdown',
-    guard((event: PointerEvent) => {
-      if (controller.menuOpen && !controller.isOwn(event.composedPath()))
-        controller.closeMenu(false)
-    }),
+    guard((event: PointerEvent) => controller.pointerDown(event)),
     options,
   )
   doc.addEventListener(
@@ -117,7 +136,10 @@ function start(): void {
   )
   doc.addEventListener(
     'click',
-    guard((event: MouseEvent) => controller.pressedPage(event)),
+    guard((event: MouseEvent) => {
+      controller.clicked(event)
+      controller.pressedPage(event)
+    }),
     options,
   )
   window.addEventListener(
@@ -135,7 +157,10 @@ function start(): void {
   const navigation = (window as unknown as { navigation?: EventTarget }).navigation
   navigation?.addEventListener(
     'navigate',
-    guard(() => controller.navigated()),
+    // It fires before the address changes: the one it goes to is the event's
+    guard((event: Event) =>
+      controller.navigated((event as Event & { destination?: { url?: string } }).destination?.url),
+    ),
   )
 
   const observer = new MutationObserver(

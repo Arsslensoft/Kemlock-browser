@@ -112,6 +112,29 @@ describe('a field the person is in', () => {
   })
 })
 
+describe('a sign-in field’s form', () => {
+  const parse = (fields: object[]) => parseContentMessage({ kind: 'fields', fields })
+
+  it('is kept on a sign-in field and on none of the others', () => {
+    const fields = [
+      { id: 'u', kind: 'username', form: 'g1' },
+      { id: 'p', kind: 'password', form: 'g1' },
+      { id: 'n', kind: 'newPassword', form: 'g2' },
+    ]
+    expect(parse(fields)).toEqual({ kind: 'fields', fields })
+    expect(parse([{ id: 'c', kind: 'code', form: 'g1' }])).toBeNull()
+    expect(
+      parse([{ id: 'n', kind: 'card', part: 'cardNumber', group: '1', form: 'g1' }]),
+    ).toBeNull()
+  })
+
+  it('is a short, non-empty name', () => {
+    expect(parse([{ id: 'u', kind: 'username', form: '' }])).toBeNull()
+    expect(parse([{ id: 'u', kind: 'username', form: 'x'.repeat(33) }])).toBeNull()
+    expect(parse([{ id: 'u', kind: 'username', form: 7 }])).toBeNull()
+  })
+})
+
 describe('a card sent', () => {
   const sent = {
     kind: 'cardSent',

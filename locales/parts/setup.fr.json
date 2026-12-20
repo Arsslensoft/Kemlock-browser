@@ -159,6 +159,13 @@
   "setup_next_button": "Ouvrir Kemlock",
   "setup_next_close": "Fermer cet onglet",
   "setup_next_hint": "Cliquez sur l'icône de Kemlock dans la barre d'outils pour l'ouvrir.",
+  "setup_site_title": "Remplir sur tous les sites",
+  "setup_site_lead": "Autorisez Kemlock sur tous les sites pour qu’il propose vos identifiants quand vous sélectionnez un champ de connexion. Il cherche les champs de connexion et de code MFA et ne lit rien d’autre.",
+  "setup_site_note": "Sans cela, Kemlock ne remplit que depuis le bouton de la barre d’outils et le menu contextuel. Vous pourrez changer cela plus tard dans Réglages › Accès aux sites.",
+  "setup_site_allow": "Autoriser sur tous les sites",
+  "setup_site_skip": "Pas maintenant",
+  "setup_site_granted": "Kemlock peut maintenant proposer vos identifiants sur tous les sites.",
+  "setup_site_refused": "L’accès à tous les sites n’a pas été accordé. Kemlock remplit toujours depuis le bouton de la barre d’outils et le menu contextuel, et vous pourrez l’autoriser plus tard dans Réglages › Accès aux sites.",
 
   "setup_remove_title": "Retirer Kemlock de ce navigateur ?",
   "setup_remove_lead": "Cette action est irréversible.",

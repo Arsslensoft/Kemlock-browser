@@ -1,5 +1,5 @@
 // The few things the background must know while the vault is locked, when the sealed settings can't
-// be read: whether to show buttons in fields, and whether to offer to save. They are mirrored from the
+// be read: whether to show buttons in fields, whether the list opens when a field is selected, and whether to offer to save. They are mirrored from the
 // settings in storage.local, in clear, as nothing about an item. Also the sites the person said
 // never to offer to save for, kept as digests of their hosts.
 import type { Settings } from '../shared/api'
@@ -11,6 +11,7 @@ const maxNever = 500
 
 export interface Prefs {
   buttonsOnPages: boolean
+  listOnFocus: boolean
   offerToSave: boolean
 }
 
@@ -18,15 +19,20 @@ export async function readPrefs(): Promise<Prefs> {
   const stored = (await chrome.storage.local.get(prefsKey))[prefsKey] as Partial<Prefs> | undefined
   return {
     buttonsOnPages: stored?.buttonsOnPages !== false,
+    listOnFocus: stored?.listOnFocus !== false,
     offerToSave: stored?.offerToSave !== false,
   }
 }
 
 export async function mirrorPrefs(
-  settings: Pick<Settings, 'buttonsOnPages' | 'offerToSave'>,
+  settings: Pick<Settings, 'buttonsOnPages' | 'listOnFocus' | 'offerToSave'>,
 ): Promise<void> {
   await chrome.storage.local.set({
-    [prefsKey]: { buttonsOnPages: settings.buttonsOnPages, offerToSave: settings.offerToSave },
+    [prefsKey]: {
+      buttonsOnPages: settings.buttonsOnPages,
+      listOnFocus: settings.listOnFocus,
+      offerToSave: settings.offerToSave,
+    },
   })
 }
 

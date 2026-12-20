@@ -127,7 +127,8 @@ Map<String, Object?> defaultSettings() => {
   'autoLockMinutes': 5,
   'lockOnSleep': true,
   'codeAfterPassword': true,
-  'buttonsOnPages': false,
+  'buttonsOnPages': true,
+  'listOnFocus': true,
   'offerToSave': true,
   'passkeys': true,
   'fillOnLoad': false,
@@ -143,7 +144,7 @@ Map<String, Object?> readSettings(Object? raw, [Map<String, Object?>? base]) {
   if (minutes is int && const [1, 5, 15, 60, 240, 480, 0, -1].contains(minutes)) settings['autoLockMinutes'] = minutes;
   final seconds = raw['clipboardSeconds'];
   if (seconds is int && seconds >= 1 && seconds <= 3600) settings['clipboardSeconds'] = seconds;
-  for (final name in const ['lockOnSleep', 'codeAfterPassword', 'buttonsOnPages', 'offerToSave', 'passkeys', 'fillOnLoad']) {
+  for (final name in const ['lockOnSleep', 'codeAfterPassword', 'buttonsOnPages', 'listOnFocus', 'offerToSave', 'passkeys', 'fillOnLoad']) {
     final value = raw[name];
     if (value is bool) settings[name] = value;
   }

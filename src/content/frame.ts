@@ -23,7 +23,11 @@ export type ToFrame =
       siteRules?: string
       /** The passkey card's secret, for the request it answers. */
       token?: string
+      /** The menu opened by itself (a field was selected): it takes no focus until the person moves into it. */
+      auto?: boolean
     }
+  /** The person moved into a menu that was drawn without the focus: it takes the focus and ends its waiting. */
+  | { kind: 'focus' }
   | { kind: 'state'; plain: boolean; why?: NotPlain; signature: string }
   | { kind: 'checked'; id: number; ok: boolean; why?: NotPlain }
 
@@ -31,7 +35,7 @@ export type ToFrame =
 export type FromFrame =
   | { kind: 'check'; id: number; x: number | null; y: number | null }
   | { kind: 'size'; height: number }
-  | { kind: 'close'; refocus?: boolean }
+  | { kind: 'close'; refocus?: boolean; picked?: boolean }
 
 export interface FrameEnv {
   doc: Document
@@ -51,10 +55,12 @@ export interface FrameOptions {
   fieldId: string
   siteRules?: string
   token?: string
+  /** The menu opens without the focus, from a field being selected. */
+  auto?: boolean
   /** The field's box (for the menu); the prompt ignores it. */
   anchor: () => Box | null
   /** The frame is gone: closed by the person, by Escape, or because its field went away. */
-  onClose: (refocus: boolean) => void
+  onClose: (refocus: boolean, picked: boolean) => void
 }
 
 /**
@@ -123,6 +129,8 @@ export class MenuFrame {
   private timer: ReturnType<typeof setInterval> | undefined
   private height: number
   private closed = false
+  /** Not closed by the person: the page took the frame away, or another prompt took its place. */
+  lost = false
   /** The page's own popovers and dialogs seen open at the last beat, so one opened since is noticed. */
   private seen = new Set<Element>()
 
@@ -163,6 +171,12 @@ export class MenuFrame {
     this.iframe.focus()
   }
 
+  /** The down arrow in the field of a menu that is already there: the frame takes the focus and its first row. */
+  takeFocus(): void {
+    this.iframe.focus()
+    this.send({ kind: 'focus' })
+  }
+
   private handshake(nonce: string): void {
     const target = this.iframe.contentWindow
     if (target === null || this.closed) return
@@ -174,7 +188,7 @@ export class MenuFrame {
       this.env.frameOrigin ?? originOfUrl(this.env.pageUrl),
       [channel.port2],
     )
-    const { mode, tabId, frameId, fieldId, siteRules, token } = this.options
+    const { mode, tabId, frameId, fieldId, siteRules, token, auto } = this.options
     this.send({
       kind: 'init',
       mode,
@@ -183,6 +197,7 @@ export class MenuFrame {
       fieldId,
       ...(siteRules !== undefined ? { siteRules } : {}),
       ...(token !== undefined ? { token } : {}),
+      ...(auto === true ? { auto } : {}),
     })
     this.beat()
   }
@@ -209,7 +224,10 @@ export class MenuFrame {
         return
       }
       case 'close':
-        this.close((message as Extract<FromFrame, { kind: 'close' }>).refocus === true)
+        {
+          const { refocus, picked } = message as Extract<FromFrame, { kind: 'close' }>
+          this.close(refocus === true, picked === true)
+        }
         return
     }
   }
@@ -227,6 +245,7 @@ export class MenuFrame {
     if (this.closed) return
     if (!this.host.isConnected) {
       // The page took it away: it comes back or the menu ends, never half there
+      this.lost = true
       this.close(false)
       return
     }
@@ -305,7 +324,7 @@ export class MenuFrame {
     return !this.closed
   }
 
-  close(refocus: boolean): void {
+  close(refocus: boolean, picked = false): void {
     if (this.closed) return
     this.closed = true
     clearInterval(this.timer)
@@ -313,6 +332,6 @@ export class MenuFrame {
     this.port = null
     this.env.ownHosts.delete(this.host)
     this.host.remove()
-    this.options.onClose(refocus)
+    this.options.onClose(refocus, picked)
   }
 }

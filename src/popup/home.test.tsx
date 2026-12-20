@@ -199,6 +199,15 @@ describe('the Logins list', () => {
     expect(background.of('showPassword')).toHaveLength(0)
   })
 
+  it('makes a new login with logins already listed, as notes, cards and identities do', async () => {
+    background.reset(unlockedHandlers(world()))
+    const root = await openPopup()
+    await click(button(root, 'Logins 3'))
+    await click(button(root, 'New login'))
+    expect(input(root, 'Name')).not.toBeNull()
+    expect(input(root, 'Name')?.value).toBe('')
+  })
+
   it('shows what the report found of a login: breached, compromised and not secure', async () => {
     const flagged = login({
       id: 'l4',

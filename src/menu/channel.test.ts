@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
+import { beginPassive, endPassive, mayFocus } from './passive'
 import { connect, parseHash, type Channel, type Init } from './channel'
 
 const nonce = '0123456789abcdef0123456789abcdef'
@@ -77,6 +78,20 @@ describe('connect', () => {
     }
   })
 
+  it('tells the menu it opened by itself only on a plain yes', async () => {
+    for (const [auto, expected] of [
+      [true, true],
+      ['yes', undefined],
+      [undefined, undefined],
+    ] as const) {
+      const parts = setup()
+      parts.deliver({ kemlock: 'port', nonce }, [parts.port2])
+      parts.port1.postMessage({ ...initMessage, auto })
+      const { init } = await parts.connected
+      expect(init.auto).toBe(expected)
+    }
+  })
+
   it('takes the port only with the secret from the address', async () => {
     const parts = setup()
     parts.deliver({ kemlock: 'port', nonce: 'f'.repeat(32) }, [parts.port2])
@@ -149,5 +164,29 @@ describe('connect', () => {
       { kind: 'size', height: 180 },
       { kind: 'close', refocus: true },
     ])
+  })
+
+  it('says a close followed a pick only when it did', async () => {
+    const { channel, port1 } = await opened()
+    const heard: unknown[] = []
+    port1.onmessage = (event) => heard.push(event.data)
+    channel.close(true, true)
+    channel.close(true, false)
+    await later()
+    expect(heard).toEqual([
+      { kind: 'close', refocus: true, picked: true },
+      { kind: 'close', refocus: true },
+    ])
+  })
+
+  it('takes the focus when told the person moved into a menu that opened without it', async () => {
+    const { port1 } = await opened()
+    document.body.innerHTML = '<button data-row>One</button><button data-row>Two</button>'
+    beginPassive()
+    port1.postMessage({ kind: 'focus' })
+    await later()
+    expect(mayFocus()).toBe(true)
+    expect(document.activeElement).toBe(document.querySelector('[data-row]'))
+    endPassive()
   })
 })

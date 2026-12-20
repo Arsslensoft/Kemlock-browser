@@ -159,6 +159,13 @@
   "setup_next_button": "Open Kemlock",
   "setup_next_close": "Close this tab",
   "setup_next_hint": "Click Kemlock's icon in the toolbar to open it.",
+  "setup_site_title": "Fill on every site",
+  "setup_site_lead": "Allow Kemlock on all sites so it can offer your logins when you select a sign-in field. It looks for sign-in and MFA code fields and reads nothing else.",
+  "setup_site_note": "Without it, Kemlock fills only from the toolbar button and the right-click menu. You can change this later in Settings › Site access.",
+  "setup_site_allow": "Allow on all sites",
+  "setup_site_skip": "Not now",
+  "setup_site_granted": "Kemlock can now offer your logins on every site.",
+  "setup_site_refused": "Access to all sites wasn’t given. Kemlock still fills from the toolbar button and the right-click menu, and you can allow it later in Settings › Site access.",
 
   "setup_remove_title": "Remove Kemlock from this browser?",
   "setup_remove_lead": "This can't be undone.",

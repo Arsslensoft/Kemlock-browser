@@ -69,8 +69,8 @@ describe('finding fields', () => {
       kind: 'fields',
       args: {
         fields: [
-          { id: 'f1', kind: 'username' },
-          { id: 'f2', kind: 'password' },
+          { id: 'f1', kind: 'username', form: 'g1' },
+          { id: 'f2', kind: 'password', form: 'g1' },
         ],
       },
     })
@@ -300,6 +300,50 @@ describe('the menu frame', () => {
     expect(calls.find((call) => call.kind === 'closeMenu')?.args).toEqual({ token: 'menu-tok' })
   })
 
+  it('reports its fields again when the background asks, even when they did not change', async () => {
+    document.body.innerHTML = signIn
+    const c = make()
+    await c.scan()
+    calls = []
+    expect(await c.handle({ kind: 'report' })).toEqual({ ok: true })
+    expect(calls.map((call) => call.kind)).toEqual(['fields'])
+    // Said as asked for, so fill on page load leaves the page it already handled
+    expect(calls[0].args).toMatchObject({ asked: true })
+  })
+
+  it('reports again and asks once more when the background forgot the field (a single-page site changed its address)', async () => {
+    document.body.innerHTML = signIn
+    let forgot = true
+    const call = vi.fn(async (kind: string, args: unknown) => {
+      calls.push({ kind, args })
+      if (kind === 'fields') {
+        forgot = false
+        return { buttons: true }
+      }
+      if (kind === 'frame') return { tabId: 4, frameId: 0 }
+      if (kind === 'openMenu') {
+        if (forgot) throw new Error('unknownField')
+        return { token: 'menu-tok' }
+      }
+      return undefined
+    }) as unknown as Call
+    controller = new Controller({
+      doc: document,
+      call,
+      pageUrl: 'chrome-extension://abc/src/menu/index.html',
+      label: 'Fill with Kemlock',
+      origin: 'https://orbit.test',
+      isTop: true,
+      geometry,
+    })
+    await controller.scan()
+    forgot = true
+    calls = []
+    expect(await controller.handle({ kind: 'openMenu', fieldId: 'f1' })).toEqual({ ok: true })
+    expect(calls.map((c) => c.kind)).toEqual(['frame', 'openMenu', 'fields', 'openMenu'])
+    expect(controller.menuOpen).toBe(true)
+  })
+
   it('opens on no field it does not know', async () => {
     document.body.innerHTML = signIn
     const c = make()
@@ -383,6 +427,40 @@ describe('the menu frame', () => {
     expect(top.handle({ kind: 'closeMenus' })).toEqual({ ok: true })
   })
 
+  it('tells the background a save prompt was closed, unless the page took it away', async () => {
+    // The person closes it: the background must not show it again
+    const top = make(true)
+    expect(await top.handle({ kind: 'savePrompt', token: 'save-tok' })).toEqual({ ok: true })
+    top.handle({ kind: 'closeMenus' })
+    expect(calls.filter((c) => c.kind === 'closeMenu').map((c) => c.args)).toEqual([
+      { token: 'save-tok' },
+    ])
+    // The page's own script removes it (a single-page site drawing its next view): it comes back on the next page
+    calls = []
+    vi.useFakeTimers()
+    try {
+      expect(await top.handle({ kind: 'savePrompt', token: 'again-tok' })).toEqual({ ok: true })
+      document.body.lastElementChild!.remove()
+      await vi.advanceTimersByTimeAsync(500)
+      expect(calls.filter((c) => c.kind === 'closeMenu')).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not count a save prompt that a passkey card replaced as closed', async () => {
+    const top = make(true)
+    expect(await top.handle({ kind: 'savePrompt', token: 'save-tok' })).toEqual({ ok: true })
+    expect(top.handle({ kind: 'promptOpen' })).toEqual({ ok: true })
+    expect(await top.handle({ kind: 'passkeyPrompt', token: 'abc' })).toEqual({ ok: true })
+    expect(calls.filter((c) => c.kind === 'closeMenu')).toEqual([])
+    // A card is a prompt on show too
+    expect(top.handle({ kind: 'promptOpen' })).toEqual({ ok: true })
+    top.handle({ kind: 'closeMenus' })
+    expect(top.handle({ kind: 'promptOpen' })).toEqual({ ok: false })
+    expect(make(false).handle({ kind: 'promptOpen' })).toEqual({ ok: false })
+  })
+
   it('shows the passkey card in the top frame only, whichever frame asked, and closes it with the menus', async () => {
     expect(await make(false).handle({ kind: 'passkeyPrompt', token: 'abc' })).toEqual({ ok: false })
     const top = make(true)
@@ -413,6 +491,23 @@ describe('the menu frame', () => {
   })
 })
 
+/** A submit as the browser fires it for a person's press (`requestSubmit` fires a trusted one), heard by [c] as index.ts does. */
+function submit(c: Controller, form: HTMLFormElement): void {
+  form.addEventListener(
+    'submit',
+    (event) => {
+      event.preventDefault()
+      c.submitted(event)
+    },
+    { once: true },
+  )
+  form.requestSubmit()
+}
+
+/** A press on [button] that is a person's, as the browser says. */
+const press = (c: Controller, button: Element) =>
+  c.pressedPage({ isTrusted: true, composedPath: () => [button] } as unknown as MouseEvent)
+
 describe('forms being sent', () => {
   it('sends the username and password when a form is submitted', async () => {
     document.body.innerHTML = signIn
@@ -420,9 +515,7 @@ describe('forms being sent', () => {
     await c.scan()
     $('[name=email]').value = 'alice@example.com'
     $('[name=pw]').value = 'hunter2'
-    const form = document.getElementById('login')!
-    form.addEventListener('submit', (event) => c.submitted(event))
-    form.dispatchEvent(new Event('submit', { bubbles: true }))
+    submit(c, document.getElementById('login') as HTMLFormElement)
     expect(sent()).toEqual([{ username: 'alice@example.com', password: 'hunter2' }])
   })
 
@@ -436,9 +529,7 @@ describe('forms being sent', () => {
     email.value = 'new@example.com'
     one.value = 'a-good-one'
     two.value = 'a-good-one'
-    const form = document.getElementById('up')!
-    form.addEventListener('submit', (event) => c.submitted(event))
-    form.dispatchEvent(new Event('submit', { bubbles: true }))
+    submit(c, document.getElementById('up') as HTMLFormElement)
     expect(sent()).toEqual([
       { username: 'new@example.com', password: '', newPassword: 'a-good-one' },
     ])
@@ -450,10 +541,9 @@ describe('forms being sent', () => {
     await c.scan()
     $('[name=email]').value = 'alice@example.com'
     $('[name=pw]').value = 'hunter2'
-    const form = document.getElementById('login')!
-    form.addEventListener('submit', (event) => c.submitted(event))
-    form.dispatchEvent(new Event('submit', { bubbles: true }))
-    form.dispatchEvent(new Event('submit', { bubbles: true }))
+    const form = document.getElementById('login') as HTMLFormElement
+    submit(c, form)
+    submit(c, form)
     expect(sent()).toHaveLength(1)
   })
 
@@ -461,9 +551,7 @@ describe('forms being sent', () => {
     document.body.innerHTML = signIn
     const c = make()
     await c.scan()
-    const form = document.getElementById('login')!
-    form.addEventListener('submit', (event) => c.submitted(event))
-    form.dispatchEvent(new Event('submit', { bubbles: true }))
+    submit(c, document.getElementById('login') as HTMLFormElement)
     expect(sent()).toEqual([])
   })
 
@@ -474,8 +562,7 @@ describe('forms being sent', () => {
     $('[name=email]').value = 'alice@example.com'
     $('[name=pw]').value = 'hunter2'
     const button = document.getElementById('go')!
-    button.addEventListener('click', (event) => c.pressedPage(event))
-    button.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }))
+    press(c, button)
     expect(sent()).toEqual([])
     document.getElementById('login')!.remove()
     await c.scan()
@@ -488,8 +575,7 @@ describe('forms being sent', () => {
     await c.scan()
     $('[name=pw]').value = 'hunter2'
     const button = document.getElementById('go')!
-    button.addEventListener('click', (event) => c.pressedPage(event))
-    button.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }))
+    press(c, button)
     c.navigated()
     expect(sent()).toEqual([{ username: '', password: 'hunter2' }])
   })
@@ -500,9 +586,94 @@ describe('forms being sent', () => {
     await c.scan()
     $('[name=pw]').value = 'hunter2'
     const button = document.getElementById('go')!
-    button.addEventListener('click', (event) => c.pressedPage(event))
-    button.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }))
+    press(c, button)
     await c.scan()
     expect(sent()).toEqual([])
+  })
+  it('ignores a submit and a press the page made itself (an untrusted event)', async () => {
+    document.body.innerHTML = signIn
+    const c = make()
+    await c.scan()
+    $('[name=email]').value = 'alice@example.com'
+    $('[name=pw]').value = 'hunter2'
+    const form = document.getElementById('login')!
+    form.addEventListener('submit', (event) => c.submitted(event))
+    form.dispatchEvent(new Event('submit', { bubbles: true }))
+    const button = document.getElementById('go')!
+    button.addEventListener('click', (event) => c.pressedPage(event))
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }))
+    // A press that was not a person's armed nothing, so leaving the page sends nothing either
+    c.navigated()
+    expect(sent()).toEqual([])
+  })
+
+  it('counts a page script’s click that answers the person’s own key press or click', async () => {
+    document.body.innerHTML = signIn
+    const c = make()
+    await c.scan()
+    $('[name=pw]').value = 'hunter2'
+    const button = document.getElementById('go')!
+    const untrusted = { isTrusted: false, composedPath: () => [button] } as unknown as MouseEvent
+    c.pressedPage(untrusted)
+    c.navigated()
+    expect(sent()).toEqual([])
+    Object.defineProperty(navigator, 'userActivation', {
+      value: { isActive: true },
+      configurable: true,
+    })
+    try {
+      c.pressedPage(untrusted)
+      c.navigated()
+    } finally {
+      Reflect.deleteProperty(navigator, 'userActivation')
+    }
+    expect(sent()).toEqual([{ username: '', password: 'hunter2' }])
+  })
+
+  it('sends a form in an open shadow root, whose submit the document never hears', async () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = host.attachShadow({ mode: 'open' })
+    root.innerHTML = signIn
+    const c = make()
+    await c.scan()
+    ;(root.querySelector('[name=email]') as HTMLInputElement).value = 'alice@example.com'
+    ;(root.querySelector('[name=pw]') as HTMLInputElement).value = 'hunter2'
+    const form = root.getElementById('login') as HTMLFormElement
+    form.addEventListener('submit', (event) => event.preventDefault())
+    form.requestSubmit()
+    expect(sent()).toEqual([{ username: 'alice@example.com', password: 'hunter2' }])
+  })
+
+  it('reads a form-less sign-in in an open shadow root when its button is pressed', async () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = host.attachShadow({ mode: 'open' })
+    root.innerHTML = `
+      <input name="email" autocomplete="username">
+      <input type="password" name="pw" autocomplete="current-password">
+      <button type="button" id="go"><span id="label">Sign in</span></button>`
+    const c = make()
+    await c.scan()
+    ;(root.querySelector('[name=email]') as HTMLInputElement).value = 'alice@example.com'
+    ;(root.querySelector('[name=pw]') as HTMLInputElement).value = 'hunter2'
+    // The press lands on the button's label, inside the same root
+    press(c, root.getElementById('label')!)
+    c.navigated()
+    expect(sent()).toEqual([{ username: 'alice@example.com', password: 'hunter2' }])
+  })
+
+  it('finds the button that holds a shadow root the press landed in', async () => {
+    document.body.innerHTML = signIn
+    const c = make()
+    await c.scan()
+    $('[name=pw]').value = 'hunter2'
+    const icon = document.createElement('span')
+    document.getElementById('go')!.append(icon)
+    const inner = icon.attachShadow({ mode: 'open' })
+    inner.innerHTML = '<svg id="glyph"></svg>'
+    press(c, inner.querySelector('#glyph')!)
+    c.navigated()
+    expect(sent()).toEqual([{ username: '', password: 'hunter2' }])
   })
 })

@@ -6,6 +6,7 @@ import type { CodeView, LoginView, MenuView, PendingSave } from '../shared/api'
 import { App, ignoredText } from './App'
 import type { Channel, Init } from './channel'
 import type { Verdict } from './gate'
+import { beginPassive, endPassive } from './passive'
 import enMessages from '../../locales/parts/content.en.json'
 
 const en: Record<string, string> = enMessages
@@ -116,6 +117,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  endPassive()
   render(null, document.body)
   vi.unstubAllGlobals()
 })
@@ -542,5 +544,80 @@ describe('the save prompt', () => {
     channel.close.mockClear()
     mount(init({ mode: 'save', fieldId: '', token: undefined }))
     await vi.waitFor(() => expect(channel.close).toHaveBeenCalledWith(false))
+  })
+})
+
+/** Lets the effects a screen runs after it draws (Preact runs them on the next frame) happen. */
+const settle = () => new Promise((done) => setTimeout(done, 150))
+
+describe('a menu that opened by itself', () => {
+  const orbit = view({
+    match: { site: 'orbit-cloud.com', logins: ['l1', 'l2'], codes: [] },
+    logins: [login('l1', 'Orbit Cloud', 'alice'), login('l2', 'Orbit Cloud', 'bob')],
+  })
+
+  it('focuses nothing in the list, and the first row once the person has moved in', async () => {
+    handlers.menu = () => orbit
+    beginPassive()
+    mount(init({ auto: true }))
+    await vi.waitFor(() => expect(rows()).toHaveLength(2))
+    await settle()
+    expect(document.activeElement).toBe(document.body)
+    // Rows still take the arrows once the person is in
+    rows()[0].focus()
+    document.body.dispatchEvent(new Event('focusin', { bubbles: true }))
+    rows()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    expect(document.activeElement).toBe(rows()[1])
+  })
+
+  it('focuses the first row of a menu the person asked for, as before', async () => {
+    handlers.menu = () => orbit
+    mount()
+    await vi.waitFor(() => expect(rows()).toHaveLength(2))
+    await vi.waitFor(() => expect(document.activeElement).toBe(rows()[0]))
+  })
+
+  it('keeps the password field of a locked vault and the look-alike guard unfocused', async () => {
+    handlers.menu = () =>
+      view({ state: { exists: true, unlocked: false, wrongPasswords: 0, fileSync: 'readOnly' } })
+    beginPassive()
+    mount(init({ auto: true }))
+    await vi.waitFor(() => expect(shown()).toContain(en.menu_locked_title))
+    await settle()
+    expect(document.activeElement).toBe(document.body)
+    render(null, document.body)
+    handlers.menu = () =>
+      view({
+        match: { site: 'orbit-c1oud.com', logins: [], codes: [], lookAlikeOf: 'orbit-cloud.com' },
+        logins: [login('l1', 'Orbit Cloud', 'alice')],
+      })
+    mount(init({ auto: true }))
+    await vi.waitFor(() => expect(shown()).toContain(en.menu_dont_fill))
+    await settle()
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('focuses the password field of a locked vault once the person has clicked in', async () => {
+    handlers.menu = () =>
+      view({ state: { exists: true, unlocked: false, wrongPasswords: 0, fileSync: 'readOnly' } })
+    mount()
+    await vi.waitFor(() => expect(document.querySelector('input')).not.toBeNull())
+    await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector('input')))
+  })
+})
+
+describe('choosing a passkey', () => {
+  it('closes the menu as a pick, which the page’s field is not to take as a dismissal', async () => {
+    handlers.menu = () =>
+      view({
+        field: { kind: 'username' },
+        match: { site: 'orbit-cloud.com', logins: [], codes: [] },
+        passkeys: [{ id: 'p1', name: 'Orbit Cloud', detail: 'alice', rpId: 'orbit-cloud.com' }],
+      } as never)
+    handlers.passkeyChoose = () => undefined
+    mount()
+    await vi.waitFor(() => expect(rows()).toHaveLength(1))
+    rows()[0].click()
+    await vi.waitFor(() => expect(channel.close).toHaveBeenCalledWith(true, true))
   })
 })

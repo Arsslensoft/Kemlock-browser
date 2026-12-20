@@ -444,12 +444,28 @@ void main() {
     });
 
     test('settings have their defaults, and keep what is saved, held to what the extension takes', () async {
-      expect((await object(core, 'settings'))['autoLockMinutes'], 5);
+      final defaults = await object(core, 'settings');
+      expect(defaults['autoLockMinutes'], 5);
+      // The list opens on focus and the buttons show from the start: the content script needs the site access to do either
+      expect(defaults['listOnFocus'], isTrue);
+      expect(defaults['buttonsOnPages'], isTrue);
       final saved = await object(core, 'saveSettings', [
         {'autoLockMinutes': 15, 'clipboardSeconds': 10, 'lockOnSleep': false},
       ]);
       expect(saved['autoLockMinutes'], 15);
       expect(saved['lockOnSleep'], isFalse);
+      expect(
+        (await object(core, 'saveSettings', [
+          {'listOnFocus': false},
+        ]))['listOnFocus'],
+        isFalse,
+      );
+      expect(
+        (await object(core, 'saveSettings', [
+          {'listOnFocus': 'no'},
+        ]))['listOnFocus'],
+        isFalse,
+      );
       expect(
         (await object(core, 'saveSettings', [
           {'autoLockMinutes': 7},

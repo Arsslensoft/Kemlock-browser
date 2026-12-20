@@ -1,13 +1,23 @@
 // The browser's own vault: its password (typed twice, with the strength meter), unlocking it
 // to set up again, removing Kemlock from the browser, and the end of setup.
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import type { SyncStatus } from '../shared/api'
 import type { FlowState } from './flow'
 import { t } from './i18n'
 import { Glyph } from './icons'
 import { ask } from './send'
 import { bars, canMakeVault, longEnough, useStrength } from './strength'
-import { Actions, Alert, Frame, PasswordField, Status, Tile, useBusy, type Dispatch } from './ui'
+import {
+  Actions,
+  Alert,
+  Frame,
+  Note,
+  PasswordField,
+  Status,
+  Tile,
+  useBusy,
+  type Dispatch,
+} from './ui'
 
 interface Props {
   state: FlowState
@@ -230,7 +240,76 @@ function Summary({ status }: { status: SyncStatus }) {
   )
 }
 
-/** The end: what is synced, and what to do next (pin the extension, open the popup). */
+/**
+ * Access to all sites, asked on the last step (spec browser-autofill, "Buttons on pages need the person's permission"): without it
+ * pages get no script, so no button and no list on focus. Refusing, or leaving it, still finishes setup: the popup and the
+ * right-click menu fill the tab in front.
+ */
+function SiteAccess() {
+  const [state, setState] = useState<'unknown' | 'asking' | 'granted' | 'refused' | 'skipped'>(
+    'unknown',
+  )
+  // Already held (set up again): nothing to ask
+  useEffect(() => {
+    let live = true
+    void (async () => {
+      try {
+        if ((await ask('allSitesGranted')) && live) setState('granted')
+        else if (live) setState((now) => (now === 'unknown' ? 'asking' : now))
+      } catch {
+        if (live) setState((now) => (now === 'unknown' ? 'asking' : now))
+      }
+    })()
+    return () => {
+      live = false
+    }
+  }, [])
+
+  const allow = () => {
+    // The browser's prompt needs this click, so it is asked before anything awaits
+    const request = chrome.permissions.request({ origins: ['<all_urls>'] })
+    void Promise.resolve(request)
+      .then(
+        (ok) => ok,
+        () => false,
+      )
+      .then(async (ok) => {
+        setState(ok ? 'granted' : 'refused')
+        // The background registers the content script as the access arrives; this makes sure of it where the browser doesn't say
+        if (ok) {
+          try {
+            await ask('allSitesGranted')
+          } catch {
+            // The background registers the script on its own as the access arrives
+          }
+        }
+      })
+  }
+
+  if (state === 'unknown' || state === 'skipped') return null
+  if (state === 'granted') return <Note status>{t('setup_site_granted')}</Note>
+  return (
+    <div class="next-block site-access">
+      <h2>{t('setup_site_title')}</h2>
+      <p>{t('setup_site_lead')}</p>
+      {state === 'refused' ? (
+        <Alert tone="warn">{t('setup_site_refused')}</Alert>
+      ) : (
+        <p class="hint">{t('setup_site_note')}</p>
+      )}
+      <Actions>
+        <button type="button" class="primary" onClick={allow}>
+          {t('setup_site_allow')}
+        </button>
+        <button type="button" class="secondary" onClick={() => setState('skipped')}>
+          {t('setup_site_skip')}
+        </button>
+      </Actions>
+    </div>
+  )
+}
+
+/** The end: what is synced, access to all sites, and what to do next (pin the extension, open the popup). */
 export function DoneScreen({ state }: Props) {
   const status = state.screen.name === 'done' ? state.screen.status : null
   const [hint, setHint] = useState(false)
@@ -255,6 +334,7 @@ export function DoneScreen({ state }: Props) {
       }
     >
       {status ? <Summary status={status} /> : null}
+      <SiteAccess />
       <div class="next-block">
         <h2>{t('setup_next_title')}</h2>
         <ol class="next">

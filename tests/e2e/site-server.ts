@@ -39,6 +39,7 @@ const pages = new Set([
   'checkout',
   'checkout-frame',
   'address',
+  'shadow',
 ])
 
 /** Where a form's post goes next. */

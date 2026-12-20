@@ -9,6 +9,7 @@ import type {
   CoreApi,
   FormGate,
   GeneratedPassword,
+  LoginView,
   MenuLogin,
   MenuView,
   PageApi,
@@ -111,6 +112,8 @@ export const menuGraceMs = 60_000
 const touchEveryMs = 5000
 /** The wait after a form is sent before a prompt on a page that didn't navigate. */
 const promptAfterMs = 2500
+/** How long after a send its prompt comes back on each page of the site, until the person answers or closes it. */
+const reshowMs = 2 * 60_000
 
 /** A 128-bit unpredictable secret for a menu or save prompt, delivered only inside the content script's isolated world. */
 const randomToken = (): string =>
@@ -118,11 +121,16 @@ const randomToken = (): string =>
     byte.toString(16).padStart(2, '0'),
   ).join('')
 
-/** What a tab offers to save: its kind, when it was sent, whether the prompt was shown already, and what the prompt says. */
+/**
+ * What a tab offers to save: its kind, when it was sent, whether the prompt was shown already or the person closed it, the site
+ * it was sent from, and what the prompt says.
+ */
 interface Offer {
   kind: 'login' | 'card' | 'identity'
   at: number
   prompted: boolean
+  closed: boolean
+  site: string | undefined
   offer: PendingSave
 }
 
@@ -368,7 +376,8 @@ export class Background {
     if (sender.tabId !== tabId || token === undefined || token === '')
       throw new BackgroundError('refused')
     const grant = (await this.d.tabs.get(tabId)).savePrompt
-    if (grant === undefined || grant.token !== token || this.d.now() - grant.at > menuGraceMs)
+    // A prompt may stay open as long as its offer is due to come back, not only for a menu's minute
+    if (grant === undefined || grant.token !== token || this.d.now() - grant.at > reshowMs)
       throw new BackgroundError('refused')
   }
 
@@ -801,8 +810,17 @@ export class Background {
       pendingSave: async ({ tabId, token }, sender): Promise<PendingSave | null> => {
         this.check(sender, menuAndPopup)
         await this.authorizeSave(sender, tabId, token)
-        // A tab may hold a sent login, card and identity: the newest is the one the prompt shows
-        return (await this.offersIn(tabId))[0]?.offer ?? null
+        // A tab may hold a sent login, card and identity: the prompt shows the one it was asked for, else the newest
+        const offers = await this.offersIn(tabId)
+        const asked = sender.page === 'menu' ? (await tabs.get(tabId)).savePrompt?.kind : undefined
+        const served = offers.find((offer) => offer.kind === asked) ?? offers[0]
+        // What the prompt shows is what closing it closes: the grant says the kind served, when the one asked for was gone
+        if (sender.page === 'menu' && served !== undefined && served.kind !== asked)
+          await tabs.update(tabId, (state) => {
+            const grant = state.savePrompt
+            if (grant !== undefined && grant.token === token) grant.kind = served.kind
+          })
+        return served?.offer ?? null
       },
       answerSave: async ({ tabId, save, never, card, identity, token }, sender) => {
         this.check(sender, menuAndPopup)
@@ -1096,7 +1114,7 @@ export class Background {
     return {
       frame: async (_message, sender) => ({ tabId: sender.tabId, frameId: sender.frameId }),
 
-      fields: async ({ fields }, sender) => {
+      fields: async ({ fields, asked }, sender) => {
         const address = frameAddress(sender)
         await tabs.update(sender.tabId, (state) => {
           state.frames[sender.frameId] = {
@@ -1114,14 +1132,16 @@ export class Background {
         })
         const host = address === null ? null : hostOf(address)
         // The button is Kemlock's to draw only where the person has not hidden it (Settings › Excluded sites, the in-field menu)
-        const buttons =
-          (await readPrefs()).buttonsOnPages &&
-          (await allSitesGranted()) &&
-          !(host !== null && (await isButtonHidden(host)))
+        const prefs = await readPrefs()
+        const here = (await allSitesGranted()) && !(host !== null && (await isButtonHidden(host)))
+        const buttons = prefs.buttonsOnPages && here
+        // The list that opens when a field is selected goes where the button goes: the same access, and a site that hid the button
+        const listOnFocus = prefs.listOnFocus && here
         if (sender.frameId === 0) void this.refreshBadge(sender.tabId, address)
         void this.codeAfterPassword(sender, address, fields)
-        void this.fillOnLoad(sender, address, fields)
-        return { buttons }
+        // A report the background asked for after the address changed is of the page that was there: it is not filled again
+        if (asked !== true) void this.fillOnLoad(sender, address, fields)
+        return { buttons, listOnFocus }
       },
 
       sent: async ({ username, password, newPassword }, sender) => {
@@ -1129,24 +1149,31 @@ export class Background {
         const host = address === null ? null : hostOf(address)
         // A sign-up sends its new password alone; a sign-in in two steps sends the username, then the
         // password, which go together when they are of one site and close in time
-        const saved = newPassword !== undefined && newPassword !== '' ? newPassword : password
+        const changing = newPassword !== undefined && newPassword !== ''
+        const saved = changing ? newPassword : password
         if (address === null || host === null || (username === '' && saved === '')) return
         // Never persist plaintext credentials while the vault is locked (and no sweep alarm runs)
         if (!(await this.d.core.state()).unlocked) return
         if (!(await readPrefs()).offerToSave) return
+        const site = await this.siteOf(address, host)
         await tabs.update(sender.tabId, (state) => {
           const before = state.pending
+          // The steps of a sign-in may be on different hosts of one site (login.example.com, then auth.example.com)
           const joins =
             before !== undefined &&
-            before.host === host &&
+            (before.site ?? before.host) === site &&
             before.prompted !== true &&
             now() - before.at < keepMs
+          const named = username !== '' ? username : joins ? before.username : ''
           state.pending = {
-            username: username !== '' ? username : joins ? before.username : '',
+            username: named,
             password: saved !== '' ? saved : joins ? before.password : '',
+            // A form that changes a password sends the current one too: with no username to go by, it says which login this is
+            ...(named === '' && changing && password !== '' ? { previous: password } : {}),
             frameId: sender.frameId,
             address,
             host,
+            site,
             at: now(),
           }
         })
@@ -1166,6 +1193,7 @@ export class Background {
         if (!(await readPrefs()).offerToSave) return
         const pending = pendingCardOf(sent, { frameId: sender.frameId, address, host }, now())
         if (pending === null) return
+        pending.site = await this.siteOf(address, host)
         await tabs.update(sender.tabId, (state) => {
           state.pendingCard = pending
         })
@@ -1183,6 +1211,7 @@ export class Background {
         if (!(await readPrefs()).offerToSave) return
         const pending = pendingIdentityOf(sent, { frameId: sender.frameId, address, host }, now())
         if (pending === null) return
+        pending.site = await this.siteOf(address, host)
         await tabs.update(sender.tabId, (state) => {
           state.pendingIdentity = pending
         })
@@ -1205,7 +1234,20 @@ export class Background {
       closeMenu: async ({ token }, sender) => {
         await tabs.update(sender.tabId, (s) => {
           if (s.menu?.frameId === sender.frameId && s.menu.token === token) delete s.menu
-          if (sender.frameId === 0 && s.savePrompt?.token === token) delete s.savePrompt
+          if (sender.frameId === 0 && s.savePrompt?.token === token) {
+            // Closed without an answer (an answer has taken the offer and the grant already): not shown again
+            const { kind } = s.savePrompt
+            const held =
+              kind === 'login'
+                ? s.pending
+                : kind === 'card'
+                  ? s.pendingCard
+                  : kind === 'identity'
+                    ? s.pendingIdentity
+                    : undefined
+            if (held !== undefined) held.closed = true
+            delete s.savePrompt
+          }
         })
       },
 
@@ -1299,6 +1341,12 @@ export class Background {
   /* Saving logins (decision 10)                                                                   */
   /* ------------------------------------------------------------------------------------------- */
 
+  /** The registrable site of a page, as the core matches it; the host itself for an address it has no site for (an IP). */
+  private async siteOf(address: string, host: string): Promise<string> {
+    const { site } = await this.d.core.match(address)
+    return site === '' ? host : site
+  }
+
   /** What the vault says to a sent form: nothing, "Save to Kemlock?", or "Update in Kemlock?". */
   private async offerFor(pending: PendingLogin): Promise<PendingSave | null> {
     const { core, now } = this.d
@@ -1307,17 +1355,54 @@ export class Background {
     if (!(await core.settings()).offerToSave || (await isNeverSave(pending.host))) return null
     const match = await core.match(pending.address)
     const site = match.site === '' ? pending.host : match.site
-    const same = (await core.logins()).filter(
-      (login) => match.logins.includes(login.id) && login.username === pending.username,
-    )
+    const onSite = (await core.logins()).filter((login) => match.logins.includes(login.id))
+    if (pending.username === '') return this.offerWithoutUsername(pending, site, onSite)
+    // A site's account is the same whatever the case the form was typed in
+    const name = pending.username.toLowerCase()
+    const same = onSite.filter((login) => login.username.toLowerCase() === name)
     if (same.length === 0) return { site, username: pending.username }
     for (const login of same)
       if ((await core.revealLogin(login.id)).password === pending.password) return null
     // A login of a space the person may only view is not theirs to update (docs/plans/add-spaces.md)
     const editable = same.filter((login) => login.space?.canEdit !== false)
-    return editable[0] === undefined
-      ? null
-      : { site, username: pending.username, updateOf: editable[0].id }
+    // "Bob" and "bob" both there: the one typed the same way, else none (nothing says which is meant)
+    const exact = editable.filter((login) => login.username === pending.username)
+    const target = exact.length === 1 ? exact[0] : editable.length === 1 ? editable[0] : undefined
+    return target === undefined ? null : { site, username: target.username, updateOf: target.id }
+  }
+
+  /**
+   * A password with no username (a second step that lost its first, a change of password on a page with no username field) is
+   * never a new login. It updates the login whose password was the form's current one, if that is one login and the person may edit
+   * it. When no login held that password, it updates the site's one login the person may edit. With more than one candidate, or
+   * none, nothing is offered.
+   */
+  private async offerWithoutUsername(
+    pending: PendingLogin,
+    site: string,
+    onSite: LoginView[],
+  ): Promise<PendingSave | null> {
+    const { core } = this.d
+    const passwords = new Map<string, string>()
+    for (const login of onSite) passwords.set(login.id, (await core.revealLogin(login.id)).password)
+    if (onSite.some((login) => passwords.get(login.id) === pending.password)) return null
+    const canEdit = (login: LoginView) => login.space?.canEdit !== false
+    // The current password names its login among all of the site's, a login the person may only view (docs/plans/add-spaces.md)
+    // included: a view-only login's change is not an excuse to overwrite the one login they may edit
+    const owners =
+      pending.previous === undefined
+        ? []
+        : onSite.filter((login) => passwords.get(login.id) === pending.previous)
+    const editable = onSite.filter(canEdit)
+    const target =
+      owners.length > 0
+        ? owners.length === 1 && canEdit(owners[0])
+          ? owners[0]
+          : undefined
+        : editable.length === 1
+          ? editable[0]
+          : undefined
+    return target === undefined ? null : { site, username: target.username, updateOf: target.id }
   }
 
   /** Saves or updates, from what the vault holds now and not from what the prompt said. */
@@ -1372,6 +1457,8 @@ export class Background {
             kind: 'login',
             at: held.pending.at,
             prompted: held.pending.prompted === true,
+            closed: held.pending.closed === true,
+            site: held.pending.site,
             offer,
           })
       }
@@ -1384,6 +1471,8 @@ export class Background {
           kind: 'card',
           at: held.pendingCard.at,
           prompted: held.pendingCard.prompted === true,
+          closed: held.pendingCard.closed === true,
+          site: held.pendingCard.site,
           offer,
         })
     }
@@ -1395,6 +1484,8 @@ export class Background {
           kind: 'identity',
           at: held.pendingIdentity.at,
           prompted: held.pendingIdentity.prompted === true,
+          closed: held.pendingIdentity.closed === true,
+          site: held.pendingIdentity.site,
           offer,
         })
     }
@@ -1405,23 +1496,66 @@ export class Background {
     return offers.sort((a, b) => b.at - a.at)
   }
 
-  /** A form was sent and the page has gone on (or gone quiet): the prompt for the newest offer not asked yet, if there is one. */
-  private async promptIfDue(tabId: number): Promise<void> {
-    const next = (await this.offersIn(tabId)).find((offer) => !offer.prompted)
+  /**
+   * A form was sent and the page has gone on (or gone quiet): the prompt for the newest offer not asked yet, if there is one.
+   * With [again], the page is one the tab loaded after that: an offer asked already comes back when it is of this page's site,
+   * was sent less than two minutes ago and its prompt was not closed or answered, so a sign-in that goes through redirects or a
+   * "Signing in…" page doesn't lose it.
+   */
+  private async promptIfDue(tabId: number, again = false): Promise<void> {
+    const offers = await this.offersIn(tabId)
+    if (offers.length === 0) return
+    let next = offers.find((offer) => !offer.prompted)
+    if (next === undefined && again) {
+      const site = await this.siteOfTab(tabId)
+      if (site !== '')
+        next = offers.find(
+          (offer) =>
+            offer.prompted &&
+            !offer.closed &&
+            offer.site === site &&
+            this.d.now() - offer.at < reshowMs,
+        )
+      // `complete` is also an iframe loading or a single-page site changing its address, with the prompt still there: a new one
+      // would only replace it (and a press on the old one would carry a secret that is gone)
+      if (next !== undefined && (await this.promptShown(tabId))) return
+    }
     if (next === undefined) return
+    const { kind } = next
+    // A new secret each time: the prompt that was on the last page is gone, and only this one may answer
     const token = randomToken()
     await this.d.tabs.update(tabId, (state) => {
       const held =
-        next.kind === 'login'
+        kind === 'login'
           ? state.pending
-          : next.kind === 'card'
+          : kind === 'card'
             ? state.pendingCard
             : state.pendingIdentity
       if (held !== undefined) held.prompted = true
-      state.savePrompt = { token, at: this.d.now() }
+      state.savePrompt = { token, at: this.d.now(), kind }
     })
     const message: ToContent = { kind: 'savePrompt', token }
     await chrome.tabs.sendMessage(tabId, message, { frameId: 0 }).catch(() => undefined)
+  }
+
+  /** The registrable site of the page the tab is on now, or '' when it has none the extension may read. */
+  private async siteOfTab(tabId: number): Promise<string> {
+    try {
+      const address = (await chrome.tabs.get(tabId).catch(() => undefined))?.url
+      const host = address === undefined ? null : hostOf(address)
+      return address === undefined || host === null ? '' : await this.siteOf(address, host)
+    } catch {
+      return ''
+    }
+  }
+
+  /** Whether the tab's top frame has a save prompt or a passkey card on show. */
+  private async promptShown(tabId: number): Promise<boolean> {
+    const message: ToContent = { kind: 'promptOpen' }
+    const answer = (await chrome.tabs
+      .sendMessage(tabId, message, { frameId: 0 })
+      .catch(() => undefined)) as { ok?: boolean } | undefined
+    return answer?.ok === true
   }
 
   /* ------------------------------------------------------------------------------------------- */
@@ -1461,6 +1595,11 @@ export class Background {
       if (change.url !== undefined) {
         this.forgetAutoFilled(tabId)
         await this.d.tabs.forgetFrames(tabId)
+        // The browser says the same of a single-page site changing its address, whose documents stay: their frames say their fields
+        // again, or the button's menu finds none. A new document's script reports by itself; one that is gone answers nothing
+        void chrome.tabs
+          .sendMessage(tabId, { kind: 'report' } satisfies ToContent)
+          .catch(() => undefined)
         // Requests of a document that is gone are over; a single-page site's, whose document stays, are not
         await this.passkeys.reap(tabId)
       }
@@ -1468,7 +1607,7 @@ export class Background {
       this.loading.delete(tabId)
       await this.passkeys.reap(tabId)
       void this.refreshBadge(tabId)
-      await this.promptIfDue(tabId)
+      await this.promptIfDue(tabId, true)
     }
   }
 
@@ -1566,9 +1705,13 @@ export class Background {
     const own = fields.find((field) => field.id === target.fieldId) ?? fields[0]
     if (own === undefined) return
     const open = () =>
-      chrome.tabs.sendMessage(tabId, { kind: 'openMenu', fieldId: own.id } satisfies ToContent, {
-        frameId,
-      })
+      chrome.tabs.sendMessage(
+        tabId,
+        { kind: 'openMenu', fieldId: own.id, via: 'key' } satisfies ToContent,
+        {
+          frameId,
+        },
+      )
     if (!unlocked) return void (await open())
     await this.touch()
     try {
@@ -1616,11 +1759,14 @@ export class Background {
         known !== undefined && known.address === address
           ? known
           : { url: url ?? '', origin: null, address, fields: [] }
+      // The field's form is as the frame last reported it: the target names no form
+      const form = frame.fields.find((field) => field.id === target.fieldId)?.form
       frame.fields = [
         ...frame.fields.filter((field) => field.id !== target.fieldId),
         {
           id: target.fieldId,
           kind: target.kind,
+          ...(form === undefined ? {} : { form }),
           ...(target.boxes === undefined ? {} : { boxes: target.boxes }),
           ...(target.rules === undefined ? {} : { rules: target.rules }),
           ...(target.part === undefined ? {} : { part: target.part }),
@@ -1632,7 +1778,7 @@ export class Background {
     const openMenu = () =>
       chrome.tabs.sendMessage(
         tabId,
-        { kind: 'openMenu', fieldId: target.fieldId } satisfies ToContent,
+        { kind: 'openMenu', fieldId: target.fieldId, via: 'key' } satisfies ToContent,
         {
           frameId,
         },

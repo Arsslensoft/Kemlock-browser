@@ -3,7 +3,7 @@
 // it. The values go to the background at once, which decides whether to ask. Only a number that is plainly a card number is read at
 // all, only a form with a name and an email or an address is an identity, nothing is kept, and a value is read when the form is sent.
 import { cardDigits, luhnValid } from '../shared/card'
-import { sendsForm, formOf } from './capture'
+import { sendsForm, formOf, within } from './capture'
 import { isVisible, type FieldElement, type Geometry } from './dom'
 import type { Registry } from './scan'
 
@@ -15,13 +15,6 @@ export interface CardSent {
   month: string
   year: string
   code: string
-}
-
-/** Whether [element] is in [scope]: the form, or the whole frame for a form-less page. */
-function within(scope: ParentNode | null, element: FieldElement): boolean {
-  if (scope === null) return true
-  if (scope instanceof HTMLFormElement) return element.form === scope || scope.contains(element)
-  return scope.contains(element)
 }
 
 /** A select's value as a month or a year reads: its value when that is a number, else the number its words begin with. */
@@ -215,7 +208,7 @@ export class Capture<T> {
     const elements = [...registry.values()]
       .filter((entry) => entry.kind === this.kind)
       .map((entry) => entry.elements[0])
-      .filter((element) => form === null || element.form === form || form.contains(element))
+      .filter((element) => form === null || within(form, element))
     this.armed = { sent, at: this.now(), form, elements }
   }
 

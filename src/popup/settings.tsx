@@ -67,15 +67,15 @@ export function SettingsPage(props: {
 
   // The browser asks for a permission only from the click that wants it, so this stays in the
   // switch's own turn: no await comes before `request`.
-  const buttonsOnPages = (on: boolean) => {
+  const needsAllSites = (name: 'buttonsOnPages' | 'listOnFocus') => (on: boolean) => {
     if (!on) {
-      void save({ buttonsOnPages: false })
+      void save({ [name]: false })
       return
     }
     chrome.permissions.request(allSites).then(
       (ok) => {
         setGrantedNow(ok)
-        if (ok) void save({ buttonsOnPages: true })
+        if (ok) void save({ [name]: true })
         else say(t('popup_accessRefused'))
       },
       (failure) => setError(errorMessage(failure)),
@@ -86,7 +86,7 @@ export function SettingsPage(props: {
     try {
       await chrome.permissions.remove(allSites)
       setGrantedNow(false)
-      await save({ buttonsOnPages: false })
+      await save({ buttonsOnPages: false, listOnFocus: false })
     } catch (failure) {
       setError(errorMessage(failure))
     }
@@ -137,7 +137,13 @@ export function SettingsPage(props: {
               label={t('popup_buttonsOnPages')}
               detail={t('popup_buttonsOnPagesDetail')}
               checked={settings.buttonsOnPages && hasAllSites}
-              onChange={buttonsOnPages}
+              onChange={needsAllSites('buttonsOnPages')}
+            />
+            <Switch
+              label={t('popup_listOnFocus')}
+              detail={t('popup_listOnFocusDetail')}
+              checked={settings.listOnFocus && hasAllSites}
+              onChange={needsAllSites('listOnFocus')}
             />
             <Switch
               label={t('popup_codeAfterPassword')}

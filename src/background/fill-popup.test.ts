@@ -413,6 +413,17 @@ describe('fill on page load', () => {
     expect(fills()).toEqual([])
   })
 
+  it('does not fill again the page a single-page site kept when its address changed (a report the background asked for)', async () => {
+    await on()
+    await report(orbit, loginFields)
+    await until(() => fills().length === 2)
+    h.mock.sentToTabs.length = 0
+    await h.bg.onTabUpdated(7, { status: 'loading', url: `${orbit}?step=2` })
+    await h.ok({ kind: 'fields', fields: loginFields, asked: true }, content(orbit))
+    await waits()
+    expect(fills()).toEqual([])
+  })
+
   it('does not fill a sign-up, a code form, or a page with no password field', async () => {
     await on()
     await report(orbit, [
@@ -464,5 +475,78 @@ describe('fill on page load', () => {
         })
       ).fillOnLoad,
     ).toBe(true)
+  })
+})
+
+describe('a pick in one field fills its form', () => {
+  const two = [
+    { id: 'u1', kind: 'username', form: 'g1' },
+    { id: 'p1', kind: 'password', form: 'g1' },
+    { id: 'u2', kind: 'username', form: 'g2' },
+    { id: 'p2', kind: 'newPassword', form: 'g2' },
+  ]
+  const pick = async (fieldId: string | undefined) => {
+    h.mock.sentToTabs.length = 0
+    await h.ok({ kind: 'fill', tabId: 7, loginId: await loginId(), frameId: 0, fieldId }, popup)
+    return fills()
+      .map((fill) => fill.fieldId)
+      .sort()
+  }
+
+  it('puts the username and password of the form the field is in, not the frame’s first', async () => {
+    await report(orbit, two)
+    expect(await pick('p2')).toEqual(['p2', 'u2'])
+    // A sign-up form's new password is only ever put in when the person names it: its username alone otherwise, as before
+    expect(await pick('u2')).toEqual(['u2'])
+    expect(await pick('u1')).toEqual(['p1', 'u1'])
+    expect(await pick('p1')).toEqual(['p1', 'u1'])
+  })
+
+  it('puts the username alone when its form has no password: a sign-in’s first step', async () => {
+    await report(orbit, [
+      { id: 'u', kind: 'username', form: 'g1' },
+      { id: 'p', kind: 'password', form: 'g2' },
+    ])
+    expect(await pick('u')).toEqual(['u'])
+    // The password's own form has no username
+    expect(await pick('p')).toEqual(['p'])
+    await report(orbit, [{ id: 'u', kind: 'username', form: 'g1' }])
+    expect(await pick('u')).toEqual(['u'])
+  })
+
+  it('takes the one field in no form when the field’s form has none of that kind, never another form’s', async () => {
+    // A username in a web component beside a password in the page's form, as one login each
+    await report(orbit, [
+      { id: 'u', kind: 'username' },
+      { id: 'p', kind: 'password', form: 'g1' },
+    ])
+    expect(await pick('p')).toEqual(['p', 'u'])
+    expect(await pick('u')).toEqual(['p', 'u'])
+    // And the other way about: a form's username, a password in no form
+    await report(orbit, [
+      { id: 'u', kind: 'username', form: 'g1' },
+      { id: 'p', kind: 'password' },
+    ])
+    expect(await pick('u')).toEqual(['p', 'u'])
+    expect(await pick('p')).toEqual(['p', 'u'])
+    // A form of its own is not borrowed from
+    await report(orbit, [
+      { id: 'u', kind: 'username', form: 'g1' },
+      { id: 'p', kind: 'password', form: 'g2' },
+    ])
+    expect(await pick('p')).toEqual(['p'])
+  })
+
+  it('puts the frame’s first of each for a field in no form, or when no field is named', async () => {
+    await report(orbit, [
+      { id: 'u1', kind: 'username', form: 'g1' },
+      { id: 'u2', kind: 'username' },
+      { id: 'p2', kind: 'password' },
+    ])
+    expect(await pick('u2')).toEqual(['p2', 'u2'])
+    expect(await pick('p2')).toEqual(['p2', 'u1'])
+    expect(await pick(undefined)).toEqual(['p2', 'u1'])
+    await report(orbit, loginFields)
+    expect(await pick('u')).toEqual(['p', 'u'])
   })
 })

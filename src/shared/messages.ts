@@ -47,6 +47,11 @@ export interface FieldReport {
   group?: string
   /** A card or identity field the person is in: a fill with no field named fills its block. */
   focus?: boolean
+  /**
+   * A sign-in field's form: an opaque name, the same for the fields of one form in the frame, left out for a field in no form. A
+   * fill of one field puts the username and password of its form, not the frame's.
+   */
+  form?: string
 }
 
 /**
@@ -66,14 +71,19 @@ export type ToContent =
    * answers `{ ok: false }`.
    */
   | { kind: 'fill'; fieldId: string; value: string; origin: string; alt?: string[] }
-  /** Opens the menu on a field by itself (the code after the password, decision 9 still holds). */
-  | { kind: 'openMenu'; fieldId: string }
+  /**
+   * Opens the menu on a field by itself (the code after the password, decision 9 still holds). `via: 'key'` is for what the person
+   * asked (the right-click menu, a shortcut): the menu takes the keyboard. Absent or 'auto': it opens without taking it.
+   */
+  | { kind: 'openMenu'; fieldId: string; via?: 'key' | 'auto' }
   /** Locking closes every open Kemlock menu. */
   | { kind: 'closeMenus' }
   /** The right-click menu was used: which editable field was it opened on? */
   | { kind: 'contextTarget' }
   /** A form was sent and the next page has loaded: show "Save to Kemlock?" if one is due. */
   | { kind: 'savePrompt'; token: string }
+  /** Is a save prompt or a passkey card on show in this top frame? Answers `{ ok: true }` when it is. */
+  | { kind: 'promptOpen' }
   /** Added by passkeys: show the passkey card (a request of this tab is waiting for the person). The top frame only. */
   | { kind: 'passkeyPrompt'; token: string }
   /** Added by passkeys: close the passkey card of this request, and no other menu or prompt. */
@@ -102,6 +112,11 @@ export type ToContent =
    * real navigation) has no script to answer, so the background learns that what it stored of the frame is stale.
    */
   | { kind: 'ping' }
+  /**
+   * The tab's address changed, and the background forgot what its frames reported. A frame whose document stayed (a single-page
+   * site's `history.pushState` or `replaceState`, which the browser reports as a page loading) reports its fields again.
+   */
+  | { kind: 'report' }
 
 /** What a frame answers `contextTarget` with: the field it registered, or null. */
 export interface ContextTarget {
@@ -435,6 +450,7 @@ const settingsPatch = obj({
   lockOnSleep: opt(bool),
   codeAfterPassword: opt(bool),
   buttonsOnPages: opt(bool),
+  listOnFocus: opt(bool),
   offerToSave: opt(bool),
   clipboardSeconds: opt(oneOf(10, 30, 60, 120)),
   passkeys: opt(bool),
@@ -824,6 +840,7 @@ const pageSpecs: PageSpecs = {
 }
 
 const maxGroupLength = 32
+const signInKinds: FieldKind[] = ['username', 'password', 'newPassword']
 const formPart = oneOf<FormPart>(...cardParts, ...identityParts)
 
 const fieldReport = obj<FieldReport>({
@@ -834,6 +851,7 @@ const fieldReport = obj<FieldReport>({
   part: opt(formPart),
   group: opt(text(maxGroupLength, 1)),
   focus: opt(bool),
+  form: opt(text(maxGroupLength, 1)),
 })
 
 /**
@@ -855,6 +873,7 @@ function parseField(raw: unknown): FieldReport | Bad {
   if (field.boxes !== undefined && field.kind !== 'code') return bad
   if (!partFits(field)) return bad
   if (field.focus !== undefined && field.kind !== 'card' && field.kind !== 'identity') return bad
+  if (field.form !== undefined && !signInKinds.includes(field.kind)) return bad
   return field
 }
 
@@ -901,6 +920,7 @@ const contentSpecs: { [K in keyof ContentApi]: Record<string, Field> } = {
       if (fields === bad) return bad
       return new Set(fields.map((field) => field.id)).size === fields.length ? fields : bad
     }),
+    asked: opt(bool),
   },
   sent: { username: req(text(1024)), password: req(password), newPassword: opt(password) },
   cardSent: {

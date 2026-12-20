@@ -32,6 +32,7 @@ import {
   wantsCode,
   type Screen,
 } from './model'
+import { mayFocus } from './passive'
 import { t } from './text'
 
 /**
@@ -309,10 +310,13 @@ const codeTitle = (code: CodeView) => code.issuer || code.account
 const codeDetail = (code: CodeView) => (code.issuer ? code.account : '')
 const spaceOf = (item: { space?: { name: string } }) => item.space?.name
 
-/** Focuses the first row once, so Enter and the arrows work in a menu opened from the keyboard. */
+/**
+ * Focuses the first row once, so Enter and the arrows work in a menu opened from the keyboard. Not in a menu that opened by itself,
+ * until the person moves into it (src/menu/passive.ts).
+ */
 export function useFirstFocus(ready: boolean) {
   useEffect(() => {
-    if (!ready) return
+    if (!ready || !mayFocus()) return
     document.querySelector<HTMLElement>('[data-row], input')?.focus()
   }, [ready])
 }
@@ -347,7 +351,8 @@ function List({ channel, init, view }: AppProps & { view: MenuView }) {
         passkeyId,
         token: init.token ?? '',
       })
-      channel.close(true)
+      // A pick, not a dismissal of the field's list
+      channel.close(true, true)
     })
 
   // Added by fill: the site's choice to have no Kemlock button in its fields (Settings › Excluded sites brings it back)
@@ -726,7 +731,9 @@ function Guard({
   const known = view.match.lookAlikeOf ?? ''
   const diff = markDifference(view.match.site, known)
   const dont = useRef<HTMLButtonElement>(null)
-  useEffect(() => dont.current?.focus(), [])
+  useEffect(() => {
+    if (mayFocus()) dont.current?.focus()
+  }, [])
   return (
     <>
       <p class="lead warn" role="heading" aria-level={2}>
@@ -772,7 +779,9 @@ export function Unlock({
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const input = useRef<HTMLInputElement>(null)
-  useEffect(() => input.current?.focus(), [])
+  useEffect(() => {
+    if (mayFocus()) input.current?.focus()
+  }, [])
   return (
     <form
       class="unlock"

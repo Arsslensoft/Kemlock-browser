@@ -427,6 +427,7 @@ export const defaultSettings: Settings = {
   lockOnSleep: true,
   codeAfterPassword: true,
   buttonsOnPages: true,
+  listOnFocus: true,
   offerToSave: true,
   clipboardSeconds: 30,
 }

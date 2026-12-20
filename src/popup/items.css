@@ -1,22 +1,18 @@
 /* Notes, cards and identities: the lists beside Codes and Logins, and the pages of each (docs/plans/add-items.md). Uses the
    popup's tokens and rows; only what they don't have is here. */
 
-/* Up to seven lists in the tab strip: each tab keeps its whole label and count, and the strip scrolls sideways when they don't fit */
+/* Up to seven lists in the tab strip: each tab keeps its whole label and count, and what doesn't fit goes on a second row, so
+   every list is in sight (a strip that scrolled sideways hid Cards, Identities and Files past the popup's edge) */
 .tabs.many {
   display: flex;
-  overflow-x: auto;
-  scrollbar-width: none;
-  overscroll-behavior-x: contain;
-  gap: 1px;
-}
-
-.tabs.many::-webkit-scrollbar {
-  display: none;
+  flex-wrap: wrap;
+  gap: 2px;
 }
 
 .tabs.many .tab {
-  flex: 0 0 auto;
+  flex: 1 0 auto;
   gap: 3px;
+  height: 32px;
   padding: 0 8px;
   font-size: 12px;
   white-space: nowrap;

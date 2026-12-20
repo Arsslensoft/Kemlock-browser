@@ -99,6 +99,8 @@
   "popup_linkField": "Collez un lien otpauth://",
   "popup_linkToLogin": "Lier à l’identifiant {name}",
   "popup_linked": "Lié.",
+  "popup_listOnFocus": "Afficher la liste quand un champ de connexion est sélectionné",
+  "popup_listOnFocusDetail": "Demande l’accès à tous les sites, comme le bouton. La flèche du bas dans un champ ouvre la liste dès que l’un des deux est activé.",
   "popup_listsLabel": "Codes MFA et identifiants",
   "popup_loading": "Chargement…",
   "popup_lockAfter1": "1 minute",

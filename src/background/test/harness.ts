@@ -132,9 +132,12 @@ export async function harness(options: HarnessOptions = {}): Promise<Harness> {
 export function report(
   h: Harness,
   url: string,
-  fields: { id: string; kind: string; boxes?: number; rules?: string }[],
+  fields: { id: string; kind: string; boxes?: number; rules?: string; form?: string }[],
   tabId = 7,
   frameId = 0,
 ) {
-  return h.ok<{ buttons: boolean }>({ kind: 'fields', fields }, content(url, tabId, frameId))
+  return h.ok<{ buttons: boolean; listOnFocus: boolean }>(
+    { kind: 'fields', fields },
+    content(url, tabId, frameId),
+  )
 }

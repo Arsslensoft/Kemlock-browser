@@ -470,7 +470,9 @@ export class Kemlock {
     return page.evaluate(({ x, y, width, height }) => {
       const inside = document.elementFromPoint(x + width - 12, y + height / 2)
       const beyond = document.elementFromPoint(x + width + 12, y + height / 2)
-      const isField = (el: Element | null) => el instanceof HTMLInputElement
+      // A web component's host (an open shadow root) is the page's, around its fields; Kemlock's button has a closed root
+      const isField = (el: Element | null) =>
+        el instanceof HTMLInputElement || el?.shadowRoot != null
       return (
         (inside !== null && !isField(inside)) ||
         (beyond !== null &&

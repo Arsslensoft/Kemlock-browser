@@ -8,6 +8,7 @@ import { monthYearText } from '../shared/card'
 import { ask } from './ask'
 import type { Channel, Init } from './channel'
 import type { Ignored, Verdict } from './gate'
+import { mayFocus } from './passive'
 import { search, tileHue, tileLetter } from './model'
 import { t } from './text'
 
@@ -112,10 +113,10 @@ function Row(props: { title: string; detail: string; onClick: (event: MouseEvent
   )
 }
 
-/** Focuses the first row once, so Enter and the arrows work in a menu opened from the keyboard. */
+/** Focuses the first row once, so Enter and the arrows work in a menu opened from the keyboard (not one that opened by itself). */
 function useFirstFocus(ready: boolean) {
   useEffect(() => {
-    if (!ready) return
+    if (!ready || !mayFocus()) return
     document.querySelector<HTMLElement>('[data-row], input')?.focus()
   }, [ready])
 }

@@ -217,7 +217,32 @@ describe('the settings', () => {
     expect(switchOf(root, 'Button in sign-in and MFA code fields')!.checked).toBe(true)
     await click(button(root, 'Stop allowing all sites'))
     expect(fake.permissionRemovals).toEqual([{ origins: ['<all_urls>'] }])
-    expect(background.of('saveSettings')[0]?.args).toEqual({ settings: { buttonsOnPages: false } })
+    expect(background.of('saveSettings')[0]?.args).toEqual({
+      settings: { buttonsOnPages: false, listOnFocus: false },
+    })
+  })
+
+  it('asks for all sites from the list-on-focus switch too, and turns only that setting on', async () => {
+    setUp()
+    current = settings({ listOnFocus: false })
+    const root = await openSettings()
+    const label = message('en', 'popup_listOnFocus')
+    expect(switchOf(root, label)!.checked).toBe(false)
+    await toggle(switchOf(root, label), true)
+    expect(fake.permissionRequests).toEqual([{ origins: ['<all_urls>'] }])
+    expect(background.of('saveSettings')[0]?.args).toEqual({ settings: { listOnFocus: true } })
+    expect(switchOf(root, label)!.checked).toBe(true)
+  })
+
+  it('leaves the list on focus off when all sites is refused, and turns it off without asking', async () => {
+    setUp({ granted: true })
+    current = settings({ listOnFocus: true })
+    const root = await openSettings()
+    const label = message('en', 'popup_listOnFocus')
+    expect(switchOf(root, label)!.checked).toBe(true)
+    await toggle(switchOf(root, label), false)
+    expect(fake.permissionRequests).toEqual([])
+    expect(background.of('saveSettings')[0]?.args).toEqual({ settings: { listOnFocus: false } })
   })
 
   it('sets up again, and removes Kemlock from this browser after confirming', async () => {

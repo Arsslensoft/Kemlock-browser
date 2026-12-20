@@ -15,13 +15,51 @@ export interface Geometry {
   viewport(): { width: number; height: number }
 }
 
+/**
+ * The elements at a point, topmost first, through open shadow roots. A document's `elementsFromPoint` stops at each shadow host
+ * (a web component such as Authentik's `ak-flow-executor`), so a field inside one would look covered by its own host: each
+ * host with an open root has the elements of its root at the point just before it, and so on down. A closed root (Kemlock's
+ * own button and menu) is not opened.
+ */
+export function elementsAtPoint(doc: Document, x: number, y: number): Element[] {
+  const open = (list: Element[], depth: number): Element[] =>
+    list.flatMap((element) => {
+      const root = element.shadowRoot
+      if (root === null || depth > 32) return [element]
+      // The root's own elements over its host: its list, in paint order, also has the host and the page around it. One listed
+      // after the host is painted under the host's own box (a field at z-index -1 behind it), so the person doesn't see it
+      const list = root.elementsFromPoint(x, y)
+      const at = list.indexOf(element)
+      const own = (at >= 0 ? list.slice(0, at) : list).filter(
+        (inner) => inner.getRootNode() === root,
+      )
+      return [...open(own, depth + 1), element]
+    })
+  return open(doc.elementsFromPoint(x, y), 0)
+}
+
+/**
+ * The part of the viewport the page is drawn in: without its scroll bars. The window's inner size has them, and a card placed
+ * against it lies partly under the bar on a page that scrolls (Linux and Windows draw a bar that takes room), where nothing
+ * of it is found on top, so its gate took no click. The root scroller's client size is the viewport without them (in quirks
+ * mode too, where that is the body); a document with none falls back to the inner size.
+ */
+export function viewportOf(doc: Document): { width: number; height: number } {
+  const view = doc.defaultView
+  const outer = { width: view?.innerWidth ?? 0, height: view?.innerHeight ?? 0 }
+  const root = doc.scrollingElement
+  if (root === null) return outer
+  const inner = (client: number, whole: number) => (client > 0 ? Math.min(client, whole) : whole)
+  return {
+    width: inner(root.clientWidth, outer.width),
+    height: inner(root.clientHeight, outer.height),
+  }
+}
+
 export const pageGeometry = (doc: Document): Geometry => ({
   rect: (element) => element.getBoundingClientRect(),
-  elementsAt: (x, y) => doc.elementsFromPoint(x, y),
-  viewport: () => ({
-    width: doc.defaultView?.innerWidth ?? 0,
-    height: doc.defaultView?.innerHeight ?? 0,
-  }),
+  elementsAt: (x, y) => elementsAtPoint(doc, x, y),
+  viewport: () => viewportOf(doc),
 })
 
 // Inputs that never take text typed into them
@@ -41,19 +79,33 @@ const notText = new Set([
 /** Below this, with its ancestors', a field is faded out of sight. */
 const leastOpacity = 0.1
 
-/** Every text input of [root], in page order, inside open shadow roots too. */
-function inputsOf(root: Document | ShadowRoot): HTMLInputElement[] {
-  const out: HTMLInputElement[] = []
+/** The elements of [root] that [pick] takes, in page order, inside open shadow roots too. */
+function collect<T extends Element>(
+  root: Document | ShadowRoot,
+  pick: (element: Element) => element is T,
+): T[] {
+  const out: T[] = []
   const doc = root instanceof Document ? root : root.ownerDocument
   const walker = doc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT)
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
     const element = node as Element
-    if (element.localName === 'input' && !notText.has((element as HTMLInputElement).type))
-      out.push(element as HTMLInputElement)
-    if (element.shadowRoot) out.push(...inputsOf(element.shadowRoot))
+    if (pick(element)) out.push(element)
+    if (element.shadowRoot) out.push(...collect(element.shadowRoot, pick))
   }
   return out
 }
+
+/** Every text input of [root], in page order, inside open shadow roots too. */
+const inputsOf = (root: Document | ShadowRoot) =>
+  collect(
+    root,
+    (element): element is HTMLInputElement =>
+      element.localName === 'input' && !notText.has((element as HTMLInputElement).type),
+  )
+
+/** Every text area of [root], in page order, inside open shadow roots too. */
+const textAreasOf = (root: Document | ShadowRoot) =>
+  collect(root, (element): element is HTMLTextAreaElement => element.localName === 'textarea')
 
 /** The element in focus, through open shadow roots. */
 function focusedElement(doc: Document): Element | null {
@@ -64,21 +116,76 @@ function focusedElement(doc: Document): Element | null {
 
 const text = (value: string | null | undefined) => value?.replace(/\s+/g, ' ').trim() ?? ''
 
-/** What [input] says of itself: its name and id, its placeholder, and what its labels and screen readers say. */
-function wordsOf(input: HTMLInputElement): string[] {
+/** The text of the elements [input] names by id in [attribute], in its own document or shadow root. */
+function referenced(input: HTMLInputElement, attribute: string): string[] {
   const root = input.getRootNode() as Document | ShadowRoot
-  const labelled = (input.getAttribute('aria-labelledby') ?? '')
+  return (input.getAttribute(attribute) ?? '')
     .split(/\s+/)
     .filter(Boolean)
     .map((id) => text(root.getElementById?.(id)?.textContent))
+}
+
+/**
+ * What [input] says of itself: its name and id, its placeholder, and what its labels and screen readers say. Every rule reads
+ * these.
+ */
+function wordsOf(input: HTMLInputElement): string[] {
   return [
     input.getAttribute('name'),
     input.getAttribute('id'),
     input.getAttribute('placeholder'),
     input.getAttribute('aria-label'),
     ...Array.from(input.labels ?? [], (label) => text(label.textContent)),
-    ...labelled,
+    ...referenced(input, 'aria-labelledby'),
   ].filter((word): word is string => word !== null && word.trim() !== '')
+}
+
+/** The most characters of a title or a description that are read: the start of a long help text says what the field is for. */
+const longestHint = 80
+
+/**
+ * What [input]'s title and the text that describes it say. Only the sign-in's first step reads these, to know the field is who
+ * the person is: a help text says too much else ("enter your current password to confirm", "forgot your username?") for the
+ * other rules.
+ */
+function hintsOf(input: HTMLInputElement): string[] {
+  return [input.getAttribute('title'), ...referenced(input, 'aria-describedby')]
+    .map((hint) => text(hint).slice(0, longestHint))
+    .filter((hint) => hint !== '')
+}
+
+/** Whether the person can type in [control]: neither disabled (itself or by a fieldset) nor read-only. */
+function typable(control: HTMLInputElement | HTMLTextAreaElement): boolean {
+  return !control.disabled && !control.readOnly && !control.matches(':disabled')
+}
+
+/** The most characters of a form's own words or its button's that are read. */
+const longestFormWord = 100
+
+/**
+ * What [form] says of itself: its id, name, class and action, and what its buttons that send it say. Only the sign-in's first
+ * step reads these, to leave out a newsletter's, a comment's or a contact form's field.
+ */
+function formWordsOf(form: HTMLFormElement): string[] {
+  const buttons = Array.from(
+    form.querySelectorAll<HTMLElement>(
+      'button:not([type=button]):not([type=reset]), input[type=submit]',
+    ),
+  )
+    .slice(0, 4)
+    .flatMap((button) => [
+      button.localName === 'input' ? button.getAttribute('value') : button.textContent,
+      button.getAttribute('aria-label'),
+    ])
+  return [
+    form.getAttribute('id'),
+    form.getAttribute('name'),
+    form.getAttribute('class'),
+    form.getAttribute('action'),
+    ...buttons,
+  ]
+    .map((word) => text(word).slice(0, longestFormWord))
+    .filter((word) => word !== '')
 }
 
 /** Whether the person can see [input]: on screen, shown, not faded out, and not covered at its centre. */
@@ -124,10 +231,36 @@ export function readFields(
   visible: (input: Element, geometry: Geometry) => boolean = isVisible,
 ): FieldDescription[] {
   const focused = focusedElement(doc)
-  return inputsOf(doc).map((input) => {
+  const inputs = inputsOf(doc)
+  // The fields a person types words in, to tell a form with one of them (a sign-in's first step) from one with several (a
+  // contact form, a comment's, a sign-up's)
+  const typed: (HTMLInputElement | HTMLTextAreaElement)[] = [
+    ...inputs.filter((input) => ['text', 'email', 'tel'].includes(input.type)),
+    ...textAreasOf(doc),
+  ]
+  const seen = new Map<Element, boolean>()
+  const shown = (element: Element) => {
+    let answer = seen.get(element)
+    if (answer === undefined) {
+      answer = visible(element, geometry)
+      seen.set(element, answer)
+    }
+    return answer
+  }
+  const formWords = new Map<HTMLFormElement, string[]>()
+  return inputs.map((input) => {
     const maxLength = input.maxLength
     const inputMode = input.getAttribute('inputmode')?.toLowerCase()
     const rules = input.getAttribute('passwordrules')
+    const hints = hintsOf(input)
+    const form = input.form
+    let words = form === null ? undefined : formWords.get(form)
+    if (form !== null && words === undefined) formWords.set(form, (words = formWordsOf(form)))
+    const crowded =
+      typed.includes(input) &&
+      typed.some(
+        (other) => other !== input && other.form === form && typable(other) && shown(other),
+      )
     return {
       id: nameOf(input),
       tag: 'input',
@@ -139,8 +272,11 @@ export function readFields(
       ...(inputMode ? { inputMode } : {}),
       ...(maxLength > 0 ? { maxLength } : {}),
       words: wordsOf(input),
+      ...(hints.length > 0 ? { hints } : {}),
+      ...(words !== undefined && words.length > 0 ? { formWords: words } : {}),
+      ...(crowded ? { crowded } : {}),
       ...(rules !== null ? { passwordRules: rules } : {}),
-      visible: visible(input, geometry),
+      visible: shown(input),
       focused: input === focused,
     }
   })

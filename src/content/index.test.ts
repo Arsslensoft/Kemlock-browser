@@ -2,12 +2,20 @@
 // The content script's entry: one controller per frame, however many times the script is injected.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const made = vi.hoisted(() => ({ controllers: 0, reportAgain: 0, scan: 0 }))
+const made = vi.hoisted(() => ({
+  controllers: 0,
+  reportAgain: 0,
+  scan: 0,
+  heard: [] as string[],
+  // The controller of the latest injection: earlier tests' scripts keep their listeners on the same page
+  current: null as unknown,
+}))
 
 vi.mock('./controller', () => ({
   Controller: class {
     constructor() {
       made.controllers++
+      made.current = this
     }
     scan = vi.fn(async () => {
       made.scan++
@@ -21,6 +29,37 @@ vi.mock('./controller', () => ({
     queuePlace = vi.fn()
     ownMutation = vi.fn(() => true)
     menuOpen = false
+    // What the page's events are handed to, in the order they were
+    focused = vi.fn(() => {
+      if (made.current === this) made.heard.push('focused')
+    })
+    blurred = vi.fn(() => {
+      if (made.current === this) made.heard.push('blurred')
+    })
+    typed = vi.fn(() => {
+      if (made.current === this) made.heard.push('typed')
+    })
+    windowBlurred = vi.fn(() => {
+      if (made.current === this) made.heard.push('windowBlurred')
+    })
+    visibilityChanged = vi.fn(() => {
+      if (made.current === this) made.heard.push('visibilityChanged')
+    })
+    pointerDown = vi.fn(() => {
+      if (made.current === this) made.heard.push('pointerDown')
+    })
+    clicked = vi.fn(() => {
+      if (made.current === this) made.heard.push('clicked')
+    })
+    pressedPage = vi.fn(() => {
+      if (made.current === this) made.heard.push('pressedPage')
+    })
+    keyed = vi.fn(() => {
+      if (made.current === this) made.heard.push('keyed')
+    })
+    navigated = vi.fn(() => {
+      if (made.current === this) made.heard.push('navigated')
+    })
   },
 }))
 
@@ -35,6 +74,7 @@ beforeEach(() => {
   made.controllers = 0
   made.reportAgain = 0
   made.scan = 0
+  made.heard = []
   delete (globalThis as Record<symbol, unknown>)[Symbol.for('kemlock.content')]
   delete (globalThis as Record<symbol, unknown>)[Symbol.for('kemlock.content.report')]
   vi.stubGlobal('chrome', {
@@ -55,11 +95,11 @@ afterEach(() => {
 describe('the content script injected twice', () => {
   it('keeps the first controller, and has it report its fields again', async () => {
     await inject()
-    expect(made).toEqual({ controllers: 1, scan: 1, reportAgain: 0 })
+    expect(made).toMatchObject({ controllers: 1, scan: 1, reportAgain: 0 })
     await inject()
-    expect(made).toEqual({ controllers: 1, scan: 1, reportAgain: 1 })
+    expect(made).toMatchObject({ controllers: 1, scan: 1, reportAgain: 1 })
     await inject()
-    expect(made).toEqual({ controllers: 1, scan: 1, reportAgain: 2 })
+    expect(made).toMatchObject({ controllers: 1, scan: 1, reportAgain: 2 })
   })
 
   it('lets a script start again once the first found its extension gone', async () => {
@@ -77,5 +117,40 @@ describe('the content script injected twice', () => {
     ;(chrome.runtime as { id?: string }).id = undefined
     await inject()
     expect(made.reportAgain).toBe(0)
+  })
+})
+
+describe('the events the list on focus is built on', () => {
+  it('hands the controller the focus, the typing, the presses and the window leaving', async () => {
+    await inject()
+    const field = document.createElement('input')
+    document.body.append(field)
+    field.dispatchEvent(new Event('focusin', { bubbles: true }))
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    field.dispatchEvent(new Event('focusout', { bubbles: true }))
+    field.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    field.dispatchEvent(new Event('click', { bubbles: true }))
+    field.dispatchEvent(new Event('keydown', { bubbles: true }))
+    window.dispatchEvent(new Event('blur'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(made.heard).toEqual([
+      'focused',
+      'typed',
+      'blurred',
+      'pointerDown',
+      'clicked',
+      'pressedPage',
+      'keyed',
+      'windowBlurred',
+      'visibilityChanged',
+    ])
+  })
+
+  it('does not take a field losing the focus for the window losing it', async () => {
+    await inject()
+    const field = document.createElement('input')
+    document.body.append(field)
+    field.dispatchEvent(new Event('blur'))
+    expect(made.heard).toEqual([])
   })
 })

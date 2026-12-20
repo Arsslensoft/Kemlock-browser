@@ -8,6 +8,7 @@ import { render } from 'preact'
 import { startTheme } from '../shared/theme'
 import { App } from './App'
 import { connect, parseHash } from './channel'
+import { beginPassive } from './passive'
 import { PasskeyApp } from './passkey-card'
 
 // Light, dark or the system's, as the person chose in the popup's Settings
@@ -18,6 +19,8 @@ const hash = parseHash(location.hash)
 if (hash !== null) {
   void connect(hash.nonce).then(({ channel, init }) => {
     const root = document.getElementById('app')!
+    // Opened by the page's field being selected: nothing in it takes the focus until the person moves in
+    if (init.auto === true) beginPassive()
     // The passkey card is its own screen (docs/plans/add-passkeys.md); the menu and the save prompt are App's
     if (init.mode === 'passkey') render(<PasskeyApp channel={channel} init={init} />, root)
     else render(<App channel={channel} init={init} />, root)

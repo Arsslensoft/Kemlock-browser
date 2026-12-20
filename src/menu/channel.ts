@@ -3,6 +3,7 @@
 // window can't hear or speak to the menu. The port carries the content script's word on whether the
 // frame is in plain view, and the menu's questions before it acts on a click.
 
+import { endPassive, focusFirstRow } from './passive'
 import { Gate, canTrackVisibility, trackVisibility, type PageState, type Verdict } from './gate'
 
 export interface Init {
@@ -13,6 +14,8 @@ export interface Init {
   siteRules?: string
   /** The passkey card's secret: what it asks and answers under. */
   token?: string
+  /** The page's field was only selected: the menu opened by itself and takes no focus until the person moves into it. */
+  auto?: boolean
 }
 
 /** What the screens use: ask leave to act, say how tall they are, close. */
@@ -23,7 +26,8 @@ export interface Channel {
    */
   permit(x: number | null, y: number | null): Promise<Verdict>
   size(height: number): void
-  close(refocus: boolean): void
+  /** [picked]: the close follows something the person chose (a passkey), which the page's field is not to take as a dismissal. */
+  close(refocus: boolean, picked?: boolean): void
   /** The half second of plain view starts again, as when the menu moves (a new screen asking for a click of its own). */
   restart?(): void
 }
@@ -99,7 +103,8 @@ function open(port: MessagePort, win: Window, now: () => number): Promise<Connec
             return gate.verdict(now())
           },
           size: (height) => port.postMessage({ kind: 'size', height }),
-          close: (refocus) => port.postMessage({ kind: 'close', refocus }),
+          close: (refocus, picked) =>
+            port.postMessage({ kind: 'close', refocus, ...(picked === true ? { picked } : {}) }),
           restart: () => gate.restart(now()),
         }
         resolve({
@@ -111,8 +116,13 @@ function open(port: MessagePort, win: Window, now: () => number): Promise<Connec
             fieldId: String(data.fieldId ?? ''),
             ...(typeof data.siteRules === 'string' ? { siteRules: data.siteRules } : {}),
             ...(typeof data.token === 'string' ? { token: data.token } : {}),
+            ...(data.auto === true ? { auto: true } : {}),
           },
         })
+      } else if (data.kind === 'focus') {
+        // The person moved into a menu drawn without the focus (the down arrow in its field): from here it is as if they asked for it
+        endPassive()
+        focusFirstRow(win.document)
       } else if (data.kind === 'state') {
         gate.pageSays(data as unknown as PageState, now())
       } else if (data.kind === 'checked') {

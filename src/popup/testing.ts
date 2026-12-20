@@ -123,6 +123,7 @@ export const settings = (over: Partial<Settings> = {}): Settings => ({
   lockOnSleep: true,
   codeAfterPassword: true,
   buttonsOnPages: false,
+  listOnFocus: true,
   offerToSave: true,
   clipboardSeconds: 30,
   ...over,

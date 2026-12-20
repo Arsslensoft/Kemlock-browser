@@ -68,7 +68,7 @@ const fieldId = short(1)
 const fieldReport = fc.oneof(
   rec(
     { id: fieldId, kind: fc.constantFrom('username', 'password', 'newPassword') },
-    { rules: short() },
+    { rules: short(), form: short(1) },
   ),
   rec(
     { id: fieldId, kind: fc.constant('code') },
@@ -221,6 +221,7 @@ const settingsPatch = rec(
     lockOnSleep: fc.boolean(),
     codeAfterPassword: fc.boolean(),
     buttonsOnPages: fc.boolean(),
+    listOnFocus: fc.boolean(),
     offerToSave: fc.boolean(),
     clipboardSeconds: fc.constantFrom(10, 30, 60, 120),
   },

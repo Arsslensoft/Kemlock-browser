@@ -34,6 +34,10 @@ export interface Scan {
   newPasswords: HTMLInputElement[]
 }
 
+/** Whether the person can type in [input]: neither disabled (itself or by a fieldset) nor read-only. */
+export const editable = (input: HTMLInputElement) =>
+  !input.disabled && !input.readOnly && !input.matches(':disabled')
+
 /**
  * Reads the frame. [nameOf] gives each input its stable name; the elements are remembered as the
  * names are asked for.
@@ -60,12 +64,30 @@ export function scanFrame(
       .filter((element): element is HTMLInputElement => element !== undefined),
   )
 
+  // The forms the sign-in fields are in, named in page order (a form's field is told by its `form` property: the element it is
+  // in, or the one its `form` attribute names), so the background knows which fields go together
+  const forms = new Map<HTMLFormElement, string>()
+  const formOf = (input: HTMLInputElement) => {
+    if (input.form === null) return undefined
+    let name = forms.get(input.form)
+    if (name === undefined) {
+      name = `g${forms.size + 1}`
+      forms.set(input.form, name)
+    }
+    return name
+  }
+
   const add = (id: string, kind: FieldReport['kind'], boxes?: string[]) => {
     const own = (boxes ?? [id]).map((name) => elements.get(name))
     if (own.some((element) => element === undefined)) return
-    registry.set(id, { id, kind, elements: own as HTMLInputElement[] })
+    const inputs = own as HTMLInputElement[]
+    // A locked field is never the target of a fill: it is no field of the frame as far as the background knows
+    if (!inputs.every(editable)) return
+    registry.set(id, { id, kind, elements: inputs })
     const report: Reported = boxes === undefined ? { id, kind } : { id, kind, boxes: boxes.length }
     if (kind === 'newPassword' && rules !== undefined) report.rules = rules
+    const form = kind === 'code' ? undefined : formOf(inputs[0])
+    if (form !== undefined) report.form = form
     reports.push(report)
   }
 
@@ -105,6 +127,6 @@ export const signatureOfReports = (reports: Reported[]) =>
   reports
     .map(
       (r) =>
-        `${r.id}:${r.kind}:${r.boxes ?? ''}:${r.rules ?? ''}:${r.part ?? ''}:${r.group ?? ''}:${r.focus === true ? 'f' : ''}`,
+        `${r.id}:${r.kind}:${r.boxes ?? ''}:${r.rules ?? ''}:${r.part ?? ''}:${r.group ?? ''}:${r.form ?? ''}:${r.focus === true ? 'f' : ''}`,
     )
     .join('|')

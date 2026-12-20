@@ -822,6 +822,8 @@ export interface Settings {
   codeAfterPassword: boolean
   /** Buttons in fields on every site (the optional all-sites permission). */
   buttonsOnPages: boolean
+  /** The list opens by itself when a sign-in or code field is selected (the same all-sites access as the buttons). */
+  listOnFocus: boolean
   /** Save and update prompts. */
   offerToSave: boolean
   clipboardSeconds: number
@@ -1576,7 +1578,12 @@ export interface ContentApi {
       group?: string
       focus?: boolean
     }[]
-  }): Promise<{ buttons: boolean }>
+    /**
+     * The background asked for this report (it forgot the frame when the tab's address changed, and a single-page site's document
+     * stays): what it holds is the same page, which fill on page load already handled.
+     */
+    asked?: boolean
+  }): Promise<{ buttons: boolean; listOnFocus: boolean }>
   /**
    * Added by items: a form with card fields was sent with these values (as the fields hold them): maybe offer to save the card.
    * The values stay text; the background reads them.

@@ -70,3 +70,81 @@ describe('scanFrame', () => {
     expect(signatureOfReports(a)).not.toBe(signatureOfReports([]))
   })
 })
+
+describe('which form a sign-in field is in', () => {
+  it('names the form the username and password are in, and leaves a field in no form without one', () => {
+    const inForm = scan(`
+      <form><input name="email" autocomplete="username"><input type="password" name="pw"></form>`)
+    expect(inForm.reports).toEqual([
+      { id: 'f1', kind: 'username', form: 'g1' },
+      { id: 'f2', kind: 'password', form: 'g1' },
+    ])
+    const formless = scan(`
+      <input name="email" autocomplete="username"><input type="password" name="pw">`)
+    expect(formless.reports).toEqual([
+      { id: 'f1', kind: 'username' },
+      { id: 'f2', kind: 'password' },
+    ])
+  })
+
+  it('names a first step by its form, with no password beside it', () => {
+    const { reports } = scan(
+      '<form><input name="login_email" title="Email"><button>Next</button></form>',
+    )
+    expect(reports).toEqual([{ id: 'f1', kind: 'username', form: 'g1' }])
+  })
+
+  it("follows a field's form attribute, and names the same form the same", () => {
+    const { reports } = scan(`
+      <form id="a"></form>
+      <input name="email" autocomplete="username" form="a">
+      <input type="password" name="pw" form="a">`)
+    expect(reports.map((r) => r.form)).toEqual(['g1', 'g1'])
+  })
+
+  it('reads a form inside a shadow root', () => {
+    document.body.innerHTML = '<div id="host"></div>'
+    document.getElementById('host')!.attachShadow({ mode: 'open' }).innerHTML =
+      '<form><input name="email" autocomplete="username"><input type="password" name="pw"></form>'
+    const { reports } = scanFrame(document, fieldNames(), geometry)
+    expect(reports.map((r) => r.form)).toEqual(['g1', 'g1'])
+  })
+
+  it('says nothing of a form for a code field, and signs it', () => {
+    const code = scan('<form><input name="otp" autocomplete="one-time-code"></form>').reports
+    expect(code).toEqual([{ id: 'f1', kind: 'code' }])
+    const one = scan('<form><input name="email" autocomplete="username"></form>').reports
+    const none = scan('<input name="email" autocomplete="username">').reports
+    expect(signatureOfReports(one)).not.toBe(signatureOfReports(none))
+  })
+})
+
+describe('locked fields', () => {
+  it('never report a read-only or disabled field, the others of its form still', () => {
+    const { reports, registry } = scan(`
+      <form>
+        <input name="email" autocomplete="username" readonly value="sam@example.com">
+        <input type="password" name="pw" autocomplete="current-password">
+      </form>`)
+    expect(reports.map((r) => r.kind)).toEqual(['password'])
+    expect([...registry.keys()]).toEqual(['f2'])
+    const disabled = scan(`
+      <input name="email" autocomplete="username" disabled>
+      <input type="password" name="pw" autocomplete="current-password" disabled>`)
+    expect(disabled.reports).toEqual([])
+  })
+
+  it('count a field in a disabled fieldset, and a row of boxes with one locked box', () => {
+    const { reports } = scan(`
+      <fieldset disabled><input name="email" autocomplete="username"></fieldset>
+      <input type="password" name="pw">`)
+    expect(reports.map((r) => r.kind)).toEqual(['password'])
+    const boxes = scan(
+      Array.from(
+        { length: 6 },
+        (_, i) => `<input maxlength="1"${i === 2 ? ' readonly' : ''}>`,
+      ).join(''),
+    )
+    expect(boxes.reports).toEqual([])
+  })
+})
