@@ -293,7 +293,10 @@ describe('the menu frame', () => {
     const reply = await c.handle({ kind: 'openMenu', fieldId: 'f2' })
     expect(reply).toEqual({ ok: true })
     expect(calls.map((call) => call.kind)).toContain('openMenu')
-    expect(calls.find((call) => call.kind === 'openMenu')?.args).toEqual({ fieldId: 'f2', via: 'auto' })
+    expect(calls.find((call) => call.kind === 'openMenu')?.args).toEqual({
+      fieldId: 'f2',
+      via: 'auto',
+    })
     expect(c.menuOpen).toBe(true)
     c.closeMenu(false)
     expect(c.menuOpen).toBe(false)
@@ -341,6 +344,8 @@ describe('the menu frame', () => {
     calls = []
     expect(await controller.handle({ kind: 'openMenu', fieldId: 'f1' })).toEqual({ ok: true })
     expect(calls.map((c) => c.kind)).toEqual(['frame', 'openMenu', 'fields', 'openMenu'])
+    // The background asked for nothing: the report says so, and a fill on page load is not run again for it (KB-11)
+    expect(calls[2].args).toMatchObject({ asked: true })
     expect(controller.menuOpen).toBe(true)
   })
 

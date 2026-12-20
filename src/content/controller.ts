@@ -437,7 +437,8 @@ export class Controller {
     try {
       return (await this.deps.call('openMenu', { fieldId: id, via }))?.token ?? ''
     } catch {
-      await this.reportAgain()
+      // The background asked for nothing: it is the same document, whose fill on page load is done
+      await this.reportAgain(true)
       if (this.stopped || !this.registry.has(id)) return ''
       return (await this.deps.call('openMenu', { fieldId: id, via }))?.token ?? ''
     }

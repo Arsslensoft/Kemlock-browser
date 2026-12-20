@@ -1343,7 +1343,12 @@ export class Background {
       if (!fields.some((field) => field.kind === 'password')) return
       if (fields.some((field) => field.kind === 'newPassword')) return
       // The page is claimed before anything is awaited: two reports of the same document must not both fill it
-      key = `${sender.tabId}:${sender.documentId ?? address}`
+      // A document is told apart by the browser's id for it, which a change of address inside it (a single-page site) keeps; with no
+      // id (Safari) the address stands in, and a change of address starts over
+      key =
+        sender.documentId === undefined
+          ? `${sender.tabId}:~${address}`
+          : `${sender.tabId}:${sender.documentId}`
       if (this.autoFilled.has(key)) {
         key = undefined
         return
@@ -1371,9 +1376,14 @@ export class Background {
     }
   }
 
-  /** The documents of a tab that fill on page load handled are forgotten when it goes to another page or closes. */
-  private forgetAutoFilled(tabId: number): void {
-    for (const key of this.autoFilled) if (key.startsWith(`${tabId}:`)) this.autoFilled.delete(key)
+  /**
+   * The documents of a tab that fill on page load handled are forgotten when it closes. A change of address does not forget a
+   * document that has an id: it is the same document, and filling it again would be filling a page that did not load. [byAddress]
+   * forgets only those kept by address, for a browser that gives no document id.
+   */
+  private forgetAutoFilled(tabId: number, byAddress = false): void {
+    const start = byAddress ? `${tabId}:~` : `${tabId}:`
+    for (const key of this.autoFilled) if (key.startsWith(start)) this.autoFilled.delete(key)
   }
 
   /** After a login with a linked code filled: the next code field on its site offers the code. */
@@ -1651,7 +1661,7 @@ export class Background {
       this.loading.add(tabId)
       // Another page: what its frames reported before is not its any more
       if (change.url !== undefined) {
-        this.forgetAutoFilled(tabId)
+        this.forgetAutoFilled(tabId, true)
         await this.d.tabs.forgetFrames(tabId)
         // The browser says the same of a single-page site changing its address, whose documents stay: their frames say their fields
         // again, or the button's menu finds none. A new document's script reports by itself; one that is gone answers nothing

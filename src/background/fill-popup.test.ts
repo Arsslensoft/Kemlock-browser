@@ -424,6 +424,22 @@ describe('fill on page load', () => {
     expect(fills()).toEqual([])
   })
 
+  it('does not fill the same document again after its address changed, whatever reports it next (KB-11)', async () => {
+    await on()
+    await report(orbit, loginFields, 0, 'doc-a')
+    await until(() => fills().length === 2)
+    h.mock.sentToTabs.length = 0
+    await h.bg.onTabUpdated(7, { status: 'loading', url: `${orbit}?step=2` })
+    // A change in the page's own markup, which a page can make as often as it likes
+    await report(`${orbit}?step=2`, [...loginFields, { id: 'x', kind: 'username' }], 0, 'doc-a')
+    await h.ok({ kind: 'fields', fields: loginFields }, content(`${orbit}?step=3`, 7, 0, 'doc-a'))
+    await waits()
+    expect(fills()).toEqual([])
+    // A new document of the tab is a new page
+    await report(orbit, loginFields, 0, 'doc-b')
+    await until(() => fills().length === 2)
+  })
+
   it('does not fill a sign-up, a code form, or a page with no password field', async () => {
     await on()
     await report(orbit, [
