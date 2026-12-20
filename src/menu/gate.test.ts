@@ -76,3 +76,90 @@ describe('Gate', () => {
     expect(gate.verdict(1600)).toEqual({ ok: false, why: 'silent' })
   })
 })
+
+describe('Gate for a menu that opened by itself (KB-3)', () => {
+  const ready = () => {
+    const gate = new Gate({ tracked: false })
+    gate.expectMove()
+    gate.pageSays(plain(), 0)
+    gate.pageSays(plain(), 600)
+    gate.pageSays(plain(), 1200)
+    return gate
+  }
+
+  it('takes no click until the pointer has moved over the menu, however long it has been in view', () => {
+    const gate = ready()
+    expect(gate.verdict(1200, true)).toEqual({ ok: false, why: 'wait' })
+    gate.pageSays(plain(), 3000)
+    expect(gate.verdict(3000, true)).toEqual({ ok: false, why: 'wait' })
+    gate.moved(3100)
+    gate.pageSays(plain(), 3200)
+    expect(gate.verdict(3200, true)).toEqual({ ok: true })
+  })
+
+  it('takes a click only after a second in plain view, not half of one', () => {
+    const gate = new Gate({ tracked: false })
+    gate.expectMove()
+    gate.pageSays(plain(), 0)
+    gate.moved(10)
+    gate.pageSays(plain(), 600)
+    expect(gate.verdict(600, true)).toEqual({ ok: false, why: 'wait' })
+    gate.pageSays(plain(), 999)
+    expect(gate.verdict(999, true)).toEqual({ ok: false, why: 'wait' })
+    gate.pageSays(plain(), 1000)
+    expect(gate.verdict(1000, true)).toEqual({ ok: true })
+  })
+
+  it('keeps the time in plain view across the change of size of the person coming in (KB-3)', () => {
+    const gate = ready()
+    gate.moved(1300)
+    gate.pageSays({ plain: true, signature: 'b', arrived: true }, 1400)
+    expect(gate.verdict(1400, true)).toEqual({ ok: true })
+    // Any other change of place still starts it again
+    gate.pageSays(plain('c'), 1500)
+    expect(gate.verdict(1500, true)).toEqual({ ok: false, why: 'wait' })
+  })
+
+  it('counts the tap of a finger as the move once the menu has been in plain view for a second', () => {
+    const early = new Gate({ tracked: false })
+    early.expectMove()
+    early.pageSays(plain(), 0)
+    early.pageSays(plain(), 900)
+    early.tapped(900)
+    early.pageSays(plain(), 1100)
+    expect(early.verdict(1100, true)).toEqual({ ok: false, why: 'wait' })
+    const late = new Gate({ tracked: false })
+    late.expectMove()
+    late.pageSays(plain(), 0)
+    late.pageSays(plain(), 1000)
+    late.tapped(1000)
+    late.pageSays(plain(), 1100)
+    expect(late.verdict(1100, true)).toEqual({ ok: true })
+  })
+
+  it('keeps asking for a second when the menu is hidden and shown again, after the pointer moved', () => {
+    const gate = ready()
+    gate.moved(1300)
+    gate.pageSays({ plain: false, why: 'covered', signature: 'a' }, 1400)
+    gate.pageSays(plain(), 1500)
+    expect(gate.verdict(1900, true)).toEqual({ ok: false, why: 'wait' })
+    gate.pageSays(plain(), 2500)
+    expect(gate.verdict(2500, true)).toEqual({ ok: true })
+  })
+
+  it('leaves a key to the half second, since only a person who moved into the menu has the focus in it', () => {
+    const gate = new Gate({ tracked: false })
+    gate.expectMove()
+    gate.pageSays(plain(), 0)
+    gate.pageSays(plain(), 500)
+    expect(gate.verdict(500)).toEqual({ ok: true })
+    expect(gate.verdict(500, true)).toEqual({ ok: false, why: 'wait' })
+  })
+
+  it('does not change a menu the person asked for', () => {
+    const gate = new Gate({ tracked: false })
+    gate.pageSays(plain(), 0)
+    gate.pageSays(plain(), 500)
+    expect(gate.verdict(500, true)).toEqual({ ok: true })
+  })
+})

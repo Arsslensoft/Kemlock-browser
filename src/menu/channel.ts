@@ -4,6 +4,7 @@
 // frame is in plain view, and the menu's questions before it acts on a click.
 
 import { endPassive, focusFirstRow } from './passive'
+import { watchPerson } from './person'
 import { Gate, canTrackVisibility, trackVisibility, type PageState, type Verdict } from './gate'
 
 export interface Init {
@@ -55,6 +56,7 @@ export function connect(
   nonce: string,
   win: Window = window,
   now: () => number = () => Date.now(),
+  trusted?: (event: Event) => boolean,
 ): Promise<Connected> {
   return new Promise((resolve) => {
     const onMessage = (event: MessageEvent) => {
@@ -62,13 +64,18 @@ export function connect(
       if (data === null || typeof data !== 'object') return
       if (data.kemlock !== 'port' || data.nonce !== nonce || event.ports.length === 0) return
       win.removeEventListener('message', onMessage)
-      resolve(open(event.ports[0], win, now))
+      resolve(open(event.ports[0], win, now, trusted))
     }
     win.addEventListener('message', onMessage)
   })
 }
 
-function open(port: MessagePort, win: Window, now: () => number): Promise<Connected> {
+function open(
+  port: MessagePort,
+  win: Window,
+  now: () => number,
+  trusted?: (event: Event) => boolean,
+): Promise<Connected> {
   const gate = new Gate({ tracked: canTrackVisibility() })
   if (canTrackVisibility()) trackVisibility(win.document.documentElement, gate, now)
   let seq = 0
@@ -80,7 +87,9 @@ function open(port: MessagePort, win: Window, now: () => number): Promise<Connec
       if (data.kind === 'init') {
         const channel: Channel = {
           async permit(x, y) {
-            const first = gate.verdict(now())
+            // A key has no place; a press has one
+            const click = x !== null
+            const first = gate.verdict(now(), click)
             if (!first.ok) return first
             const id = ++seq
             const answer = await new Promise<{ ok: boolean; why?: string }>((done) => {
@@ -100,12 +109,35 @@ function open(port: MessagePort, win: Window, now: () => number): Promise<Connec
                       ? 'faded'
                       : 'hidden',
               }
-            return gate.verdict(now())
+            return gate.verdict(now(), click)
           },
           size: (height) => port.postMessage({ kind: 'size', height }),
           close: (refocus, picked) =>
             port.postMessage({ kind: 'close', refocus, ...(picked === true ? { picked } : {}) }),
           restart: () => gate.restart(now()),
+        }
+        // A menu that opened by itself takes a click only after the pointer was moved over it, and says to the frame when the person
+        // came in, which is when its size follows its content (src/content/frame.ts)
+        if (data.auto === true && data.mode !== 'save' && data.mode !== 'passkey') {
+          gate.expectMove()
+          // The frame needs to hear it once: it takes its content's size at the first word, and a second changes nothing
+          let told = false
+          // The card has one fixed size until then (menu.css), as the frame has (src/content/frame.ts)
+          win.document.documentElement.classList.add('waiting')
+          watchPerson(
+            win,
+            {
+              moved: () => gate.moved(now()),
+              tapped: () => gate.tapped(now()),
+              entered: () => {
+                win.document.documentElement.classList.remove('waiting')
+                if (told) return
+                told = true
+                port.postMessage({ kind: 'moved' })
+              },
+            },
+            trusted,
+          )
         }
         resolve({
           channel,
@@ -122,6 +154,7 @@ function open(port: MessagePort, win: Window, now: () => number): Promise<Connec
       } else if (data.kind === 'focus') {
         // The person moved into a menu drawn without the focus (the down arrow in its field): from here it is as if they asked for it
         endPassive()
+        win.document.documentElement.classList.remove('waiting')
         focusFirstRow(win.document)
       } else if (data.kind === 'state') {
         gate.pageSays(data as unknown as PageState, now())

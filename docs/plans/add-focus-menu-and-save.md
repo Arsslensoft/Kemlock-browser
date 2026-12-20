@@ -28,9 +28,15 @@ fill on page load), and the menu still takes a click only in plain view (src/men
    Nothing opens while the window has lost the focus, or on a field the browser autofilled.
 3. A menu opened this way never takes the focus: the menu page doesn't focus its first item, its unlock
    field or anything else until the person moves into it (a click in it, or the down arrow in the field,
-   which hands the focus to the menu that is there). Tab doesn't reach it: its frame is the last element
-   of the page. Down arrow in a field with no menu opens one with the focus, as today, whenever either
-   setting is on.
+   which hands the focus to the menu that is there). Only a trusted press or key in the menu, or that
+   down arrow, ends the waiting; the window taking the focus does not. Tab doesn't reach it: its frame is
+   the last element of the page and has `tabindex="-1"` until the person is in. Down arrow in a field
+   with no menu opens one with the focus, as today, whenever either setting is on.
+   While it waits the menu tells the page nothing: its frame has one fixed height whatever it holds (locked,
+   one login or many), and takes its content's height only when the person moves in (a press, a key or a
+   real move of the pointer over it). A click on it counts only after the pointer has moved over the menu
+   and it has been in plain view for a second (a key, which needs the focus in the menu, after half a
+   second as for any menu).
    While the vault is locked such a menu has no password field: it says Kemlock is locked and has an "Unlock
    Kemlock" button, which opens Kemlock's own window (the toolbar popup, or its page in a tab). People
    should never get used to typing the master password into a box inside a web page. The menu opened by

@@ -8,7 +8,7 @@
 
 import type { Geometry } from './dom'
 import { otherTopLayer, plainAt, plainView, signatureOf, type NotPlain } from './gate'
-import { placeMenu, placePrompt, type Box } from './place'
+import { placeMenu, placeMenuAt, placePrompt, type Box } from './place'
 
 export type FrameMode = 'menu' | 'save' | 'passkey'
 
@@ -28,13 +28,15 @@ export type ToFrame =
     }
   /** The person moved into a menu that was drawn without the focus: it takes the focus and ends its waiting. */
   | { kind: 'focus' }
-  | { kind: 'state'; plain: boolean; why?: NotPlain; signature: string }
+  | { kind: 'state'; plain: boolean; why?: NotPlain; signature: string; arrived?: boolean }
   | { kind: 'checked'; id: number; ok: boolean; why?: NotPlain }
 
 /** What the frame sends this script. */
 export type FromFrame =
   | { kind: 'check'; id: number; x: number | null; y: number | null }
   | { kind: 'size'; height: number }
+  /** The person came into a menu that opened by itself: a press, a key or a real move of the pointer, in the frame. */
+  | { kind: 'moved' }
   | { kind: 'close'; refocus?: boolean; picked?: boolean }
 
 export interface FrameEnv {
@@ -69,6 +71,13 @@ export interface FrameOptions {
  */
 const width = { menu: 340, save: 320, passkey: 320 }
 const firstHeight = { menu: 100, save: 190, passkey: 190 }
+/**
+ * The card's height while a menu that opened by itself waits for the person: the same whatever it holds (locked or not, one login
+ * or many), as the page can read the host's size. It follows the content once the person moves in.
+ */
+const waitingHeight = 180
+/** How long after the person comes into a menu that waited its change of size is theirs: the card is redrawn at its content's height. */
+const arrivalMs = 800
 const gutter = 16
 /** The card's tallest: the same as its max-height in src/menu/menu.css */
 const tallest = 420
@@ -110,6 +119,14 @@ iframe {
 }
 `
 
+/** Whether two boxes have the same left and top, to the pixel the host is drawn at. */
+const same = (a: { left: number; top: number }, b: { left: number; top: number }): boolean =>
+  Math.abs(a.left - b.left) < 1 && Math.abs(a.top - b.top) < 1
+
+/** Whether two boxes have the same width and height, to the pixel. */
+const sameSize = (a: Box, b: Box): boolean =>
+  Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1
+
 function secret(): string {
   const bytes = new Uint8Array(16)
   crypto.getRandomValues(bytes)
@@ -128,6 +145,18 @@ export class MenuFrame {
   private port: MessagePort | null = null
   private timer: ReturnType<typeof setInterval> | undefined
   private height: number
+  /** A menu that opened by itself, until the person comes into it: its size and its place in the tab order say nothing. */
+  private waiting: boolean
+  /** The height the menu asked for, kept while it waits. */
+  private asked: number | null = null
+  /** Until when the frame's change of size is the person's coming in, not the page moving it: the time in plain view goes on. */
+  private arrivedUntil = 0
+  /** Where the host was put when the person came in: a frame that is anywhere else was moved, and the time in plain view starts again. */
+  private arrivedAt: { left: number; top: number } | null = null
+  /** Where the host was put last (the style it was given, not what the page may have made of it). */
+  private placed: Box | null = null
+  /** How far the card's top edge was from the field's top when the person came in: the card keeps it while it can. */
+  private pinned: number | null = null
   private closed = false
   /** Not closed by the person: the page took the frame away, or another prompt took its place. */
   lost = false
@@ -140,7 +169,8 @@ export class MenuFrame {
   ) {
     const { doc } = env
     const nonce = secret()
-    this.height = firstHeight[options.mode]
+    this.waiting = options.auto === true && options.mode === 'menu'
+    this.height = this.waiting ? waitingHeight : firstHeight[options.mode]
     this.host = doc.createElement('div')
     if (typeof this.host.showPopover === 'function') this.host.setAttribute('popover', 'manual')
     const root = this.host.attachShadow({ mode: 'closed' })
@@ -149,6 +179,8 @@ export class MenuFrame {
     this.iframe = doc.createElement('iframe')
     this.iframe.setAttribute('title', 'Kemlock')
     this.iframe.setAttribute('allow', '')
+    // Tab doesn't reach a menu that nobody asked for: the person's keys are for the page's form
+    if (this.waiting) this.iframe.setAttribute('tabindex', '-1')
     this.iframe.addEventListener('load', () => this.handshake(nonce), { once: true })
     this.iframe.src = `${env.pageUrl}#${options.mode}.${nonce}`
     root.append(style, this.iframe)
@@ -173,6 +205,7 @@ export class MenuFrame {
 
   /** The down arrow in the field of a menu that is already there: the frame takes the focus and its first row. */
   takeFocus(): void {
+    this.arrive()
     this.iframe.focus()
     this.send({ kind: 'focus' })
   }
@@ -219,10 +252,15 @@ export class MenuFrame {
       case 'size': {
         const { height } = message as Extract<FromFrame, { kind: 'size' }>
         if (typeof height !== 'number' || !Number.isFinite(height)) return
-        this.height = Math.max(80, Math.min(tallest, Math.ceil(height)))
+        this.asked = Math.max(80, Math.min(tallest, Math.ceil(height)))
+        if (this.waiting) return
+        this.height = this.asked
         this.reposition()
         return
       }
+      case 'moved':
+        this.arrive()
+        return
       case 'close':
         {
           const { refocus, picked } = message as Extract<FromFrame, { kind: 'close' }>
@@ -230,6 +268,29 @@ export class MenuFrame {
         }
         return
     }
+  }
+
+  /**
+   * The person is in a menu that opened by itself: it takes its content's size and joins the tab order. The card keeps its top edge
+   * where it was, as the rows under a pointer that isn't moving would move with it (a menu above its field, or pulled up from the
+   * bottom of the viewport, is placed by its height). The time in plain view goes on only when the host's left and top are where
+   * they were; where the card can't keep its top (it grew past the viewport or onto the field), the gate starts again.
+   */
+  private arrive(): void {
+    if (!this.waiting) return
+    this.waiting = false
+    this.iframe.removeAttribute('tabindex')
+    const before = this.placed
+    if (this.asked !== null) {
+      this.height = this.asked
+      const anchor = this.options.anchor()
+      this.pinned = before !== null && anchor !== null ? before.top - (anchor.top + gutter) : null
+      this.reposition()
+    }
+    const now = this.placed
+    if (before === null || now === null || !same(now, before)) return
+    this.arrivedUntil = Date.now() + arrivalMs
+    this.arrivedAt = { left: now.left, top: now.top }
   }
 
   /** Whether a press at [x], [y] of the frame (or on a key, its middle) is on a menu in plain view. */
@@ -253,11 +314,25 @@ export class MenuFrame {
     this.keepLast()
     const plain = plainView(this.host, this.env.geometry, undefined, this.env.ownHosts)
     const signature = signatureOf(this.env.geometry.rect(this.host))
+    const arrived = this.arrival() ? { arrived: true } : {}
     this.send(
       plain.ok
-        ? { kind: 'state', plain: true, signature }
-        : { kind: 'state', plain: false, why: plain.why, signature },
+        ? { kind: 'state', plain: true, signature, ...arrived }
+        : { kind: 'state', plain: false, why: plain.why, signature, ...arrived },
     )
+  }
+
+  /** Whether the frame's change of size is still the person's coming in: for a short while, and only while the host is where the arrival left it. */
+  private arrival(): boolean {
+    if (Date.now() >= this.arrivedUntil || this.arrivedAt === null) return false
+    // The box as the page's layout draws it (a transform on the host or an ancestor counts), against the one the frame was given:
+    // the same place, and the size it was asked for or waits at
+    const rect = this.env.geometry.rect(this.host)
+    const placed = this.placed
+    if (placed !== null && same(rect, this.arrivedAt) && sameSize(rect, placed)) return true
+    // Moved (by the page, or by the field moving): the gate starts again, and stays so
+    this.arrivedUntil = 0
+    return false
   }
 
   /**
@@ -302,17 +377,19 @@ export class MenuFrame {
       // The card, not the gutter, lines up with the field and keeps its distance from it: below the field
       // the host starts [gutter] higher, above it [gutter] lower, which is the field grown sideways and
       // shrunk up and down by the gutter
-      box = placeMenu(
-        {
-          left: anchor.left - gutter,
-          top: anchor.top + gutter,
-          width: anchor.width,
-          height: anchor.height - 2 * gutter,
-        },
-        size,
-        viewport,
-      )
+      const field = {
+        left: anchor.left - gutter,
+        top: anchor.top + gutter,
+        width: anchor.width,
+        height: anchor.height - 2 * gutter,
+      }
+      const kept =
+        this.pinned === null ? null : placeMenuAt(field, size, viewport, field.top + this.pinned)
+      // A card that can't keep its top goes where the field puts it, and stays there
+      if (this.pinned !== null && kept === null) this.pinned = null
+      box = kept ?? placeMenu(field, size, viewport)
     }
+    this.placed = box
     const style = this.host.style
     style.setProperty('--kemlock-left', `${box.left}px`)
     style.setProperty('--kemlock-top', `${box.top}px`)

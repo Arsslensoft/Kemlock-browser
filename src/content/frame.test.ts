@@ -3,18 +3,39 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Geometry } from './dom'
 import { MenuFrame } from './frame'
 
+/** The host is where its style puts it (as the browser draws it); anything else is a fixed box. */
+const placedBy = (element: Element) => {
+  const style = (element as HTMLElement).style
+  const at = (name: string) => Number.parseFloat(style.getPropertyValue(`--kemlock-${name}`))
+  return Number.isNaN(at('left'))
+    ? { left: 100, top: 100, width: 320, height: 200 }
+    : { left: at('left'), top: at('top'), width: at('width'), height: at('height') }
+}
+
+/** How the page's layout redraws the host (a transform, a width of its own): nothing, until a test says. */
+let drawn: (box: { left: number; top: number; width: number; height: number }) => {
+  left: number
+  top: number
+  width: number
+  height: number
+} = (box) => box
+
 const geometry: Geometry = {
-  rect: () => ({ left: 100, top: 100, width: 320, height: 200 }),
+  rect: (element) => drawn(placedBy(element)),
   elementsAt: () => [],
   viewport: () => ({ width: 1280, height: 800 }),
 }
 
 let calls: string[]
 let frame: MenuFrame | undefined
+/** Where the field is; a test moves it as a page would. */
+let field: { left: number; top: number; width: number; height: number }
 
 beforeEach(() => {
   vi.useFakeTimers()
   calls = []
+  field = { left: 100, top: 100, width: 200, height: 30 }
+  drawn = (box) => box
   document.body.innerHTML = ''
   // jsdom has no popovers: the host records what it is told, and elements marked data-open are open
   Object.assign(HTMLElement.prototype, {
@@ -53,7 +74,7 @@ const openFrame = (
       frameId: 0,
       fieldId: 'f1',
       ...(extra.auto === true ? { auto: true } : {}),
-      anchor: () => ({ left: 100, top: 100, width: 200, height: 30 }),
+      anchor: () => field,
       onClose: extra.onClose ?? (() => {}),
     },
   )
@@ -127,6 +148,143 @@ describe('telling the menu how it was opened', () => {
     const { frame: shown, sent } = connected({ auto: true })
     shown.takeFocus()
     expect(sent.at(-1)).toEqual({ kind: 'focus' })
+  })
+
+  const heightOf = (shown: MenuFrame) => shown.host.style.getPropertyValue('--kemlock-height')
+  const tabindexOf = (shown: MenuFrame) =>
+    (shown as unknown as { iframe: HTMLIFrameElement }).iframe.getAttribute('tabindex')
+
+  it('keeps the size of a menu that opened by itself the same whatever it holds, until the person moves in (KB-2)', () => {
+    const { frame: shown, hear } = connected({ auto: true })
+    const first = heightOf(shown)
+    for (const height of [90, 300, 420, 120]) {
+      hear({ kind: 'size', height })
+      expect(heightOf(shown)).toBe(first)
+    }
+    // The person came in: it takes the size it last asked for
+    hear({ kind: 'moved' })
+    expect(heightOf(shown)).toBe('152px')
+    hear({ kind: 'size', height: 200 })
+    expect(heightOf(shown)).toBe('232px')
+  })
+
+  it('says its change of size is the person coming in, for a short while only, so the gate keeps its time (KB-3)', () => {
+    const { frame: shown, sent, hear } = connected({ auto: true })
+    const states = () => sent.filter((m) => m.kind === 'state')
+    vi.advanceTimersByTime(150)
+    expect(states().at(-1)).not.toHaveProperty('arrived')
+    hear({ kind: 'size', height: 300 })
+    hear({ kind: 'moved' })
+    vi.advanceTimersByTime(150)
+    expect(states().at(-1)).toMatchObject({ arrived: true })
+    vi.advanceTimersByTime(1000)
+    expect(states().at(-1)).not.toHaveProperty('arrived')
+    expect(shown.isOpen).toBe(true)
+  })
+
+  const topOf = (shown: MenuFrame) => shown.host.style.getPropertyValue('--kemlock-top')
+
+  it('keeps the top of a menu above its field when the person comes in and it changes size, and keeps the gate’s time', () => {
+    // No room below: the menu is above the field, placed by its height
+    field = { left: 100, top: 700, width: 200, height: 30 }
+    const { frame: shown, sent, hear } = connected({ auto: true })
+    const states = () => sent.filter((m) => m.kind === 'state')
+    const waitingTop = topOf(shown)
+    expect(waitingTop).toBe('500px')
+    hear({ kind: 'size', height: 100 })
+    hear({ kind: 'moved' })
+    expect(heightOf(shown)).toBe('132px')
+    expect(topOf(shown)).toBe(waitingTop)
+    vi.advanceTimersByTime(150)
+    expect(topOf(shown)).toBe(waitingTop)
+    expect(states().at(-1)).toMatchObject({ arrived: true })
+  })
+
+  it('starts the gate again when the card can’t keep its top, as when its content is too tall for the place it was in', () => {
+    field = { left: 100, top: 700, width: 200, height: 30 }
+    const { frame: shown, sent, hear } = connected({ auto: true })
+    const waitingTop = topOf(shown)
+    hear({ kind: 'size', height: 300 })
+    hear({ kind: 'moved' })
+    expect(topOf(shown)).not.toBe(waitingTop)
+    vi.advanceTimersByTime(150)
+    expect(sent.filter((m) => m.kind === 'state').at(-1)).not.toHaveProperty('arrived')
+  })
+
+  it('starts the gate again when the page moves the field in the window after the person came in', () => {
+    const { sent, hear } = connected({ auto: true })
+    const states = () => sent.filter((m) => m.kind === 'state')
+    hear({ kind: 'size', height: 300 })
+    hear({ kind: 'moved' })
+    vi.advanceTimersByTime(150)
+    expect(states().at(-1)).toMatchObject({ arrived: true })
+    field = { ...field, top: field.top + 40 }
+    vi.advanceTimersByTime(150)
+    expect(states().at(-1)).not.toHaveProperty('arrived')
+    // Not given back by moving the field home within the window: the move started the gate again
+    field = { ...field, top: field.top - 40 }
+    vi.advanceTimersByTime(150)
+    expect(states().at(-1)).not.toHaveProperty('arrived')
+  })
+
+  it('starts the gate again when the page scales the frame or changes its width in the window', () => {
+    const { sent, hear } = connected({ auto: true })
+    const states = () => sent.filter((m) => m.kind === 'state')
+    hear({ kind: 'size', height: 300 })
+    hear({ kind: 'moved' })
+    vi.advanceTimersByTime(150)
+    expect(states().at(-1)).toMatchObject({ arrived: true })
+    // A scale from the top left keeps left and top, and moves the rows under the pointer
+    drawn = (box) => ({ ...box, width: box.width * 1.3, height: box.height * 1.3 })
+    vi.advanceTimersByTime(150)
+    expect(states().at(-1)).not.toHaveProperty('arrived')
+    // Not given back by drawing it as it was within the window
+    drawn = (box) => box
+    vi.advanceTimersByTime(150)
+    expect(states().at(-1)).not.toHaveProperty('arrived')
+  })
+
+  it('starts the gate again when only the width changes in the window', () => {
+    const { sent, hear } = connected({ auto: true })
+    hear({ kind: 'moved' })
+    drawn = (box) => ({ ...box, width: box.width + 80 })
+    vi.advanceTimersByTime(150)
+    expect(sent.filter((m) => m.kind === 'state').at(-1)).not.toHaveProperty('arrived')
+  })
+
+  it('starts the gate again when the page moves the field sideways in the window', () => {
+    const { sent, hear } = connected({ auto: true })
+    hear({ kind: 'moved' })
+    field = { ...field, left: field.left + 30 }
+    vi.advanceTimersByTime(150)
+    expect(sent.filter((m) => m.kind === 'state').at(-1)).not.toHaveProperty('arrived')
+  })
+
+  it('takes its content’s size at once in a menu the person asked for', () => {
+    const { frame: shown, hear } = connected({})
+    hear({ kind: 'size', height: 300 })
+    expect(heightOf(shown)).toBe('332px')
+  })
+
+  it('takes the size it asked for when the down arrow hands it the focus', () => {
+    const { frame: shown, hear } = connected({ auto: true })
+    hear({ kind: 'size', height: 250 })
+    shown.takeFocus()
+    expect(heightOf(shown)).toBe('282px')
+  })
+
+  it('stays out of the tab order while it waits, and joins it once the person is in (KB-14)', () => {
+    const waiting = connected({ auto: true })
+    expect(tabindexOf(waiting.frame)).toBe('-1')
+    waiting.hear({ kind: 'moved' })
+    expect(tabindexOf(waiting.frame)).toBeNull()
+    waiting.frame.close(false)
+    const asked = connected({})
+    expect(tabindexOf(asked.frame)).toBeNull()
+    asked.frame.close(false)
+    const arrow = connected({ auto: true })
+    arrow.frame.takeFocus()
+    expect(tabindexOf(arrow.frame)).toBeNull()
   })
 
   it('hears whether a close followed a pick', () => {
