@@ -29,6 +29,8 @@
   "menu_locked_title": "Kemlock est verrouillé",
   "menu_password": "Mot de passe",
   "menu_unlock": "Déverrouiller",
+  "menu_unlock_open": "Déverrouiller Kemlock",
+  "menu_locked_window": "Kemlock ouvre sa propre fenêtre pour demander votre mot de passe, jamais un champ dans une page.",
   "menu_wrong": "Mot de passe incorrect.",
   "menu_wrong_count": "Mot de passe incorrect ({count} jusqu'ici).",
   "menu_suggest_heading": "Nouveau mot de passe",

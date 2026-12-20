@@ -26,6 +26,7 @@ export type Incoming =
   | { kind: 'fill'; fieldId: string; value: string; origin?: string; alt?: unknown }
   | { kind: 'openMenu'; fieldId: string; via?: 'key' | 'auto' }
   | { kind: 'closeMenus' }
+  | { kind: 'unlocked' }
   | { kind: 'contextTarget' }
   | { kind: 'savePrompt'; token: string }
   | { kind: 'promptOpen' }
@@ -118,7 +119,7 @@ export class Controller {
   /** Whether the list opens by itself when a field is selected (the background's answer to a report). */
   private listOnFocus = false
   /** The fields the person dismissed with Escape: focus alone doesn't open their list again until the page reloads. */
-  private readonly dismissed = new WeakSet<Element>()
+  private dismissed = new WeakSet<Element>()
   /** The field the person last selected, once seen as one of ours: a rescan doesn't open its list a second time. */
   private handled: Element | null = null
   /** The field the person's last press found focused, which tells a click that comes back to a field from the one that first selected it. */
@@ -880,6 +881,11 @@ export class Controller {
       case 'closeMenus':
         this.frame?.close(false)
         this.prompt?.close(false)
+        return { ok: true }
+      case 'unlocked':
+        // What the person closed or turned away while the vault was locked (the list that asked them to unlock) is not a dismissal
+        this.dismissed = new WeakSet()
+        this.autoOpens = 0
         return { ok: true }
       case 'contextTarget':
         return this.contextTarget()

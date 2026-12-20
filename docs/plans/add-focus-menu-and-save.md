@@ -31,6 +31,10 @@ fill on page load), and the menu still takes a click only in plain view (src/men
    which hands the focus to the menu that is there). Tab doesn't reach it: its frame is the last element
    of the page. Down arrow in a field with no menu opens one with the focus, as today, whenever either
    setting is on.
+   While the vault is locked such a menu has no password field: it says Kemlock is locked and has an "Unlock
+   Kemlock" button, which opens Kemlock's own window (the toolbar popup, or its page in a tab). People
+   should never get used to typing the master password into a box inside a web page. The menu opened by
+   the button or the down arrow keeps the inline form.
 4. Typing in the field closes the menu; emptying the field opens it again.
 5. The menu closes when the field loses the focus to anything but the menu, when the window loses the
    focus, when the tab is hidden, and when a single-page site changes its address.

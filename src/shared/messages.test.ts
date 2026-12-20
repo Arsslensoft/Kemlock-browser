@@ -387,3 +387,12 @@ describe('the answers a frame gives', () => {
     expect(fillRefused(undefined)).toBe(false)
   })
 })
+
+describe('parsePageMessage openUnlock', () => {
+  it('keeps its four fields and refuses one with no secret (KB-5)', () => {
+    const message = { kind: 'openUnlock', tabId: 7, frameId: 0, fieldId: 'f1', token: 't' }
+    expect(parsePageMessage({ ...message, extra: 1 })).toEqual(message)
+    expect(parsePageMessage({ kind: 'openUnlock', tabId: 7, frameId: 0, fieldId: 'f1' })).toBeNull()
+    expect(parsePageMessage({ ...message, token: '' })).toBeNull()
+  })
+})

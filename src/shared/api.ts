@@ -1389,6 +1389,16 @@ export interface PageApi
 
   /** The in-page menu's list for the frame that opened it. */
   menu(args: { tabId: number; frameId: number; fieldId: string; token: string }): Promise<MenuView>
+  /**
+   * From a menu that opened by itself while the vault was locked: opens Kemlock's own window (the toolbar popup, or its page in a
+   * tab) to unlock in, instead of asking for the master password inside the page.
+   */
+  openUnlock(args: {
+    tabId: number
+    frameId: number
+    fieldId: string
+    token: string
+  }): Promise<void>
   /** Saving or updating a login the content script saw sent (decision 10). */
   pendingSave(args: { tabId: number; token?: string }): Promise<PendingSave | null>
   /** `card` or `identity` says which offer is answered (a tab may hold a login, a card and an identity); neither is the login. */

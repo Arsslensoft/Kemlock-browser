@@ -78,6 +78,8 @@ export type ToContent =
   | { kind: 'openMenu'; fieldId: string; via?: 'key' | 'auto' }
   /** Locking closes every open Kemlock menu. */
   | { kind: 'closeMenus' }
+  /** The vault was unlocked: a field whose list was closed (when it was locked) shows it again the next time it is selected. */
+  | { kind: 'unlocked' }
   /** The right-click menu was used: which editable field was it opened on? */
   | { kind: 'contextTarget' }
   /** A form was sent and the next page has loaded: show "Save to Kemlock?" if one is due. */
@@ -709,6 +711,12 @@ const pageSpecs: PageSpecs = {
   saveSettings: { settings: req(settingsPatch), password: opt(text(4096, 1)) },
   allSitesGranted: {},
   menu: {
+    tabId: req(browserId),
+    frameId: req(browserId),
+    fieldId: req(fieldId),
+    token: req(menuToken),
+  },
+  openUnlock: {
     tabId: req(browserId),
     frameId: req(browserId),
     fieldId: req(fieldId),

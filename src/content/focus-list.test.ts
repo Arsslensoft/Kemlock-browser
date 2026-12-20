@@ -276,6 +276,25 @@ describe('typing, leaving and Escape', () => {
     expect(focusFrame).not.toHaveBeenCalled()
   })
 
+  it('shows the list again on the next selection of a field closed while the vault was locked, once it is unlocked (KB-5)', async () => {
+    const c = await onEmail()
+    // The locked list's "Unlock Kemlock" closes it: that is no answer of the person's
+    c.closeMenu(true)
+    c.blurred(event($('[name=email]')))
+    vi.useFakeTimers({ now: Date.now() + 2_000 })
+    touch(c)
+    c.focused(event($('[name=email]')))
+    await flush()
+    expect(c.menuOpen).toBe(false)
+    expect(c.handle({ kind: 'unlocked' })).toEqual({ ok: true })
+    c.blurred(event($('[name=email]')))
+    vi.setSystemTime(Date.now() + 2_000)
+    touch(c)
+    c.focused(event($('[name=email]')))
+    await flush()
+    expect(c.menuOpen).toBe(true)
+  })
+
   it('opens on a click only on an empty field that had the focus already, and has no menu', async () => {
     const c = make()
     await c.scan()

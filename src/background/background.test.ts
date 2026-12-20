@@ -109,6 +109,18 @@ describe('the vault', () => {
     expect(h.mock.icons.at(-1)).toBe('icons/locked-16.png')
   })
 
+  it('tells the tabs the vault was unlocked, so a list closed while it was locked shows again (KB-5)', async () => {
+    activeTab(orbit)
+    await report(h, orbit, loginFields)
+    await h.ok({ kind: 'lock' })
+    h.mock.sentToTabs.length = 0
+    await h.ok({ kind: 'unlock', password: 'correct horse' })
+    await flush()
+    expect(
+      h.mock.sentToTabs.filter((s) => (s.message as { kind: string }).kind === 'unlocked'),
+    ).toEqual([{ tabId: 7, message: { kind: 'unlocked' }, options: undefined }])
+  })
+
   it('locks at once: keys, alarms, counts, menus and sent forms go', async () => {
     activeTab(orbit)
     await report(h, orbit, loginFields)
@@ -681,6 +693,27 @@ describe('the in-page menu', () => {
       menuFrame,
     )
     expect(used).toHaveBeenCalled()
+  })
+
+  it('opens Kemlock’s own window for a menu that wants the vault unlocked, only with its secret (KB-5)', async () => {
+    await open(orbit, loginFields)
+    await h.ok({ kind: 'lock' })
+    await open(orbit, loginFields)
+    const message = { kind: 'openUnlock', tabId: 7, frameId: 0, fieldId: 'u' }
+    expect(await h.send({ ...message, token: '0'.repeat(32) }, menuFrame)).toEqual({
+      ok: false,
+      error: 'refused',
+    })
+    expect(await h.send({ ...message, token }, popup)).toEqual({ ok: false, error: 'refused' })
+    expect(await h.send({ ...message, token }, content(orbit))).toEqual({
+      ok: false,
+      error: 'refused',
+    })
+    expect(h.mock.createdTabs).toEqual([])
+    await h.ok({ ...message, token }, menuFrame)
+    expect(h.mock.createdTabs).toEqual([
+      'chrome-extension://kemlockid/src/popup/index.html?tabId=7&back=1',
+    ])
   })
 
   it('lists nothing while locked, so the menu asks to unlock', async () => {

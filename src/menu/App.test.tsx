@@ -565,7 +565,6 @@ describe('a menu that opened by itself', () => {
     expect(document.activeElement).toBe(document.body)
     // Rows still take the arrows once the person is in
     rows()[0].focus()
-    document.body.dispatchEvent(new Event('focusin', { bubbles: true }))
     rows()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
     expect(document.activeElement).toBe(rows()[1])
   })
@@ -577,12 +576,16 @@ describe('a menu that opened by itself', () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(rows()[0]))
   })
 
-  it('keeps the password field of a locked vault and the look-alike guard unfocused', async () => {
-    handlers.menu = () =>
-      view({ state: { exists: true, unlocked: false, wrongPasswords: 0, fileSync: 'readOnly' } })
+  const locked = () =>
+    view({ state: { exists: true, unlocked: false, wrongPasswords: 0, fileSync: 'readOnly' } })
+
+  it('asks for no password in the page while the vault is locked, and keeps the look-alike guard unfocused (KB-5)', async () => {
+    handlers.menu = locked
     beginPassive()
     mount(init({ auto: true }))
     await vi.waitFor(() => expect(shown()).toContain(en.menu_locked_title))
+    expect(shown()).toContain(en.menu_unlock_open)
+    expect(document.querySelector('input')).toBeNull()
     await settle()
     expect(document.activeElement).toBe(document.body)
     render(null, document.body)
@@ -595,6 +598,28 @@ describe('a menu that opened by itself', () => {
     await vi.waitFor(() => expect(shown()).toContain(en.menu_dont_fill))
     await settle()
     expect(document.activeElement).toBe(document.body)
+  })
+
+  it('opens Kemlock’s own window to unlock, after the gate lets the click count, and closes (KB-5)', async () => {
+    handlers.menu = locked
+    handlers.openUnlock = () => undefined
+    mount(init({ auto: true }))
+    await vi.waitFor(() => expect(shown()).toContain(en.menu_unlock_open))
+    channel.permit.mockResolvedValueOnce({ ok: false, why: 'wait' })
+    button(en.menu_unlock_open).click()
+    await vi.waitFor(() => expect(shown()).toContain(en.menu_gate_wait))
+    expect(sent('openUnlock')).toEqual([])
+    button(en.menu_unlock_open).click()
+    await vi.waitFor(() => expect(sent('openUnlock')).toHaveLength(1))
+    expect(sent('openUnlock')[0]).toEqual({
+      kind: 'openUnlock',
+      tabId: 4,
+      frameId: 0,
+      fieldId: 'f1',
+      token: 'tok',
+    })
+    await vi.waitFor(() => expect(channel.close).toHaveBeenCalledWith(false))
+    expect(sent('unlock')).toEqual([])
   })
 
   it('focuses the password field of a locked vault once the person has clicked in', async () => {

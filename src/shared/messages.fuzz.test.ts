@@ -126,7 +126,7 @@ const fieldReports = fc.uniqueArray(fc.oneof(fieldReport, formReport), {
 const contentArgs: Record<string, Spec> = {
   fields: fieldReports.map((fields) => ({ fields })),
   sent: rec({ username: free, password: free }, { newPassword: free }),
-  openMenu: rec({ fieldId }),
+  openMenu: rec({ fieldId }, { via: fc.constantFrom('click', 'key', 'auto') }),
   closeMenu: rec({ token: short(1) }),
   frame: rec({}),
   identitySent: rec({
@@ -359,6 +359,7 @@ const pageArgs: Record<string, Spec> = {
   saveSettings: rec({ settings: settingsPatch }),
   allSitesGranted: rec({}),
   menu: rec({ tabId: browserId, frameId: browserId, fieldId, token: short(1) }),
+  openUnlock: rec({ tabId: browserId, frameId: browserId, fieldId, token: short(1) }),
   usernameSettings: rec({}, { token: short(1) }),
   saveUsernameSettings: rec({
     patch: rec(

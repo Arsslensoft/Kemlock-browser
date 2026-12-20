@@ -253,6 +253,10 @@ export class Background {
     await syncPasskeyScripts().catch(() => false)
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
     if (tab?.id !== undefined) void this.refreshBadge(tab.id)
+    // The fields whose lists were closed for the lock, or that asked the person to unlock, show the logins on their next selection
+    const told: ToContent = { kind: 'unlocked' }
+    for (const tabId of await this.d.tabs.tabIds())
+      void chrome.tabs.sendMessage(tabId, told).catch(() => undefined)
     void this.continueCommand()
   }
 
@@ -847,6 +851,11 @@ export class Background {
         this.check(sender, menuOnly)
         const grant = await this.authorizeMenu(sender, tabId, frameId, fieldId, token)
         return this.menuView(tabId, frameId, fieldId, grant.via)
+      },
+      openUnlock: async ({ tabId, frameId, fieldId, token }, sender) => {
+        this.check(sender, menuOnly)
+        await this.authorizeMenu(sender, tabId, frameId, fieldId, token)
+        await openPopup(tabId, true)
       },
       pendingSave: async ({ tabId, token }, sender): Promise<PendingSave | null> => {
         this.check(sender, menuAndPopup)
