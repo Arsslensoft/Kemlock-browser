@@ -148,6 +148,9 @@ Map<String, Object?> readSettings(Object? raw, [Map<String, Object?>? base]) {
     final value = raw[name];
     if (value is bool) settings[name] = value;
   }
+  // Settings stored before the list on focus existed, by someone who had turned the buttons off, mean no Kemlock on pages: the new
+  // setting follows the old one until it is saved. (A change on top of settings in memory is not such a read.)
+  if (base == null && raw['buttonsOnPages'] == false && !raw.containsKey('listOnFocus')) settings['listOnFocus'] = false;
   return settings;
 }
 

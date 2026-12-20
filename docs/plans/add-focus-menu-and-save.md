@@ -15,6 +15,8 @@ fill on page load), and the menu still takes a click only in plain view (src/men
    "Button in sign-in and MFA code fields" (`buttonsOnPages`), which is now on by default too. Both are
    kept with the vault's settings (core/lib/src/vault_service.dart) and mirrored to storage.local for
    the content script (src/background/prefs.ts).
+   A vault whose stored settings had the buttons turned off and no word on the list reads the list as
+   off too: someone who chose no Kemlock on pages does not get lists after the update.
 2. When the person focuses a recognised field (a trusted `focusin`), and the field is empty, editable
    (not readonly or disabled) and not dismissed, the menu opens without taking the focus
    (`openMenu(id, 'auto')`). The focus has to be the person's: a page's own `focus()` makes an event as
