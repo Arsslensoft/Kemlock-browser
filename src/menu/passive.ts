@@ -6,27 +6,34 @@
 let passive = false
 let stop: (() => void) | null = null
 
-/** The menu was opened without the focus: no screen focuses anything until the person acts in it. */
-export function beginPassive(win: Window = window): void {
+/**
+ * The menu was opened without the focus: no screen focuses anything until the person acts in it. Only a trusted press or key in the
+ * menu's own document ends this (or the content script's `focus` message, which `endPassive` answers): not the window taking the
+ * focus, and not a focus event, which a page that can reach the frame's window could cause.
+ */
+export function beginPassive(
+  win: Window = window,
+  trusted: (event: Event) => boolean = (event) => event.isTrusted,
+): void {
   endPassive()
   passive = true
   const doc = win.document
-  const events = ['pointerdown', 'keydown', 'focusin'] as const
-  const end = () => endPassive()
-  // A click on the card's background, or the window taking the focus, leaves nothing focused: the arrows then reach no row
-  const endAndFocus = () => {
+  // A click on the card's background leaves nothing focused: the arrows then reach no row
+  const onPress = (event: Event) => {
+    if (!trusted(event)) return
     endPassive()
     setTimeout(() => {
       if (doc.activeElement === null || doc.activeElement === doc.body) focusFirstRow(doc)
     }, 0)
   }
-  for (const type of events)
-    doc.addEventListener(type, type === 'pointerdown' ? endAndFocus : end, true)
-  win.addEventListener('focus', endAndFocus)
+  const onKey = (event: Event) => {
+    if (trusted(event)) endPassive()
+  }
+  doc.addEventListener('pointerdown', onPress, true)
+  doc.addEventListener('keydown', onKey, true)
   stop = () => {
-    for (const type of events)
-      doc.removeEventListener(type, type === 'pointerdown' ? endAndFocus : end, true)
-    win.removeEventListener('focus', endAndFocus)
+    doc.removeEventListener('pointerdown', onPress, true)
+    doc.removeEventListener('keydown', onKey, true)
   }
 }
 
