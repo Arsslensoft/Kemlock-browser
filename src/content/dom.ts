@@ -102,20 +102,29 @@ function focusedElement(doc: Document): Element | null {
 
 const text = (value: string | null | undefined) => value?.replace(/\s+/g, ' ').trim() ?? ''
 
-/** What [input] says of itself: its name and id, its placeholder, and what its labels and screen readers say. */
-function wordsOf(input: HTMLInputElement): string[] {
+/** The text of the elements [input] names by id in [attribute], in its own document or shadow root. */
+function referenced(input: HTMLInputElement, attribute: string): string[] {
   const root = input.getRootNode() as Document | ShadowRoot
-  const labelled = (input.getAttribute('aria-labelledby') ?? '')
+  return (input.getAttribute(attribute) ?? '')
     .split(/\s+/)
     .filter(Boolean)
     .map((id) => text(root.getElementById?.(id)?.textContent))
+}
+
+/**
+ * What [input] says of itself: its name and id, its placeholder, its title, and what its labels, screen readers and the text
+ * that describes it say.
+ */
+function wordsOf(input: HTMLInputElement): string[] {
   return [
     input.getAttribute('name'),
     input.getAttribute('id'),
     input.getAttribute('placeholder'),
     input.getAttribute('aria-label'),
+    input.getAttribute('title'),
     ...Array.from(input.labels ?? [], (label) => text(label.textContent)),
-    ...labelled,
+    ...referenced(input, 'aria-labelledby'),
+    ...referenced(input, 'aria-describedby'),
   ].filter((word): word is string => word !== null && word.trim() !== '')
 }
 

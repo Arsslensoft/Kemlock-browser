@@ -78,6 +78,15 @@ describe('readFields', () => {
     expect(names($('[name=pw]'))).toBe('f3')
   })
 
+  it('reads the title and the text that describes a field too', () => {
+    page(`
+      <input name="a" title="Your user ID" aria-describedby="hint other">
+      <span id="hint">We never share your email</span>
+      <span id="other">Used to sign in</span>`)
+    const [a] = readFields(document, fieldNames(), layout())
+    expect(a.words).toEqual(['a', 'Your user ID', 'We never share your email', 'Used to sign in'])
+  })
+
   it('leaves out inputs that take no text, and says which field is in focus', () => {
     page(`
       <input type="hidden" name="csrf" value="x">
