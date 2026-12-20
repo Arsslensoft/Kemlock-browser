@@ -109,6 +109,18 @@ describe('the vault', () => {
     expect(h.mock.icons.at(-1)).toBe('icons/locked-16.png')
   })
 
+  it('tells the tabs the vault was unlocked, so a list closed while it was locked shows again (KB-5)', async () => {
+    activeTab(orbit)
+    await report(h, orbit, loginFields)
+    await h.ok({ kind: 'lock' })
+    h.mock.sentToTabs.length = 0
+    await h.ok({ kind: 'unlock', password: 'correct horse' })
+    await flush()
+    expect(
+      h.mock.sentToTabs.filter((s) => (s.message as { kind: string }).kind === 'unlocked'),
+    ).toEqual([{ tabId: 7, message: { kind: 'unlocked' }, options: undefined }])
+  })
+
   it('locks at once: keys, alarms, counts, menus and sent forms go', async () => {
     activeTab(orbit)
     await report(h, orbit, loginFields)
@@ -641,6 +653,69 @@ describe('the in-page menu', () => {
     expect(used).not.toHaveBeenCalled()
   })
 
+  it('counts a menu opened by a press or the down arrow as use, and one that opened by itself not (KB-1)', async () => {
+    const used = vi.spyOn(h.bg['d'].autoLock, 'used')
+    for (const via of ['auto', undefined] as const) {
+      await vi.advanceTimersByTimeAsync(10_000)
+      used.mockClear()
+      await report(h, orbit, loginFields)
+      const opened = await h.ok<{ token: string }>(
+        { kind: 'openMenu', fieldId: 'u', ...(via === undefined ? {} : { via }) },
+        content(orbit),
+      )
+      await ask('u', 0, 7, opened.token)
+      expect(used).not.toHaveBeenCalled()
+    }
+    for (const via of ['click', 'key'] as const) {
+      await vi.advanceTimersByTimeAsync(10_000)
+      used.mockClear()
+      const opened = await h.ok<{ token: string }>(
+        { kind: 'openMenu', fieldId: 'u', via },
+        content(orbit),
+      )
+      await ask('u', 0, 7, opened.token)
+      expect(used).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('counts a pick from a menu that opened by itself as use (KB-1)', async () => {
+    const [login] = await logins()
+    await report(h, orbit, loginFields)
+    const { token } = await h.ok<{ token: string }>(
+      { kind: 'openMenu', fieldId: 'u', via: 'auto' },
+      content(orbit),
+    )
+    const used = vi.spyOn(h.bg['d'].autoLock, 'used')
+    await vi.advanceTimersByTimeAsync(10_000)
+    used.mockClear()
+    await h.ok(
+      { kind: 'fill', tabId: 7, frameId: 0, fieldId: 'u', loginId: login.id, token },
+      menuFrame,
+    )
+    expect(used).toHaveBeenCalled()
+  })
+
+  it('opens Kemlock’s own window for a menu that wants the vault unlocked, only with its secret (KB-5)', async () => {
+    await open(orbit, loginFields)
+    await h.ok({ kind: 'lock' })
+    await open(orbit, loginFields)
+    const message = { kind: 'openUnlock', tabId: 7, frameId: 0, fieldId: 'u' }
+    expect(await h.send({ ...message, token: '0'.repeat(32) }, menuFrame)).toEqual({
+      ok: false,
+      error: 'refused',
+    })
+    expect(await h.send({ ...message, token }, popup)).toEqual({ ok: false, error: 'refused' })
+    expect(await h.send({ ...message, token }, content(orbit))).toEqual({
+      ok: false,
+      error: 'refused',
+    })
+    expect(h.mock.createdTabs).toEqual([])
+    await h.ok({ ...message, token }, menuFrame)
+    expect(h.mock.createdTabs).toEqual([
+      'chrome-extension://kemlockid/src/popup/index.html?tabId=7&back=1',
+    ])
+  })
+
   it('lists nothing while locked, so the menu asks to unlock', async () => {
     await open(orbit, loginFields)
     await h.ok({ kind: 'lock' })
@@ -1107,10 +1182,23 @@ describe('saving logins', () => {
     expect(await logins()).toHaveLength(2)
   })
 
-  it('updates the site’s only editable login with a password alone, and offers nothing once the vault holds it', async () => {
+  it('offers nothing for a password alone, even when the site has one login (KB-8)', async () => {
     await sent({ username: '', password: 'Orbit-Cloud-7731!' }, orbit)
     expect(await pending()).toBeNull()
+    // No current password says whose password this is: it is not a reason to overwrite the person's own login
     await sent({ username: '', password: 'Changed-On-The-Site-5' }, orbit)
+    expect(await pending()).toBeNull()
+    await sent({ username: '', password: 'nobody-had-this', newPassword: 'Their-New-5' }, orbit)
+    expect(await pending()).toBeNull()
+    const [login] = await logins()
+    expect(await h.ok({ kind: 'showPassword', id: login.id })).toBe('Orbit-Cloud-7731!')
+  })
+
+  it('updates the one login whose password was the current one, when a change form has no username', async () => {
+    await sent(
+      { username: '', password: 'Orbit-Cloud-7731!', newPassword: 'Changed-On-The-Site-5' },
+      orbit,
+    )
     const [login] = await logins()
     expect(await pending()).toEqual({
       site: 'orbit-cloud.com',
@@ -1143,13 +1231,9 @@ describe('saving logins', () => {
     )
     await sent({ username: '', password: 'Orbit-Cloud-7731!', newPassword: 'Their-New-4' }, orbit)
     expect(await pending()).toBeNull()
-    // A current password no login held falls back to the one login that may be edited
+    // A current password no login held is no reason to pick the one login that may be edited
     await sent({ username: '', password: 'nobody-had-this', newPassword: 'Their-New-5' }, orbit)
-    expect(await pending()).toEqual({
-      site: 'orbit-cloud.com',
-      username: 'jo@example.com',
-      updateOf: jo.id,
-    })
+    expect(await pending()).toBeNull()
   })
 
   it('offers nothing when two logins differ only in the case of the username, unless one is the one typed', async () => {
@@ -1187,12 +1271,38 @@ describe('saving logins', () => {
     expect(JSON.stringify(await h.bg['d'].tabs.get(7))).not.toContain('Orbit-Cloud-7731!')
   })
 
-  it('joins the steps of a sign-in of one site on different hosts', async () => {
+  it('joins the steps of a sign-in on a host and its parent, or its www', async () => {
     await sent({ username: 'sam', password: '' }, 'https://login.harbornotes.app/sign-in')
-    await sent(
-      { username: '', password: 'Harbor-Pass-2026' },
-      'https://auth.harbornotes.app/password',
-    )
+    await sent({ username: '', password: 'Harbor-Pass-2026' }, 'https://harbornotes.app/password')
+    expect(await pending()).toEqual({ site: 'harbornotes.app', username: 'sam' })
+    await h.ok({ kind: 'answerSave', tabId: 7, save: false })
+    await sent({ username: 'ann', password: '' }, 'https://harbornotes.app/sign-in')
+    await sent({ username: '', password: 'Harbor-Pass-2027' }, 'https://www.harbornotes.app/pw')
+    expect(await pending()).toEqual({ site: 'harbornotes.app', username: 'ann' })
+  })
+
+  it('joins the steps on two subdomains of one site when the second comes within a minute, and not later (KB-13)', async () => {
+    await sent({ username: 'sam', password: '' }, 'https://accounts.harbornotes.app/sign-in')
+    await vi.advanceTimersByTimeAsync(20_000)
+    await sent({ username: '', password: 'Harbor-Pass-2026' }, 'https://mail.harbornotes.app/pw')
+    expect(await pending()).toEqual({ site: 'harbornotes.app', username: 'sam' })
+    await h.ok({ kind: 'answerSave', tabId: 7, save: false })
+    await sent({ username: 'ann', password: '' }, 'https://accounts.harbornotes.app/sign-in')
+    await vi.advanceTimersByTimeAsync(61_000)
+    await sent({ username: '', password: 'Harbor-Pass-2027' }, 'https://mail.harbornotes.app/pw')
+    // The password is alone, and a password alone is no new login
+    expect(await pending()).toBeNull()
+  })
+
+  it('joins a host and its parent for as long as an offer is kept, and the same host too', async () => {
+    await sent({ username: 'sam', password: '' }, 'https://login.harbornotes.app/sign-in')
+    await vi.advanceTimersByTimeAsync(120_000)
+    await sent({ username: '', password: 'Harbor-Pass-2026' }, 'https://harbornotes.app/pw')
+    expect(await pending()).toEqual({ site: 'harbornotes.app', username: 'sam' })
+    await h.ok({ kind: 'answerSave', tabId: 7, save: false })
+    await sent({ username: 'sam', password: '' }, 'https://harbornotes.app/sign-in')
+    await vi.advanceTimersByTimeAsync(120_000)
+    await sent({ username: '', password: 'Harbor-Pass-2026' }, 'https://harbornotes.app/pw')
     expect(await pending()).toEqual({ site: 'harbornotes.app', username: 'sam' })
   })
 
@@ -1337,9 +1447,80 @@ describe('saving logins', () => {
 
     it('stops when the person says not now, or never', async () => {
       await next('https://harbornotes.app/signing-in')
+      await h.ok({ kind: 'pendingSave', tabId: 7, token: tokenOf(0) }, menuFrame)
       await h.ok({ kind: 'answerSave', tabId: 7, save: false, token: tokenOf(0) }, menuFrame)
       await next('https://harbornotes.app/home')
       expect(promptsOn()).toHaveLength(1)
+    })
+
+    describe('an answer is for what the prompt showed (KB-4)', () => {
+      const shown = async () => {
+        await next('https://harbornotes.app/signing-in')
+        const token = tokenOf(0)
+        await h.ok({ kind: 'pendingSave', tabId: 7, token }, menuFrame)
+        return token
+      }
+      const held = async () => (await h.bg['d'].tabs.get(7)).pending
+
+      it('takes the retyped password of the same site while the prompt is on show, and the old prompt answers nothing', async () => {
+        const token = await shown()
+        // A wrong password, sent again within the minutes the prompt stays
+        await sent({ username: 'sam', password: 'Harbor-Pass-Right' })
+        expect(await held()).toMatchObject({ username: 'sam', password: 'Harbor-Pass-Right' })
+        const save = vi.spyOn(h.core, 'saveLogin')
+        expect(
+          await h.send({ kind: 'answerSave', tabId: 7, save: true, token }, menuFrame),
+        ).toEqual({ ok: false, error: 'refused' })
+        expect(save).not.toHaveBeenCalled()
+        // The prompt that comes for the new offer saves the right one
+        await vi.advanceTimersByTimeAsync(3_000)
+        await next('https://harbornotes.app/home')
+        const latest = tokenOf(promptsOn().length - 1)
+        await h.ok({ kind: 'pendingSave', tabId: 7, token: latest }, menuFrame)
+        await h.ok({ kind: 'answerSave', tabId: 7, save: true, token: latest }, menuFrame)
+        expect(save).toHaveBeenCalledWith(
+          null,
+          expect.objectContaining({ username: 'sam', password: 'Harbor-Pass-Right' }),
+        )
+        expect(save).toHaveBeenCalledTimes(1)
+      })
+
+      it('takes a new send once the prompt was answered or closed', async () => {
+        const token = await shown()
+        await h.ok({ kind: 'closeMenu', token }, content('https://harbornotes.app/signing-in'))
+        await sent({ username: 'bob', password: 'Next-Pass-2' })
+        expect(await held()).toMatchObject({ username: 'bob', password: 'Next-Pass-2' })
+      })
+
+      it('lets a send of another site replace the offer, and then the prompt answers nothing', async () => {
+        const token = await shown()
+        await sent({ username: 'bob', password: 'Other-Pass-3' }, 'https://elsewhere.example/in')
+        expect(await held()).toMatchObject({ username: 'bob', host: 'elsewhere.example' })
+        expect(
+          await h.send({ kind: 'answerSave', tabId: 7, save: true, token }, menuFrame),
+        ).toEqual({ ok: false, error: 'refused' })
+        expect((await logins()).some((l) => l.username === 'bob')).toBe(false)
+      })
+
+      it('refuses an answer when the offer the tab holds is no longer the one that was shown', async () => {
+        const token = await shown()
+        await h.bg['d'].tabs.update(7, (state) => {
+          if (state.pending !== undefined)
+            state.pending = { ...state.pending, at: state.pending.at + 1, username: 'bob' }
+        })
+        expect(
+          await h.send({ kind: 'answerSave', tabId: 7, save: true, token }, menuFrame),
+        ).toEqual({ ok: false, error: 'refused' })
+        expect((await logins()).some((l) => l.username === 'bob')).toBe(false)
+      })
+
+      it('refuses an answer from a prompt that never asked what it shows', async () => {
+        await next('https://harbornotes.app/signing-in')
+        expect(
+          await h.send({ kind: 'answerSave', tabId: 7, save: true, token: tokenOf(0) }, menuFrame),
+        ).toEqual({ ok: false, error: 'refused' })
+        expect((await logins()).some((l) => l.username === 'sam')).toBe(false)
+      })
     })
 
     it('stops when the person closes the prompt', async () => {

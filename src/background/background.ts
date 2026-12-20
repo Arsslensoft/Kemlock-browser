@@ -66,9 +66,16 @@ import { frameAddress, type ContentSender, type ExtensionPage, type PageSender }
 import { sendsHandlers } from './sends'
 import { allSitesGranted, injectContentScript, syncContentScripts } from './site-access'
 import { refuseHidden, spacePageHandlers } from './spaces'
-import { hostOf, siteMatch } from './site'
+import { hostOf, sameOrParentHost, siteMatch } from './site'
 import { SyncScheduler } from './sync'
-import { keepMs, TabStore, type PendingLogin } from './tabs'
+import {
+  keepMs,
+  TabStore,
+  type MenuGrant,
+  type PendingLogin,
+  type SavePromptGrant,
+  type TabState,
+} from './tabs'
 import { Toolbar } from './toolbar'
 import { toolsHandlers } from './tools'
 import { usernameHandlers } from './username'
@@ -112,6 +119,8 @@ export const menuGraceMs = 60_000
 const touchEveryMs = 5000
 /** The wait after a form is sent before a prompt on a page that didn't navigate. */
 const promptAfterMs = 2500
+/** How long the first step of a sign-in waits for its second when the second is on another host. */
+const otherHostMs = 60_000
 /** How long after a send its prompt comes back on each page of the site, until the person answers or closes it. */
 const reshowMs = 2 * 60_000
 
@@ -244,6 +253,10 @@ export class Background {
     await syncPasskeyScripts().catch(() => false)
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
     if (tab?.id !== undefined) void this.refreshBadge(tab.id)
+    // The fields whose lists were closed for the lock, or that asked the person to unlock, show the logins on their next selection
+    const told: ToContent = { kind: 'unlocked' }
+    for (const tabId of await this.d.tabs.tabIds())
+      void chrome.tabs.sendMessage(tabId, told).catch(() => undefined)
     void this.continueCommand()
   }
 
@@ -324,7 +337,7 @@ export class Background {
     frameId: number | undefined,
     fieldId: string | undefined,
     token: string | undefined,
-  ): Promise<void> {
+  ): Promise<MenuGrant> {
     if (
       sender.tabId !== tabId ||
       frameId === undefined ||
@@ -342,6 +355,7 @@ export class Background {
       this.d.now() - grant.at > menuGraceMs
     )
       throw new BackgroundError('refused')
+    return grant
   }
 
   /** The menu frame may list the vault or generate only while a menu was opened for its tab with its one-time secret. */
@@ -371,14 +385,40 @@ export class Background {
     sender: PageSender,
     tabId: number,
     token: string | undefined,
-  ): Promise<void> {
-    if (sender.page !== 'menu') return
+  ): Promise<SavePromptGrant | undefined> {
+    if (sender.page !== 'menu') return undefined
     if (sender.tabId !== tabId || token === undefined || token === '')
       throw new BackgroundError('refused')
     const grant = (await this.d.tabs.get(tabId)).savePrompt
     // A prompt may stay open as long as its offer is due to come back, not only for a menu's minute
     if (grant === undefined || grant.token !== token || this.d.now() - grant.at > reshowMs)
       throw new BackgroundError('refused')
+    return grant
+  }
+
+  /**
+   * Whether the answer of a prompt frame is for the offer it showed: the tab still holds that offer as it was sent then. A prompt
+   * that never asked what to show, or that showed another kind, answers nothing. The popup has no grant and shows its own.
+   */
+  private refuseUnlessShown(
+    grant: SavePromptGrant | undefined,
+    kind: 'login' | 'card' | 'identity',
+    sentAt: number,
+  ): void {
+    if (grant === undefined) return
+    if (grant.shown === undefined || grant.shown.kind !== kind || grant.shown.at !== sentAt)
+      throw new BackgroundError('refused')
+  }
+
+  /**
+   * A form sent now takes the place of the offer a tab holds, shown or not (a person who typed a wrong password and sent it again
+   * means the second one), and takes the prompt's grant with it, so the prompt that was up can answer nothing: what it showed is
+   * not what is held. A prompt that is shown again is for the new offer. A page that sends something of its own can't get it saved
+   * either way: an answer has to be for what the prompt showed (`refuseUnlessShown`).
+   */
+  private supersedes(state: TabState, kind: 'login' | 'card' | 'identity'): void {
+    const grant = state.savePrompt
+    if (grant?.kind === kind) delete state.savePrompt
   }
 
   private async revokeMenu(tabId: number, token: string): Promise<void> {
@@ -475,7 +515,10 @@ export class Background {
         await this.authorizeUnlock(sender, token)
         if (!(await core.state()).exists) throw new BackgroundError('noVault')
         const result = await core.unlock(password)
-        if (result.ok) await this.opened()
+        if (result.ok) {
+          await this.opened()
+          await this.touch()
+        }
         return result
       },
       lock: async (_message, sender) => {
@@ -608,6 +651,8 @@ export class Background {
             message.fieldId,
             message.token,
           )
+        // A pick is the person using Kemlock, whatever opened the list
+        await this.touch()
         await this.filler.fill(
           {
             tabId: message.tabId,
@@ -804,8 +849,13 @@ export class Background {
 
       menu: async ({ tabId, frameId, fieldId, token }, sender): Promise<MenuView> => {
         this.check(sender, menuOnly)
+        const grant = await this.authorizeMenu(sender, tabId, frameId, fieldId, token)
+        return this.menuView(tabId, frameId, fieldId, grant.via)
+      },
+      openUnlock: async ({ tabId, frameId, fieldId, token }, sender) => {
+        this.check(sender, menuOnly)
         await this.authorizeMenu(sender, tabId, frameId, fieldId, token)
-        return this.menuView(tabId, frameId, fieldId)
+        await openPopup(tabId, true)
       },
       pendingSave: async ({ tabId, token }, sender): Promise<PendingSave | null> => {
         this.check(sender, menuAndPopup)
@@ -814,21 +864,25 @@ export class Background {
         const offers = await this.offersIn(tabId)
         const asked = sender.page === 'menu' ? (await tabs.get(tabId)).savePrompt?.kind : undefined
         const served = offers.find((offer) => offer.kind === asked) ?? offers[0]
-        // What the prompt shows is what closing it closes: the grant says the kind served, when the one asked for was gone
-        if (sender.page === 'menu' && served !== undefined && served.kind !== asked)
+        // What the prompt shows is what closing it closes, and what its answer may act on: the grant says the kind served, when the
+        // one asked for was gone, and when that offer was sent
+        if (sender.page === 'menu' && served !== undefined)
           await tabs.update(tabId, (state) => {
             const grant = state.savePrompt
-            if (grant !== undefined && grant.token === token) grant.kind = served.kind
+            if (grant === undefined || grant.token !== token) return
+            grant.kind = served.kind
+            grant.shown = { kind: served.kind, at: served.at }
           })
         return served?.offer ?? null
       },
       answerSave: async ({ tabId, save, never, card, identity, token }, sender) => {
         this.check(sender, menuAndPopup)
-        await this.authorizeSave(sender, tabId, token)
+        const grant = await this.authorizeSave(sender, tabId, token)
         // The answer says which offer it is for, and only that one is acted on
         if (card === true) {
           const sent = (await tabs.get(tabId)).pendingCard
           if (sent === undefined) return
+          this.refuseUnlessShown(grant, 'card', sent.at)
           const offered = (await offerForCard(core, sent, now())) !== null
           await tabs.update(tabId, (state) => {
             delete state.pendingCard
@@ -845,6 +899,7 @@ export class Background {
         if (identity === true) {
           const sent = (await tabs.get(tabId)).pendingIdentity
           if (sent === undefined) return
+          this.refuseUnlessShown(grant, 'identity', sent.at)
           const offered = (await offerForIdentity(core, sent, now())) !== null
           await tabs.update(tabId, (state) => {
             delete state.pendingIdentity
@@ -860,6 +915,7 @@ export class Background {
         }
         const pending = (await tabs.get(tabId)).pending
         if (pending === undefined) return
+        this.refuseUnlessShown(grant, 'login', pending.at)
         await tabs.update(tabId, (state) => {
           delete state.pending
           delete state.savePrompt
@@ -876,8 +932,9 @@ export class Background {
         check: (sender, allowed) => this.check(sender, allowed),
         needOpen: () => this.needOpen(),
         touch: () => this.touch(),
-        authorizeMenu: (sender, tabId, frameId, fieldId, token) =>
-          this.authorizeMenu(sender, tabId, frameId, fieldId, token),
+        authorizeMenu: async (sender, tabId, frameId, fieldId, token) => {
+          await this.authorizeMenu(sender, tabId, frameId, fieldId, token)
+        },
       }),
       // The browser shell: a new password, the PIN and a passkey's details (src/background/shell.ts)
       ...shellHandlers(this.d, {
@@ -914,8 +971,9 @@ export class Background {
         d: this.d,
         check: (sender, allowed) => this.check(sender, allowed),
         authorizeList: (sender, token) => this.authorizeList(sender, token),
-        authorizeMenu: (sender, tabId, frameId, fieldId, token) =>
-          this.authorizeMenu(sender, tabId, frameId, fieldId, token),
+        authorizeMenu: async (sender, tabId, frameId, fieldId, token) => {
+          await this.authorizeMenu(sender, tabId, frameId, fieldId, token)
+        },
         needOpen: () => this.needOpen(),
         touch: () => this.touch(),
         remember: (password) => this.filler.addRecent(password),
@@ -1006,12 +1064,18 @@ export class Background {
   }
 
   /** The in-page menu's list for the frame that opened it: what the site offers, or the picker. */
-  private async menuView(tabId: number, frameId: number, fieldId: string): Promise<MenuView> {
+  private async menuView(
+    tabId: number,
+    frameId: number,
+    fieldId: string,
+    via?: MenuGrant['via'],
+  ): Promise<MenuView> {
     const { core } = this.d
     const frame = (await this.d.tabs.get(tabId)).frames[frameId]
     const field = frame?.fields.find((f) => f.id === fieldId)
     if (frame === undefined || field === undefined) throw new BackgroundError('unknownField')
-    await this.touch()
+    // A menu the page's focus opened by itself is not the person using Kemlock: it must not keep an idle vault from locking
+    if (via === 'click' || via === 'key') await this.touch()
     const state = await core.state()
     const kind = { kind: field.kind }
     const host = frame.address === null ? null : hostOf(frame.address)
@@ -1157,13 +1221,17 @@ export class Background {
         if (!(await readPrefs()).offerToSave) return
         const site = await this.siteOf(address, host)
         await tabs.update(sender.tabId, (state) => {
+          this.supersedes(state, 'login')
           const before = state.pending
-          // The steps of a sign-in may be on different hosts of one site (login.example.com, then auth.example.com)
+          // The steps of a sign-in may be on the same host, or on a host and its parent (login.example.com, then example.com), for as
+          // long as an offer is kept. Two subdomains of one site (accounts.example.com, then mail.example.com) are joined only when
+          // the second step comes within a minute: where the name is not on the Public Suffix List they are two people's, and a
+          // minute is too short for a person to be on the other's page by chance.
           const joins =
             before !== undefined &&
             (before.site ?? before.host) === site &&
             before.prompted !== true &&
-            now() - before.at < keepMs
+            now() - before.at < (sameOrParentHost(before.host, host) ? keepMs : otherHostMs)
           const named = username !== '' ? username : joins ? before.username : ''
           state.pending = {
             username: named,
@@ -1195,6 +1263,7 @@ export class Background {
         if (pending === null) return
         pending.site = await this.siteOf(address, host)
         await tabs.update(sender.tabId, (state) => {
+          this.supersedes(state, 'card')
           state.pendingCard = pending
         })
         // As for a login: a page that doesn't go on to another is asked soon, one that does when it has loaded
@@ -1213,6 +1282,7 @@ export class Background {
         if (pending === null) return
         pending.site = await this.siteOf(address, host)
         await tabs.update(sender.tabId, (state) => {
+          this.supersedes(state, 'identity')
           state.pendingIdentity = pending
         })
         setTimeout(() => {
@@ -1220,13 +1290,19 @@ export class Background {
         }, promptAfterMs)
       },
 
-      openMenu: async ({ fieldId }, sender) => {
+      openMenu: async ({ fieldId, via }, sender) => {
         const state = await tabs.get(sender.tabId)
         if (!state.frames[sender.frameId]?.fields.some((field) => field.id === fieldId))
           throw new BackgroundError('unknownField')
         const token = randomToken()
         await tabs.update(sender.tabId, (s) => {
-          s.menu = { frameId: sender.frameId, fieldId, token, at: now() }
+          s.menu = {
+            frameId: sender.frameId,
+            fieldId,
+            token,
+            at: now(),
+            ...(via === undefined ? {} : { via }),
+          }
         })
         return { token }
       },
@@ -1276,7 +1352,12 @@ export class Background {
       if (!fields.some((field) => field.kind === 'password')) return
       if (fields.some((field) => field.kind === 'newPassword')) return
       // The page is claimed before anything is awaited: two reports of the same document must not both fill it
-      key = `${sender.tabId}:${sender.documentId ?? address}`
+      // A document is told apart by the browser's id for it, which a change of address inside it (a single-page site) keeps; with no
+      // id (Safari) the address stands in, and a change of address starts over
+      key =
+        sender.documentId === undefined
+          ? `${sender.tabId}:~${address}`
+          : `${sender.tabId}:${sender.documentId}`
       if (this.autoFilled.has(key)) {
         key = undefined
         return
@@ -1304,9 +1385,14 @@ export class Background {
     }
   }
 
-  /** The documents of a tab that fill on page load handled are forgotten when it goes to another page or closes. */
-  private forgetAutoFilled(tabId: number): void {
-    for (const key of this.autoFilled) if (key.startsWith(`${tabId}:`)) this.autoFilled.delete(key)
+  /**
+   * The documents of a tab that fill on page load handled are forgotten when it closes. A change of address does not forget a
+   * document that has an id: it is the same document, and filling it again would be filling a page that did not load. [byAddress]
+   * forgets only those kept by address, for a browser that gives no document id.
+   */
+  private forgetAutoFilled(tabId: number, byAddress = false): void {
+    const start = byAddress ? `${tabId}:~` : `${tabId}:`
+    for (const key of this.autoFilled) if (key.startsWith(start)) this.autoFilled.delete(key)
   }
 
   /** After a login with a linked code filled: the next code field on its site offers the code. */
@@ -1373,9 +1459,9 @@ export class Background {
 
   /**
    * A password with no username (a second step that lost its first, a change of password on a page with no username field) is
-   * never a new login. It updates the login whose password was the form's current one, if that is one login and the person may edit
-   * it. When no login held that password, it updates the site's one login the person may edit. With more than one candidate, or
-   * none, nothing is offered.
+   * never a new login. It updates the login whose password was the form's current one, when that is exactly one login and the person
+   * may edit it. Nothing else names a login: a site's one login is not a reason to overwrite it with a password the form may be
+   * setting for another account.
    */
   private async offerWithoutUsername(
     pending: PendingLogin,
@@ -1386,22 +1472,13 @@ export class Background {
     const passwords = new Map<string, string>()
     for (const login of onSite) passwords.set(login.id, (await core.revealLogin(login.id)).password)
     if (onSite.some((login) => passwords.get(login.id) === pending.password)) return null
-    const canEdit = (login: LoginView) => login.space?.canEdit !== false
     // The current password names its login among all of the site's, a login the person may only view (docs/plans/add-spaces.md)
-    // included: a view-only login's change is not an excuse to overwrite the one login they may edit
+    // included: a view-only login's change is not an excuse to overwrite another one
     const owners =
       pending.previous === undefined
         ? []
         : onSite.filter((login) => passwords.get(login.id) === pending.previous)
-    const editable = onSite.filter(canEdit)
-    const target =
-      owners.length > 0
-        ? owners.length === 1 && canEdit(owners[0])
-          ? owners[0]
-          : undefined
-        : editable.length === 1
-          ? editable[0]
-          : undefined
+    const target = owners.length === 1 && owners[0].space?.canEdit !== false ? owners[0] : undefined
     return target === undefined ? null : { site, username: target.username, updateOf: target.id }
   }
 
@@ -1593,7 +1670,7 @@ export class Background {
       this.loading.add(tabId)
       // Another page: what its frames reported before is not its any more
       if (change.url !== undefined) {
-        this.forgetAutoFilled(tabId)
+        this.forgetAutoFilled(tabId, true)
         await this.d.tabs.forgetFrames(tabId)
         // The browser says the same of a single-page site changing its address, whose documents stay: their frames say their fields
         // again, or the button's menu finds none. A new document's script reports by itself; one that is gone answers nothing

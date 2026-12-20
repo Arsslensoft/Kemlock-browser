@@ -17,3 +17,9 @@ export function requestedTab(): number | undefined {
   if (raw === null || !/^\d{1,10}$/.test(raw)) return undefined
   return Number(raw)
 }
+
+/** Whether this page in a tab was opened to unlock for the page beside it, and goes back to that page once it is (`&back=1`). */
+export function returnsAfterUnlock(): boolean {
+  const search = typeof location === 'undefined' ? '' : location.search
+  return requestedTab() !== undefined && new URLSearchParams(search).get('back') === '1'
+}

@@ -2,6 +2,16 @@ import { describe, expect, it } from 'vitest'
 import { fillRefused, parseContentMessage, parseContextTarget, parsePageMessage } from './messages'
 
 describe('parseContentMessage', () => {
+  it('keeps a sign-in flag on a new password, and refuses it on another field', () => {
+    const fields = (field: object) =>
+      parseContentMessage({ kind: 'fields', fields: [field] }) as { fields: object[] } | null
+    expect(fields({ id: 'p', kind: 'newPassword', form: 'g1', signIn: true })?.fields).toEqual([
+      { id: 'p', kind: 'newPassword', form: 'g1', signIn: true },
+    ])
+    expect(fields({ id: 'p', kind: 'password', signIn: true })).toBeNull()
+    expect(fields({ id: 'p', kind: 'newPassword', signIn: 'yes' })).toBeNull()
+  })
+
   it('keeps the known fields only', () => {
     expect(
       parseContentMessage({
@@ -24,6 +34,12 @@ describe('parseContentMessage', () => {
     expect(
       parseContentMessage({ kind: 'openMenu', fieldId: 'user', origin: 'https://bank.example' }),
     ).toEqual({ kind: 'openMenu', fieldId: 'user' })
+    expect(parseContentMessage({ kind: 'openMenu', fieldId: 'user', via: 'auto' })).toEqual({
+      kind: 'openMenu',
+      fieldId: 'user',
+      via: 'auto',
+    })
+    expect(parseContentMessage({ kind: 'openMenu', fieldId: 'user', via: 'shout' })).toBeNull()
     expect(
       parseContentMessage({ kind: 'sent', username: 'sam', password: 'pw', host: 'evil.example' }),
     ).toEqual({ kind: 'sent', username: 'sam', password: 'pw' })
@@ -379,5 +395,14 @@ describe('the answers a frame gives', () => {
     expect(fillRefused({ ok: false })).toBe(true)
     expect(fillRefused({ ok: true })).toBe(false)
     expect(fillRefused(undefined)).toBe(false)
+  })
+})
+
+describe('parsePageMessage openUnlock', () => {
+  it('keeps its four fields and refuses one with no secret (KB-5)', () => {
+    const message = { kind: 'openUnlock', tabId: 7, frameId: 0, fieldId: 'f1', token: 't' }
+    expect(parsePageMessage({ ...message, extra: 1 })).toEqual(message)
+    expect(parsePageMessage({ kind: 'openUnlock', tabId: 7, frameId: 0, fieldId: 'f1' })).toBeNull()
+    expect(parsePageMessage({ ...message, token: '' })).toBeNull()
   })
 })

@@ -191,7 +191,15 @@ function MenuScreen({ channel, init }: AppProps) {
   const { view } = loaded
   if (!view.state.exists) return shell(<p class="muted">{t('menu_no_vault')}</p>)
   if (!view.state.unlocked)
-    return shell(<Unlock wrong={view.state.wrongPasswords} token={init.token} onUnlocked={load} />)
+    // A menu the page's focus opened by itself never asks for the master password inside the page: the person unlocks in Kemlock's
+    // own window. The one they asked for (the button, the down arrow) keeps the inline form.
+    return shell(
+      init.auto === true ? (
+        <LockedHere channel={channel} init={init} />
+      ) : (
+        <Unlock wrong={view.state.wrongPasswords} token={init.token} onUnlocked={load} />
+      ),
+    )
   if (view.field.kind === 'card' || view.field.kind === 'identity')
     return shell(<FormMenu channel={channel} init={init} view={view} />)
   if (view.field.kind === 'newPassword')
@@ -759,6 +767,43 @@ function Guard({
         </button>
       </div>
       <p class="hint">{t('menu_guard_hint')}</p>
+    </>
+  )
+}
+
+/* Locked, in a menu that opened by itself: the way to unlock is Kemlock's own window */
+
+function LockedHere({ channel, init }: AppProps) {
+  const { notice, guarded } = useGuarded(channel)
+  return (
+    <>
+      <p class="lead">{t('menu_locked_title')}</p>
+      <p class="muted">{t('menu_locked_window')}</p>
+      {notice !== null ? (
+        <p class="notice" role="alert">
+          {notice}
+        </p>
+      ) : null}
+      <div class="buttons">
+        <button
+          type="button"
+          class="primary"
+          data-row
+          onClick={(event) =>
+            void guarded(pressOf(event), async () => {
+              await ask('openUnlock', {
+                tabId: init.tabId,
+                frameId: init.frameId,
+                fieldId: init.fieldId,
+                token: init.token ?? '',
+              })
+              channel.close(false)
+            })
+          }
+        >
+          {t('menu_unlock_open')}
+        </button>
+      </div>
     </>
   )
 }

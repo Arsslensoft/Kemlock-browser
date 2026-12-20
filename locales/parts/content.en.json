@@ -29,6 +29,8 @@
   "menu_locked_title": "Kemlock is locked",
   "menu_password": "Password",
   "menu_unlock": "Unlock",
+  "menu_unlock_open": "Unlock Kemlock",
+  "menu_locked_window": "Kemlock opens its own window to ask for your password, never a box in a page.",
   "menu_wrong": "Wrong password.",
   "menu_wrong_count": "Wrong password ({count} so far).",
   "menu_suggest_heading": "New password",

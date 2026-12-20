@@ -33,19 +33,22 @@ let fake: FakeAccount
 let container: HTMLElement
 let asked: AccountRequest[]
 let failure: string | undefined
+let profileGate: Promise<void> | undefined
 let channel: LockChannel
 
 beforeEach(() => {
   fake = new FakeAccount(() => Date.now())
   asked = []
   failure = undefined
+  profileGate = undefined
   vi.mocked(account).mockReset()
   vi.mocked(account).mockImplementation(((op: string, args?: object) => {
     const request = { op, ...(args ?? {}) } as AccountRequest
     asked.push(request)
     if (failure !== undefined) return Promise.reject(new AccountError(failure))
-    return fake
-      .call(request)
+    const gate = op === 'profile' ? profileGate : undefined
+    return (gate ?? Promise.resolve())
+      .then(() => fake.call(request))
       .catch((error: Error) => Promise.reject(new AccountError(error.message)))
   }) as never)
   channel = lockChannel('kemlockid')
@@ -111,6 +114,20 @@ const type = async (label: string, value: string) => {
     (l) => l.htmlFor !== '' && (l.textContent ?? '').startsWith(label),
   )
   const input = found === undefined ? null : document.getElementById(found.htmlFor)
+  if (input === null) throw new Error(`no field "${label}" in: ${text()}`)
+  await act(() => {
+    ;(input as HTMLInputElement).value = value
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+/** Types into the last field whose label starts with [label]: the proof's, when the panel's own field has the same word. */
+const typeLast = async (label: string, value: string) => {
+  const found = [...container.querySelectorAll('label')].filter(
+    (l) => l.htmlFor !== '' && (l.textContent ?? '').startsWith(label),
+  )
+  const last = found.at(-1)
+  const input = last === undefined ? null : document.getElementById(last.htmlFor)
   if (input === null) throw new Error(`no field "${label}" in: ${text()}`)
   await act(() => {
     ;(input as HTMLInputElement).value = value
@@ -335,14 +352,131 @@ describe('the Recovery Kit', () => {
 })
 
 describe('the second steps', () => {
-  it('turn the authenticator app on with the secret and a code', async () => {
+  it('turn the authenticator app on with the secret, a code and the master password', async () => {
     await open('steps')
     await click('Set up')
     expect(text()).toContain('JBSW Y3DP EHPK 3PXP')
     await type('Code', '123456')
+    // No second step is on, so the proof is the master password, which the button waits for
+    expect(button('Confirm').disabled).toBe(true)
+    await type('Master password', fakePassword)
+    await click('Confirm')
+    expect(asked).toContainEqual({ op: 'totpConfirm', code: '123456', password: fakePassword })
+    expect(fake.state.methods).toEqual([{ method: 'totp', enabled: true }])
+  })
+
+  it('turn the app on beside another step with a code of that step, never the password', async () => {
+    fake.state.methods.push({ method: 'email', enabled: true })
+    await open('steps')
+    await click('Set up')
+    await type('Code', '123456')
+    expect(text()).not.toContain('Use my master password instead')
+    expect(text()).not.toContain('Master password')
+    expect(button('Confirm').disabled).toBe(true)
+    await typeLast('Code', fakeProof)
+    await click('Confirm')
+    expect(asked).toContainEqual({ op: 'totpConfirm', code: '123456', proof: fakeProof })
+    expect(fake.state.methods.map((m) => m.method).sort()).toEqual(['email', 'totp'])
+  })
+
+  it('turn the email step on with the mailed code and the master password', async () => {
+    await open('steps')
+    const row = [...container.querySelectorAll('.item')].find((item) =>
+      (item.textContent ?? '').includes('Emailed code'),
+    )
+    await act(() => {
+      ;(row!.querySelector('button') as HTMLButtonElement).click()
+    })
+    await type('Address', 'sam@example.com')
+    await click('Send the code')
+    await type('Code', '654321')
+    await type('Master password', fakePassword)
+    await clickLast('Confirm')
+    expect(asked).toContainEqual({
+      op: 'emailConfirm',
+      address: 'sam@example.com',
+      code: '654321',
+      password: fakePassword,
+    })
+    expect(fake.state.methods).toEqual([{ method: 'email', enabled: true }])
+  })
+
+  it('offer only a code to an account with no master password that holds a passkey', async () => {
+    fake.state.hasPassword = false
+    fake.state.passkeys = [
+      {
+        id: 'p1',
+        name: 'Laptop',
+        prf: true,
+        createdAt: new Date().toISOString(),
+        lastUsedAt: null,
+      },
+    ]
+    await open('steps')
+    await click('Set up')
+    await type('Code', '123456')
+    expect(text()).not.toContain('Use my master password instead')
+    expect(text()).not.toContain('Master password')
+    await typeLast('Code', fakeProof)
+    await click('Confirm')
+    expect(asked).toContainEqual({ op: 'totpConfirm', code: '123456', proof: fakeProof })
+  })
+
+  it('ask a code, not the password, of an account the core can not prove the password of', async () => {
+    // A Secret Key or protocol 2 account: the core refuses its password proof with passwordProtocol
+    fake.state.passwordProof = false
+    await open('steps')
+    await click('Set up')
+    await type('Code', '123456')
+    expect(text()).not.toContain('Master password')
+    expect(text()).not.toContain('Use my master password instead')
+    expect(button('Confirm').disabled).toBe(true)
+    await typeLast('Code', fakeProof)
+    await click('Confirm')
+    expect(asked).toContainEqual({ op: 'totpConfirm', code: '123456', proof: fakeProof })
+  })
+
+  it('wait for the profile before a proof is asked, so a code is asked when the password can not prove', async () => {
+    // The profile (it reads the account's prelogin) is slow; the account can not prove with its password
+    fake.state.passwordProof = false
+    let release = () => {}
+    profileGate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await open('steps')
+    expect(button('Set up').disabled).toBe(true)
+    await act(async () => {
+      release()
+    })
+    await settle()
+    expect(button('Set up').disabled).toBe(false)
+    await click('Set up')
+    await type('Code', '123456')
+    expect(text()).not.toContain('Master password')
+    await typeLast('Code', fakeProof)
+    expect(button('Confirm').disabled).toBe(false)
+    await click('Confirm')
+    expect(asked).toContainEqual({ op: 'totpConfirm', code: '123456', proof: fakeProof })
+  })
+
+  it('ask no proof of an account with nothing to prove with', async () => {
+    fake.state.hasPassword = false
+    await open('steps')
+    await click('Set up')
+    await type('Code', '123456')
+    expect(text()).not.toContain('Master password')
     await click('Confirm')
     expect(asked).toContainEqual({ op: 'totpConfirm', code: '123456' })
-    expect(fake.state.methods).toEqual([{ method: 'totp', enabled: true }])
+  })
+
+  it('say what the server refused when the proof is wrong, in words of the page', async () => {
+    await open('steps')
+    await click('Set up')
+    await type('Code', '123456')
+    await type('Master password', 'not my password')
+    await click('Confirm')
+    expect(text()).toContain("That isn't your master password")
+    expect(fake.state.methods).toEqual([])
   })
 
   it('ask for the fresh code to show the recovery code once a step is on', async () => {
@@ -366,27 +500,33 @@ describe('the second steps', () => {
 })
 
 describe('the security keys and passkeys', () => {
-  it('add a key with a name and list it, with no proof while no second step is on', async () => {
+  it('add a key with a name and the master password while no second step is on', async () => {
     await open('steps')
     await click('Add a key')
     await type('Name of the key', 'YubiKey 5')
+    expect(button('Add the key').disabled).toBe(true)
+    await type('Master password', fakePassword)
     await click('Add the key')
-    expect(asked).toContainEqual({ op: 'securityKeyAdd', name: 'YubiKey 5' })
+    expect(asked).toContainEqual({
+      op: 'securityKeyAdd',
+      name: 'YubiKey 5',
+      password: fakePassword,
+    })
     expect(fake.state.securityKeys).toEqual([{ id: 1, name: 'YubiKey 5' }])
     expect(text()).toContain('YubiKey 5')
   })
 
-  it('remove a key only with a fresh proof, here the master password', async () => {
+  it('remove a key only with a fresh code of the step that is on, not the password', async () => {
     fake.state.securityKeys = [{ id: 1, name: 'YubiKey 5' }]
     fake.state.methods.push({ method: 'webauthn', enabled: true })
     await open('steps')
     await click('Remove')
     await clickLast('Remove')
     expect(sentOps()).not.toContain('securityKeyRemove')
-    await click('Use my master password instead')
-    await type('Master password', fakePassword)
+    expect(text()).not.toContain('Use my master password instead')
+    await typeLast('Code', fakeProof)
     await clickLast('Remove')
-    expect(asked).toContainEqual({ op: 'securityKeyRemove', slot: 1, password: fakePassword })
+    expect(asked).toContainEqual({ op: 'securityKeyRemove', slot: 1, proof: fakeProof })
     expect(fake.state.securityKeys).toEqual([])
     expect(fake.state.methods).toEqual([])
   })
@@ -395,34 +535,55 @@ describe('the security keys and passkeys', () => {
     fake.state.connectorCreates = false
     await open('steps')
     await click('Add a key')
+    await type('Master password', fakePassword)
     await click('Add the key')
     expect(text()).toContain("can't make security keys or passkeys yet")
     expect(fake.state.securityKeys).toEqual([])
   })
 
-  it('add a passkey that opens the vault and remove it after a question', async () => {
+  it('add a passkey that opens the vault, with the master password, and remove it with a proof', async () => {
     await open('steps')
     await click('Add a passkey')
     await type('Name of the passkey', 'Laptop')
+    expect(button('Add the passkey').disabled).toBe(true)
+    await type('Master password', fakePassword)
     await click('Add the passkey')
-    expect(asked).toContainEqual({ op: 'passkeyAdd', name: 'Laptop' })
+    expect(asked).toContainEqual({ op: 'passkeyAdd', name: 'Laptop', password: fakePassword })
     expect(text()).toContain('Laptop')
     expect(text()).toContain('Opens the vault')
     await click('Remove')
     expect(text()).toContain('Remove Laptop?')
+    const id = fake.state.passkeys[0]!.id
+    // The same proof panel as a key's removal: nothing is sent until the proof is typed
+    await clickLast('Remove')
     expect(sentOps()).not.toContain('passkeyRemove')
-    const confirm = [...container.querySelectorAll('.confirm button')].find(
-      (b) => b.textContent === 'Remove',
-    ) as HTMLButtonElement
-    await act(() => {
-      confirm.click()
-    })
-    await settle()
-    expect(asked.some((request) => request.op === 'passkeyRemove')).toBe(true)
+    await type('Master password', fakePassword)
+    await clickLast('Remove')
+    expect(asked).toContainEqual({ op: 'passkeyRemove', id, password: fakePassword })
     expect(fake.state.passkeys).toEqual([])
   })
 
-  it('turn the authenticator app off with the master password', async () => {
+  it('remove a passkey beside a second step with a code of it', async () => {
+    fake.state.methods.push({ method: 'totp', enabled: true })
+    fake.state.passkeys = [
+      {
+        id: 'p1',
+        name: 'Laptop',
+        prf: true,
+        createdAt: new Date().toISOString(),
+        lastUsedAt: null,
+      },
+    ]
+    await open('steps')
+    await click('Remove')
+    expect(text()).not.toContain('Use my master password instead')
+    await typeLast('Code', fakeProof)
+    await clickLast('Remove')
+    expect(asked).toContainEqual({ op: 'passkeyRemove', id: 'p1', proof: fakeProof })
+    expect(fake.state.passkeys).toEqual([])
+  })
+
+  it('turn the authenticator app off with a fresh code', async () => {
     fake.state.methods.push({ method: 'totp', enabled: true })
     await open('steps')
     await click('Turn off')
@@ -430,10 +591,11 @@ describe('the security keys and passkeys', () => {
       [...container.querySelectorAll('button')].filter((b) => b.textContent === 'Turn off').at(-1)!
         .disabled,
     ).toBe(true)
-    await click('Use my master password instead')
-    await type('Master password', fakePassword)
+    // A second step is on, so the master password is no proof
+    expect(text()).not.toContain('Use my master password instead')
+    await type('Code', fakeProof)
     await clickLast('Turn off')
-    expect(asked).toContainEqual({ op: 'totpOff', password: fakePassword })
+    expect(asked).toContainEqual({ op: 'totpOff', proof: fakeProof })
     expect(fake.state.methods).toEqual([])
   })
 

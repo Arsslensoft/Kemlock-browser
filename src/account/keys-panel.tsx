@@ -1,22 +1,32 @@
 // The account's security keys (a second step) and passkeys (which sign in), beside the other second steps. Listing and removing are
 // plain calls; adding one makes the credential in the server's own connector page, which opens in the browser's sign-in window
 // (WebAuthn binds an answer to the origin of the page that asks, so an extension page can't make it: design 13 of add-browser-extension).
-// The core keeps the PRF output that opens the vault and sends the server only the credential and the wrap of the root key.
+// The core keeps the PRF output that opens the vault and sends the server only the credential and the wrap of the root key. The server
+// asks a fresh proof for every add and for removing a passkey (the master password while no second step is on, else a code of one that
+// is), and for removing a key.
 import { useState } from 'preact/hooks'
 import type { PasskeyView, SecurityKeyView } from '../shared/account'
 import {
   Badge,
   Button,
-  Confirm,
   Group,
   Notice,
   TextField,
   useLoad,
   useToast,
+  type Loaded,
 } from '../shared/ui/components'
 import { t } from '../shared/ui/i18n'
 import { described } from './errors'
-import { emptyProof, proofArgs, proofGiven, type ProofState } from './model'
+import {
+  emptyProof,
+  proofArgs,
+  proofGiven,
+  settleProof,
+  startProof,
+  type ProofPlan,
+  type ProofState,
+} from './model'
 import { FreshProofField } from './step-proof'
 import { account } from './send'
 import { useRunner } from './use'
@@ -24,7 +34,12 @@ import { useRunner } from './use'
 /** The most security keys and passkeys an account holds. */
 export const keySlots = 5
 
-export function SecurityKeysCard(props: { proofNeeded: boolean; onChanged: () => Promise<void> }) {
+export function SecurityKeysCard(props: {
+  plan: ProofPlan
+  /** The plan is known: the profile it reads has loaded. */
+  ready: boolean
+  onChanged: () => Promise<void>
+}) {
   const say = useToast()
   const keys = useLoad(async () => (await described(account('securityKeys'))).keys)
   const runner = useRunner()
@@ -32,6 +47,10 @@ export function SecurityKeysCard(props: { proofNeeded: boolean; onChanged: () =>
   const [name, setName] = useState('')
   const [proof, setProof] = useState<ProofState>(emptyProof)
   const [removing, setRemoving] = useState<SecurityKeyView | null>(null)
+  const { plan } = props
+  // What the add form shows and sends, and what the remove form does (a code alone)
+  const addProof = settleProof(proof, plan.password)
+  const removal = settleProof(proof, false)
 
   const close = () => {
     setAdding(false)
@@ -44,7 +63,7 @@ export function SecurityKeysCard(props: { proofNeeded: boolean; onChanged: () =>
     void runner.run(async () => {
       await account('securityKeyAdd', {
         name: name.trim() === '' ? t('account_keys_defaultName') : name.trim(),
-        ...proofArgs(proof),
+        ...proofArgs(addProof),
       })
       close()
       say(t('account_keys_added'))
@@ -53,7 +72,7 @@ export function SecurityKeysCard(props: { proofNeeded: boolean; onChanged: () =>
     })
   const remove = (key: SecurityKeyView) =>
     void runner.run(async () => {
-      await account('securityKeyRemove', { slot: key.id, ...proofArgs(proof) })
+      await account('securityKeyRemove', { slot: key.id, ...proofArgs(removal) })
       close()
       say(t('account_keys_removed', key.name))
       await keys.reload()
@@ -72,9 +91,12 @@ export function SecurityKeysCard(props: { proofNeeded: boolean; onChanged: () =>
           <div class="muted small">{t('account_keys_hint')}</div>
         </div>
         <Button
-          disabled={runner.busy || keys.value === undefined || list.length >= keySlots}
+          disabled={
+            runner.busy || !props.ready || keys.value === undefined || list.length >= keySlots
+          }
           onClick={() => {
             close()
+            setProof(startProof(plan.password))
             setAdding(true)
           }}
         >
@@ -120,13 +142,15 @@ export function SecurityKeysCard(props: { proofNeeded: boolean; onChanged: () =>
               onInput={setName}
               placeholder={t('account_keys_defaultName')}
             />
-            {props.proofNeeded ? <FreshProofField value={proof} onChange={setProof} /> : null}
+            {plan.needed ? (
+              <FreshProofField value={addProof} onChange={setProof} password={plan.password} />
+            ) : null}
             <div class="actions start">
               <Button
                 type="submit"
                 kind="primary"
                 busy={runner.busy}
-                disabled={props.proofNeeded && !proofGiven(proof)}
+                disabled={plan.needed && !proofGiven(addProof)}
               >
                 {t('account_keys_addGo')}
               </Button>
@@ -140,12 +164,12 @@ export function SecurityKeysCard(props: { proofNeeded: boolean; onChanged: () =>
       {removing !== null ? (
         <Group pad>
           <p>{t('account_keys_removeBody', removing.name)}</p>
-          <FreshProofField value={proof} onChange={setProof} />
+          <FreshProofField value={removal} onChange={setProof} password={false} />
           <div class="actions start">
             <Button
               kind="danger"
               busy={runner.busy}
-              disabled={!proofGiven(proof)}
+              disabled={!proofGiven(removal)}
               onClick={() => remove(removing)}
             >
               {t('account_keys_remove')}
@@ -160,14 +184,28 @@ export function SecurityKeysCard(props: { proofNeeded: boolean; onChanged: () =>
   )
 }
 
-export function PasskeysCard(props: { proofNeeded: boolean }) {
+/** The account's passkeys, loaded by the panel that holds the cards: whether it has one decides who may skip the proof. */
+export function usePasskeys(): Loaded<PasskeyView[]> {
+  return useLoad(async () => (await described(account('passkeys'))).passkeys)
+}
+
+export function PasskeysCard(props: {
+  plan: ProofPlan
+  ready: boolean
+  passkeys: Loaded<PasskeyView[]>
+}) {
   const say = useToast()
-  const passkeys = useLoad(async () => (await described(account('passkeys'))).passkeys)
+  const { passkeys } = props
   const runner = useRunner()
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
   const [proof, setProof] = useState<ProofState>(emptyProof)
   const [removing, setRemoving] = useState<PasskeyView | null>(null)
+
+  const list = passkeys.value ?? []
+  // The plan counts the passkeys the account holds: it has something to prove with
+  const { needed, password } = props.plan
+  const held = settleProof(proof, password)
 
   const close = () => {
     setAdding(false)
@@ -180,7 +218,7 @@ export function PasskeysCard(props: { proofNeeded: boolean }) {
     void runner.run(async () => {
       const { passkey } = await account('passkeyAdd', {
         name: name.trim() === '' ? t('account_passkeys_defaultName') : name.trim(),
-        ...proofArgs(proof),
+        ...proofArgs(held),
       })
       close()
       say(passkey.prf ? t('account_passkeys_added') : t('account_passkeys_addedNoPrf'))
@@ -188,13 +226,12 @@ export function PasskeysCard(props: { proofNeeded: boolean }) {
     })
   const remove = (passkey: PasskeyView) =>
     void runner.run(async () => {
-      await account('passkeyRemove', { id: passkey.id })
+      await account('passkeyRemove', { id: passkey.id, ...proofArgs(held) })
       close()
       say(t('account_passkeys_removed', passkey.name))
       await passkeys.reload()
     })
 
-  const list = passkeys.value ?? []
   return (
     <>
       <div class="item">
@@ -206,9 +243,12 @@ export function PasskeysCard(props: { proofNeeded: boolean }) {
           <div class="muted small">{t('account_passkeys_hint')}</div>
         </div>
         <Button
-          disabled={runner.busy || passkeys.value === undefined || list.length >= keySlots}
+          disabled={
+            runner.busy || !props.ready || passkeys.value === undefined || list.length >= keySlots
+          }
           onClick={() => {
             close()
+            setProof(startProof(password))
             setAdding(true)
           }}
         >
@@ -229,10 +269,11 @@ export function PasskeysCard(props: { proofNeeded: boolean }) {
               </div>
               <Button
                 kind="danger"
-                disabled={runner.busy}
+                disabled={runner.busy || !props.ready}
                 label={t('account_passkeys_removeFor', passkey.name)}
                 onClick={() => {
                   close()
+                  setProof(startProof(password))
                   setRemoving(passkey)
                 }}
               >
@@ -259,13 +300,15 @@ export function PasskeysCard(props: { proofNeeded: boolean }) {
               onInput={setName}
               placeholder={t('account_passkeys_defaultName')}
             />
-            {props.proofNeeded ? <FreshProofField value={proof} onChange={setProof} /> : null}
+            {needed ? (
+              <FreshProofField value={held} onChange={setProof} password={password} />
+            ) : null}
             <div class="actions start">
               <Button
                 type="submit"
                 kind="primary"
                 busy={runner.busy}
-                disabled={props.proofNeeded && !proofGiven(proof)}
+                disabled={needed && !proofGiven(held)}
               >
                 {t('account_passkeys_addGo')}
               </Button>
@@ -277,16 +320,26 @@ export function PasskeysCard(props: { proofNeeded: boolean }) {
         </Group>
       ) : null}
       {removing !== null ? (
-        <Confirm
-          title={t('account_passkeys_removeTitle', removing.name)}
-          body={t('account_passkeys_removeBody')}
-          confirmLabel={t('account_keys_remove')}
-          cancelLabel={t('account_cancel')}
-          danger
-          busy={runner.busy}
-          onCancel={close}
-          onConfirm={() => remove(removing)}
-        />
+        <Group pad>
+          <p>
+            <span class="strong">{t('account_passkeys_removeTitle', removing.name)}</span>{' '}
+            {t('account_passkeys_removeBody')}
+          </p>
+          <FreshProofField value={held} onChange={setProof} password={password} />
+          <div class="actions start">
+            <Button
+              kind="danger"
+              busy={runner.busy}
+              disabled={!proofGiven(held)}
+              onClick={() => remove(removing)}
+            >
+              {t('account_keys_remove')}
+            </Button>
+            <Button disabled={runner.busy} onClick={close}>
+              {t('account_cancel')}
+            </Button>
+          </div>
+        </Group>
       ) : null}
     </>
   )

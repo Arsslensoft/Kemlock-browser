@@ -5,7 +5,12 @@
 import type { FormPart } from '../shared/api'
 import type { FieldReport } from '../shared/messages'
 import { readFields, type FieldElement, type Geometry } from './dom'
-import { findCodeFields, findLoginFields, type FieldDescription } from './fields'
+import {
+  findCodeFields,
+  findLoginFields,
+  newByAutocompleteOnly,
+  type FieldDescription,
+} from './fields'
 import { siteRulesOf } from './rules'
 import { strictlyVisible } from './strict'
 
@@ -77,6 +82,22 @@ export function scanFrame(
     return name
   }
 
+  // The one new password of a form that has no other password field and says it is new by its autocomplete alone: a sign-in that
+  // mislabels its password. A saved login picked in the form fills it (the generator is still offered on it)
+  const lone =
+    login.password === null && login.newPasswords.length === 1 ? login.newPasswords[0] : null
+  const mislabelled = (id: string): boolean => {
+    if (id !== lone) return false
+    const field = descriptions.find((description) => description.id === id)
+    const input = elements.get(id)
+    if (field === undefined || input === undefined || !newByAutocompleteOnly(field)) return false
+    const passwords = descriptions.filter(
+      (description) =>
+        description.type === 'password' && elements.get(description.id)?.form === input.form,
+    )
+    return passwords.length === 1
+  }
+
   const add = (id: string, kind: FieldReport['kind'], boxes?: string[]) => {
     const own = (boxes ?? [id]).map((name) => elements.get(name))
     if (own.some((element) => element === undefined)) return
@@ -86,6 +107,7 @@ export function scanFrame(
     registry.set(id, { id, kind, elements: inputs })
     const report: Reported = boxes === undefined ? { id, kind } : { id, kind, boxes: boxes.length }
     if (kind === 'newPassword' && rules !== undefined) report.rules = rules
+    if (kind === 'newPassword' && mislabelled(id)) report.signIn = true
     const form = kind === 'code' ? undefined : formOf(inputs[0])
     if (form !== undefined) report.form = form
     reports.push(report)
@@ -127,6 +149,6 @@ export const signatureOfReports = (reports: Reported[]) =>
   reports
     .map(
       (r) =>
-        `${r.id}:${r.kind}:${r.boxes ?? ''}:${r.rules ?? ''}:${r.part ?? ''}:${r.group ?? ''}:${r.form ?? ''}:${r.focus === true ? 'f' : ''}`,
+        `${r.id}:${r.kind}:${r.boxes ?? ''}:${r.rules ?? ''}:${r.part ?? ''}:${r.group ?? ''}:${r.form ?? ''}:${r.focus === true ? 'f' : ''}:${r.signIn === true ? 's' : ''}`,
     )
     .join('|')

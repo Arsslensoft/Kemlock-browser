@@ -28,7 +28,7 @@ describe('connect', () => {
   })
 
   /** A window that only hears messages, and the content script's end of the port. */
-  function setup() {
+  function setup(trusted?: (event: Event) => boolean) {
     const listeners = new Set<(event: MessageEvent) => void>()
     const win = {
       document,
@@ -40,7 +40,7 @@ describe('connect', () => {
     const { port1, port2 } = new MessageChannel()
     toClose.push(port1, port2)
     const clock = { now: 0 }
-    const connected = connect(nonce, win as unknown as Window, () => clock.now)
+    const connected = connect(nonce, win as unknown as Window, () => clock.now, trusted)
     const deliver = (data: unknown, ports: MessagePort[]) =>
       listeners.forEach((listener) => listener({ data, ports } as unknown as MessageEvent))
     return { port1, port2, clock, connected, deliver, listeners }
@@ -122,6 +122,153 @@ describe('connect', () => {
     await later()
     clock.now = 100
     expect(await channel.permit(10, 10)).toEqual({ ok: false, why: 'wait' })
+    clock.now = 600
+    expect(await channel.permit(10, 10)).toEqual({ ok: true })
+  })
+
+  describe('a menu that opened by itself (KB-3)', () => {
+    const moveTo = (x: number) =>
+      document.dispatchEvent(
+        new MouseEvent('pointermove', { screenX: x, screenY: 5, bubbles: true }),
+      )
+
+    async function auto() {
+      const parts = setup(() => true)
+      parts.deliver({ kemlock: 'port', nonce }, [parts.port2])
+      parts.port1.postMessage({ ...initMessage, auto: true })
+      const { channel } = await parts.connected
+      const heard: { kind: string }[] = []
+      parts.port1.onmessage = (event) => {
+        const data = event.data as { kind: string; id: number }
+        heard.push(data)
+        if (data.kind === 'check')
+          parts.port1.postMessage({ kind: 'checked', id: data.id, ok: true })
+      }
+      const plain = async (at: number) => {
+        parts.clock.now = at
+        parts.port1.postMessage({ kind: 'state', plain: true, signature: 'a' })
+        await later()
+      }
+      return { ...parts, channel, heard, plain }
+    }
+
+    it('takes a click only after the pointer went somewhere over it and a second in plain view', async () => {
+      const { channel, plain } = await auto()
+      await plain(0)
+      await plain(600)
+      expect(await channel.permit(10, 10)).toEqual({ ok: false, why: 'wait' })
+      // The pointer the browser reports again where the menu appeared under it moves nothing
+      moveTo(5)
+      moveTo(5)
+      await plain(1400)
+      expect(await channel.permit(10, 10)).toEqual({ ok: false, why: 'wait' })
+      moveTo(5 + 10)
+      await plain(1500)
+      expect(await channel.permit(10, 10)).toEqual({ ok: true })
+    })
+
+    it('takes the tap of a finger once the menu was in plain view for a second, though no move came before it', async () => {
+      const { channel, plain } = await auto()
+      const tap = () =>
+        document.dispatchEvent(
+          Object.assign(new Event('pointerdown', { bubbles: true }), { pointerType: 'touch' }),
+        )
+      await plain(0)
+      await plain(500)
+      tap()
+      await plain(1500)
+      expect(await channel.permit(10, 10)).toEqual({ ok: false, why: 'wait' })
+    })
+
+    it('counts a tap that came after the second', async () => {
+      const { channel, plain } = await auto()
+      const tap = () =>
+        document.dispatchEvent(
+          Object.assign(new Event('pointerdown', { bubbles: true }), { pointerType: 'touch' }),
+        )
+      await plain(0)
+      await plain(1100)
+      tap()
+      await plain(1200)
+      expect(await channel.permit(10, 10)).toEqual({ ok: true })
+    })
+
+    it('keeps the card at one size until the person is in', async () => {
+      const { port1 } = await auto()
+      const root = document.documentElement
+      expect(root.classList.contains('waiting')).toBe(true)
+      expect(port1).toBeDefined()
+      document.dispatchEvent(new Event('keydown', { bubbles: true }))
+      expect(root.classList.contains('waiting')).toBe(false)
+    })
+
+    it('takes a key after half a second, as the person had to move into the menu to have the focus in it', async () => {
+      const { channel, plain } = await auto()
+      await plain(0)
+      await plain(600)
+      expect(await channel.permit(null, null)).toEqual({ ok: true })
+    })
+
+    it('tells the frame when the person came in', async () => {
+      const { heard } = await auto()
+      moveTo(5)
+      expect(heard.filter((m) => m.kind === 'moved')).toHaveLength(0)
+      document.dispatchEvent(new Event('keydown', { bubbles: true }))
+      await later()
+      expect(heard.filter((m) => m.kind === 'moved')).toHaveLength(1)
+    })
+
+    it('tells the frame once, however many moves, presses and keys follow, and the gate still counts the travel', async () => {
+      const { channel, heard, plain } = await auto()
+      await plain(0)
+      document.dispatchEvent(new Event('keydown', { bubbles: true }))
+      moveTo(5)
+      moveTo(20)
+      moveTo(40)
+      document.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+      await later()
+      expect(heard.filter((m) => m.kind === 'moved')).toHaveLength(1)
+      // The first message says nothing of the pointer's travel: the gate still wants the four pixels
+      await plain(1500)
+      expect(await channel.permit(10, 10)).toEqual({ ok: true })
+    })
+
+    it('does not count a pointer that stays within four pixels, though it was told once', async () => {
+      const { channel, heard, plain } = await auto()
+      await plain(0)
+      document.dispatchEvent(new Event('keydown', { bubbles: true }))
+      await plain(1500)
+      await later()
+      expect(heard.filter((m) => m.kind === 'moved')).toHaveLength(1)
+      moveTo(5)
+      moveTo(7)
+      await plain(1600)
+      expect(await channel.permit(10, 10)).toEqual({ ok: false, why: 'wait' })
+    })
+
+    it('hears nothing a page makes up', async () => {
+      const parts = setup()
+      parts.deliver({ kemlock: 'port', nonce }, [parts.port2])
+      parts.port1.postMessage({ ...initMessage, auto: true })
+      await parts.connected
+      const heard: { kind: string }[] = []
+      parts.port1.onmessage = (event) => heard.push(event.data as { kind: string })
+      moveTo(5)
+      moveTo(50)
+      document.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+      await later()
+      expect(heard).toEqual([])
+    })
+  })
+
+  it('asks a menu the person asked for for half a second only, with no move needed', async () => {
+    const { channel, port1, clock } = await opened()
+    port1.onmessage = (event) => {
+      const data = event.data as { kind: string; id: number }
+      if (data.kind === 'check') port1.postMessage({ kind: 'checked', id: data.id, ok: true })
+    }
+    port1.postMessage({ kind: 'state', plain: true, signature: 'a' })
+    await later()
     clock.now = 600
     expect(await channel.permit(10, 10)).toEqual({ ok: true })
   })

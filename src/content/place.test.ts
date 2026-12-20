@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { badgeSize, boundsOf, placeBadge, placeMenu, placePrompt } from './place'
+import { badgeSize, boundsOf, placeBadge, placeMenu, placeMenuAt, placePrompt } from './place'
 
 const viewport = { width: 1000, height: 700 }
 
@@ -52,6 +52,29 @@ describe('placeMenu', () => {
       height: 700,
     })
     expect(narrow.width).toBe(192)
+  })
+})
+
+describe('placeMenuAt', () => {
+  const size = { width: 320, height: 100 }
+  const field = { left: 50, top: 600, width: 300, height: 30 }
+
+  it('keeps a top above the field that the new height still fits', () => {
+    // Above the field at 600 for a card of 200; now 100 tall, it stays at 396 and does not drop to 496
+    expect(placeMenu(field, size, viewport).top).toBe(496)
+    expect(placeMenuAt(field, size, viewport, 396)).toEqual({
+      left: 50,
+      top: 396,
+      width: 320,
+      height: 100,
+    })
+  })
+
+  it('gives null where the top is outside the viewport or on the field', () => {
+    expect(placeMenuAt(field, size, viewport, 2)).toBeNull()
+    expect(placeMenuAt(field, { ...size, height: 300 }, viewport, 500)).toBeNull()
+    expect(placeMenuAt({ ...field, top: 100 }, size, viewport, 120)).toBeNull()
+    expect(placeMenuAt({ ...field, top: 100 }, size, viewport, 134)).not.toBeNull()
   })
 })
 

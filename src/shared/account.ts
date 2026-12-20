@@ -96,6 +96,11 @@ export interface ProfileView {
   sso: boolean
   /** The account has a master password; one that signs in through SSO only may not. */
   hasPassword: boolean
+  /**
+   * The master password can be a fresh proof from here: the account signs in with the first protocol and no Secret Key. Any other
+   * account has a password the core can't prove again (`passwordProtocol`), so it gives a code or a key.
+   */
+  passwordProof: boolean
   /** An address change waits for its link to be opened. */
   pendingEmail: string | null
   /** A second step is on: a change asks a fresh proof of it beside the password. */
@@ -255,9 +260,11 @@ export interface AccountOps {
 
   twoStep: { args: None; result: TwoStepView }
   totpBegin: { args: None; result: { secret: string; uri: string } }
-  totpConfirm: { args: { code: string; proof?: string }; result: None }
+  /** Turns the authenticator app on with a code from it; the server always wants a fresh proof beside it (password, or a step's code). */
+  totpConfirm: { args: { code: string } & FreshProof; result: None }
   emailBegin: { args: { address: string }; result: None }
-  emailConfirm: { args: { address: string; code: string; proof?: string }; result: None }
+  /** `code` is the one mailed to `address`, not the proof: the fresh proof is `proof` or `password`. */
+  emailConfirm: { args: { address: string; code: string } & FreshProof; result: None }
   emailOff: { args: { proof: string }; result: None }
   /** The account's recovery code, or null when it has none; `proof` is a fresh proof that isn't the code. */
   recoveryCode: { args: { proof?: string }; result: { code: string | null } }
@@ -266,13 +273,14 @@ export interface AccountOps {
 
   /** The security keys, a second step. */
   securityKeys: { args: None; result: { keys: SecurityKeyView[] } }
-  /** Makes a security key in the server's own connector page and turns the method on; beside another step a fresh proof is needed. */
+  /** Makes a security key in the server's own connector page and turns the method on; a fresh proof is always needed. */
   securityKeyAdd: { args: { name: string } & FreshProof; result: { keys: SecurityKeyView[] } }
   securityKeyRemove: { args: { slot: number } & FreshProof; result: { keys: SecurityKeyView[] } }
   /** The passkeys of the account. */
   passkeys: { args: None; result: { passkeys: PasskeyView[] } }
   passkeyAdd: { args: { name: string } & FreshProof; result: { passkey: PasskeyView } }
-  passkeyRemove: { args: { id: string }; result: None }
+  /** Removes a passkey, on a fresh proof (the server always asks one). */
+  passkeyRemove: { args: { id: string } & FreshProof; result: None }
 
   profile: { args: None; result: ProfileView }
   /** Changes the master password; `signOutOthers` (default true) ends the other devices' sessions. */
@@ -380,9 +388,9 @@ const specs: { [K in AccountOp]: Record<string, Field> } = {
   kitRemove: { proof: req(proof) },
   twoStep: {},
   totpBegin: {},
-  totpConfirm: { code: req(text(16, 1)), proof: opt(proof) },
+  totpConfirm: { code: req(text(16, 1)), ...freshProof },
   emailBegin: { address: req(text(320, 3)) },
-  emailConfirm: { address: req(text(320, 3)), code: req(text(16, 1)), proof: opt(proof) },
+  emailConfirm: { address: req(text(320, 3)), code: req(text(16, 1)), ...freshProof },
   emailOff: { proof: req(proof) },
   recoveryCode: { proof: opt(proof) },
   totpOff: { ...freshProof },
@@ -391,7 +399,7 @@ const specs: { [K in AccountOp]: Record<string, Field> } = {
   securityKeyRemove: { slot: req(int(1, 5)), ...freshProof },
   passkeys: {},
   passkeyAdd: { name: req(text(100, 1)), ...freshProof },
-  passkeyRemove: { id: req(id) },
+  passkeyRemove: { id: req(id), ...freshProof },
   profile: {},
   changePassword: {
     current: req(password),

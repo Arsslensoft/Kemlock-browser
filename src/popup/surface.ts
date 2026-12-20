@@ -104,6 +104,21 @@ export async function showFilledTab(tabId: number): Promise<void> {
   }
 }
 
+/**
+ * After an unlock a page's list asked for (the popup page opened in a tab for it): the web page comes to the front with its
+ * window, and this tab closes. Never fails: a page that closed meanwhile leaves the person here.
+ */
+export async function returnToPage(tabId: number): Promise<void> {
+  try {
+    const page = await chrome.tabs.update(tabId, { active: true })
+    if (page?.windowId !== undefined) await chrome.windows.update(page.windowId, { focused: true })
+    const here = await chrome.tabs.getCurrent()
+    if (here?.id !== undefined) await chrome.tabs.remove(here.id)
+  } catch {
+    // The tab is gone
+  }
+}
+
 /** What of a browser event this listens to (its listener's own type is the event's). */
 interface Hook {
   addListener(listener: never): void

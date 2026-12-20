@@ -52,6 +52,11 @@ export interface FieldReport {
    * fill of one field puts the username and password of its form, not the frame's.
    */
   form?: string
+  /**
+   * A new password that is the only password field of its form and is called new by its `autocomplete` alone (a sign-in that
+   * mislabels its field): a saved login picked in the form fills it too. The generator is still offered on it.
+   */
+  signIn?: boolean
 }
 
 /**
@@ -78,6 +83,8 @@ export type ToContent =
   | { kind: 'openMenu'; fieldId: string; via?: 'key' | 'auto' }
   /** Locking closes every open Kemlock menu. */
   | { kind: 'closeMenus' }
+  /** The vault was unlocked: a field whose list was closed (when it was locked) shows it again the next time it is selected. */
+  | { kind: 'unlocked' }
   /** The right-click menu was used: which editable field was it opened on? */
   | { kind: 'contextTarget' }
   /** A form was sent and the next page has loaded: show "Save to Kemlock?" if one is due. */
@@ -714,6 +721,12 @@ const pageSpecs: PageSpecs = {
     fieldId: req(fieldId),
     token: req(menuToken),
   },
+  openUnlock: {
+    tabId: req(browserId),
+    frameId: req(browserId),
+    fieldId: req(fieldId),
+    token: req(menuToken),
+  },
   pendingSave: { tabId: req(browserId), token: opt(menuToken) },
   answerSave: {
     tabId: req(browserId),
@@ -852,6 +865,7 @@ const fieldReport = obj<FieldReport>({
   group: opt(text(maxGroupLength, 1)),
   focus: opt(bool),
   form: opt(text(maxGroupLength, 1)),
+  signIn: opt(bool),
 })
 
 /**
@@ -874,6 +888,7 @@ function parseField(raw: unknown): FieldReport | Bad {
   if (!partFits(field)) return bad
   if (field.focus !== undefined && field.kind !== 'card' && field.kind !== 'identity') return bad
   if (field.form !== undefined && !signInKinds.includes(field.kind)) return bad
+  if (field.signIn !== undefined && field.kind !== 'newPassword') return bad
   return field
 }
 
@@ -943,7 +958,7 @@ const contentSpecs: { [K in keyof ContentApi]: Record<string, Field> } = {
     postalCode: req(text(64)),
     country: req(text(256)),
   },
-  openMenu: { fieldId: req(fieldId) },
+  openMenu: { fieldId: req(fieldId), via: opt(oneOf('click', 'key', 'auto')) },
   closeMenu: { token: req(menuToken) },
   frame: {},
   // Added by passkeys

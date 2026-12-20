@@ -182,6 +182,66 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
     expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({ ok: false, why: 'faded' })
   })
 
+  it("does not take a press on a field's button under a click-through layer that draws something (KB-7)", () => {
+    const small = { width: 8, height: 8 }
+    for (const paint of [
+      (el: HTMLElement) => (el.style.backgroundColor = 'rgb(255, 255, 255)'),
+      (el: HTMLElement) => (el.style.backgroundImage = 'url(decoy.png)'),
+      (el: HTMLElement) => (el.textContent = 'Continue'),
+      (el: HTMLElement) => el.append(document.createElement('img')),
+    ]) {
+      const overlay = decoy()
+      expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({ ok: true })
+      paint(overlay)
+      expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({
+        ok: false,
+        why: 'covered',
+      })
+      overlay.remove()
+    }
+    // A layer that draws nothing, or is fully transparent, does not
+    const clear = decoy()
+    clear.style.backgroundColor = 'rgba(0, 0, 0, 0)'
+    expect(pressableAt(host, 250, 200, boxes(clear), small)).toEqual({ ok: true })
+    clear.style.backgroundColor = 'white'
+    clear.style.opacity = '0'
+    expect(pressableAt(host, 250, 200, boxes(clear), small)).toEqual({ ok: true })
+    // Our own hosts are not the page's layers
+    clear.style.opacity = '1'
+    expect(pressableAt(host, 250, 200, boxes(clear), small, new Set([clear]))).toEqual({
+      ok: true,
+    })
+  })
+
+  it('takes a press under the one pixel frame a material design text field draws over itself, and under a layer painted elsewhere', () => {
+    const small = { width: 8, height: 8 }
+    const field = document.createElement('div')
+    const frame = document.createElement('fieldset')
+    frame.style.cssText =
+      'position: absolute; pointer-events: none; border: 1px solid rgb(0, 0, 0); outline: 1px solid red'
+    const legend = document.createElement('legend')
+    frame.append(legend)
+    field.append(frame)
+    document.body.append(field)
+    expect(pressableAt(host, 250, 200, boxes(frame), small)).toEqual({ ok: true })
+    // Something painted on the page's layer, but not where the button's centre is, does not hide it
+    const elsewhere = decoy()
+    elsewhere.style.backgroundColor = 'white'
+    expect(
+      pressableAt(
+        host,
+        250,
+        200,
+        boxes(elsewhere, { left: 0, top: 0, width: 50, height: 50 }),
+        small,
+      ),
+    ).toEqual({ ok: true })
+    expect(pressableAt(host, 250, 200, boxes(elsewhere), small)).toEqual({
+      ok: false,
+      why: 'covered',
+    })
+  })
+
   it('lets a click-through overlay be over a menu on the top layer, and not one off it', () => {
     const overlay = decoy()
     // Off the top layer (no popover support, or showPopover failed): the overlay covers it

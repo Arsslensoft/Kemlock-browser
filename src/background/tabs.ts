@@ -20,6 +20,8 @@ export interface MenuGrant {
   /** Unpredictable 128-bit secret minted by the background and delivered only to the content script's isolated world. */
   token: string
   at: number
+  /** How it was opened: only a press or a key counts as the person using Kemlock; a menu that opened by itself does not. */
+  via?: 'click' | 'key' | 'auto'
 }
 
 /** The one save prompt the background asked the tab's top frame to show, and which of the tab's offers it shows. */
@@ -27,6 +29,11 @@ export interface SavePromptGrant {
   token: string
   at: number
   kind?: 'login' | 'card' | 'identity'
+  /**
+   * What the prompt showed when it asked (`pendingSave`): the kind of the offer and when it was sent. An answer acts only on the
+   * offer the tab still holds as it was then, so a form the page sends while the prompt is up can't change what Save saves.
+   */
+  shown?: { kind: 'login' | 'card' | 'identity'; at: number }
 }
 
 /** A form that was sent, kept until the next page has loaded and the person has answered. */

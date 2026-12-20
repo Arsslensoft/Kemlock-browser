@@ -1,6 +1,6 @@
 // The popup: the lock screen while the vault is locked, otherwise a stack of pages over Home.
 import type { ComponentChild } from 'preact'
-import { useCallback, useEffect, useState } from 'preact/hooks'
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 import type { PopupView } from '../shared/api'
 import { Notice, useLoad } from '../shared/ui/components'
 import { errorMessage, t } from '../shared/ui/i18n'
@@ -21,7 +21,7 @@ import { Home, homeStart, type HomeUi } from './home'
 import { EditIdentity, IdentityPage } from './identity-page'
 import { KeysScreen } from './keys'
 import { LockScreen } from './lock'
-import { requestedTab } from './links'
+import { requestedTab, returnsAfterUnlock } from './links'
 import { LoginPage } from './login-page'
 import { EditNote, NotePage } from './note-page'
 import { PasskeyPage } from './passkeys'
@@ -32,7 +32,7 @@ import { SendPage } from './send-page'
 import { SendsPage } from './sends'
 import { SettingsPage } from './settings'
 import { SpacesPage } from './spaces'
-import { surface, useFrontTabChanges, useWide } from './surface'
+import { returnToPage, surface, useFrontTabChanges, useWide } from './surface'
 import { isToolsRoute } from './tools/routes'
 import { ToolsRouter } from './tools/router'
 import { TrashPage } from './trash'
@@ -307,6 +307,19 @@ export function App() {
     window.addEventListener(lockedEvent, onLocked)
     return () => window.removeEventListener(lockedEvent, onLocked)
   }, [refresh])
+
+  // Opened in a tab to unlock for a page's list: once the vault opens, the person goes back to that page
+  const sawLocked = useRef(false)
+  const opened = view?.state.exists === true && view.state.unlocked
+  useEffect(() => {
+    if (view === undefined || !returnsAfterUnlock()) return
+    if (!opened) sawLocked.current = true
+    else if (sawLocked.current) {
+      sawLocked.current = false
+      const tabId = requestedTab()
+      if (tabId !== undefined) void returnToPage(tabId)
+    }
+  }, [view, opened])
 
   if (view === undefined) {
     return error !== undefined ? (

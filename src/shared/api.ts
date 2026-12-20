@@ -1389,6 +1389,16 @@ export interface PageApi
 
   /** The in-page menu's list for the frame that opened it. */
   menu(args: { tabId: number; frameId: number; fieldId: string; token: string }): Promise<MenuView>
+  /**
+   * From a menu that opened by itself while the vault was locked: opens Kemlock's own window (the toolbar popup, or its page in a
+   * tab) to unlock in, instead of asking for the master password inside the page.
+   */
+  openUnlock(args: {
+    tabId: number
+    frameId: number
+    fieldId: string
+    token: string
+  }): Promise<void>
   /** Saving or updating a login the content script saw sent (decision 10). */
   pendingSave(args: { tabId: number; token?: string }): Promise<PendingSave | null>
   /** `card` or `identity` says which offer is answered (a tab may hold a login, a card and an identity); neither is the login. */
@@ -1617,8 +1627,12 @@ export interface ContentApi {
    * answers from the sender it trusts, never from the message.
    */
   frame(args: Record<string, never>): Promise<{ tabId: number; frameId: number }>
-  /** The field's menu was opened by a click in plain view (decision 9); answers a one-time secret for the menu frame. */
-  openMenu(args: { fieldId: string }): Promise<{ token: string }>
+  /**
+   * The field's menu was opened (decision 9); answers a one-time secret for the menu frame. `via` says how: a press on the button
+   * (`click`), the down arrow (`key`), or by itself (`auto`, a field was selected). Only the first two count as the person using
+   * Kemlock (the idle time starts over); a menu that opened by itself does not.
+   */
+  openMenu(args: { fieldId: string; via?: 'click' | 'key' | 'auto' }): Promise<{ token: string }>
   /** The menu or save prompt closed: revokes its secret in the background. */
   closeMenu(args: { token: string }): Promise<void>
 

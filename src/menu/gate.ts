@@ -11,6 +11,8 @@ export interface PageState {
   why?: 'detached' | 'hidden' | 'faded' | 'tiny' | 'clipped' | 'covered'
   /** Changes when the frame moves or is resized. */
   signature: string
+  /** The frame is only changing size because the person came into it: the time in plain view goes on. */
+  arrived?: boolean
 }
 
 /** Why input was ignored. `wait` is the half second; the others are what hid the menu. */
@@ -29,6 +31,8 @@ export interface GateOptions {
 
 export const defaultDelay = 500
 export const defaultStale = 700
+/** A click on a menu that opened by itself waits this long in plain view, and for the pointer to have moved in it. */
+export const autoClickDelay = 1000
 
 export class Gate {
   private readonly delay: number
@@ -40,12 +44,41 @@ export class Gate {
   // Until the observer has said so, a tracked menu is not known to be visible
   private visible: boolean | null
   private since: number | null = null
+  // A menu the page's field opened by itself is no choice of the person's: a click counts only after the pointer was moved over it
+  private needMove = false
+  private movedAt: number | null = null
 
   constructor(options: GateOptions) {
     this.delay = options.delay ?? defaultDelay
     this.stale = options.stale ?? defaultStale
     this.tracked = options.tracked
     this.visible = options.tracked ? false : null
+  }
+
+  /** The menu opened by itself: its clicks (not its keys) count only after [moved], and after a longer time in plain view. */
+  expectMove(): void {
+    this.needMove = true
+  }
+
+  /**
+   * The person moved into the menu with the down arrow in its field (a trusted key the content script saw): from here it is a menu
+   * they asked for, whose clicks wait the usual time and no move.
+   */
+  cameIn(): void {
+    this.needMove = false
+  }
+
+  /** The pointer really moved over the menu (not a stationary pointer the browser re-reports when a menu appears under it). */
+  moved(at: number): void {
+    this.movedAt ??= at
+  }
+
+  /**
+   * A press of a finger or a pen in the menu. Neither sends a move before it, so for these the press is the move, but only when
+   * the menu has been in plain view for the second a click waits already: the press can't be the first thing the person sees.
+   */
+  tapped(at: number): void {
+    if (this.since !== null && at - this.since >= autoClickDelay) this.moved(at)
   }
 
   /** IntersectionObserver v2's word: fully visible, or not. */
@@ -57,7 +90,8 @@ export class Gate {
 
   /** The content script's word on the frame. */
   pageSays(state: PageState, at: number): void {
-    const moved = this.page !== null && this.page.signature !== state.signature
+    const moved =
+      this.page !== null && this.page.signature !== state.signature && state.arrived !== true
     this.page = state
     this.pageAt = at
     this.seen = true
@@ -78,7 +112,8 @@ export class Gate {
     if (this.ok()) this.since = at
   }
 
-  verdict(at: number): Verdict {
+  /** Whether a press counts now: [click] is a press of the pointer, as against a key. */
+  verdict(at: number, click = false): Verdict {
     if (!this.seen || this.page === null || at - this.pageAt > this.stale)
       return { ok: false, why: 'silent' }
     if (!this.page.plain) {
@@ -88,7 +123,10 @@ export class Gate {
       return { ok: false, why: 'hidden' }
     }
     if (this.visible === false) return { ok: false, why: 'hidden' }
-    if (this.since === null || at - this.since < this.delay) return { ok: false, why: 'wait' }
+    const waits = this.needMove && click
+    if (waits && this.movedAt === null) return { ok: false, why: 'wait' }
+    const delay = waits ? Math.max(this.delay, autoClickDelay) : this.delay
+    if (this.since === null || at - this.since < delay) return { ok: false, why: 'wait' }
     return { ok: true }
   }
 }

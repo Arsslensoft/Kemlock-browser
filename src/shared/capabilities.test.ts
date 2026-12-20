@@ -41,6 +41,7 @@ const nothing = {
   commands: false,
   registerContentScripts: false,
   sessionAccessLevel: false,
+  sessionTrustedByDefault: false,
   liveHeaders: false,
 }
 
@@ -54,6 +55,7 @@ describe('detect', () => {
       commands: true,
       registerContentScripts: true,
       sessionAccessLevel: true,
+      sessionTrustedByDefault: false,
       liveHeaders: true,
     })
   })
@@ -67,6 +69,7 @@ describe('detect', () => {
       commands: false,
       registerContentScripts: true,
       sessionAccessLevel: false,
+      sessionTrustedByDefault: false,
       liveHeaders: false,
     })
   })
@@ -125,6 +128,33 @@ describe('with the global chrome', () => {
     delete (mock.chrome.storage.session as unknown as Record<string, unknown>).setAccessLevel
     await expect(limitSessionToTrusted()).resolves.toBe(false)
     expect(mock.sessionAccessLevel).toBeUndefined()
+  })
+
+  it('says yes in Firefox, whose session storage no content script reads, with no access level to set', async () => {
+    const chrome = mock.chrome as unknown as Record<string, Record<string, unknown>>
+    delete (mock.chrome.storage.session as unknown as Record<string, unknown>).setAccessLevel
+    chrome.runtime.getBrowserInfo = () => Promise.resolve({ name: 'Firefox', vendor: 'Mozilla' })
+    expect(detect().sessionTrustedByDefault).toBe(true)
+    await expect(limitSessionToTrusted()).resolves.toBe(true)
+    expect(mock.sessionAccessLevel).toBeUndefined()
+  })
+
+  it('says no for another engine that shims getBrowserInfo, or one that fails or answers nothing', async () => {
+    const chrome = mock.chrome as unknown as Record<string, Record<string, unknown>>
+    delete (mock.chrome.storage.session as unknown as Record<string, unknown>).setAccessLevel
+    chrome.runtime.getBrowserInfo = () => Promise.resolve({ name: 'Orion', vendor: 'Kagi' })
+    expect(detect().sessionTrustedByDefault).toBe(true)
+    await expect(limitSessionToTrusted()).resolves.toBe(false)
+    chrome.runtime.getBrowserInfo = () => Promise.resolve({ name: 'Firefox' })
+    await expect(limitSessionToTrusted()).resolves.toBe(false)
+    chrome.runtime.getBrowserInfo = () => Promise.resolve(undefined)
+    await expect(limitSessionToTrusted()).resolves.toBe(false)
+    chrome.runtime.getBrowserInfo = () => Promise.reject(new Error('refused'))
+    await expect(limitSessionToTrusted()).resolves.toBe(false)
+    chrome.runtime.getBrowserInfo = () => {
+      throw new Error('no')
+    }
+    await expect(limitSessionToTrusted()).resolves.toBe(false)
   })
 
   it('says no, without failing, when the browser refuses', async () => {

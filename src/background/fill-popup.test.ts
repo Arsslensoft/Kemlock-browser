@@ -424,6 +424,22 @@ describe('fill on page load', () => {
     expect(fills()).toEqual([])
   })
 
+  it('does not fill the same document again after its address changed, whatever reports it next (KB-11)', async () => {
+    await on()
+    await report(orbit, loginFields, 0, 'doc-a')
+    await until(() => fills().length === 2)
+    h.mock.sentToTabs.length = 0
+    await h.bg.onTabUpdated(7, { status: 'loading', url: `${orbit}?step=2` })
+    // A change in the page's own markup, which a page can make as often as it likes
+    await report(`${orbit}?step=2`, [...loginFields, { id: 'x', kind: 'username' }], 0, 'doc-a')
+    await h.ok({ kind: 'fields', fields: loginFields }, content(`${orbit}?step=3`, 7, 0, 'doc-a'))
+    await waits()
+    expect(fills()).toEqual([])
+    // A new document of the tab is a new page
+    await report(orbit, loginFields, 0, 'doc-b')
+    await until(() => fills().length === 2)
+  })
+
   it('does not fill a sign-up, a code form, or a page with no password field', async () => {
     await on()
     await report(orbit, [
@@ -500,6 +516,36 @@ describe('a pick in one field fills its form', () => {
     expect(await pick('u2')).toEqual(['u2'])
     expect(await pick('u1')).toEqual(['p1', 'u1'])
     expect(await pick('p1')).toEqual(['p1', 'u1'])
+  })
+
+  it('puts the password into a form’s only password field that a sign-in calls new, and into no other new password', async () => {
+    await report(orbit, [
+      { id: 'u', kind: 'username', form: 'g1' },
+      { id: 'p', kind: 'newPassword', form: 'g1', signIn: true },
+    ])
+    expect(await pick('u')).toEqual(['p', 'u'])
+    expect(await pick(undefined)).toEqual(['p', 'u'])
+    expect(await pick('p')).toEqual(['p', 'u'])
+    // A sign-up's new password and its confirmation carry no such flag
+    await report(orbit, [
+      { id: 'u', kind: 'username', form: 'g1' },
+      { id: 'p', kind: 'newPassword', form: 'g1' },
+      { id: 'c', kind: 'newPassword', form: 'g1' },
+    ])
+    expect(await pick('u')).toEqual(['u'])
+    // Another form's flagged field is not borrowed
+    await report(orbit, [
+      { id: 'u', kind: 'username', form: 'g1' },
+      { id: 'p', kind: 'newPassword', form: 'g2', signIn: true },
+    ])
+    expect(await pick('u')).toEqual(['u'])
+    // A password that is called so wins over the flagged one
+    await report(orbit, [
+      { id: 'u', kind: 'username', form: 'g1' },
+      { id: 'p', kind: 'password', form: 'g1' },
+      { id: 'n', kind: 'newPassword', form: 'g1', signIn: true },
+    ])
+    expect(await pick('u')).toEqual(['p', 'u'])
   })
 
   it('puts the username alone when its form has no password: a sign-in’s first step', async () => {

@@ -17,9 +17,12 @@ export interface Prefs {
 
 export async function readPrefs(): Promise<Prefs> {
   const stored = (await chrome.storage.local.get(prefsKey))[prefsKey] as Partial<Prefs> | undefined
+  // A mirror written before the list on focus existed says nothing of it: it follows the buttons, as the vault's settings do
+  const listUnsaid =
+    stored !== undefined && stored.buttonsOnPages === false && !('listOnFocus' in stored)
   return {
     buttonsOnPages: stored?.buttonsOnPages !== false,
-    listOnFocus: stored?.listOnFocus !== false,
+    listOnFocus: listUnsaid ? false : stored?.listOnFocus !== false,
     offerToSave: stored?.offerToSave !== false,
   }
 }

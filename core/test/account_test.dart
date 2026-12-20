@@ -460,7 +460,7 @@ void main() {
   });
 
   group('second steps', () {
-    test('are listed with what the account set up, and turned on with the proof beside another', () async {
+    test('are listed with what the account set up, and turned on with a fresh proof every time', () async {
       final account = await _account();
       final server = _Server();
       server.routes['GET /kem/v1/account/two-step'] = (_) => _json({
@@ -485,9 +485,10 @@ void main() {
         'emailOffered': true,
       });
       expect(await totpBegin(c), {'secret': 'JBSWY3DPEHPK3PXP', 'uri': 'otpauth://totp/x?secret=JBSWY3DPEHPK3PXP'});
-      await totpConfirm(c, ' 123456 ', null);
+      // With no proof at all nothing is made up: the server says what it needs, and an account with nothing to prove with goes through
+      await totpConfirm(c, ' 123456 ');
       expect(server.sent('POST /kem/v1/account/two-factor/totp/confirm'), {'code': '123456'});
-      await totpConfirm(c, '123456', '987654');
+      await totpConfirm(c, '123456', proofCode: ' 987654 ');
       expect(server.sent('POST /kem/v1/account/two-factor/totp/confirm'), {'code': '123456', 'proof': '987654'});
       expect(await recoveryCode(c, null), {'code': 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'});
       expect(server.sent('POST /kem/v1/account/two-factor/recovery-code'), <String, Object?>{});
@@ -613,6 +614,18 @@ void main() {
       // What it knows nothing of passes through as it is
       final other = StateError('x');
       expect(identical(accountFailure(other), other), isTrue);
+    });
+
+    test('a refused fresh proof is told apart from any other 400, so the page can say what to do', () {
+      String code(String? detail) => (accountFailure(KmError(KmProblem.server, status: 400, message: detail)) as CoreFailure).code;
+      expect(code('a fresh proof is needed to add a sign-in method or a second step'), 'proofNeeded');
+      expect(code('a fresh proof is needed to replace the PRF copy of a passkey'), 'proofNeeded');
+      expect(code('with a second step on, prove it with that step or a mailed code, not the password'), 'proofNotPassword');
+      expect(code('the code is wrong or has run out: ask for another'), 'proofWrong');
+      expect(code('the login state was already used'), 'proofExpired');
+      expect(code('the login has expired'), 'proofExpired');
+      expect(code('the body isn\'t the JSON expected: missing field `proof`'), 'badRequest');
+      expect(code(null), 'badRequest');
     });
   });
 

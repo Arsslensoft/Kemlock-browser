@@ -232,6 +232,19 @@ interface LoginCandidate {
   current: boolean
 }
 
+/**
+ * Whether [field] is a password field that only its `autocomplete` calls new: its own words (name, label, placeholder) don't say
+ * new or confirm. A sign-in that mislabels its one password field is such a field (the caller checks that it is the form's only
+ * one); a sign-up's is called new by its words too, or has a confirmation beside it.
+ */
+export function newByAutocompleteOnly(field: FieldDescription): boolean {
+  if (!isInput(field) || field.type !== 'password') return false
+  if (!field.autocomplete.includes('new-password')) return false
+  return !splitWords(wordsOf(field)).some(
+    (word) => newOnlyWords.has(word) || confirmWords.has(word),
+  )
+}
+
 /** What [field] is for on a login form, a text field that may be its username (role null), or null. */
 function loginCandidate(field: FieldDescription): LoginCandidate | null {
   if (!isInput(field)) return null

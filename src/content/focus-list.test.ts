@@ -82,6 +82,11 @@ describe('opening on a field being selected', () => {
     await vi.waitFor(() => expect(c.menuOpen).toBe(true))
     expect(focusFrame).not.toHaveBeenCalled()
     expect(opened('openMenu')).toBe(1)
+    // The background is told it opened by itself, so it does not count as the person using Kemlock
+    expect(calls.find((call) => call.kind === 'openMenu')?.args).toEqual({
+      fieldId: 'f1',
+      via: 'auto',
+    })
   })
 
   it('opens nothing when the setting is off, or for a focus the page made up', async () => {
@@ -271,6 +276,25 @@ describe('typing, leaving and Escape', () => {
     expect(focusFrame).not.toHaveBeenCalled()
   })
 
+  it('shows the list again on the next selection of a field closed while the vault was locked, once it is unlocked (KB-5)', async () => {
+    const c = await onEmail()
+    // The locked list's "Unlock Kemlock" closes it: that is no answer of the person's
+    c.closeMenu(true)
+    c.blurred(event($('[name=email]')))
+    vi.useFakeTimers({ now: Date.now() + 2_000 })
+    touch(c)
+    c.focused(event($('[name=email]')))
+    await flush()
+    expect(c.menuOpen).toBe(false)
+    expect(c.handle({ kind: 'unlocked' })).toEqual({ ok: true })
+    c.blurred(event($('[name=email]')))
+    vi.setSystemTime(Date.now() + 2_000)
+    touch(c)
+    c.focused(event($('[name=email]')))
+    await flush()
+    expect(c.menuOpen).toBe(true)
+  })
+
   it('opens on a click only on an empty field that had the focus already, and has no menu', async () => {
     const c = make()
     await c.scan()
@@ -394,7 +418,7 @@ describe('after a fill', () => {
 })
 
 describe('a page that selects fields for itself', () => {
-  /** The browser's word that the person just acted, as `navigator.userActivation` gives it. */
+  /** The browser's word that the person just acted, as `navigator.userActivation` gives it: it proves nothing here (it lasts seconds). */
   const activation = (isActive: boolean) =>
     Object.defineProperty(document.defaultView!.navigator, 'userActivation', {
       configurable: true,
@@ -403,7 +427,7 @@ describe('a page that selects fields for itself', () => {
 
   afterEach(() => Reflect.deleteProperty(document.defaultView!.navigator, 'userActivation'))
 
-  it('opens nothing for a focus the person did not make, however trusted its event looks', async () => {
+  it('opens nothing for a focus the person did not make, however trusted its event looks or active the browser says they are', async () => {
     const c = make()
     await c.scan()
     c.focused(event($('[name=email]')))
@@ -411,13 +435,17 @@ describe('a page that selects fields for itself', () => {
     expect(c.menuOpen).toBe(false)
     activation(true)
     c.focused(event($('[name=email]')))
+    await flush()
+    expect(c.menuOpen).toBe(false)
+    touch(c)
+    c.focused(event($('[name=email]')))
     await vi.waitFor(() => expect(c.menuOpen).toBe(true))
   })
 
   it('stops a focus loop at a few lists, until the person presses something', async () => {
-    activation(true)
     const c = make()
     await c.scan()
+    touch(c)
     for (let round = 0; round < 6; round++) {
       c.focused(event($('[name=email]')))
       await flush()
@@ -442,6 +470,336 @@ describe('a page that selects fields for itself', () => {
     await flush()
     expect(c.menuOpen).toBe(false)
     expect(opened('openMenu')).toBe(1)
+  })
+})
+
+describe('a page that makes up the load exception (KB-1)', () => {
+  const second = `
+    <form id="again">
+      <input name="email2" autocomplete="username">
+      <input type="password" name="pw2" autocomplete="current-password">
+    </form>`
+
+  it('opens at most one list for a page that adds and focuses fields in a loop, with no press of the person’s', async () => {
+    document.body.innerHTML = '<p>Loading…</p>'
+    const c = make()
+    await c.scan()
+    for (let round = 0; round < 5; round++) {
+      document.body.insertAdjacentHTML('beforeend', second)
+      $('[name=email2]').focus()
+      c.focused(event($('[name=email2]')))
+      await c.scan()
+      await flush()
+      c.closeMenu(false)
+      c.blurred(event($('[name=email2]')))
+      document.getElementById('again')!.remove()
+      await c.scan()
+    }
+    expect(opened('openMenu')).toBe(1)
+  })
+
+  it('opens nothing for such a loop once the document has been loaded for a while', async () => {
+    vi.useFakeTimers({ now: 1_000_000 })
+    const c = make()
+    await c.scan()
+    vi.setSystemTime(1_005_000)
+    for (let round = 0; round < 5; round++) {
+      document.body.insertAdjacentHTML('beforeend', second)
+      $('[name=email2]').focus()
+      c.focused(event($('[name=email2]')))
+      await c.scan()
+      await flush()
+      document.getElementById('again')!.remove()
+      await c.scan()
+    }
+    expect(opened('openMenu')).toBe(0)
+  })
+
+  it('gives the focus at load one list for the whole document, not one for each field', async () => {
+    document.body.insertAdjacentHTML('beforeend', second)
+    $('[name=email]').focus()
+    const c = make()
+    await c.scan()
+    await vi.waitFor(() => expect(c.menuOpen).toBe(true))
+    c.closeMenu(false)
+    c.blurred(event($('[name=email]')))
+    $('[name=email2]').focus()
+    await c.scan()
+    await flush()
+    expect(c.menuOpen).toBe(false)
+    expect(opened('openMenu')).toBe(1)
+  })
+
+  it('gives it only in the first seconds after the document loaded', async () => {
+    vi.useFakeTimers({ now: 1_000_000 })
+    $('[name=email]').focus()
+    const c = make()
+    vi.setSystemTime(1_004_000)
+    await c.scan()
+    await flush()
+    expect(c.menuOpen).toBe(false)
+  })
+
+  it('stops the lists that open by themselves in a document at a few, whichever fields they are for', async () => {
+    document.body.insertAdjacentHTML('beforeend', second)
+    const c = make()
+    await c.scan()
+    touch(c)
+    for (const name of ['email', 'pw', 'email2', 'pw2']) {
+      c.focused(event($(`[name=${name}]`)))
+      await flush()
+      c.closeMenu(false)
+      c.blurred(event($(`[name=${name}]`)))
+    }
+    expect(opened('openMenu')).toBe(3)
+  })
+})
+
+describe('a field the page draws after the person acted, and focuses itself', () => {
+  const later = (html: string) => document.body.insertAdjacentHTML('beforeend', html)
+
+  beforeEach(() => vi.useFakeTimers({ now: 1_000_000 }))
+
+  it('opens for a form drawn after a fetch that the person’s press started (an SPA, a sign-in page that loads its form)', async () => {
+    document.body.innerHTML = '<p>Loading…</p>'
+    const c = make()
+    await c.scan()
+    vi.setSystemTime(1_010_000)
+    touch(c)
+    vi.setSystemTime(1_011_500)
+    later(
+      '<form><input name="late-user" autocomplete="username"><input type="password" name="late-pw" autocomplete="current-password"></form>',
+    )
+    $('[name=late-user]').focus()
+    c.focused(event($('[name=late-user]')))
+    await c.scan()
+    await vi.waitFor(() => expect(c.menuOpen).toBe(true))
+    expect(focusFrame).not.toHaveBeenCalled()
+  })
+
+  it('opens for the password step a page adds and focuses after “Next”', async () => {
+    document.body.innerHTML = '<form><input name="email" autocomplete="username"></form>'
+    const c = make()
+    await c.scan()
+    vi.setSystemTime(1_010_000)
+    $('[name=email]').focus()
+    touch(c)
+    $('[name=email]').remove()
+    vi.setSystemTime(1_010_900)
+    later('<form><input type="password" name="pw" autocomplete="current-password"></form>')
+    $('[name=pw]').focus()
+    c.focused(event($('[name=pw]')))
+    await c.scan()
+    await vi.waitFor(() => expect(c.menuOpen).toBe(true))
+  })
+
+  it('opens for a field in an open shadow root that a scan registers late', async () => {
+    document.body.innerHTML = '<p>Loading…</p>'
+    const c = make()
+    await c.scan()
+    vi.setSystemTime(1_010_000)
+    touch(c)
+    vi.setSystemTime(1_011_000)
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = host.attachShadow({ mode: 'open' })
+    root.innerHTML =
+      '<form><input name="shadow-user" autocomplete="username"><input type="password" name="shadow-pw" autocomplete="current-password"></form>'
+    const field = root.querySelector('input')!
+    field.focus()
+    c.focused(event(field))
+    await c.scan()
+    await vi.waitFor(() => expect(c.menuOpen).toBe(true))
+  })
+
+  it('gives one such focus for each press, and none when no press was near', async () => {
+    document.body.innerHTML = '<p>Loading…</p>'
+    const c = make()
+    await c.scan()
+    vi.setSystemTime(1_010_000)
+    touch(c)
+    vi.setSystemTime(1_010_500)
+    later(
+      '<form><input name="one" autocomplete="username"><input type="password" name="one-pw" autocomplete="current-password"></form>',
+    )
+    $('[name=one]').focus()
+    c.focused(event($('[name=one]')))
+    await c.scan()
+    await vi.waitFor(() => expect(c.menuOpen).toBe(true))
+    c.closeMenu(false)
+    c.blurred(event($('[name=one]')))
+    // The same press, a second form the page draws in place of the first and focuses
+    $('[name=one]').closest('form')!.remove()
+    later(
+      '<form><input name="two" autocomplete="username"><input type="password" name="two-pw" autocomplete="current-password"></form>',
+    )
+    $('[name=two]').focus()
+    c.focused(event($('[name=two]')))
+    await c.scan()
+    await flush()
+    expect(opened('openMenu')).toBe(1)
+    // A press, but the page took more than three seconds to draw the field
+    vi.setSystemTime(1_020_000)
+    touch(c)
+    vi.setSystemTime(1_024_000)
+    $('[name=two]').closest('form')!.remove()
+    later(
+      '<form><input name="three" autocomplete="username"><input type="password" name="three-pw" autocomplete="current-password"></form>',
+    )
+    $('[name=three]').focus()
+    c.focused(event($('[name=three]')))
+    await c.scan()
+    await flush()
+    expect(opened('openMenu')).toBe(1)
+  })
+})
+
+describe('a field a scan already knows when the page focuses it, after a press', () => {
+  const later = (html: string) => document.body.insertAdjacentHTML('beforeend', html)
+  const form = (name: string) =>
+    `<form><input name="${name}" autocomplete="username"><input type="password" name="${name}-pw" autocomplete="current-password"></form>`
+
+  beforeEach(() => vi.useFakeTimers({ now: 1_000_000 }))
+
+  it('opens for a step the page drew after the press, a scan registered, and the page focused 400 ms later', async () => {
+    document.body.innerHTML = '<p>Loading…</p>'
+    const c = make()
+    await c.scan()
+    vi.setSystemTime(1_010_000)
+    touch(c)
+    vi.setSystemTime(1_011_100)
+    later(form('step'))
+    await c.scan()
+    // Animated in, then focused: more than a second after the press
+    vi.setSystemTime(1_011_500)
+    $('[name=step]').focus()
+    c.focused(event($('[name=step]')))
+    await vi.waitFor(() => expect(c.menuOpen).toBe(true))
+    expect(focusFrame).not.toHaveBeenCalled()
+  })
+
+  it('opens nothing for a field that was there before the press, without a fresh press', async () => {
+    document.body.innerHTML = form('old')
+    const c = make()
+    await c.scan()
+    vi.setSystemTime(1_010_000)
+    touch(c)
+    vi.setSystemTime(1_011_500)
+    $('[name=old]').focus()
+    c.focused(event($('[name=old]')))
+    await flush()
+    expect(c.menuOpen).toBe(false)
+    expect(opened('openMenu')).toBe(0)
+  })
+
+  it('opens nothing when the press was more than three seconds ago', async () => {
+    document.body.innerHTML = '<p>Loading…</p>'
+    const c = make()
+    await c.scan()
+    vi.setSystemTime(1_010_000)
+    touch(c)
+    vi.setSystemTime(1_011_000)
+    later(form('slow'))
+    await c.scan()
+    vi.setSystemTime(1_013_500)
+    $('[name=slow]').focus()
+    c.focused(event($('[name=slow]')))
+    await flush()
+    expect(c.menuOpen).toBe(false)
+    expect(opened('openMenu')).toBe(0)
+  })
+
+  it('gives only one such focus for a press', async () => {
+    document.body.innerHTML = '<p>Loading…</p>'
+    const c = make()
+    await c.scan()
+    vi.setSystemTime(1_010_000)
+    touch(c)
+    vi.setSystemTime(1_010_300)
+    later(form('one'))
+    await c.scan()
+    vi.setSystemTime(1_011_500)
+    $('[name=one]').focus()
+    c.focused(event($('[name=one]')))
+    await vi.waitFor(() => expect(c.menuOpen).toBe(true))
+    c.closeMenu(false)
+    c.blurred(event($('[name=one]')))
+    // The same press: the page draws another step, a scan registers it, and the page focuses it
+    $('[name=one]').closest('form')!.remove()
+    vi.setSystemTime(1_011_800)
+    later(form('two'))
+    await c.scan()
+    vi.setSystemTime(1_012_300)
+    $('[name=two]').focus()
+    c.focused(event($('[name=two]')))
+    await flush()
+    expect(opened('openMenu')).toBe(1)
+    expect(c.menuOpen).toBe(false)
+  })
+
+  it('keeps the press’s late focus when the first one was refused, and opens for the second', async () => {
+    document.body.innerHTML = '<p>Loading…</p>'
+    const c = make()
+    await c.scan()
+    vi.setSystemTime(1_010_000)
+    touch(c)
+    vi.setSystemTime(1_010_300)
+    later(form('step'))
+    await c.scan()
+    // The page filled the field in: nothing opens, and the press has not been spent
+    $('[name=step]').value = 'filled'
+    vi.setSystemTime(1_011_500)
+    c.focused(event($('[name=step]')))
+    await flush()
+    expect(opened('openMenu')).toBe(0)
+    $('[name=step]').value = ''
+    c.blurred(event($('[name=step]')))
+    vi.setSystemTime(1_012_000)
+    c.focused(event($('[name=step]')))
+    await vi.waitFor(() => expect(c.menuOpen).toBe(true))
+    expect(opened('openMenu')).toBe(1)
+  })
+
+  it('opens no late list in a document where the person dismissed one, until they press in a field', async () => {
+    document.body.innerHTML = '<p>Loading…</p>'
+    const c = make()
+    await c.scan()
+    vi.setSystemTime(1_010_000)
+    touch(c)
+    vi.setSystemTime(1_010_300)
+    later(form('one'))
+    await c.scan()
+    vi.setSystemTime(1_011_500)
+    $('[name=one]').focus()
+    c.focused(event($('[name=one]')))
+    await vi.waitFor(() => expect(c.menuOpen).toBe(true))
+    // Escape
+    c.closeMenu(true)
+    c.blurred(event($('[name=one]')))
+    // A press elsewhere, and a new element the page draws and focuses: the dismissal is not to be got round that way
+    vi.setSystemTime(1_020_000)
+    touch(c)
+    $('[name=one]').closest('form')!.remove()
+    vi.setSystemTime(1_020_300)
+    later(form('two'))
+    await c.scan()
+    vi.setSystemTime(1_021_400)
+    c.focused(event($('[name=two]')))
+    await flush()
+    expect(opened('openMenu')).toBe(1)
+    expect(c.menuOpen).toBe(false)
+    // The person presses in a field themselves: late lists work again
+    vi.setSystemTime(1_030_000)
+    c.pointerDown(event($('[name=two]')))
+    $('[name=two]').closest('form')!.remove()
+    vi.setSystemTime(1_030_300)
+    later(form('three'))
+    await c.scan()
+    vi.setSystemTime(1_031_400)
+    $('[name=three]').focus()
+    c.focused(event($('[name=three]')))
+    await vi.waitFor(() => expect(c.menuOpen).toBe(true))
+    expect(opened('openMenu')).toBe(2)
   })
 })
 
@@ -496,6 +854,12 @@ describe('what the background asks for', () => {
     c.closeMenu(false)
     expect(await c.handle({ kind: 'openMenu', fieldId: 'f1', via: 'key' })).toEqual({ ok: true })
     expect(focusFrame).toHaveBeenCalledTimes(1)
+    expect(calls.filter((call) => call.kind === 'openMenu').map((call) => call.args)).toEqual([
+      { fieldId: 'f1', via: 'auto' },
+      { fieldId: 'f1', via: 'auto' },
+      { fieldId: 'f1', via: 'auto' },
+      { fieldId: 'f1', via: 'key' },
+    ])
   })
 })
 

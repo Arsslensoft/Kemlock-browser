@@ -26,6 +26,7 @@ export type Incoming =
   | { kind: 'fill'; fieldId: string; value: string; origin?: string; alt?: unknown }
   | { kind: 'openMenu'; fieldId: string; via?: 'key' | 'auto' }
   | { kind: 'closeMenus' }
+  | { kind: 'unlocked' }
   | { kind: 'contextTarget' }
   | { kind: 'savePrompt'; token: string }
   | { kind: 'promptOpen' }
@@ -89,8 +90,12 @@ const quietMs = 500
 const blurCheckMs = 100
 /** A trusted press or key makes a focus in the next second the person's. */
 const activeMs = 1_000
-/** The most lists that open by themselves on one field between two presses of the person's. */
-const mostOpensPerField = 3
+/** The most lists that open by themselves in this document between two presses or keys of the person's. */
+const mostAutoOpens = 3
+/** A field that has the focus as the document loads may open its list without a press only in this long after the script started. */
+const loadWindowMs = 3_000
+/** A form a page draws after a press (a fetch, a "Next" step) may take the focus this long after it: once for each press. */
+const lateMs = 3_000
 
 export class Controller {
   private readonly deps: Deps
@@ -114,7 +119,7 @@ export class Controller {
   /** Whether the list opens by itself when a field is selected (the background's answer to a report). */
   private listOnFocus = false
   /** The fields the person dismissed with Escape: focus alone doesn't open their list again until the page reloads. */
-  private readonly dismissed = new WeakSet<Element>()
+  private dismissed = new WeakSet<Element>()
   /** The field the person last selected, once seen as one of ours: a rescan doesn't open its list a second time. */
   private handled: Element | null = null
   /** The field the person's last press found focused, which tells a click that comes back to a field from the one that first selected it. */
@@ -128,10 +133,27 @@ export class Controller {
   private filledAt = 0
   /** When the person last pressed or typed in this document: the page can't make a focus the person's. */
   private interactedAt = 0
-  /** How many lists opened by themselves on each field since the person last pressed or typed, so a page's focus loop stops at a few. */
-  private opens = new WeakMap<Element, number>()
-  /** The fields whose list opened because they had the focus as the page loaded: once each. */
-  private readonly loadOffered = new WeakSet<Element>()
+  /** How many lists opened by themselves in this document since the person last pressed or typed, so a page's focus loop stops at a few. */
+  private autoOpens = 0
+  /** When this document's script started: the focus a field has as the page loads counts only soon after. */
+  private readonly startedAt = Date.now()
+  /**
+   * A field that got the focus before a scan knew it (a form drawn after a fetch, a password step added by the page, a field in a
+   * shadow root): the focus event had nothing to open, so the scan that finds the field decides. [after] is the person's last press or
+   * key then, which is how near a press the focus was.
+   */
+  private late: { element: Element; at: number; after: number } | null = null
+  /** The one late focus a press of the person's gives, until their next one. */
+  private lateUsed = false
+  /**
+   * The person dismissed a list in this document: no late focus opens one until they press in a field themselves. A page can draw
+   * a new element after any press, which a dismissal of one element doesn't reach.
+   */
+  private lateOff = false
+  /** When a scan first registered each field: a field that was there before a press is not one the press made the page draw. */
+  private readonly firstSeen = new WeakMap<Element, number>()
+  /** The document's one list that opens with no press or key of the person's, for a field that had the focus as the page loaded. */
+  private loadUsed = false
   private scanTimer: ReturnType<typeof setTimeout> | undefined
   private placeQueued = false
   private frame: MenuFrame | null = null
@@ -183,6 +205,12 @@ export class Controller {
     )
     this.registry = scan.registry
     this.newPasswords = scan.newPasswords
+    const seenAt = Date.now()
+    for (const entry of this.registry.values()) {
+      for (const element of entry.elements) {
+        if (!this.firstSeen.has(element)) this.firstSeen.set(element, seenAt)
+      }
+    }
     this.watchShadowForms()
     const signature = signatureOfReports(scan.reports)
     if (signature !== this.lastReports && !(this.lastReports === null && signature === '')) {
@@ -349,7 +377,14 @@ export class Controller {
     const badge = this.badges.get(id)
     if (badge === undefined) return
     const small = { width: 8, height: 8 }
-    const plain = pressableAt(badge.host, event.clientX, event.clientY, this.raw, small)
+    const plain = pressableAt(
+      badge.host,
+      event.clientX,
+      event.clientY,
+      this.raw,
+      small,
+      this.ownHosts,
+    )
     if (!plain.ok) return
     void this.openMenu(id, 'click')
   }
@@ -368,7 +403,7 @@ export class Controller {
     let token: string
     try {
       who = await this.identity()
-      token = await this.menuToken(id)
+      token = await this.menuToken(id, via)
       if (token === '') return false
     } catch {
       return false
@@ -406,13 +441,14 @@ export class Controller {
    * The background's token for a menu on the field [id]. When it doesn't know the field (it forgot the frame's report, as when a
    * single-page site changes its address), the frame reports again and asks once more.
    */
-  private async menuToken(id: string): Promise<string> {
+  private async menuToken(id: string, via: 'click' | 'key' | 'auto'): Promise<string> {
     try {
-      return (await this.deps.call('openMenu', { fieldId: id }))?.token ?? ''
+      return (await this.deps.call('openMenu', { fieldId: id, via }))?.token ?? ''
     } catch {
-      await this.reportAgain()
+      // The background asked for nothing: it is the same document, whose fill on page load is done
+      await this.reportAgain(true)
       if (this.stopped || !this.registry.has(id)) return ''
-      return (await this.deps.call('openMenu', { fieldId: id }))?.token ?? ''
+      return (await this.deps.call('openMenu', { fieldId: id, via }))?.token ?? ''
     }
   }
 
@@ -459,8 +495,10 @@ export class Controller {
             if (refocus) {
               // The person closed the list (Escape, "Don't fill") or picked from it: the field takes the focus back, and that is not
               // a new selection. A close by a pick is no dismissal
-              if (mode === 'menu' && !picked && Date.now() - this.filledAt > quietMs)
+              if (mode === 'menu' && !picked && Date.now() - this.filledAt > quietMs) {
                 this.dismiss(fieldId)
+                this.lateOff = true
+              }
               this.quietUntil = Date.now() + quietMs
               this.refocus(fieldId)
             }
@@ -545,62 +583,116 @@ export class Controller {
     for (const element of entry.elements) this.dismissed.delete(element)
   }
 
-  /** Whether a focus now is the person's doing: a press or key of theirs, or the browser's word that they just acted. */
+  /**
+   * Whether a focus now is the person's doing: a trusted press or key of theirs in this document within the last second. The
+   * browser's `userActivation` is not asked: it stays true for seconds after any press, a press in Kemlock's own frame included.
+   */
   private activated(): boolean {
-    if (this.doc.defaultView?.navigator.userActivation?.isActive === true) return true
     return Date.now() - this.interactedAt < activeMs
   }
 
   /** A trusted press or key: the person is using the page, and what a loop of focus events did before no longer counts. */
   private touched(): void {
     this.interactedAt = Date.now()
-    this.opens = new WeakMap()
+    this.autoOpens = 0
+    this.lateUsed = false
   }
 
   /** A key the person pressed (the page can't make one trusted). */
   keyed(event: Event): void {
-    if (event.isTrusted) this.touched()
+    if (!event.isTrusted) return
+    this.touched()
+    if ((event as KeyboardEvent).key === 'Enter') this.enterPressed(event)
+  }
+
+  /**
+   * Enter in a sign-in field sends the form as a press on its button does, and a page may answer it with a script's own click on
+   * the button (which is not a person's press): the person's key, in the field, is what arms the send then.
+   */
+  private enterPressed(event: Event): void {
+    if (this.stopped) return
+    // An Enter that picks a candidate of an input method editor sends nothing: the composition ends, the form stays
+    const { isComposing, keyCode } = event as KeyboardEvent
+    if (isComposing || keyCode === 229) return
+    const target = event.composedPath()[0]
+    if (!(target instanceof HTMLInputElement)) return
+    if (this.listable(target) === null) return
+    const form = target.form
+    const sent = readSent(this.registry, form ?? this.doc)
+    if (sent === null) return
+    const elements = [...this.registry.values()]
+      .filter((entry) => entry.kind !== 'code')
+      .map((entry) => entry.elements[0])
+      .filter((input) => form === null || within(form, input))
+    this.armed = { sent, at: Date.now(), form, elements }
   }
 
   /**
    * Opens the list of [entry] by itself, when the person's selecting [element] is a reason to: a field that is empty, that can be
-   * typed in, that they didn't dismiss, in a window that has the focus. The selecting has to be theirs (a press or key just before,
-   * or the browser's word that they acted), as a page's own `focus()` makes a focus event as trusted as theirs; a field that has the
-   * focus as the page loads is the one exception, once each. A click on the field only undoes a dismissal ([asked]).
+   * typed in, that they didn't dismiss, in a window that has the focus. The selecting has to be theirs (a trusted press or key just
+   * before), as a page's own `focus()` makes a focus event as trusted as theirs. There are two exceptions: a field that has the
+   * focus as the page loads, once for the document in its first seconds, and a field the page drew and focused after a press of
+   * the person's (a form that waits for a fetch, a "Next" step), once for each press and within a few seconds of it. Both are
+   * still counted against the cap. A click on the field only undoes a dismissal ([asked]).
    */
   private offer(
     element: Element,
     entry: Registered,
-    how: 'focus' | 'load' | 'asked' = 'focus',
-  ): void {
-    if (!this.listOnFocus || this.stopped || this.doc.visibilityState === 'hidden') return
+    how: 'focus' | 'load' | 'late' | 'asked' = 'focus',
+  ): boolean {
+    if (!this.listOnFocus || this.stopped || this.doc.visibilityState === 'hidden') return false
     // The window lost the focus (another window, the address bar, a toolbar popup): its field keeps being the active element
-    if (!this.doc.hasFocus()) return
-    if (!(element instanceof HTMLInputElement) || element.readOnly || element.disabled) return
-    if (!this.empty(entry)) return
+    if (!this.doc.hasFocus()) return false
+    if (!(element instanceof HTMLInputElement) || element.readOnly || element.disabled) return false
+    if (!this.empty(entry)) return false
     if (how !== 'asked') {
-      if (Date.now() < this.quietUntil || this.dismissed.has(element)) return
+      if (Date.now() < this.quietUntil || this.dismissed.has(element)) return false
       if (how === 'load') {
-        if (this.loadOffered.has(element)) return
-        this.loadOffered.add(element)
-      } else if (!this.activated()) return
-      const had = this.opens.get(element) ?? 0
-      if (had >= mostOpensPerField) return
-      this.opens.set(element, had + 1)
+        // No press or key is behind this one: once for the document, soon after it loaded
+        if (this.loadUsed || Date.now() - this.startedAt > loadWindowMs) return false
+        this.loadUsed = true
+      } else if (how === 'late') {
+        // The press was before the focus, as near as the page took to draw the field; the check was made when the focus came
+        if (this.lateOff) return false
+      } else if (!this.activated()) return false
+      if (this.autoOpens >= mostAutoOpens) return false
+      this.autoOpens++
     }
-    if (this.frame !== null && this.frameField === entry.id) return
+    if (this.frame !== null && this.frameField === entry.id) return false
     this.wanted = entry.id
     void this.openMenu(entry.id, 'auto')
+    return true
   }
 
   /** A field was selected (`focusin`, a trusted one: the page can't select a field for the person). */
   focused(event: Event): void {
     if (!event.isTrusted) return
     const target = event.composedPath()[0]
+    if (!(target instanceof Element)) return
     const entry = this.listable(target)
-    if (entry === null || !(target instanceof Element)) return
+    if (entry === null) {
+      // Not known yet: the rescan that finds it decides (offerActive)
+      this.late = { element: target, at: Date.now(), after: this.interactedAt }
+      return
+    }
     this.handled = target
+    // A page that draws a step after a press, animates it, and focuses its field 200 to 500 ms later: a scan knows the field by then,
+    // so the press is older than a second. The first such focus for a press counts as a late one, when the scan first saw the field
+    // after the press
+    if (!this.activated() && this.drawnAfterPress(target)) {
+      // The press's one late offer is used only when a list opened: a refusal (quiet, dismissed, the cap) leaves it
+      if (this.offer(target, entry, 'late')) this.lateUsed = true
+      return
+    }
     this.offer(target, entry)
+  }
+
+  /** Whether [element] was first registered after the person's last press or key, which was less than [lateMs] ago, and that press has had no late focus yet. */
+  private drawnAfterPress(element: Element): boolean {
+    if (this.lateUsed || this.lateOff || this.interactedAt === 0) return false
+    if (Date.now() - this.interactedAt >= lateMs) return false
+    const first = this.firstSeen.get(element)
+    return first !== undefined && first > this.interactedAt
   }
 
   /** The field already has the focus when a scan first knows it as one (a page that focuses its own field as it loads). */
@@ -611,6 +703,20 @@ export class Controller {
     const entry = this.listable(active)
     if (entry === null) return
     this.handled = active
+    const late = this.late
+    this.late = null
+    // A focus the page made soon after a press of the person's, in a field it drew meanwhile, is the first of its kind for that press
+    if (
+      late !== null &&
+      late.element === active &&
+      late.at - late.after < lateMs &&
+      Date.now() - late.at < lateMs &&
+      !this.lateUsed &&
+      !this.lateOff
+    ) {
+      if (this.offer(active, entry, 'late')) this.lateUsed = true
+      return
+    }
     this.offer(active, entry, 'load')
   }
 
@@ -670,6 +776,8 @@ export class Controller {
   pointerDown(event: Event): void {
     if (event.isTrusted) this.touched()
     this.pressedOn = this.activeField()
+    // A press of the person's in a field is theirs to start from again: late lists may open after a dismissal
+    if (event.isTrusted && this.listable(event.composedPath()[0]) !== null) this.lateOff = false
     if (this.frame === null) return
     const path = event.composedPath()
     if (this.isOwn(path)) return
@@ -773,6 +881,11 @@ export class Controller {
       case 'closeMenus':
         this.frame?.close(false)
         this.prompt?.close(false)
+        return { ok: true }
+      case 'unlocked':
+        // What the person closed or turned away while the vault was locked (the list that asked them to unlock) is not a dismissal
+        this.dismissed = new WeakSet()
+        this.autoOpens = 0
         return { ok: true }
       case 'contextTarget':
         return this.contextTarget()
@@ -985,10 +1098,8 @@ export class Controller {
   /** A press on a button: a send, if the page then navigates or the form goes. */
   pressedPage(event: MouseEvent): void {
     // A page can click its own buttons; only a person's press is a send. A script's click that answers the person's own key press
-    // or click (a sign-in button the page clicks on Enter) is theirs too: the browser's user activation says so.
-    if (this.stopped) return
-    if (!event.isTrusted && this.doc.defaultView?.navigator.userActivation?.isActive !== true)
-      return
+    // is not: the browser's user activation lasts seconds and a press in Kemlock's own frame gives it, so it proves nothing.
+    if (this.stopped || !event.isTrusted) return
     const target = event.composedPath()[0]
     if (!(target instanceof Element)) return
     const button = sendsForm(target)

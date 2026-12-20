@@ -72,6 +72,21 @@ input {
   scrollbar-color: var(--line-2) transparent;
 }
 
+/* A menu that opened by itself is as tall as its frame (src/content/frame.ts `waitingHeight`) whatever it holds, so the page learns nothing
+   from its size and no part of the frame is see-through; what does not fit scrolls. It takes its content's height once the person is in. */
+.waiting .card {
+  height: 180px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+/* The card scrolls as one: the tiles keep their height, or a list of a few logins shrinks to a strip of half a tile */
+.waiting .rows {
+  flex-shrink: 0;
+  max-height: none;
+  overflow: visible;
+}
+
 .card.prompt {
   gap: 8px;
 }

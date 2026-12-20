@@ -293,7 +293,10 @@ describe('the menu frame', () => {
     const reply = await c.handle({ kind: 'openMenu', fieldId: 'f2' })
     expect(reply).toEqual({ ok: true })
     expect(calls.map((call) => call.kind)).toContain('openMenu')
-    expect(calls.find((call) => call.kind === 'openMenu')?.args).toEqual({ fieldId: 'f2' })
+    expect(calls.find((call) => call.kind === 'openMenu')?.args).toEqual({
+      fieldId: 'f2',
+      via: 'auto',
+    })
     expect(c.menuOpen).toBe(true)
     c.closeMenu(false)
     expect(c.menuOpen).toBe(false)
@@ -341,6 +344,8 @@ describe('the menu frame', () => {
     calls = []
     expect(await controller.handle({ kind: 'openMenu', fieldId: 'f1' })).toEqual({ ok: true })
     expect(calls.map((c) => c.kind)).toEqual(['frame', 'openMenu', 'fields', 'openMenu'])
+    // The background asked for nothing: the report says so, and a fill on page load is not run again for it (KB-11)
+    expect(calls[2].args).toMatchObject({ asked: true })
     expect(controller.menuOpen).toBe(true)
   })
 
@@ -547,6 +552,19 @@ describe('forms being sent', () => {
     expect(sent()).toHaveLength(1)
   })
 
+  it('sends a sign-in whose only password field is called new by its autocomplete, for the background to save as the login’s password', async () => {
+    document.body.innerHTML = `<form id="login" action="/authenticate"><input type="text" name="username" autocomplete="off"><input type="password" name="password" autocomplete="new-password"><button type="submit">Login</button></form>`
+    const c = make()
+    await c.scan()
+    $('[name=username]').value = 'practice'
+    $('[name=password]').value = 'SuperSecretPassword!'
+    submit(c, document.getElementById('login') as HTMLFormElement)
+    // No current password beside it: the background takes the new one as the login's (src/background/background.ts, `sent`)
+    expect(sent()).toEqual([
+      { username: 'practice', password: '', newPassword: 'SuperSecretPassword!' },
+    ])
+  })
+
   it('sends nothing for an empty form', async () => {
     document.body.innerHTML = signIn
     const c = make()
@@ -607,16 +625,74 @@ describe('forms being sent', () => {
     expect(sent()).toEqual([])
   })
 
-  it('counts a page script’s click that answers the person’s own key press or click', async () => {
+  it('sends what was typed when the person pressed Enter in a field and the page answered with a click of its own on the button', async () => {
+    document.body.innerHTML = signIn
+    const c = make()
+    await c.scan()
+    $('[name=email]').value = 'alice@example.com'
+    $('[name=pw]').value = 'hunter2'
+    const field = $('[name=pw]')
+    const key = (trusted: boolean) =>
+      ({
+        isTrusted: trusted,
+        key: 'Enter',
+        composedPath: () => [field],
+      }) as unknown as KeyboardEvent
+    // A key a page script made arms nothing
+    c.keyed(key(false))
+    c.navigated()
+    expect(sent()).toEqual([])
+    c.keyed(key(true))
+    // The page's script clicks its own button: not a person's press, but the Enter before it was
+    c.pressedPage({
+      isTrusted: false,
+      composedPath: () => [document.getElementById('go')],
+    } as unknown as MouseEvent)
+    c.navigated()
+    expect(sent()).toHaveLength(1)
+  })
+
+  it('arms nothing for an Enter that confirms an input method’s composition', async () => {
+    document.body.innerHTML = signIn
+    const c = make()
+    await c.scan()
+    $('[name=email]').value = 'alice@example.com'
+    $('[name=pw]').value = 'hunter2'
+    const field = $('[name=pw]')
+    const key = (extra: { isComposing?: boolean; keyCode?: number }) =>
+      ({
+        isTrusted: true,
+        key: 'Enter',
+        composedPath: () => [field],
+        ...extra,
+      }) as unknown as KeyboardEvent
+    const answer = () =>
+      c.pressedPage({
+        isTrusted: false,
+        composedPath: () => [document.getElementById('go')],
+      } as unknown as MouseEvent)
+    // The composition's Enter, as Chrome and Firefox report it, and as Safari does (keyCode 229)
+    c.keyed(key({ isComposing: true }))
+    answer()
+    c.navigated()
+    c.keyed(key({ keyCode: 229 }))
+    answer()
+    c.navigated()
+    expect(sent()).toEqual([])
+    // The Enter after it is the person's send
+    c.keyed(key({ isComposing: false, keyCode: 13 }))
+    answer()
+    c.navigated()
+    expect(sent()).toHaveLength(1)
+  })
+
+  it('does not count a page script’s click, whatever the browser’s user activation says', async () => {
     document.body.innerHTML = signIn
     const c = make()
     await c.scan()
     $('[name=pw]').value = 'hunter2'
     const button = document.getElementById('go')!
     const untrusted = { isTrusted: false, composedPath: () => [button] } as unknown as MouseEvent
-    c.pressedPage(untrusted)
-    c.navigated()
-    expect(sent()).toEqual([])
     Object.defineProperty(navigator, 'userActivation', {
       value: { isActive: true },
       configurable: true,
@@ -627,7 +703,7 @@ describe('forms being sent', () => {
     } finally {
       Reflect.deleteProperty(navigator, 'userActivation')
     }
-    expect(sent()).toEqual([{ username: '', password: 'hunter2' }])
+    expect(sent()).toEqual([])
   })
 
   it('sends a form in an open shadow root, whose submit the document never hears', async () => {

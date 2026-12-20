@@ -74,6 +74,59 @@ describe('the lock screen', () => {
       expect(background.of(kind)).toHaveLength(0)
   })
 
+  describe('opened in a tab to unlock for a page’s list (KB-5)', () => {
+    const calls: string[] = []
+    const stubTabs = () => {
+      calls.length = 0
+      Object.assign((globalThis as { chrome: object }).chrome, {
+        tabs: {
+          create: async () => undefined,
+          update: async (tabId: number, props: { active: boolean }) => {
+            calls.push(`show ${tabId} ${props.active}`)
+            return { id: tabId, windowId: 3 }
+          },
+          getCurrent: async () => ({ id: 99 }),
+          remove: async (tabId: number) => {
+            calls.push(`close ${tabId}`)
+          },
+        },
+        windows: {
+          update: async (windowId: number) => {
+            calls.push(`focus ${windowId}`)
+          },
+        },
+      })
+    }
+    const unlockWith = async (search: string) => {
+      window.history.replaceState({}, '', `/${search}`)
+      stubTabs()
+      let unlocked = false
+      background.reset({
+        ...unlockedHandlers(),
+        popup: () => ({ state: vaultState({ unlocked }) }),
+        unlock: (() => {
+          unlocked = true
+          return { ok: true, wrongPasswords: 0 }
+        }) as never,
+      })
+      const root = await openPopup()
+      await change(input(root, 'Password for this browser'), 'right')
+      await submit(root.querySelector('form'))
+      await settle()
+    }
+    afterEach(() => window.history.replaceState({}, '', '/'))
+
+    it('goes back to the page and closes itself once the vault is open', async () => {
+      await unlockWith('?tabId=7&back=1')
+      expect(calls).toEqual(['show 7 true', 'focus 3', 'close 99'])
+    })
+
+    it('stays where it is when it was opened some other way', async () => {
+      await unlockWith('?tabId=7')
+      expect(calls).toEqual([])
+    })
+  })
+
   it('says a forgotten password is recovered through sync', async () => {
     background.reset({ popup: () => ({ state: vaultState({ unlocked: false }) }) })
     const root = await openPopup()

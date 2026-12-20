@@ -17,6 +17,19 @@ async function gatedClick(menu: Frame, target: Locator): Promise<void> {
   await target.click()
 }
 
+/**
+ * A menu that opened by itself (a field's list on focus) takes a click only after the person's pointer has moved over it and a
+ * second has gone: a pointer that never moved, or a frame placed under it, is not a person coming in.
+ */
+async function movedClick(menu: Frame, target: Locator): Promise<void> {
+  const page = menu.page()
+  await page.waitForTimeout(GATE_MS)
+  const box = (await target.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 })
+  await page.waitForTimeout(1_100)
+  await target.click()
+}
+
 /** Opens the field's menu, waits out the click gate, and picks the item. */
 async function pick(
   kemlock: Kemlock,
@@ -332,7 +345,7 @@ test.describe('autofill, with access to all sites', () => {
       const menu = await kemlock.menu(page, 15_000)
       await expect(menuItem(menu, ORBIT.name)).toBeVisible()
       await expect(page.locator('#otp')).toHaveValue('')
-      await gatedClick(menu, menuItem(menu, ORBIT.name))
+      await movedClick(menu, menuItem(menu, ORBIT.name))
       // The fill goes through the background: it lands a moment after the click
       await expect(page.locator('#otp')).toHaveValue(/^\d{6}$/)
       expect(totpNear(ORBIT.secret)).toContain(await page.locator('#otp').inputValue())

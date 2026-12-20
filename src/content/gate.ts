@@ -107,17 +107,42 @@ export function otherTopLayer(host: Element, own: ReadonlySet<Element> = noEleme
   )
 }
 
+/** Whether a colour as computed is no colour at all. */
+const clear = (color: string): boolean =>
+  color === '' || color === 'transparent' || /^(rgba|hsla)\(.*[,/]\s*0(\.0+)?%?\s*\)$/.test(color)
+
+const replaced = new Set(['img', 'svg', 'canvas', 'video', 'iframe', 'picture', 'object', 'embed'])
+
+/**
+ * Whether [element] draws something that could pose as a button: a background, an image, a shadow, a blur behind it, text of its
+ * own or a picture. A border or an outline is not one: a text field's own frame (a material design field draws a one pixel
+ * fieldset over the whole field, click-through) is not a decoy, and a border alone has no inside to write "Continue" in.
+ */
+function paints(element: Element, style: CSSStyleDeclaration): boolean {
+  if (!clear(style.backgroundColor)) return true
+  if (!off(style.backgroundImage)) return true
+  // A shadow list never holds `none`; jsdom writes no shadow as `currentcolor none`
+  if (!off(style.boxShadow) && !/(^|\s)none(\s|$)/.test(style.boxShadow)) return true
+  if (!off(style.getPropertyValue('backdrop-filter'))) return true
+  if (replaced.has(element.localName)) return true
+  return Array.from(element.childNodes).some(
+    (node) => node.nodeType === 3 && (node.textContent ?? '').trim() !== '',
+  )
+}
+
 /**
  * Whether the page has something over [host] that elementsFromPoint can't see: a popover or modal
  * dialog of its own; or, when [host] is not on the top layer (no popover support, or it failed to
  * show), a fixed or absolute element over the menu's box that is shown but takes no pointer, so a
  * press goes through it to the menu while the person sees what it draws. A host on the top layer
- * can't be painted over by an ordinary element, so a page's click-through toast layer is no cover.
+ * can't be painted over by an ordinary element, so a page's click-through toast layer is no cover. With [paintedOnly], a layer that
+ * draws nothing itself is no cover either (a button's press: see `pressableAt`).
  */
 export function coverOver(
   host: Element,
   geometry: Geometry,
   own: ReadonlySet<Element> = noElements,
+  paintedOnly = false,
 ): boolean {
   if (otherTopLayer(host, own).length > 0) return true
   if (matches(host, ':popover-open')) return false
@@ -136,12 +161,47 @@ export function coverOver(
     )
       continue
     if (!(Number.parseFloat(style.opacity || '1') > 0)) continue
-    const rect = geometry.rect(other)
-    const across =
-      Math.min(rect.left + rect.width, box.left + box.width) - Math.max(rect.left, box.left)
-    const down =
-      Math.min(rect.top + rect.height, box.top + box.height) - Math.max(rect.top, box.top)
-    if (across > 0 && down > 0) return true
+    if (paintedOnly ? paintsOver(other, box, geometry, view) : overlaps(geometry.rect(other), box))
+      return true
+  }
+  return false
+}
+
+type Box = { left: number; top: number; width: number; height: number }
+
+const holds = (rect: Box, point: { x: number; y: number }): boolean =>
+  point.x >= rect.left &&
+  point.x <= rect.left + rect.width &&
+  point.y >= rect.top &&
+  point.y <= rect.top + rect.height
+
+const overlaps = (rect: Box, box: Box): boolean =>
+  Math.min(rect.left + rect.width, box.left + box.width) - Math.max(rect.left, box.left) > 0 &&
+  Math.min(rect.top + rect.height, box.top + box.height) - Math.max(rect.top, box.top) > 0
+
+/** The most of a click-through layer's own elements looked at for what it draws. */
+const layerElements = 500
+
+/**
+ * Whether a click-through [layer], or what it holds that lets presses through as well, draws something over [box]. What it
+ * holds that takes presses (a modal wrapper's dialog) is not looked at: elementsFromPoint sees it, so it is no hidden cover.
+ */
+function paintsOver(layer: Element, box: Box, geometry: Geometry, view: Window): boolean {
+  const centre = { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+  const inside = Array.from(layer.querySelectorAll('*')).slice(0, layerElements)
+  for (const element of [layer, ...inside]) {
+    const style = view.getComputedStyle(element)
+    if (style.pointerEvents !== 'none') continue
+    if (
+      style.display === 'none' ||
+      style.visibility === 'hidden' ||
+      style.visibility === 'collapse'
+    )
+      continue
+    if (!(Number.parseFloat(style.opacity || '1') > 0)) continue
+    if (!paints(element, style)) continue
+    // What is drawn where the person would press: the button's centre, not any corner of its box that something touches
+    if (holds(geometry.rect(element), centre)) return true
   }
   return false
 }
@@ -156,7 +216,7 @@ export function plainView(
   geometry: Geometry,
   needSize: { width: number; height: number } = leastSize,
   own: ReadonlySet<Element> = noElements,
-  overlays = true,
+  paintedOnly = false,
 ): Plain {
   if (!host.isConnected) return { ok: false, why: 'detached' }
   const style = styleVerdict(host)
@@ -174,8 +234,7 @@ export function plainView(
     return { ok: false, why: 'clipped' }
   for (const [x, y] of samplePoints(rect))
     if (!onTopAt(host, x, y, geometry)) return { ok: false, why: 'covered' }
-  if (overlays ? coverOver(host, geometry, own) : otherTopLayer(host, own).length > 0)
-    return { ok: false, why: 'covered' }
+  if (coverOver(host, geometry, own, paintedOnly)) return { ok: false, why: 'covered' }
   return { ok: true }
 }
 
@@ -194,10 +253,10 @@ export function plainAt(
 }
 
 /**
- * A press on a field's button counts as plainAt says, but a page element that lets presses through does not cover the button. A
- * press only opens the menu, as the down arrow does with no check at all, and the menu, on the top layer, has its own gate before
- * anything is filled. A page's modal wrapper is such an element: X's sign-in draws its dialog in a fixed, full-page layer that takes
- * no pointer, and the button in its field took no press.
+ * A press on a field's button counts as plainAt says, except that a page layer that lets presses through and draws nothing itself
+ * does not cover the button. A page's modal wrapper is such a layer: X's sign-in draws its dialog in a fixed, full-page layer that
+ * takes no pointer and paints nothing, and the button in its field took no press. A layer that draws something (a decoy of a
+ * button, a label) still covers it: the press would go through it to Kemlock's button while the person sees the decoy.
  */
 export function pressableAt(
   host: Element,
@@ -205,8 +264,9 @@ export function pressableAt(
   y: number,
   geometry: Geometry,
   needSize: { width: number; height: number },
+  own: ReadonlySet<Element> = noElements,
 ): Plain {
-  const plain = plainView(host, geometry, needSize, noElements, false)
+  const plain = plainView(host, geometry, needSize, own, true)
   if (!plain.ok) return plain
   return onTopAt(host, x, y, geometry) ? plain : { ok: false, why: 'covered' }
 }
