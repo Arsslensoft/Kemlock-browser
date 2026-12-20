@@ -19,6 +19,7 @@ import {
   message,
   mount,
   selectOf,
+  settle,
   settings,
   submit,
   text,
@@ -261,6 +262,18 @@ describe('the lock screen’s PIN', () => {
     const root = await openPopup()
     expect(input(root, message('en', 'shell_pinUnlockField'))).not.toBeNull()
     expect(input(root, message('en', 'popup_vaultPassword'))).not.toBeNull()
+  })
+
+  it('gives way to the vault when the person comes back after opening it in another page', async () => {
+    lockedPopup({ available: true, set: false })
+    const root = await openPopup()
+    expect(input(root, message('en', 'popup_vaultPassword'))).not.toBeNull()
+    // The toolbar popup opened the vault while this tab showed the lock screen
+    unlocked = true
+    window.dispatchEvent(new Event('focus'))
+    await settle()
+    expect(input(root, message('en', 'popup_vaultPassword'))).toBeNull()
+    expect(button(root, 'New item')).not.toBeNull()
   })
 
   it('is not offered when none is set', async () => {

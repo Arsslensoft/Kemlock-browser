@@ -307,6 +307,12 @@ export function App() {
     }, []),
   )
 
+  // The vault opened in another page (the toolbar popup) while this tab or panel showed the lock screen: it shows the vault once the
+  // person comes back to it
+  useOnReturn(() => {
+    if (view !== undefined && !view.state.unlocked) void refresh()
+  })
+
   useEffect(() => {
     void refresh()
     // A call the background refused because the vault locked meanwhile (auto-lock, sleep).
