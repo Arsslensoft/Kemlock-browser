@@ -21,6 +21,8 @@ import {
   otherStepOn,
   proofArgs,
   proofGiven,
+  proofPlan,
+  settleProof,
   sameEmail,
   waitingOnMe,
 } from './model'
@@ -180,6 +182,44 @@ describe('the addresses', () => {
   })
 })
 
+describe('the proof plan', () => {
+  const view = (...on: string[]): TwoStepView => ({
+    methods: on.map((method) => ({ method, enabled: true })) as TwoStepView['methods'],
+    recoveryCodes: false,
+    email: null,
+    emailOffered: true,
+  })
+  const account = { hasPassword: true, passwordProof: true }
+
+  it('asks the password while no second step is on', () => {
+    expect(proofPlan(view(), account)).toEqual({ needed: true, password: true })
+  })
+
+  it('asks a code alone beside a second step', () => {
+    expect(proofPlan(view('totp'), account)).toEqual({ needed: true, password: false })
+  })
+
+  it('asks a code, not the password, of an account the core can not prove the password of (a Secret Key or protocol 2)', () => {
+    expect(proofPlan(view(), { hasPassword: true, passwordProof: false })).toEqual({
+      needed: true,
+      password: false,
+    })
+  })
+
+  it('asks nothing of an account with nothing to prove with, and a code of one that holds a passkey', () => {
+    const none = { hasPassword: false, passwordProof: true }
+    expect(proofPlan(view(), none)).toEqual({ needed: false, password: false })
+    expect(proofPlan(view(), { ...none, holdsKey: true })).toEqual({
+      needed: true,
+      password: false,
+    })
+  })
+
+  it('asks a code while the second steps load', () => {
+    expect(proofPlan(undefined, account)).toEqual({ needed: true, password: false })
+  })
+})
+
 describe('the fresh proof', () => {
   it('is a trimmed code, or the password, and nothing while blank', () => {
     expect(proofArgs(emptyProof)).toEqual({})
@@ -198,5 +238,14 @@ describe('the fresh proof', () => {
     expect(keySlotsLeft([])).toBe(5)
     expect(keySlotsLeft([1, 2, 3])).toBe(2)
     expect(keySlotsLeft([1, 2, 3, 4, 5, 6])).toBe(0)
+  })
+})
+
+describe('settleProof', () => {
+  it('turns a password mode back to a code where the password can not prove', () => {
+    const typed = { mode: 'password' as const, code: '', password: 'x' }
+    expect(settleProof(typed, false)).toEqual({ ...typed, mode: 'code' })
+    expect(settleProof(typed, true)).toBe(typed)
+    expect(proofGiven(settleProof(typed, false))).toBe(false)
   })
 })

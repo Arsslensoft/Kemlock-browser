@@ -62,6 +62,10 @@ export interface FakeAccountState {
   /** The account's sign-in address and its master password. */
   signInEmail: string
   password: string
+  /** The account has a master password (one that single sign-on made has none, and proves with a code). */
+  hasPassword: boolean
+  /** The core can make the master password proof (the first protocol, no Secret Key): the other accounts prove with a code. */
+  passwordProof: boolean
   pendingEmail: string | null
   /** The account was erased. */
   erased: boolean
@@ -131,6 +135,8 @@ export class FakeAccount {
       passkeys: [],
       signInEmail: fakeEmail,
       password: fakePassword,
+      hasPassword: true,
+      passwordProof: true,
       pendingEmail: null,
       erased: false,
       connectorCreates: true,
@@ -192,13 +198,23 @@ export class FakeAccount {
     if (proof !== fakeProof) throw new FakeAccountError('badRequest')
   }
 
-  /** A fresh proof as the server takes it: a code, or the master password. Throws what the core would. */
+  /**
+   * A fresh proof as the server takes it: a code, or the master password, which counts only while no second step is on (with one on the
+   * server refuses it, `proofNotPassword`). Always asked when [required], else only beside a second step. Throws what the core would.
+   */
   private fresh(request: { proof?: string; password?: string }, required = false): void {
+    const stepOn = this.state.methods.some((m) => m.enabled)
+    // As the server: an account with nothing to prove with (no password, no second step, no key or passkey) is let through
+    const { state } = this
+    const nothing =
+      !state.hasPassword && !stepOn && state.securityKeys.length === 0 && state.passkeys.length === 0
+    if (required && nothing && !request.password && !request.proof) return
     if (request.password !== undefined && request.password !== '') {
+      if (stepOn) throw new FakeAccountError('proofNotPassword')
       if (request.password !== this.state.password) throw new FakeAccountError('wrongPassword')
       return
     }
-    if (required || this.state.methods.some((m) => m.enabled)) this.need(true, request.proof)
+    if (required || stepOn) this.need(true, request.proof)
   }
 
   private enableMethod(method: TwoStepMethod): void {
@@ -389,7 +405,7 @@ export class FakeAccount {
         }
       case 'totpConfirm':
         if (request.code !== '123456') throw new FakeAccountError('badRequest')
-        this.need(state.methods.some((m) => m.enabled && m.method !== 'totp'), request.proof)
+        this.fresh(request, true)
         state.methods = [
           ...state.methods.filter((m) => m.method !== 'totp'),
           { method: 'totp', enabled: true },
@@ -400,7 +416,7 @@ export class FakeAccount {
         return {}
       case 'emailConfirm':
         if (request.code !== '654321') throw new FakeAccountError('badRequest')
-        this.need(state.methods.some((m) => m.enabled && m.method !== 'email'), request.proof)
+        this.fresh(request, true)
         state.methods = [
           ...state.methods.filter((m) => m.method !== 'email'),
           { method: 'email', enabled: true },
@@ -426,7 +442,7 @@ export class FakeAccount {
       case 'securityKeyAdd': {
         if (!state.connectorCreates) throw new FakeAccountError('connectorOld')
         if (state.securityKeys.length >= 5) throw new FakeAccountError('conflict')
-        this.fresh(request)
+        this.fresh(request, true)
         const taken = new Set(state.securityKeys.map((k) => k.id))
         let id = 1
         while (taken.has(id)) id += 1
@@ -448,7 +464,7 @@ export class FakeAccount {
       case 'passkeyAdd': {
         if (!state.connectorCreates) throw new FakeAccountError('connectorOld')
         if (state.passkeys.length >= 5) throw new FakeAccountError('conflict')
-        this.fresh(request)
+        this.fresh(request, true)
         const passkey: PasskeyView = {
           id: `passkey-${this.nextId++}`,
           name: request.name.trim(),
@@ -461,6 +477,7 @@ export class FakeAccount {
       }
       case 'passkeyRemove': {
         if (!state.passkeys.some((p) => p.id === request.id)) throw new FakeAccountError('notFound')
+        this.fresh(request, true)
         state.passkeys = state.passkeys.filter((p) => p.id !== request.id)
         return {}
       }
@@ -470,7 +487,8 @@ export class FakeAccount {
           email: state.signInEmail,
           name: 'Sam',
           sso: false,
-          hasPassword: true,
+          hasPassword: state.hasPassword,
+          passwordProof: state.passwordProof,
           pendingEmail: state.pendingEmail,
           twoStep: state.methods.some((m) => m.enabled),
           mail: true,
