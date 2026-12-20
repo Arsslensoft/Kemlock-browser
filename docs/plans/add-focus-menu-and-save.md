@@ -67,6 +67,10 @@ fill on page load), and the menu still takes a click only in plain view (src/men
 5. Forms and buttons inside open shadow roots are seen: the send of a form in a shadow root counts, and
    formless capture looks through shadow roots.
 6. Only trusted events count as a send (`isTrusted`); a page's own `dispatchEvent` or `click()` doesn't.
+7. A prompt saves or updates what it showed. The background notes which offer (its kind and when it was sent) the prompt was
+   served, and an answer for any other is refused. A form the page sends while the prompt is on show does not replace the
+   offer it shows (a send of another site does, and takes the prompt's right to answer with it); once the prompt is answered
+   or closed, a new send starts a new offer.
 
 ## Left for later
 

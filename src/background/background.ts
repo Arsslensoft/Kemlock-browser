@@ -68,7 +68,14 @@ import { allSitesGranted, injectContentScript, syncContentScripts } from './site
 import { refuseHidden, spacePageHandlers } from './spaces'
 import { hostOf, siteMatch } from './site'
 import { SyncScheduler } from './sync'
-import { keepMs, TabStore, type MenuGrant, type PendingLogin } from './tabs'
+import {
+  keepMs,
+  TabStore,
+  type MenuGrant,
+  type PendingLogin,
+  type SavePromptGrant,
+  type TabState,
+} from './tabs'
 import { Toolbar } from './toolbar'
 import { toolsHandlers } from './tools'
 import { usernameHandlers } from './username'
@@ -372,14 +379,40 @@ export class Background {
     sender: PageSender,
     tabId: number,
     token: string | undefined,
-  ): Promise<void> {
-    if (sender.page !== 'menu') return
+  ): Promise<SavePromptGrant | undefined> {
+    if (sender.page !== 'menu') return undefined
     if (sender.tabId !== tabId || token === undefined || token === '')
       throw new BackgroundError('refused')
     const grant = (await this.d.tabs.get(tabId)).savePrompt
     // A prompt may stay open as long as its offer is due to come back, not only for a menu's minute
     if (grant === undefined || grant.token !== token || this.d.now() - grant.at > reshowMs)
       throw new BackgroundError('refused')
+    return grant
+  }
+
+  /**
+   * Whether the answer of a prompt frame is for the offer it showed: the tab still holds that offer as it was sent then. A prompt
+   * that never asked what to show, or that showed another kind, answers nothing. The popup has no grant and shows its own.
+   */
+  private refuseUnlessShown(
+    grant: SavePromptGrant | undefined,
+    kind: 'login' | 'card' | 'identity',
+    sentAt: number,
+  ): void {
+    if (grant === undefined) return
+    if (grant.shown === undefined || grant.shown.kind !== kind || grant.shown.at !== sentAt)
+      throw new BackgroundError('refused')
+  }
+
+  /**
+   * A form sent now takes the place of the offer a tab holds, shown or not (a person who typed a wrong password and sent it again
+   * means the second one), and takes the prompt's grant with it, so the prompt that was up can answer nothing: what it showed is
+   * not what is held. A prompt that is shown again is for the new offer. A page that sends something of its own can't get it saved
+   * either way: an answer has to be for what the prompt showed (`refuseUnlessShown`).
+   */
+  private supersedes(state: TabState, kind: 'login' | 'card' | 'identity'): void {
+    const grant = state.savePrompt
+    if (grant?.kind === kind) delete state.savePrompt
   }
 
   private async revokeMenu(tabId: number, token: string): Promise<void> {
@@ -820,21 +853,25 @@ export class Background {
         const offers = await this.offersIn(tabId)
         const asked = sender.page === 'menu' ? (await tabs.get(tabId)).savePrompt?.kind : undefined
         const served = offers.find((offer) => offer.kind === asked) ?? offers[0]
-        // What the prompt shows is what closing it closes: the grant says the kind served, when the one asked for was gone
-        if (sender.page === 'menu' && served !== undefined && served.kind !== asked)
+        // What the prompt shows is what closing it closes, and what its answer may act on: the grant says the kind served, when the
+        // one asked for was gone, and when that offer was sent
+        if (sender.page === 'menu' && served !== undefined)
           await tabs.update(tabId, (state) => {
             const grant = state.savePrompt
-            if (grant !== undefined && grant.token === token) grant.kind = served.kind
+            if (grant === undefined || grant.token !== token) return
+            grant.kind = served.kind
+            grant.shown = { kind: served.kind, at: served.at }
           })
         return served?.offer ?? null
       },
       answerSave: async ({ tabId, save, never, card, identity, token }, sender) => {
         this.check(sender, menuAndPopup)
-        await this.authorizeSave(sender, tabId, token)
+        const grant = await this.authorizeSave(sender, tabId, token)
         // The answer says which offer it is for, and only that one is acted on
         if (card === true) {
           const sent = (await tabs.get(tabId)).pendingCard
           if (sent === undefined) return
+          this.refuseUnlessShown(grant, 'card', sent.at)
           const offered = (await offerForCard(core, sent, now())) !== null
           await tabs.update(tabId, (state) => {
             delete state.pendingCard
@@ -851,6 +888,7 @@ export class Background {
         if (identity === true) {
           const sent = (await tabs.get(tabId)).pendingIdentity
           if (sent === undefined) return
+          this.refuseUnlessShown(grant, 'identity', sent.at)
           const offered = (await offerForIdentity(core, sent, now())) !== null
           await tabs.update(tabId, (state) => {
             delete state.pendingIdentity
@@ -866,6 +904,7 @@ export class Background {
         }
         const pending = (await tabs.get(tabId)).pending
         if (pending === undefined) return
+        this.refuseUnlessShown(grant, 'login', pending.at)
         await tabs.update(tabId, (state) => {
           delete state.pending
           delete state.savePrompt
@@ -1171,6 +1210,7 @@ export class Background {
         if (!(await readPrefs()).offerToSave) return
         const site = await this.siteOf(address, host)
         await tabs.update(sender.tabId, (state) => {
+          this.supersedes(state, 'login')
           const before = state.pending
           // The steps of a sign-in may be on different hosts of one site (login.example.com, then auth.example.com)
           const joins =
@@ -1209,6 +1249,7 @@ export class Background {
         if (pending === null) return
         pending.site = await this.siteOf(address, host)
         await tabs.update(sender.tabId, (state) => {
+          this.supersedes(state, 'card')
           state.pendingCard = pending
         })
         // As for a login: a page that doesn't go on to another is asked soon, one that does when it has loaded
@@ -1227,6 +1268,7 @@ export class Background {
         if (pending === null) return
         pending.site = await this.siteOf(address, host)
         await tabs.update(sender.tabId, (state) => {
+          this.supersedes(state, 'identity')
           state.pendingIdentity = pending
         })
         setTimeout(() => {

@@ -1379,9 +1379,80 @@ describe('saving logins', () => {
 
     it('stops when the person says not now, or never', async () => {
       await next('https://harbornotes.app/signing-in')
+      await h.ok({ kind: 'pendingSave', tabId: 7, token: tokenOf(0) }, menuFrame)
       await h.ok({ kind: 'answerSave', tabId: 7, save: false, token: tokenOf(0) }, menuFrame)
       await next('https://harbornotes.app/home')
       expect(promptsOn()).toHaveLength(1)
+    })
+
+    describe('an answer is for what the prompt showed (KB-4)', () => {
+      const shown = async () => {
+        await next('https://harbornotes.app/signing-in')
+        const token = tokenOf(0)
+        await h.ok({ kind: 'pendingSave', tabId: 7, token }, menuFrame)
+        return token
+      }
+      const held = async () => (await h.bg['d'].tabs.get(7)).pending
+
+      it('takes the retyped password of the same site while the prompt is on show, and the old prompt answers nothing', async () => {
+        const token = await shown()
+        // A wrong password, sent again within the minutes the prompt stays
+        await sent({ username: 'sam', password: 'Harbor-Pass-Right' })
+        expect(await held()).toMatchObject({ username: 'sam', password: 'Harbor-Pass-Right' })
+        const save = vi.spyOn(h.core, 'saveLogin')
+        expect(
+          await h.send({ kind: 'answerSave', tabId: 7, save: true, token }, menuFrame),
+        ).toEqual({ ok: false, error: 'refused' })
+        expect(save).not.toHaveBeenCalled()
+        // The prompt that comes for the new offer saves the right one
+        await vi.advanceTimersByTimeAsync(3_000)
+        await next('https://harbornotes.app/home')
+        const latest = tokenOf(promptsOn().length - 1)
+        await h.ok({ kind: 'pendingSave', tabId: 7, token: latest }, menuFrame)
+        await h.ok({ kind: 'answerSave', tabId: 7, save: true, token: latest }, menuFrame)
+        expect(save).toHaveBeenCalledWith(
+          null,
+          expect.objectContaining({ username: 'sam', password: 'Harbor-Pass-Right' }),
+        )
+        expect(save).toHaveBeenCalledTimes(1)
+      })
+
+      it('takes a new send once the prompt was answered or closed', async () => {
+        const token = await shown()
+        await h.ok({ kind: 'closeMenu', token }, content('https://harbornotes.app/signing-in'))
+        await sent({ username: 'bob', password: 'Next-Pass-2' })
+        expect(await held()).toMatchObject({ username: 'bob', password: 'Next-Pass-2' })
+      })
+
+      it('lets a send of another site replace the offer, and then the prompt answers nothing', async () => {
+        const token = await shown()
+        await sent({ username: 'bob', password: 'Other-Pass-3' }, 'https://elsewhere.example/in')
+        expect(await held()).toMatchObject({ username: 'bob', host: 'elsewhere.example' })
+        expect(
+          await h.send({ kind: 'answerSave', tabId: 7, save: true, token }, menuFrame),
+        ).toEqual({ ok: false, error: 'refused' })
+        expect((await logins()).some((l) => l.username === 'bob')).toBe(false)
+      })
+
+      it('refuses an answer when the offer the tab holds is no longer the one that was shown', async () => {
+        const token = await shown()
+        await h.bg['d'].tabs.update(7, (state) => {
+          if (state.pending !== undefined)
+            state.pending = { ...state.pending, at: state.pending.at + 1, username: 'bob' }
+        })
+        expect(
+          await h.send({ kind: 'answerSave', tabId: 7, save: true, token }, menuFrame),
+        ).toEqual({ ok: false, error: 'refused' })
+        expect((await logins()).some((l) => l.username === 'bob')).toBe(false)
+      })
+
+      it('refuses an answer from a prompt that never asked what it shows', async () => {
+        await next('https://harbornotes.app/signing-in')
+        expect(
+          await h.send({ kind: 'answerSave', tabId: 7, save: true, token: tokenOf(0) }, menuFrame),
+        ).toEqual({ ok: false, error: 'refused' })
+        expect((await logins()).some((l) => l.username === 'sam')).toBe(false)
+      })
     })
 
     it('stops when the person closes the prompt', async () => {

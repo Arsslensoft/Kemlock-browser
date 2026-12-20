@@ -29,6 +29,11 @@ export interface SavePromptGrant {
   token: string
   at: number
   kind?: 'login' | 'card' | 'identity'
+  /**
+   * What the prompt showed when it asked (`pendingSave`): the kind of the offer and when it was sent. An answer acts only on the
+   * offer the tab still holds as it was then, so a form the page sends while the prompt is up can't change what Save saves.
+   */
+  shown?: { kind: 'login' | 'card' | 'identity'; at: number }
 }
 
 /** A form that was sent, kept until the next page has loaded and the person has answered. */
