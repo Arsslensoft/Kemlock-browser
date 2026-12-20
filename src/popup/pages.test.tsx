@@ -112,6 +112,29 @@ describe('a login’s page', () => {
     expect(background.of('copy')[0]?.args).toEqual({ what: 'username', id: 'l1' })
   })
 
+  it('shows its note, as written, and no Note heading when it has none', async () => {
+    const noted = login({
+      id: 'l8',
+      name: 'Noted',
+      note: 'Recovery email: sam@example.com\nAsk Alex for the PIN',
+    })
+    background.reset(
+      unlockedHandlers(world({ logins: [noted, login({ id: 'l7', name: 'Plain' })] })),
+    )
+    const root = await openPopup()
+    await click(button(root, 'Logins 2'))
+    await click(button(root, 'Open Plain'))
+    expect(root.querySelector('.note-text')).toBeNull()
+    expect(text(root)).not.toContain(message('en', 'items_noteLabel'))
+    await click(button(root, 'Back'))
+    await click(button(root, 'Open Noted'))
+    expect(text(root)).toContain(message('en', 'items_noteLabel'))
+    // Its line breaks are kept (items.css keeps them with white-space: pre-wrap)
+    expect(root.querySelector('.note-text')?.textContent).toBe(
+      'Recovery email: sam@example.com\nAsk Alex for the PIN',
+    )
+  })
+
   it('shows no strength for a password its space hides', async () => {
     const hidden = login({
       id: 'l9',
