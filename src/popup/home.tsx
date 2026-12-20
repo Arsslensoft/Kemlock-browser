@@ -15,13 +15,15 @@ import { Icon } from '../shared/ui/icons'
 import { CodeRow } from './codes'
 import { useCopy } from './copy'
 import { computable, type Vault } from './data'
-import { fileSyncOf, filesWritable } from './file-actions'
+import { fileSyncOf, filesWritable, openFilesTab } from './file-actions'
 import { FilesPanel } from './files-rows'
 import { allTags, codeMatches, healthCounts, hostOf, loginMatches } from './format'
+import { kindName } from './item-extras'
 import { fileMatches } from './items-data'
 import { findItems, ItemPanels } from './items-rows'
 import { useLiveCodes, secondsLeft, warnSeconds } from './live'
 import { LoginRow } from './logins'
+import { NewMenu, type NewEntry } from './new-menu'
 import { LeakBanner } from './report-settings'
 import { byOrder as passkeysByOrder, passkeyMatches } from './passkey-format'
 import { PasskeysEmpty, PasskeysList } from './passkeys'
@@ -213,6 +215,79 @@ export function Home(props: {
         : t('popup_backupServices', vault.backups.length)
   const newest = [...(recent.value ?? [])].sort((a, b) => b.at - a.at)[0]
 
+  // The top bar's New item menu, in the order of the web vault's: every kind of item with a page to add it here. A passkey is made by a
+  // site and has no page; the Passkeys list starts the menu on Login, which is what a passkey belongs to.
+  const newEntries: NewEntry[] = [
+    {
+      id: 'login',
+      label: kindName('login'),
+      icon: 'password',
+      run: () => props.onRoute({ name: 'edit', id: null }),
+    },
+    {
+      id: 'note',
+      label: kindName('note'),
+      icon: 'stickyNote',
+      run: () => props.onRoute({ name: 'noteEdit', id: null }),
+    },
+    // A file can be added where files are kept (the same condition as the Files list's New file button)
+    ...(filesWritable(fileSync)
+      ? [
+          {
+            id: 'file',
+            label: kindName('file'),
+            icon: 'paperclip' as const,
+            run: () => openFilesTab('newFile'),
+          },
+        ]
+      : []),
+    {
+      id: 'code',
+      label: kindName('otp'),
+      icon: 'timer',
+      run: () => props.onRoute({ name: 'addCode' }),
+    },
+    {
+      id: 'backup',
+      label: kindName('backup-codes'),
+      icon: 'listOrdered',
+      run: () => props.onRoute({ name: 'addBackup' }),
+    },
+    {
+      id: 'card',
+      label: kindName('card'),
+      icon: 'card',
+      run: () => props.onRoute({ name: 'cardEdit', id: null }),
+    },
+    {
+      id: 'identity',
+      label: kindName('identity'),
+      icon: 'idCard',
+      run: () => props.onRoute({ name: 'identityEdit', id: null }),
+    },
+    {
+      id: 'contact',
+      label: kindName('contact'),
+      icon: 'user',
+      run: () => props.onRoute({ name: 'keys', start: { name: 'addContact' } }),
+    },
+    {
+      id: 'key',
+      label: kindName('key'),
+      icon: 'key',
+      run: () => props.onRoute({ name: 'keys', start: { name: 'addKey' } }),
+    },
+  ]
+  const newStart: Record<HomeList, string> = {
+    codes: 'code',
+    logins: 'login',
+    passkeys: 'login',
+    notes: 'note',
+    cards: 'card',
+    identities: 'identity',
+    files: 'file',
+  }
+
   const emptyState = (kind: 'codes' | 'logins') => {
     const sentence = t(kind === 'codes' ? 'popup_noCodes' : 'popup_noLogins')
     const cut = sentence.indexOf('. ') + 1
@@ -245,12 +320,7 @@ export function Home(props: {
           <Wordmark height={17} />
           <span class="sub">{t('popup_personalVault')}</span>
         </div>
-        <IconButton
-          icon="plus"
-          weight={2}
-          label={t('popup_addCode')}
-          onClick={() => props.onRoute({ name: 'addCode' })}
-        />
+        <NewMenu label={t('popup_newItem')} entries={newEntries} start={newStart[shownList]} />
         <IconButton
           icon="dices"
           label={t('popup_generator')}

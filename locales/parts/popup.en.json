@@ -123,6 +123,7 @@
   "popup_markUsedOf": "Mark a recovery code of {name} used",
   "popup_needsSecret": "A login needs a username or a password.",
   "popup_never": "Never",
+  "popup_newItem": "New item",
   "popup_newLogin": "New login",
   "popup_next": "next",
   "popup_nextCodeOf": "Next MFA code for {name}",

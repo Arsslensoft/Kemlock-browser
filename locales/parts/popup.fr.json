@@ -123,6 +123,7 @@
   "popup_markUsedOf": "Marquer un code de récupération de {name} comme utilisé",
   "popup_needsSecret": "Un identifiant a besoin d’un nom d’utilisateur ou d’un mot de passe.",
   "popup_never": "Jamais",
+  "popup_newItem": "Nouvel élément",
   "popup_newLogin": "Nouvel identifiant",
   "popup_next": "suivant",
   "popup_nextCodeOf": "Code MFA suivant de {name}",

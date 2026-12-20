@@ -2,6 +2,7 @@
 import { h } from 'preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as SendsFiles from '../sends/files'
+import type * as ItemExtras from './item-extras'
 import type * as Send from './send'
 import { saveBlob } from '../sends/files'
 import { ToastProvider } from '../shared/ui/components'
@@ -52,9 +53,11 @@ vi.mock('../sends/files', async (importActual) => ({
 }))
 
 // The sections and the picker of custom fields and links are another change's: here they are stand-ins
-vi.mock('./item-extras', async () => {
+vi.mock('./item-extras', async (importActual) => {
   const { h } = await import('preact')
   return {
+    // The rest of the module as it is: Home's New item menu names each kind with kindName
+    ...(await importActual<typeof ItemExtras>()),
     FieldsSection: () => null,
     LinksSection: () => null,
     FieldsEditor: () => null,
