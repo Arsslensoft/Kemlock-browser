@@ -461,9 +461,12 @@ describe('the controller on a checkout form', () => {
     const c = make()
     await c.scan()
     $('[name=cardnumber]').value = '4111111111111111'
-    const event = new Event('submit', { bubbles: true })
-    $('form').dispatchEvent(event)
-    c.submitted(event)
+    const form = $<HTMLFormElement>('form')
+    form.addEventListener('submit', (event) => {
+      event.preventDefault()
+      c.submitted(event)
+    })
+    form.requestSubmit()
     expect(calls.find((call) => call.kind === 'cardSent')?.args).toMatchObject({
       number: '4111111111111111',
     })

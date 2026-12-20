@@ -6,7 +6,7 @@
 import type { ContentApi, FormPart } from '../shared/api'
 import type { FieldKind } from '../shared/messages'
 import { Badge } from './badge'
-import { readSent, sameSent, sendsForm, formOf, type Sent } from './capture'
+import { readSent, sameSent, sendsForm, formOf, within, type Sent } from './capture'
 import { fieldNames, isVisible, pageGeometry, type FieldElement, type Geometry } from './dom'
 import { fillCustom, type CustomEntry } from './custom-fill'
 import { fillEntry, longestValue } from './fill'
@@ -111,6 +111,7 @@ export class Controller {
   private lastSent: { sent: Sent; at: number } | null = null
   private readonly cardCapture: CardCapture
   private readonly identityCapture: IdentityCapture
+  private readonly watched = new WeakSet<ShadowRoot>()
   private stopped = false
 
   constructor(deps: Deps) {
@@ -149,6 +150,7 @@ export class Controller {
     )
     this.registry = scan.registry
     this.newPasswords = scan.newPasswords
+    this.watchShadowForms()
     const signature = signatureOfReports(scan.reports)
     if (signature !== this.lastReports && !(this.lastReports === null && signature === '')) {
       this.lastReports = signature
@@ -166,6 +168,26 @@ export class Controller {
     this.flushIfGone()
     this.cardCapture.afterScan()
     this.identityCapture.afterScan()
+  }
+
+  /**
+   * A `submit` is not composed: the document never hears one from a form in an open shadow root. So each root that holds a field
+   * gets its own listener, once.
+   */
+  private watchShadowForms(): void {
+    for (const entry of this.registry.values()) {
+      let root: Node | undefined = entry.elements[0]?.getRootNode()
+      while (root instanceof ShadowRoot) {
+        if (!this.watched.has(root)) {
+          this.watched.add(root)
+          root.addEventListener('submit', (event) => this.submitted(event), {
+            capture: true,
+            passive: true,
+          })
+        }
+        root = root.host.getRootNode()
+      }
+    }
   }
 
   /**
@@ -698,8 +720,9 @@ export class Controller {
   /* Forms being sent                                                                            */
   /* ------------------------------------------------------------------------------------------ */
 
-  /** A form was submitted: send what it holds. */
+  /** A form was submitted, by the person or by the browser on their behalf (never by a page's own `dispatchEvent`): send what it holds. */
   submitted(event: Event): void {
+    if (this.stopped || !event.isTrusted) return
     const form = event.target
     if (!(form instanceof HTMLFormElement)) return
     this.send(readSent(this.registry, form))
@@ -710,6 +733,11 @@ export class Controller {
 
   /** A press on a button: a send, if the page then navigates or the form goes. */
   pressedPage(event: MouseEvent): void {
+    // A page can click its own buttons; only a person's press is a send. A script's click that answers the person's own key press
+    // or click (a sign-in button the page clicks on Enter) is theirs too: the browser's user activation says so.
+    if (this.stopped) return
+    if (!event.isTrusted && this.doc.defaultView?.navigator.userActivation?.isActive !== true)
+      return
     const target = event.composedPath()[0]
     if (!(target instanceof Element)) return
     const button = sendsForm(target)
@@ -723,7 +751,7 @@ export class Controller {
     const elements = [...this.registry.values()]
       .filter((entry) => entry.kind !== 'code')
       .map((entry) => entry.elements[0])
-      .filter((input) => form === null || input.form === form || form.contains(input))
+      .filter((input) => form === null || within(form, input))
     this.armed = { sent, at: Date.now(), form, elements }
   }
 

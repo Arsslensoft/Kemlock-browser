@@ -108,9 +108,13 @@ describe('a security code in a password input', () => {
     await controller.scan()
     $('#number').value = '4111111111111111'
     $('#cvc').value = '123'
-    const event = new Event('submit', { bubbles: true })
-    $('form').dispatchEvent(event)
-    controller.submitted(event)
+    // `requestSubmit` fires a trusted event, as a person's press does
+    const form = document.querySelector('form')!
+    form.addEventListener('submit', (event) => {
+      event.preventDefault()
+      controller.submitted(event)
+    })
+    form.requestSubmit()
     expect(calls.map((entry) => entry.kind)).toContain('cardSent')
     expect(calls.map((entry) => entry.kind)).not.toContain('sent')
     controller.stop()

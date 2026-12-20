@@ -457,6 +457,23 @@ describe('the menu frame', () => {
   })
 })
 
+/** A submit as the browser fires it for a person's press (`requestSubmit` fires a trusted one), heard by [c] as index.ts does. */
+function submit(c: Controller, form: HTMLFormElement): void {
+  form.addEventListener(
+    'submit',
+    (event) => {
+      event.preventDefault()
+      c.submitted(event)
+    },
+    { once: true },
+  )
+  form.requestSubmit()
+}
+
+/** A press on [button] that is a person's, as the browser says. */
+const press = (c: Controller, button: Element) =>
+  c.pressedPage({ isTrusted: true, composedPath: () => [button] } as unknown as MouseEvent)
+
 describe('forms being sent', () => {
   it('sends the username and password when a form is submitted', async () => {
     document.body.innerHTML = signIn
@@ -464,9 +481,7 @@ describe('forms being sent', () => {
     await c.scan()
     $('[name=email]').value = 'alice@example.com'
     $('[name=pw]').value = 'hunter2'
-    const form = document.getElementById('login')!
-    form.addEventListener('submit', (event) => c.submitted(event))
-    form.dispatchEvent(new Event('submit', { bubbles: true }))
+    submit(c, document.getElementById('login') as HTMLFormElement)
     expect(sent()).toEqual([{ username: 'alice@example.com', password: 'hunter2' }])
   })
 
@@ -480,9 +495,7 @@ describe('forms being sent', () => {
     email.value = 'new@example.com'
     one.value = 'a-good-one'
     two.value = 'a-good-one'
-    const form = document.getElementById('up')!
-    form.addEventListener('submit', (event) => c.submitted(event))
-    form.dispatchEvent(new Event('submit', { bubbles: true }))
+    submit(c, document.getElementById('up') as HTMLFormElement)
     expect(sent()).toEqual([
       { username: 'new@example.com', password: '', newPassword: 'a-good-one' },
     ])
@@ -494,10 +507,9 @@ describe('forms being sent', () => {
     await c.scan()
     $('[name=email]').value = 'alice@example.com'
     $('[name=pw]').value = 'hunter2'
-    const form = document.getElementById('login')!
-    form.addEventListener('submit', (event) => c.submitted(event))
-    form.dispatchEvent(new Event('submit', { bubbles: true }))
-    form.dispatchEvent(new Event('submit', { bubbles: true }))
+    const form = document.getElementById('login') as HTMLFormElement
+    submit(c, form)
+    submit(c, form)
     expect(sent()).toHaveLength(1)
   })
 
@@ -505,9 +517,7 @@ describe('forms being sent', () => {
     document.body.innerHTML = signIn
     const c = make()
     await c.scan()
-    const form = document.getElementById('login')!
-    form.addEventListener('submit', (event) => c.submitted(event))
-    form.dispatchEvent(new Event('submit', { bubbles: true }))
+    submit(c, document.getElementById('login') as HTMLFormElement)
     expect(sent()).toEqual([])
   })
 
@@ -518,8 +528,7 @@ describe('forms being sent', () => {
     $('[name=email]').value = 'alice@example.com'
     $('[name=pw]').value = 'hunter2'
     const button = document.getElementById('go')!
-    button.addEventListener('click', (event) => c.pressedPage(event))
-    button.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }))
+    press(c, button)
     expect(sent()).toEqual([])
     document.getElementById('login')!.remove()
     await c.scan()
@@ -532,8 +541,7 @@ describe('forms being sent', () => {
     await c.scan()
     $('[name=pw]').value = 'hunter2'
     const button = document.getElementById('go')!
-    button.addEventListener('click', (event) => c.pressedPage(event))
-    button.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }))
+    press(c, button)
     c.navigated()
     expect(sent()).toEqual([{ username: '', password: 'hunter2' }])
   })
@@ -544,9 +552,94 @@ describe('forms being sent', () => {
     await c.scan()
     $('[name=pw]').value = 'hunter2'
     const button = document.getElementById('go')!
-    button.addEventListener('click', (event) => c.pressedPage(event))
-    button.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }))
+    press(c, button)
     await c.scan()
     expect(sent()).toEqual([])
+  })
+  it('ignores a submit and a press the page made itself (an untrusted event)', async () => {
+    document.body.innerHTML = signIn
+    const c = make()
+    await c.scan()
+    $('[name=email]').value = 'alice@example.com'
+    $('[name=pw]').value = 'hunter2'
+    const form = document.getElementById('login')!
+    form.addEventListener('submit', (event) => c.submitted(event))
+    form.dispatchEvent(new Event('submit', { bubbles: true }))
+    const button = document.getElementById('go')!
+    button.addEventListener('click', (event) => c.pressedPage(event))
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }))
+    // A press that was not a person's armed nothing, so leaving the page sends nothing either
+    c.navigated()
+    expect(sent()).toEqual([])
+  })
+
+  it('counts a page script’s click that answers the person’s own key press or click', async () => {
+    document.body.innerHTML = signIn
+    const c = make()
+    await c.scan()
+    $('[name=pw]').value = 'hunter2'
+    const button = document.getElementById('go')!
+    const untrusted = { isTrusted: false, composedPath: () => [button] } as unknown as MouseEvent
+    c.pressedPage(untrusted)
+    c.navigated()
+    expect(sent()).toEqual([])
+    Object.defineProperty(navigator, 'userActivation', {
+      value: { isActive: true },
+      configurable: true,
+    })
+    try {
+      c.pressedPage(untrusted)
+      c.navigated()
+    } finally {
+      Reflect.deleteProperty(navigator, 'userActivation')
+    }
+    expect(sent()).toEqual([{ username: '', password: 'hunter2' }])
+  })
+
+  it('sends a form in an open shadow root, whose submit the document never hears', async () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = host.attachShadow({ mode: 'open' })
+    root.innerHTML = signIn
+    const c = make()
+    await c.scan()
+    ;(root.querySelector('[name=email]') as HTMLInputElement).value = 'alice@example.com'
+    ;(root.querySelector('[name=pw]') as HTMLInputElement).value = 'hunter2'
+    const form = root.getElementById('login') as HTMLFormElement
+    form.addEventListener('submit', (event) => event.preventDefault())
+    form.requestSubmit()
+    expect(sent()).toEqual([{ username: 'alice@example.com', password: 'hunter2' }])
+  })
+
+  it('reads a form-less sign-in in an open shadow root when its button is pressed', async () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = host.attachShadow({ mode: 'open' })
+    root.innerHTML = `
+      <input name="email" autocomplete="username">
+      <input type="password" name="pw" autocomplete="current-password">
+      <button type="button" id="go"><span id="label">Sign in</span></button>`
+    const c = make()
+    await c.scan()
+    ;(root.querySelector('[name=email]') as HTMLInputElement).value = 'alice@example.com'
+    ;(root.querySelector('[name=pw]') as HTMLInputElement).value = 'hunter2'
+    // The press lands on the button's label, inside the same root
+    press(c, root.getElementById('label')!)
+    c.navigated()
+    expect(sent()).toEqual([{ username: 'alice@example.com', password: 'hunter2' }])
+  })
+
+  it('finds the button that holds a shadow root the press landed in', async () => {
+    document.body.innerHTML = signIn
+    const c = make()
+    await c.scan()
+    $('[name=pw]').value = 'hunter2'
+    const icon = document.createElement('span')
+    document.getElementById('go')!.append(icon)
+    const inner = icon.attachShadow({ mode: 'open' })
+    inner.innerHTML = '<svg id="glyph"></svg>'
+    press(c, inner.querySelector('#glyph')!)
+    c.navigated()
+    expect(sent()).toEqual([{ username: '', password: 'hunter2' }])
   })
 })
