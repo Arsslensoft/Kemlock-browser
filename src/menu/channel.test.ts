@@ -77,6 +77,20 @@ describe('connect', () => {
     }
   })
 
+  it('tells the menu it opened by itself only on a plain yes', async () => {
+    for (const [auto, expected] of [
+      [true, true],
+      ['yes', undefined],
+      [undefined, undefined],
+    ] as const) {
+      const parts = setup()
+      parts.deliver({ kemlock: 'port', nonce }, [parts.port2])
+      parts.port1.postMessage({ ...initMessage, auto })
+      const { init } = await parts.connected
+      expect(init.auto).toBe(expected)
+    }
+  })
+
   it('takes the port only with the secret from the address', async () => {
     const parts = setup()
     parts.deliver({ kemlock: 'port', nonce: 'f'.repeat(32) }, [parts.port2])

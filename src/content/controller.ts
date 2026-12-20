@@ -319,7 +319,10 @@ export class Controller {
     void this.openMenu(id, 'click')
   }
 
-  /** Opens the menu on a field: by the button, the down arrow, or the background asking. */
+  /**
+   * Opens the menu on a field: by the button, the down arrow, or the background asking, each of which the person did and
+   * which takes the focus, or by itself ('auto', a field being selected), which takes none from the page.
+   */
   async openMenu(id: string, via: 'click' | 'key' | 'auto'): Promise<boolean> {
     const entry = this.registry.get(id) ?? (this.manual?.id === id ? this.manual : null)
     if (entry === null || this.stopped) return false
@@ -349,6 +352,7 @@ export class Controller {
         return current === null ? null : this.boxOf(current)
       },
       token,
+      via === 'auto',
     )
     if (frame === null) {
       void this.deps.call('closeMenu', { token }).catch(() => undefined)
@@ -380,6 +384,7 @@ export class Controller {
     siteRules: string | undefined,
     anchor: () => Box | null,
     token?: string,
+    auto = false,
   ): MenuFrame | null {
     try {
       const frame: MenuFrame = new MenuFrame(
@@ -397,6 +402,7 @@ export class Controller {
           fieldId,
           ...(siteRules !== undefined ? { siteRules } : {}),
           ...(token !== undefined ? { token } : {}),
+          ...(auto ? { auto } : {}),
           anchor,
           onClose: (refocus) => {
             if (this.frame === frame) this.frame = null
@@ -523,7 +529,8 @@ export class Controller {
       case 'openMenu': {
         const { fieldId } = message as Incoming & { kind: 'openMenu' }
         if (typeof fieldId !== 'string') return { ok: false }
-        return this.openMenu(fieldId, 'auto').then((ok) => ({ ok }))
+        // The person asked (the right-click menu, a shortcut) or it is the code after their password: the menu takes the keyboard
+        return this.openMenu(fieldId, 'key').then((ok) => ({ ok }))
       }
       case 'ping':
         return { ok: true }

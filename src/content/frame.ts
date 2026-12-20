@@ -23,6 +23,8 @@ export type ToFrame =
       siteRules?: string
       /** The passkey card's secret, for the request it answers. */
       token?: string
+      /** The menu opened by itself (a field was selected): it takes no focus until the person moves into it. */
+      auto?: boolean
     }
   | { kind: 'state'; plain: boolean; why?: NotPlain; signature: string }
   | { kind: 'checked'; id: number; ok: boolean; why?: NotPlain }
@@ -51,6 +53,8 @@ export interface FrameOptions {
   fieldId: string
   siteRules?: string
   token?: string
+  /** The menu opens without the focus, from a field being selected. */
+  auto?: boolean
   /** The field's box (for the menu); the prompt ignores it. */
   anchor: () => Box | null
   /** The frame is gone: closed by the person, by Escape, or because its field went away. */
@@ -176,7 +180,7 @@ export class MenuFrame {
       this.env.frameOrigin ?? originOfUrl(this.env.pageUrl),
       [channel.port2],
     )
-    const { mode, tabId, frameId, fieldId, siteRules, token } = this.options
+    const { mode, tabId, frameId, fieldId, siteRules, token, auto } = this.options
     this.send({
       kind: 'init',
       mode,
@@ -185,6 +189,7 @@ export class MenuFrame {
       fieldId,
       ...(siteRules !== undefined ? { siteRules } : {}),
       ...(token !== undefined ? { token } : {}),
+      ...(auto === true ? { auto } : {}),
     })
     this.beat()
   }

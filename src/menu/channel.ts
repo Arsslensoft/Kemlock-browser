@@ -13,6 +13,8 @@ export interface Init {
   siteRules?: string
   /** The passkey card's secret: what it asks and answers under. */
   token?: string
+  /** The page's field was only selected: the menu opened by itself and takes no focus until the person moves into it. */
+  auto?: boolean
 }
 
 /** What the screens use: ask leave to act, say how tall they are, close. */
@@ -111,6 +113,7 @@ function open(port: MessagePort, win: Window, now: () => number): Promise<Connec
             fieldId: String(data.fieldId ?? ''),
             ...(typeof data.siteRules === 'string' ? { siteRules: data.siteRules } : {}),
             ...(typeof data.token === 'string' ? { token: data.token } : {}),
+            ...(data.auto === true ? { auto: true } : {}),
           },
         })
       } else if (data.kind === 'state') {
