@@ -1617,8 +1617,12 @@ export interface ContentApi {
    * answers from the sender it trusts, never from the message.
    */
   frame(args: Record<string, never>): Promise<{ tabId: number; frameId: number }>
-  /** The field's menu was opened by a click in plain view (decision 9); answers a one-time secret for the menu frame. */
-  openMenu(args: { fieldId: string }): Promise<{ token: string }>
+  /**
+   * The field's menu was opened (decision 9); answers a one-time secret for the menu frame. `via` says how: a press on the button
+   * (`click`), the down arrow (`key`), or by itself (`auto`, a field was selected). Only the first two count as the person using
+   * Kemlock (the idle time starts over); a menu that opened by itself does not.
+   */
+  openMenu(args: { fieldId: string; via?: 'click' | 'key' | 'auto' }): Promise<{ token: string }>
   /** The menu or save prompt closed: revokes its secret in the background. */
   closeMenu(args: { token: string }): Promise<void>
 

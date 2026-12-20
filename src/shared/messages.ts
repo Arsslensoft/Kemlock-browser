@@ -943,7 +943,7 @@ const contentSpecs: { [K in keyof ContentApi]: Record<string, Field> } = {
     postalCode: req(text(64)),
     country: req(text(256)),
   },
-  openMenu: { fieldId: req(fieldId) },
+  openMenu: { fieldId: req(fieldId), via: opt(oneOf('click', 'key', 'auto')) },
   closeMenu: { token: req(menuToken) },
   frame: {},
   // Added by passkeys

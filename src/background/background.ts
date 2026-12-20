@@ -68,7 +68,7 @@ import { allSitesGranted, injectContentScript, syncContentScripts } from './site
 import { refuseHidden, spacePageHandlers } from './spaces'
 import { hostOf, siteMatch } from './site'
 import { SyncScheduler } from './sync'
-import { keepMs, TabStore, type PendingLogin } from './tabs'
+import { keepMs, TabStore, type MenuGrant, type PendingLogin } from './tabs'
 import { Toolbar } from './toolbar'
 import { toolsHandlers } from './tools'
 import { usernameHandlers } from './username'
@@ -324,7 +324,7 @@ export class Background {
     frameId: number | undefined,
     fieldId: string | undefined,
     token: string | undefined,
-  ): Promise<void> {
+  ): Promise<MenuGrant> {
     if (
       sender.tabId !== tabId ||
       frameId === undefined ||
@@ -342,6 +342,7 @@ export class Background {
       this.d.now() - grant.at > menuGraceMs
     )
       throw new BackgroundError('refused')
+    return grant
   }
 
   /** The menu frame may list the vault or generate only while a menu was opened for its tab with its one-time secret. */
@@ -475,7 +476,10 @@ export class Background {
         await this.authorizeUnlock(sender, token)
         if (!(await core.state()).exists) throw new BackgroundError('noVault')
         const result = await core.unlock(password)
-        if (result.ok) await this.opened()
+        if (result.ok) {
+          await this.opened()
+          await this.touch()
+        }
         return result
       },
       lock: async (_message, sender) => {
@@ -608,6 +612,8 @@ export class Background {
             message.fieldId,
             message.token,
           )
+        // A pick is the person using Kemlock, whatever opened the list
+        await this.touch()
         await this.filler.fill(
           {
             tabId: message.tabId,
@@ -804,8 +810,8 @@ export class Background {
 
       menu: async ({ tabId, frameId, fieldId, token }, sender): Promise<MenuView> => {
         this.check(sender, menuOnly)
-        await this.authorizeMenu(sender, tabId, frameId, fieldId, token)
-        return this.menuView(tabId, frameId, fieldId)
+        const grant = await this.authorizeMenu(sender, tabId, frameId, fieldId, token)
+        return this.menuView(tabId, frameId, fieldId, grant.via)
       },
       pendingSave: async ({ tabId, token }, sender): Promise<PendingSave | null> => {
         this.check(sender, menuAndPopup)
@@ -876,8 +882,9 @@ export class Background {
         check: (sender, allowed) => this.check(sender, allowed),
         needOpen: () => this.needOpen(),
         touch: () => this.touch(),
-        authorizeMenu: (sender, tabId, frameId, fieldId, token) =>
-          this.authorizeMenu(sender, tabId, frameId, fieldId, token),
+        authorizeMenu: async (sender, tabId, frameId, fieldId, token) => {
+          await this.authorizeMenu(sender, tabId, frameId, fieldId, token)
+        },
       }),
       // The browser shell: a new password, the PIN and a passkey's details (src/background/shell.ts)
       ...shellHandlers(this.d, {
@@ -914,8 +921,9 @@ export class Background {
         d: this.d,
         check: (sender, allowed) => this.check(sender, allowed),
         authorizeList: (sender, token) => this.authorizeList(sender, token),
-        authorizeMenu: (sender, tabId, frameId, fieldId, token) =>
-          this.authorizeMenu(sender, tabId, frameId, fieldId, token),
+        authorizeMenu: async (sender, tabId, frameId, fieldId, token) => {
+          await this.authorizeMenu(sender, tabId, frameId, fieldId, token)
+        },
         needOpen: () => this.needOpen(),
         touch: () => this.touch(),
         remember: (password) => this.filler.addRecent(password),
@@ -1006,12 +1014,18 @@ export class Background {
   }
 
   /** The in-page menu's list for the frame that opened it: what the site offers, or the picker. */
-  private async menuView(tabId: number, frameId: number, fieldId: string): Promise<MenuView> {
+  private async menuView(
+    tabId: number,
+    frameId: number,
+    fieldId: string,
+    via?: MenuGrant['via'],
+  ): Promise<MenuView> {
     const { core } = this.d
     const frame = (await this.d.tabs.get(tabId)).frames[frameId]
     const field = frame?.fields.find((f) => f.id === fieldId)
     if (frame === undefined || field === undefined) throw new BackgroundError('unknownField')
-    await this.touch()
+    // A menu the page's focus opened by itself is not the person using Kemlock: it must not keep an idle vault from locking
+    if (via === 'click' || via === 'key') await this.touch()
     const state = await core.state()
     const kind = { kind: field.kind }
     const host = frame.address === null ? null : hostOf(frame.address)
@@ -1220,13 +1234,19 @@ export class Background {
         }, promptAfterMs)
       },
 
-      openMenu: async ({ fieldId }, sender) => {
+      openMenu: async ({ fieldId, via }, sender) => {
         const state = await tabs.get(sender.tabId)
         if (!state.frames[sender.frameId]?.fields.some((field) => field.id === fieldId))
           throw new BackgroundError('unknownField')
         const token = randomToken()
         await tabs.update(sender.tabId, (s) => {
-          s.menu = { frameId: sender.frameId, fieldId, token, at: now() }
+          s.menu = {
+            frameId: sender.frameId,
+            fieldId,
+            token,
+            at: now(),
+            ...(via === undefined ? {} : { via }),
+          }
         })
         return { token }
       },

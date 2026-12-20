@@ -24,6 +24,12 @@ describe('parseContentMessage', () => {
     expect(
       parseContentMessage({ kind: 'openMenu', fieldId: 'user', origin: 'https://bank.example' }),
     ).toEqual({ kind: 'openMenu', fieldId: 'user' })
+    expect(parseContentMessage({ kind: 'openMenu', fieldId: 'user', via: 'auto' })).toEqual({
+      kind: 'openMenu',
+      fieldId: 'user',
+      via: 'auto',
+    })
+    expect(parseContentMessage({ kind: 'openMenu', fieldId: 'user', via: 'shout' })).toBeNull()
     expect(
       parseContentMessage({ kind: 'sent', username: 'sam', password: 'pw', host: 'evil.example' }),
     ).toEqual({ kind: 'sent', username: 'sam', password: 'pw' })

@@ -293,7 +293,7 @@ describe('the menu frame', () => {
     const reply = await c.handle({ kind: 'openMenu', fieldId: 'f2' })
     expect(reply).toEqual({ ok: true })
     expect(calls.map((call) => call.kind)).toContain('openMenu')
-    expect(calls.find((call) => call.kind === 'openMenu')?.args).toEqual({ fieldId: 'f2' })
+    expect(calls.find((call) => call.kind === 'openMenu')?.args).toEqual({ fieldId: 'f2', via: 'auto' })
     expect(c.menuOpen).toBe(true)
     c.closeMenu(false)
     expect(c.menuOpen).toBe(false)

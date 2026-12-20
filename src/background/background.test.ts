@@ -641,6 +641,48 @@ describe('the in-page menu', () => {
     expect(used).not.toHaveBeenCalled()
   })
 
+  it('counts a menu opened by a press or the down arrow as use, and one that opened by itself not (KB-1)', async () => {
+    const used = vi.spyOn(h.bg['d'].autoLock, 'used')
+    for (const via of ['auto', undefined] as const) {
+      await vi.advanceTimersByTimeAsync(10_000)
+      used.mockClear()
+      await report(h, orbit, loginFields)
+      const opened = await h.ok<{ token: string }>(
+        { kind: 'openMenu', fieldId: 'u', ...(via === undefined ? {} : { via }) },
+        content(orbit),
+      )
+      await ask('u', 0, 7, opened.token)
+      expect(used).not.toHaveBeenCalled()
+    }
+    for (const via of ['click', 'key'] as const) {
+      await vi.advanceTimersByTimeAsync(10_000)
+      used.mockClear()
+      const opened = await h.ok<{ token: string }>(
+        { kind: 'openMenu', fieldId: 'u', via },
+        content(orbit),
+      )
+      await ask('u', 0, 7, opened.token)
+      expect(used).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('counts a pick from a menu that opened by itself as use (KB-1)', async () => {
+    const [login] = await logins()
+    await report(h, orbit, loginFields)
+    const { token } = await h.ok<{ token: string }>(
+      { kind: 'openMenu', fieldId: 'u', via: 'auto' },
+      content(orbit),
+    )
+    const used = vi.spyOn(h.bg['d'].autoLock, 'used')
+    await vi.advanceTimersByTimeAsync(10_000)
+    used.mockClear()
+    await h.ok(
+      { kind: 'fill', tabId: 7, frameId: 0, fieldId: 'u', loginId: login.id, token },
+      menuFrame,
+    )
+    expect(used).toHaveBeenCalled()
+  })
+
   it('lists nothing while locked, so the menu asks to unlock', async () => {
     await open(orbit, loginFields)
     await h.ok({ kind: 'lock' })
