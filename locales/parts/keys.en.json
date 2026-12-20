@@ -198,6 +198,7 @@
   "keys_encryptToPeople": "To people",
   "keys_encryptWithPassphrase": "With a passphrase",
   "keys_encryptNoOne": "Add a contact first, or make a PGP key of your own.",
+  "keys_encryptNoContactKey": "None of your contacts has a key that can encrypt: their keys only sign.",
   "keys_encryptAlsoToMe": "Also encrypt to my key",
   "keys_encryptNotToMe": "No",
   "keys_encryptUnchecked": "You never compared {name}’s fingerprint. Check it before you trust that only they can read this.",

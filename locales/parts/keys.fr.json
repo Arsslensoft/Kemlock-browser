@@ -198,6 +198,7 @@
   "keys_encryptToPeople": "Pour des personnes",
   "keys_encryptWithPassphrase": "Avec une phrase secrète",
   "keys_encryptNoOne": "Ajoutez d’abord un contact, ou créez une clé PGP à vous.",
+  "keys_encryptNoContactKey": "Aucun de vos contacts n’a de clé qui chiffre : leurs clés ne font que signer.",
   "keys_encryptAlsoToMe": "Chiffrer aussi pour ma clé",
   "keys_encryptNotToMe": "Non",
   "keys_encryptUnchecked": "Vous n’avez jamais comparé l’empreinte de {name}. Faites-le avant de croire que seul cette personne peut lire ceci.",

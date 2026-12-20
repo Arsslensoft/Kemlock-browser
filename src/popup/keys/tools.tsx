@@ -104,7 +104,12 @@ function Encrypt(props: { data: KeysData }) {
       {mode === 'people' ? (
         <>
           {people.length === 0 && own.length === 0 ? (
-            <Notice>{t('keys_encryptNoOne')}</Notice>
+            <Notice>
+              {t(contacts.length > 0 ? 'keys_encryptNoContactKey' : 'keys_encryptNoOne')}
+            </Notice>
+          ) : people.length === 0 ? (
+            // Only the person's own keys: no empty list of people, and a word when no contact's key can encrypt
+            contacts.length > 0 && <p class="muted">{t('keys_encryptNoContactKey')}</p>
           ) : (
             <fieldset class="keys-people">
               <legend class="label-caps">{t('keys_encryptTo')}</legend>
