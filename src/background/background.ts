@@ -1132,15 +1132,16 @@ export class Background {
         })
         const host = address === null ? null : hostOf(address)
         // The button is Kemlock's to draw only where the person has not hidden it (Settings › Excluded sites, the in-field menu)
-        const buttons =
-          (await readPrefs()).buttonsOnPages &&
-          (await allSitesGranted()) &&
-          !(host !== null && (await isButtonHidden(host)))
+        const prefs = await readPrefs()
+        const here = (await allSitesGranted()) && !(host !== null && (await isButtonHidden(host)))
+        const buttons = prefs.buttonsOnPages && here
+        // The list that opens when a field is selected goes where the button goes: the same access, and a site that hid the button
+        const listOnFocus = prefs.listOnFocus && here
         if (sender.frameId === 0) void this.refreshBadge(sender.tabId, address)
         void this.codeAfterPassword(sender, address, fields)
         // A report the background asked for after the address changed is of the page that was there: it is not filled again
         if (asked !== true) void this.fillOnLoad(sender, address, fields)
-        return { buttons }
+        return { buttons, listOnFocus }
       },
 
       sent: async ({ username, password, newPassword }, sender) => {

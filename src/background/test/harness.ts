@@ -136,5 +136,8 @@ export function report(
   tabId = 7,
   frameId = 0,
 ) {
-  return h.ok<{ buttons: boolean }>({ kind: 'fields', fields }, content(url, tabId, frameId))
+  return h.ok<{ buttons: boolean; listOnFocus: boolean }>(
+    { kind: 'fields', fields },
+    content(url, tabId, frameId),
+  )
 }

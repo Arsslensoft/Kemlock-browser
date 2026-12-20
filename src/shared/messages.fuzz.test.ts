@@ -221,6 +221,7 @@ const settingsPatch = rec(
     lockOnSleep: fc.boolean(),
     codeAfterPassword: fc.boolean(),
     buttonsOnPages: fc.boolean(),
+    listOnFocus: fc.boolean(),
     offerToSave: fc.boolean(),
     clipboardSeconds: fc.constantFrom(10, 30, 60, 120),
   },

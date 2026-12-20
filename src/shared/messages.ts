@@ -447,6 +447,7 @@ const settingsPatch = obj({
   lockOnSleep: opt(bool),
   codeAfterPassword: opt(bool),
   buttonsOnPages: opt(bool),
+  listOnFocus: opt(bool),
   offerToSave: opt(bool),
   clipboardSeconds: opt(oneOf(10, 30, 60, 120)),
   passkeys: opt(bool),

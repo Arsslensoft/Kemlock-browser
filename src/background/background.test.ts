@@ -59,7 +59,11 @@ describe('the vault', () => {
     expect(h.mock.sessionAccessLevel).toBe('TRUSTED_CONTEXTS')
     expect(h.mock.session.get('kemlock_session')).toMatch(/^fake-session/)
     expect(h.mock.icons.at(-1)).toBe('icons/unlocked-16.png')
-    expect(h.mock.local.get('kemlock_prefs')).toEqual({ buttonsOnPages: true, offerToSave: true })
+    expect(h.mock.local.get('kemlock_prefs')).toEqual({
+      buttonsOnPages: true,
+      listOnFocus: true,
+      offerToSave: true,
+    })
   })
 
   it('shows nothing while locked, and counts wrong passwords until it opens', async () => {
@@ -801,11 +805,20 @@ describe('the in-page menu', () => {
 
 describe('buttons in fields', () => {
   it('are for the content script only once access to all sites is granted and the setting is on', async () => {
-    expect(await report(h, orbit, loginFields)).toEqual({ buttons: false })
+    expect(await report(h, orbit, loginFields)).toEqual({ buttons: false, listOnFocus: false })
     h.mock.granted.add('<all_urls>')
-    expect(await report(h, orbit, loginFields)).toEqual({ buttons: true })
+    expect(await report(h, orbit, loginFields)).toEqual({ buttons: true, listOnFocus: true })
     await h.ok({ kind: 'saveSettings', settings: { buttonsOnPages: false } })
-    expect(await report(h, orbit, loginFields)).toEqual({ buttons: false })
+    expect(await report(h, orbit, loginFields)).toEqual({ buttons: false, listOnFocus: true })
+  })
+
+  it('open the list on focus by their own setting, which also needs the access', async () => {
+    h.mock.granted.add('<all_urls>')
+    await h.ok({ kind: 'saveSettings', settings: { listOnFocus: false } })
+    expect(h.mock.local.get('kemlock_prefs')).toMatchObject({ listOnFocus: false })
+    expect(await report(h, orbit, loginFields)).toEqual({ buttons: true, listOnFocus: false })
+    await h.ok({ kind: 'saveSettings', settings: { listOnFocus: true } })
+    expect(await report(h, orbit, loginFields)).toEqual({ buttons: true, listOnFocus: true })
   })
 
   it('keep the access in step with the content script that is registered', async () => {

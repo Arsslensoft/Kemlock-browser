@@ -174,13 +174,14 @@ describe('the button on a page', () => {
   it('is not drawn on a site that hid it, and is on the others', async () => {
     h.mock.granted.add('<all_urls>')
     await h.ok({ kind: 'saveSettings', settings: { buttonsOnPages: true } })
-    expect(await report(h, orbit, fields)).toEqual({ buttons: true })
+    expect(await report(h, orbit, fields)).toEqual({ buttons: true, listOnFocus: true })
     // A site is its own host: another name of the same domain is not it
     await exclude('orbit-cloud.com', 'button')
     expect(await report(h, 'https://accounts.orbit-cloud.com/other', fields)).toEqual({
       buttons: true,
+      listOnFocus: true,
     })
     await exclude('accounts.orbit-cloud.com', 'button')
-    expect(await report(h, orbit, fields)).toEqual({ buttons: false })
+    expect(await report(h, orbit, fields)).toEqual({ buttons: false, listOnFocus: false })
   })
 })
