@@ -19,7 +19,7 @@ import {
   TextField,
   useToast,
 } from '../../shared/ui/components'
-import { t } from '../../shared/ui/i18n'
+import { t, tCount } from '../../shared/ui/i18n'
 import { ask } from '../send'
 import type { KeysData } from './data'
 import { keysError, wordOf } from './data'
@@ -223,7 +223,7 @@ function Generate(props: { onAdded: (id: string) => void; data: KeysData }) {
             disabled={busy}
             options={expiries.map((value) => ({
               value,
-              label: value === 0 ? t('keys_neverExpires') : t('keys_expiresIn', value),
+              label: value === 0 ? t('keys_neverExpires') : tCount('keys_expiresIn', value),
             }))}
             onChange={setYears}
           />

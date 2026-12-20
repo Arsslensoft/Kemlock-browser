@@ -429,6 +429,13 @@ describe('adding a key', () => {
     })
     const root = await open({ name: 'addKey' })
     await choose(selectOf(root, 'Kind of key'), 'pgp')
+    // One year in the singular
+    expect([...(selectOf(root, 'Expires')?.options ?? [])].map((option) => option.text)).toEqual([
+      'In 1 year',
+      'In 2 years',
+      'In 5 years',
+      'Never',
+    ])
     await submit(root.querySelector('form'))
     expect(background.of('generateKey')).toEqual([])
     expect(text(root)).toContain(say('keys_pgpNameMissing'))
