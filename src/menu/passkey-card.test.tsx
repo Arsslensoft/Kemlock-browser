@@ -404,7 +404,7 @@ describe('a field’s menu for a conditional request', () => {
     expect(rows()[0]!.textContent).toContain(en.passkeys_kind)
     expect(rows()[1]!.textContent).toContain('alice')
     rows()[0]!.click()
-    await vi.waitFor(() => expect(channel.close).toHaveBeenCalledWith(true))
+    await vi.waitFor(() => expect(channel.close).toHaveBeenCalledWith(true, true))
     expect(sent('passkeyChoose')).toEqual([
       { kind: 'passkeyChoose', tabId: 4, frameId: 0, fieldId: 'f1', passkeyId: 'p1', token: 'tok' },
     ])

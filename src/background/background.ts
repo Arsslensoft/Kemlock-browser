@@ -1705,9 +1705,13 @@ export class Background {
     const own = fields.find((field) => field.id === target.fieldId) ?? fields[0]
     if (own === undefined) return
     const open = () =>
-      chrome.tabs.sendMessage(tabId, { kind: 'openMenu', fieldId: own.id } satisfies ToContent, {
-        frameId,
-      })
+      chrome.tabs.sendMessage(
+        tabId,
+        { kind: 'openMenu', fieldId: own.id, via: 'key' } satisfies ToContent,
+        {
+          frameId,
+        },
+      )
     if (!unlocked) return void (await open())
     await this.touch()
     try {
@@ -1774,7 +1778,7 @@ export class Background {
     const openMenu = () =>
       chrome.tabs.sendMessage(
         tabId,
-        { kind: 'openMenu', fieldId: target.fieldId } satisfies ToContent,
+        { kind: 'openMenu', fieldId: target.fieldId, via: 'key' } satisfies ToContent,
         {
           frameId,
         },

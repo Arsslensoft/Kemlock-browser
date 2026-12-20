@@ -351,7 +351,8 @@ function List({ channel, init, view }: AppProps & { view: MenuView }) {
         passkeyId,
         token: init.token ?? '',
       })
-      channel.close(true)
+      // A pick, not a dismissal of the field's list
+      channel.close(true, true)
     })
 
   // Added by fill: the site's choice to have no Kemlock button in its fields (Settings › Excluded sites brings it back)

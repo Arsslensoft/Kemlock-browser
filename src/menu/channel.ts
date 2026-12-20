@@ -3,6 +3,7 @@
 // window can't hear or speak to the menu. The port carries the content script's word on whether the
 // frame is in plain view, and the menu's questions before it acts on a click.
 
+import { endPassive, focusFirstRow } from './passive'
 import { Gate, canTrackVisibility, trackVisibility, type PageState, type Verdict } from './gate'
 
 export interface Init {
@@ -25,7 +26,8 @@ export interface Channel {
    */
   permit(x: number | null, y: number | null): Promise<Verdict>
   size(height: number): void
-  close(refocus: boolean): void
+  /** [picked]: the close follows something the person chose (a passkey), which the page's field is not to take as a dismissal. */
+  close(refocus: boolean, picked?: boolean): void
   /** The half second of plain view starts again, as when the menu moves (a new screen asking for a click of its own). */
   restart?(): void
 }
@@ -101,7 +103,8 @@ function open(port: MessagePort, win: Window, now: () => number): Promise<Connec
             return gate.verdict(now())
           },
           size: (height) => port.postMessage({ kind: 'size', height }),
-          close: (refocus) => port.postMessage({ kind: 'close', refocus }),
+          close: (refocus, picked) =>
+            port.postMessage({ kind: 'close', refocus, ...(picked === true ? { picked } : {}) }),
           restart: () => gate.restart(now()),
         }
         resolve({
@@ -116,6 +119,10 @@ function open(port: MessagePort, win: Window, now: () => number): Promise<Connec
             ...(data.auto === true ? { auto: true } : {}),
           },
         })
+      } else if (data.kind === 'focus') {
+        // The person moved into a menu drawn without the focus (the down arrow in its field): from here it is as if they asked for it
+        endPassive()
+        focusFirstRow(win.document)
       } else if (data.kind === 'state') {
         gate.pageSays(data as unknown as PageState, now())
       } else if (data.kind === 'checked') {

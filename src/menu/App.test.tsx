@@ -605,3 +605,19 @@ describe('a menu that opened by itself', () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector('input')))
   })
 })
+
+describe('choosing a passkey', () => {
+  it('closes the menu as a pick, which the page’s field is not to take as a dismissal', async () => {
+    handlers.menu = () =>
+      view({
+        field: { kind: 'username' },
+        match: { site: 'orbit-cloud.com', logins: [], codes: [] },
+        passkeys: [{ id: 'p1', name: 'Orbit Cloud', detail: 'alice', rpId: 'orbit-cloud.com' }],
+      } as never)
+    handlers.passkeyChoose = () => undefined
+    mount()
+    await vi.waitFor(() => expect(rows()).toHaveLength(1))
+    rows()[0].click()
+    await vi.waitFor(() => expect(channel.close).toHaveBeenCalledWith(true, true))
+  })
+})

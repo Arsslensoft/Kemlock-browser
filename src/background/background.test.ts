@@ -901,7 +901,9 @@ describe('the right-click menu', () => {
 
   it('opens the menu to pick when the site has no match, or when locked', async () => {
     await click('kemlock-fill-login', 'https://example.org/')
-    expect(h.mock.sentToTabs.at(-1)).toMatchObject({ message: { kind: 'openMenu', fieldId: 'x' } })
+    expect(h.mock.sentToTabs.at(-1)).toMatchObject({
+      message: { kind: 'openMenu', fieldId: 'x', via: 'key' },
+    })
     expect(fills(h)).toEqual([])
     h.mock.sentToTabs.length = 0
     await h.ok({ kind: 'lock' })

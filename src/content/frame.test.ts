@@ -42,7 +42,9 @@ afterEach(() => {
   delete (HTMLElement.prototype as Partial<HTMLElement>).hidePopover
 })
 
-const openFrame = (extra: { auto?: boolean } = {}) =>
+const openFrame = (
+  extra: { auto?: boolean; onClose?: (refocus: boolean, picked: boolean) => void } = {},
+) =>
   new MenuFrame(
     { doc: document, geometry, pageUrl: 'chrome-extension://abc/menu.html', ownHosts: new Set() },
     {
@@ -50,9 +52,9 @@ const openFrame = (extra: { auto?: boolean } = {}) =>
       tabId: 1,
       frameId: 0,
       fieldId: 'f1',
-      ...extra,
+      ...(extra.auto === true ? { auto: true } : {}),
       anchor: () => ({ left: 100, top: 100, width: 200, height: 30 }),
-      onClose: () => {},
+      onClose: extra.onClose ?? (() => {}),
     },
   )
 
@@ -80,15 +82,23 @@ describe('keeping the menu last on the top layer', () => {
 })
 
 describe('telling the menu how it was opened', () => {
-  /** What the frame sends over the port it hands the menu page, once the page has loaded. */
-  function initSent(extra: { auto?: boolean }): Record<string, unknown> {
-    const sent: unknown[] = []
+  /** The frame once its page has loaded, and what it sent over the port it handed the page. */
+  function connected(extra: Parameters<typeof openFrame>[0] = {}): {
+    frame: MenuFrame
+    sent: Record<string, unknown>[]
+    hear: (data: unknown) => void
+  } {
+    const sent: Record<string, unknown>[] = []
+    const port1: { onmessage: ((event: { data: unknown }) => void) | null } & Record<
+      string,
+      unknown
+    > = {
+      postMessage: (message: Record<string, unknown>) => sent.push(message),
+      close: () => {},
+      onmessage: null,
+    }
     class Channel {
-      port1 = {
-        postMessage: (message: unknown) => sent.push(message),
-        close: () => {},
-        onmessage: null,
-      }
+      port1 = port1
       port2 = {}
     }
     vi.stubGlobal('MessageChannel', Channel)
@@ -96,17 +106,39 @@ describe('telling the menu how it was opened', () => {
     // The host's shadow root is closed: reach the frame the way the page's own load event would
     const found = (frame as unknown as { iframe: HTMLIFrameElement }).iframe
     found.dispatchEvent(new Event('load'))
-    return sent.find((message) => (message as { kind?: string }).kind === 'init') as Record<
-      string,
-      unknown
-    >
+    return { frame, sent, hear: (data) => port1.onmessage?.({ data }) }
   }
 
   afterEach(() => vi.unstubAllGlobals())
 
   it('says so when the menu opened by itself, and says nothing otherwise', () => {
-    expect(initSent({ auto: true })).toMatchObject({ kind: 'init', mode: 'menu', auto: true })
-    frame?.close(false)
-    expect(initSent({})).not.toHaveProperty('auto')
+    const first = connected({ auto: true })
+    expect(first.sent.find((m) => m.kind === 'init')).toMatchObject({
+      kind: 'init',
+      mode: 'menu',
+      auto: true,
+    })
+    first.frame.close(false)
+    const second = connected({})
+    expect(second.sent.find((m) => m.kind === 'init')).not.toHaveProperty('auto')
+  })
+
+  it('tells a menu drawn without the focus that the person moved into it', () => {
+    const { frame: shown, sent } = connected({ auto: true })
+    shown.takeFocus()
+    expect(sent.at(-1)).toEqual({ kind: 'focus' })
+  })
+
+  it('hears whether a close followed a pick', () => {
+    const closed: [boolean, boolean][] = []
+    const onClose = (refocus: boolean, picked: boolean) => closed.push([refocus, picked])
+    connected({ onClose }).hear({ kind: 'close', refocus: true, picked: true })
+    connected({ onClose }).hear({ kind: 'close', refocus: true })
+    connected({ onClose }).hear({ kind: 'close', picked: 'yes' })
+    expect(closed).toEqual([
+      [true, true],
+      [true, false],
+      [false, false],
+    ])
   })
 })

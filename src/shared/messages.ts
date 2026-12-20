@@ -71,8 +71,11 @@ export type ToContent =
    * answers `{ ok: false }`.
    */
   | { kind: 'fill'; fieldId: string; value: string; origin: string; alt?: string[] }
-  /** Opens the menu on a field by itself (the code after the password, decision 9 still holds). */
-  | { kind: 'openMenu'; fieldId: string }
+  /**
+   * Opens the menu on a field by itself (the code after the password, decision 9 still holds). `via: 'key'` is for what the person
+   * asked (the right-click menu, a shortcut): the menu takes the keyboard. Absent or 'auto': it opens without taking it.
+   */
+  | { kind: 'openMenu'; fieldId: string; via?: 'key' | 'auto' }
   /** Locking closes every open Kemlock menu. */
   | { kind: 'closeMenus' }
   /** The right-click menu was used: which editable field was it opened on? */

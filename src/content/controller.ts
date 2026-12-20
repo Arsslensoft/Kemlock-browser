@@ -24,7 +24,7 @@ import { withForms } from './scan-forms'
 /** What the background sends a frame of its tab (ToContent in src/shared/messages.ts). */
 export type Incoming =
   | { kind: 'fill'; fieldId: string; value: string; origin?: string; alt?: unknown }
-  | { kind: 'openMenu'; fieldId: string }
+  | { kind: 'openMenu'; fieldId: string; via?: 'key' | 'auto' }
   | { kind: 'closeMenus' }
   | { kind: 'contextTarget' }
   | { kind: 'savePrompt'; token: string }
@@ -83,6 +83,14 @@ interface Armed {
 export const armedForMs = 10_000
 const scanDelayMs = 150
 const sameSendMs = 3_000
+/** After a fill, or after the menu hands the focus back to its field, the focus and input events that follow are ours: they open nothing. */
+const quietMs = 500
+/** How long after a field or the window loses the focus to look where it went: into the menu's frame, or away. */
+const blurCheckMs = 100
+/** A trusted press or key makes a focus in the next second the person's. */
+const activeMs = 1_000
+/** The most lists that open by themselves on one field between two presses of the person's. */
+const mostOpensPerField = 3
 
 export class Controller {
   private readonly deps: Deps
@@ -103,6 +111,27 @@ export class Controller {
   /** The secret of the passkey card on show, which the card is given and the page never is. */
   private cardToken: string | null = null
   private buttons = false
+  /** Whether the list opens by itself when a field is selected (the background's answer to a report). */
+  private listOnFocus = false
+  /** The fields the person dismissed with Escape: focus alone doesn't open their list again until the page reloads. */
+  private readonly dismissed = new WeakSet<Element>()
+  /** The field the person last selected, once seen as one of ours: a rescan doesn't open its list a second time. */
+  private handled: Element | null = null
+  /** The field the person's last press found focused, which tells a click that comes back to a field from the one that first selected it. */
+  private pressedOn: Element | null = null
+  /** The field whose list is meant to open, from the moment it is asked for until the frame is there. */
+  private wanted: string | null = null
+  /** The field of the menu on show. */
+  private frameField: string | null = null
+  /** Until when the focus and input events of what we just did open nothing. */
+  private quietUntil = 0
+  private filledAt = 0
+  /** When the person last pressed or typed in this document: the page can't make a focus the person's. */
+  private interactedAt = 0
+  /** How many lists opened by themselves on each field since the person last pressed or typed, so a page's focus loop stops at a few. */
+  private opens = new WeakMap<Element, number>()
+  /** The fields whose list opened because they had the focus as the page loaded: once each. */
+  private readonly loadOffered = new WeakSet<Element>()
   private scanTimer: ReturnType<typeof setTimeout> | undefined
   private placeQueued = false
   private frame: MenuFrame | null = null
@@ -114,10 +143,13 @@ export class Controller {
   private readonly identityCapture: IdentityCapture
   private readonly watched = new WeakSet<ShadowRoot>()
   private stopped = false
+  /** The address the page is at, without its query: a site that keeps `?email=` up to date in it has not moved. */
+  private at = ''
 
   constructor(deps: Deps) {
     this.deps = deps
     this.doc = deps.doc
+    this.at = this.placeOf()
     const own = deps.geometry ?? pageGeometry(deps.doc)
     // The menu and the buttons sit over the page; they don't cover a field for the fill's test
     this.raw = own
@@ -161,11 +193,14 @@ export class Controller {
           ...(asked ? { asked: true } : {}),
         })
         this.buttons = answer.buttons
+        this.listOnFocus = answer.listOnFocus === true
       } catch {
         this.buttons = false
+        this.listOnFocus = false
       }
     } else if (this.lastReports === null) this.lastReports = ''
     this.syncBadges()
+    this.offerActive()
     this.flushIfGone()
     this.cardCapture.afterScan()
     this.identityCapture.afterScan()
@@ -327,6 +362,7 @@ export class Controller {
     const entry = this.registry.get(id) ?? (this.manual?.id === id ? this.manual : null)
     if (entry === null || this.stopped) return false
     this.reach = id
+    if (via !== 'auto') this.wanted = null
     this.closeMenu(false)
     let who: { tabId: number; frameId: number }
     let token: string
@@ -337,10 +373,12 @@ export class Controller {
     } catch {
       return false
     }
-    if (this.frame !== null || this.stopped) {
+    // A list that opens by itself is for the field the person is in: if they went on while the token was asked for, it is not wanted
+    if (this.frame !== null || this.stopped || (via === 'auto' && this.wanted !== id)) {
       void this.deps.call('closeMenu', { token }).catch(() => undefined)
       return false
     }
+    this.wanted = null
     const siteRules = entry.kind === 'newPassword' ? siteRulesOf(this.newPasswords) : undefined
     const frame = this.frameFor(
       'menu',
@@ -359,6 +397,7 @@ export class Controller {
       return false
     }
     this.frame = frame
+    this.frameField = id
     if (via !== 'auto') frame.focus()
     return true
   }
@@ -404,8 +443,11 @@ export class Controller {
           ...(token !== undefined ? { token } : {}),
           ...(auto ? { auto } : {}),
           anchor,
-          onClose: (refocus) => {
-            if (this.frame === frame) this.frame = null
+          onClose: (refocus, picked) => {
+            if (this.frame === frame) {
+              this.frame = null
+              this.frameField = null
+            }
             if (this.prompt === frame) {
               this.prompt = null
               this.cardToken = null
@@ -414,7 +456,14 @@ export class Controller {
             if ((mode === 'menu' || (mode === 'save' && !frame.lost)) && token !== undefined) {
               void this.deps.call('closeMenu', { token }).catch(() => undefined)
             }
-            if (refocus) this.refocus(fieldId)
+            if (refocus) {
+              // The person closed the list (Escape, "Don't fill") or picked from it: the field takes the focus back, and that is not
+              // a new selection. A close by a pick is no dismissal
+              if (mode === 'menu' && !picked && Date.now() - this.filledAt > quietMs)
+                this.dismiss(fieldId)
+              this.quietUntil = Date.now() + quietMs
+              this.refocus(fieldId)
+            }
           },
         },
       )
@@ -442,10 +491,10 @@ export class Controller {
     return path.some((node) => this.ownHosts.has(node as Element))
   }
 
-  /** The down arrow in a recognised field, with buttons on, opens its menu (spec). */
+  /** The down arrow in a recognised field, with buttons or the list on focus on, opens its menu with the focus (spec). */
   arrowDown(event: KeyboardEvent): void {
     if (!event.isTrusted) return
-    if (!this.buttons || event.defaultPrevented) return
+    if (!(this.buttons || this.listOnFocus) || event.defaultPrevented) return
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     const target = event.composedPath()[0]
     // A select and a text area use the arrow for what they are: choosing an option, moving between lines
@@ -453,9 +502,191 @@ export class Controller {
     for (const entry of this.registry.values()) {
       if (entry.elements[0] !== target) continue
       event.preventDefault()
-      void this.openMenu(entry.id, 'key')
+      this.undismiss(entry)
+      // Its list is already there, drawn without the focus: the person moves into that one
+      if (this.frame !== null && this.frameField === entry.id) this.frame.takeFocus()
+      else void this.openMenu(entry.id, 'key')
       return
     }
+  }
+
+  /* ------------------------------------------------------------------------------------------ */
+  /* The list on focus (docs/plans/add-focus-menu-and-save.md, A)                                */
+  /* ------------------------------------------------------------------------------------------ */
+
+  /** The element with the focus, looking into open shadow roots. */
+  private activeField(): Element | null {
+    let active = this.doc.activeElement
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement
+    return active
+  }
+
+  /** The sign-in or code field [element] is one of, or null: a card's or an identity's fields, many to a form, don't open a list by themselves. */
+  private listable(element: EventTarget | null | undefined): Registered | null {
+    if (!(element instanceof Element)) return null
+    for (const entry of this.registry.values()) {
+      if (entry.kind === 'card' || entry.kind === 'identity') continue
+      if ((entry.elements as Element[]).includes(element)) return entry
+    }
+    return null
+  }
+
+  /** Chrome keeps the value of a field it autofilled out of the page's reach until the person acts: such a field is not empty. */
+  private empty(entry: Registered): boolean {
+    return entry.elements.every((element) => element.value === '' && !autofilled(element))
+  }
+
+  private dismiss(fieldId: string): void {
+    const entry = this.registry.get(fieldId)
+    for (const element of entry?.elements ?? []) this.dismissed.add(element)
+  }
+
+  private undismiss(entry: Registered): void {
+    for (const element of entry.elements) this.dismissed.delete(element)
+  }
+
+  /** Whether a focus now is the person's doing: a press or key of theirs, or the browser's word that they just acted. */
+  private activated(): boolean {
+    if (this.doc.defaultView?.navigator.userActivation?.isActive === true) return true
+    return Date.now() - this.interactedAt < activeMs
+  }
+
+  /** A trusted press or key: the person is using the page, and what a loop of focus events did before no longer counts. */
+  private touched(): void {
+    this.interactedAt = Date.now()
+    this.opens = new WeakMap()
+  }
+
+  /** A key the person pressed (the page can't make one trusted). */
+  keyed(event: Event): void {
+    if (event.isTrusted) this.touched()
+  }
+
+  /**
+   * Opens the list of [entry] by itself, when the person's selecting [element] is a reason to: a field that is empty, that can be
+   * typed in, that they didn't dismiss, in a window that has the focus. The selecting has to be theirs (a press or key just before,
+   * or the browser's word that they acted), as a page's own `focus()` makes a focus event as trusted as theirs; a field that has the
+   * focus as the page loads is the one exception, once each. A click on the field only undoes a dismissal ([asked]).
+   */
+  private offer(
+    element: Element,
+    entry: Registered,
+    how: 'focus' | 'load' | 'asked' = 'focus',
+  ): void {
+    if (!this.listOnFocus || this.stopped || this.doc.visibilityState === 'hidden') return
+    // The window lost the focus (another window, the address bar, a toolbar popup): its field keeps being the active element
+    if (!this.doc.hasFocus()) return
+    if (!(element instanceof HTMLInputElement) || element.readOnly || element.disabled) return
+    if (!this.empty(entry)) return
+    if (how !== 'asked') {
+      if (Date.now() < this.quietUntil || this.dismissed.has(element)) return
+      if (how === 'load') {
+        if (this.loadOffered.has(element)) return
+        this.loadOffered.add(element)
+      } else if (!this.activated()) return
+      const had = this.opens.get(element) ?? 0
+      if (had >= mostOpensPerField) return
+      this.opens.set(element, had + 1)
+    }
+    if (this.frame !== null && this.frameField === entry.id) return
+    this.wanted = entry.id
+    void this.openMenu(entry.id, 'auto')
+  }
+
+  /** A field was selected (`focusin`, a trusted one: the page can't select a field for the person). */
+  focused(event: Event): void {
+    if (!event.isTrusted) return
+    const target = event.composedPath()[0]
+    const entry = this.listable(target)
+    if (entry === null || !(target instanceof Element)) return
+    this.handled = target
+    this.offer(target, entry)
+  }
+
+  /** The field already has the focus when a scan first knows it as one (a page that focuses its own field as it loads). */
+  private offerActive(): void {
+    if (!this.listOnFocus) return
+    const active = this.activeField()
+    if (active === null || active === this.handled) return
+    const entry = this.listable(active)
+    if (entry === null) return
+    this.handled = active
+    this.offer(active, entry, 'load')
+  }
+
+  /** A field lost the focus: its list goes, unless the focus went into the menu itself. */
+  blurred(event: Event): void {
+    const target = event.composedPath()[0]
+    // With the window out of focus its field is still the active one: it stays handled, so a rescan doesn't open its list
+    if (target === this.handled && this.doc.hasFocus()) this.handled = null
+    const entry = this.listable(target)
+    if (entry === null) return
+    if (this.wanted === entry.id) this.wanted = null
+    const frame = this.frame
+    if (frame === null || this.frameField !== entry.id) return
+    // The focus is in neither place for a moment: when it goes into the menu's frame, the document's active element is
+    // the frame's host once the move is done, so look again then
+    setTimeout(() => this.closeUnlessInMenu(frame), blurCheckMs)
+  }
+
+  /** The window lost the focus: the list goes, unless what took it is the menu's own frame (which a click or the arrow focuses). */
+  windowBlurred(): void {
+    const frame = this.frame
+    if (frame === null) return
+    setTimeout(() => this.closeUnlessInMenu(frame), blurCheckMs)
+  }
+
+  private closeUnlessInMenu(frame: MenuFrame): void {
+    if (this.frame !== frame) return
+    const active = this.doc.activeElement
+    if (active !== null && this.ownHosts.has(active)) return
+    // Another box of the same split code is the same field: its list stays
+    // (but not when the window itself lost the focus, which leaves the same box the active one)
+    const now = this.listable(this.activeField())
+    if (this.doc.hasFocus() && now !== null && now.id === this.frameField) return
+    this.closeMenu(false)
+  }
+
+  /** The tab was hidden. */
+  visibilityChanged(): void {
+    if (this.doc.visibilityState === 'hidden') this.closeMenu(false)
+  }
+
+  /** What the person types in a field takes its list away; emptying it brings the list back. */
+  typed(event: Event): void {
+    if (!event.isTrusted) return
+    const target = event.composedPath()[0]
+    const entry = this.listable(target)
+    if (entry === null || !(target instanceof Element)) return
+    if (!this.empty(entry)) {
+      if (this.wanted === entry.id) this.wanted = null
+      if (this.frame !== null && this.frameField === entry.id) this.closeMenu(false)
+      return
+    }
+    if (this.activeField() === target) this.offer(target, entry)
+  }
+
+  /** A press: it closes the menu unless it is on the menu or on the field the menu is for, and notes which field had the focus. */
+  pointerDown(event: Event): void {
+    if (event.isTrusted) this.touched()
+    this.pressedOn = this.activeField()
+    if (this.frame === null) return
+    const path = event.composedPath()
+    if (this.isOwn(path)) return
+    const entry = this.listable(path[0])
+    if (entry !== null && entry.id === this.frameField) return
+    this.closeMenu(false)
+  }
+
+  /** A click on a field that had the focus, and has no list on show, brings its list back (the way back after Escape). */
+  clicked(event: Event): void {
+    if (!event.isTrusted || !this.listOnFocus || this.frame !== null) return
+    const target = event.composedPath()[0]
+    const entry = this.listable(target)
+    if (entry === null || !(target instanceof Element)) return
+    if (this.pressedOn !== target || this.activeField() !== target) return
+    this.undismiss(entry)
+    this.offer(target, entry, 'asked')
   }
 
   /** Notes the field a right-click is on, for the background's `contextTarget` that follows. */
@@ -527,10 +758,13 @@ export class Controller {
         return { ok: this.fill(fieldId, value, alternatives(alt)) }
       }
       case 'openMenu': {
-        const { fieldId } = message as Incoming & { kind: 'openMenu' }
+        const { fieldId, via } = message as Incoming & { kind: 'openMenu' }
         if (typeof fieldId !== 'string') return { ok: false }
-        // The person asked (the right-click menu, a shortcut) or it is the code after their password: the menu takes the keyboard
-        return this.openMenu(fieldId, 'key').then((ok) => ({ ok }))
+        // The right-click menu and a shortcut are the person's and take the keyboard; the code after their password
+        // arrives by itself, as the list on focus does, and leaves it where it is
+        const how = via === 'key' ? 'key' : 'auto'
+        if (how === 'auto') this.wanted = fieldId
+        return this.openMenu(fieldId, how).then((ok) => ({ ok }))
       }
       case 'ping':
         return { ok: true }
@@ -547,6 +781,7 @@ export class Controller {
       case 'hideButtons':
         // The person hid the button on this site: it goes at once, and the next scan finds the answer is still no
         this.buttons = false
+        this.listOnFocus = false
         this.syncBadges()
         return { ok: true }
       case 'imageData': {
@@ -676,6 +911,9 @@ export class Controller {
     if (value.length === 0 || value.length > longestValue) return false
     const entry = this.registry.get(fieldId) ?? (this.manual?.id === fieldId ? this.manual : null)
     if (entry === null) return false
+    // The fill focuses, types and sends events in the field: none of it is the person selecting it
+    this.filledAt = Date.now()
+    this.quietUntil = this.filledAt + quietMs
     const done =
       entry.kind === 'card' || entry.kind === 'identity'
         ? fillFormEntry(entry, value, alt, this.geometry, this.reachBox())
@@ -768,8 +1006,26 @@ export class Controller {
     this.armed = { sent, at: Date.now(), form, elements }
   }
 
+  /** The page's address without its query. */
+  private placeOf(to?: string): string {
+    try {
+      const url = new URL(to ?? this.doc.location?.href ?? '', this.doc.baseURI)
+      return `${url.origin}${url.pathname}${url.hash}`
+    } catch {
+      return ''
+    }
+  }
+
   /** The page is leaving, or navigated: an armed press was a send. */
-  navigated(): void {
+  navigated(to?: string): void {
+    // A single-page site's next screen is another page: its list goes, and the field in it is a new selection. The same
+    // address with another query (a sign-in that keeps `?email=` up to date) is the same screen
+    const next = this.placeOf(to)
+    if (next !== this.at) {
+      this.at = next
+      this.closeMenu(false)
+      this.handled = null
+    }
     this.flushArmed()
     this.cardCapture.navigated()
     this.identityCapture.navigated()
@@ -818,6 +1074,18 @@ export class Controller {
     for (const badge of this.badges.values()) badge.host.remove()
     this.badges.clear()
   }
+}
+
+/** Whether the browser filled [element] itself: it keeps the value from the page until the person acts. */
+function autofilled(element: Element): boolean {
+  for (const selector of [':autofill', ':-webkit-autofill']) {
+    try {
+      if (element.matches(selector)) return true
+    } catch {
+      // A browser that doesn't know the selector
+    }
+  }
+  return false
 }
 
 /** The other values a fill offers a select to choose from: a few short texts, nothing else a message could carry. */

@@ -13,12 +13,26 @@ export function beginPassive(win: Window = window): void {
   const doc = win.document
   const events = ['pointerdown', 'keydown', 'focusin'] as const
   const end = () => endPassive()
-  for (const type of events) doc.addEventListener(type, end, true)
-  win.addEventListener('focus', end)
-  stop = () => {
-    for (const type of events) doc.removeEventListener(type, end, true)
-    win.removeEventListener('focus', end)
+  // A click on the card's background, or the window taking the focus, leaves nothing focused: the arrows then reach no row
+  const endAndFocus = () => {
+    endPassive()
+    setTimeout(() => {
+      if (doc.activeElement === null || doc.activeElement === doc.body) focusFirstRow(doc)
+    }, 0)
   }
+  for (const type of events)
+    doc.addEventListener(type, type === 'pointerdown' ? endAndFocus : end, true)
+  win.addEventListener('focus', endAndFocus)
+  stop = () => {
+    for (const type of events)
+      doc.removeEventListener(type, type === 'pointerdown' ? endAndFocus : end, true)
+    win.removeEventListener('focus', endAndFocus)
+  }
+}
+
+/** The first row (or field) of the screen: where the arrows start. */
+export function focusFirstRow(doc: Document = document): void {
+  doc.querySelector<HTMLElement>('[data-row], input')?.focus()
 }
 
 /** The person is in the menu. */
