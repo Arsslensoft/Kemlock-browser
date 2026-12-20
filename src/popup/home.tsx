@@ -8,6 +8,7 @@ import {
   Ring,
   Tabs,
   useLoad,
+  useOnReturn,
   useToastBottom,
 } from '../shared/ui/components'
 import { formatDate, t } from '../shared/ui/i18n'
@@ -15,13 +16,15 @@ import { Icon } from '../shared/ui/icons'
 import { CodeRow } from './codes'
 import { useCopy } from './copy'
 import { computable, type Vault } from './data'
-import { fileSyncOf, filesWritable } from './file-actions'
+import { fileSyncOf, filesWritable, openFilesTab } from './file-actions'
 import { FilesPanel } from './files-rows'
 import { allTags, codeMatches, healthCounts, hostOf, loginMatches } from './format'
+import { kindName } from './item-extras'
 import { fileMatches } from './items-data'
 import { findItems, ItemPanels } from './items-rows'
 import { useLiveCodes, secondsLeft, warnSeconds } from './live'
 import { LoginRow } from './logins'
+import { NewMenu, type NewEntry } from './new-menu'
 import { LeakBanner } from './report-settings'
 import { byOrder as passkeysByOrder, passkeyMatches } from './passkey-format'
 import { PasskeysEmpty, PasskeysList } from './passkeys'
@@ -142,6 +145,12 @@ export function Home(props: {
   // Files are listed from the background, never with their contents; a vault that can't list them shows none
   const filesLoaded = useLoad(() => ask('files'))
   const allFiles = filesLoaded.value ?? []
+  // What another tab added (a file from the New item menu's files tab, a passkey a site made) shows when the person comes back
+  useOnReturn(() => {
+    void recent.reload()
+    void passkeysLoaded.reload()
+    void filesLoaded.reload()
+  })
   const setQuery = (next: string) => props.onUi({ ...props.ui, query: next })
   const setList = (next: HomeList) => props.onUi({ ...props.ui, list: next })
   const setTag = (next: string | null) => props.onUi({ ...props.ui, tag: next })
@@ -213,6 +222,79 @@ export function Home(props: {
         : t('popup_backupServices', vault.backups.length)
   const newest = [...(recent.value ?? [])].sort((a, b) => b.at - a.at)[0]
 
+  // The top bar's New item menu, in the order of the web vault's: every kind of item with a page to add it here. A passkey is made by a
+  // site and has no page; the Passkeys list starts the menu on Login, which is what a passkey belongs to.
+  const newEntries: NewEntry[] = [
+    {
+      id: 'login',
+      label: kindName('login'),
+      icon: 'password',
+      run: () => props.onRoute({ name: 'edit', id: null }),
+    },
+    {
+      id: 'note',
+      label: kindName('note'),
+      icon: 'stickyNote',
+      run: () => props.onRoute({ name: 'noteEdit', id: null }),
+    },
+    // A file can be added where files are kept (the same condition as the Files list's New file button)
+    ...(filesWritable(fileSync)
+      ? [
+          {
+            id: 'file',
+            label: kindName('file'),
+            icon: 'paperclip' as const,
+            run: () => openFilesTab('newFile'),
+          },
+        ]
+      : []),
+    {
+      id: 'code',
+      label: kindName('otp'),
+      icon: 'timer',
+      run: () => props.onRoute({ name: 'addCode' }),
+    },
+    {
+      id: 'backup',
+      label: kindName('backup-codes'),
+      icon: 'listOrdered',
+      run: () => props.onRoute({ name: 'addBackup' }),
+    },
+    {
+      id: 'card',
+      label: kindName('card'),
+      icon: 'card',
+      run: () => props.onRoute({ name: 'cardEdit', id: null }),
+    },
+    {
+      id: 'identity',
+      label: kindName('identity'),
+      icon: 'idCard',
+      run: () => props.onRoute({ name: 'identityEdit', id: null }),
+    },
+    {
+      id: 'contact',
+      label: kindName('contact'),
+      icon: 'user',
+      run: () => props.onRoute({ name: 'keys', start: { name: 'addContact' } }),
+    },
+    {
+      id: 'key',
+      label: kindName('key'),
+      icon: 'key',
+      run: () => props.onRoute({ name: 'keys', start: { name: 'addKey' } }),
+    },
+  ]
+  const newStart: Record<HomeList, string> = {
+    codes: 'code',
+    logins: 'login',
+    passkeys: 'login',
+    notes: 'note',
+    cards: 'card',
+    identities: 'identity',
+    files: 'file',
+  }
+
   const emptyState = (kind: 'codes' | 'logins') => {
     const sentence = t(kind === 'codes' ? 'popup_noCodes' : 'popup_noLogins')
     const cut = sentence.indexOf('. ') + 1
@@ -245,19 +327,14 @@ export function Home(props: {
           <Wordmark height={17} />
           <span class="sub">{t('popup_personalVault')}</span>
         </div>
+        <NewMenu label={t('popup_newItem')} entries={newEntries} start={newStart[shownList]} />
         <IconButton
-          icon="plus"
-          weight={2}
-          label={t('popup_addCode')}
-          onClick={() => props.onRoute({ name: 'addCode' })}
-        />
-        <IconButton
-          icon="key"
+          icon="dices"
           label={t('popup_generator')}
           onClick={() => props.onRoute({ name: 'generator' })}
         />
         <IconButton
-          icon="shieldCheck"
+          icon="key"
           label={t('keys_open')}
           onClick={() => props.onRoute({ name: 'keys' })}
         />
@@ -323,16 +400,55 @@ export function Home(props: {
               class="many"
               onSelect={(id) => setList(homeLists.includes(id) ? (id as HomeList) : 'codes')}
               tabs={[
-                { id: 'codes', label: t('popup_codes'), count: vault.codes.length },
-                { id: 'logins', label: t('popup_logins'), count: vault.logins.length },
+                {
+                  id: 'codes',
+                  label: t('popup_codes'),
+                  icon: 'timer' as const,
+                  count: vault.codes.length,
+                },
+                {
+                  id: 'logins',
+                  label: t('popup_logins'),
+                  icon: 'password' as const,
+                  count: vault.logins.length,
+                },
                 ...(hasPasskeys
-                  ? [{ id: 'passkeys', label: t('passkeys_tab'), count: allPasskeys.length }]
+                  ? [
+                      {
+                        id: 'passkeys',
+                        label: t('passkeys_tab'),
+                        icon: 'fingerprint' as const,
+                        count: allPasskeys.length,
+                      },
+                    ]
                   : []),
-                { id: 'notes', label: t('items_notes'), count: vault.notes.length },
-                { id: 'cards', label: t('items_cards'), count: vault.cards.length },
-                { id: 'identities', label: t('items_identities'), count: vault.identities.length },
+                {
+                  id: 'notes',
+                  label: t('items_notes'),
+                  icon: 'stickyNote' as const,
+                  count: vault.notes.length,
+                },
+                {
+                  id: 'cards',
+                  label: t('items_cards'),
+                  icon: 'card' as const,
+                  count: vault.cards.length,
+                },
+                {
+                  id: 'identities',
+                  label: t('items_identities'),
+                  icon: 'idCard' as const,
+                  count: vault.identities.length,
+                },
                 ...(hasFilesTab
-                  ? [{ id: 'files', label: t('files_tab'), count: allFiles.length }]
+                  ? [
+                      {
+                        id: 'files',
+                        label: t('files_tab'),
+                        icon: 'paperclip' as const,
+                        count: allFiles.length,
+                      },
+                    ]
                   : []),
               ]}
             />

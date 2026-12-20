@@ -19,6 +19,7 @@ import {
   message,
   mount,
   selectOf,
+  settle,
   settings,
   submit,
   text,
@@ -263,6 +264,18 @@ describe('the lock screen’s PIN', () => {
     expect(input(root, message('en', 'popup_vaultPassword'))).not.toBeNull()
   })
 
+  it('gives way to the vault when the person comes back after opening it in another page', async () => {
+    lockedPopup({ available: true, set: false })
+    const root = await openPopup()
+    expect(input(root, message('en', 'popup_vaultPassword'))).not.toBeNull()
+    // The toolbar popup opened the vault while this tab showed the lock screen
+    unlocked = true
+    window.dispatchEvent(new Event('focus'))
+    await settle()
+    expect(input(root, message('en', 'popup_vaultPassword'))).toBeNull()
+    expect(button(root, 'New item')).not.toBeNull()
+  })
+
   it('is not offered when none is set', async () => {
     lockedPopup({ available: true, set: false })
     const root = await openPopup()
@@ -496,6 +509,37 @@ describe('a tab and the side panel', () => {
     expect(root.querySelector('.two-pane .pane-detail')?.textContent).toContain(
       message('en', 'shell_pickItem'),
     )
+  })
+
+  it('opens what the New item menu picks in the item beside the list, even over a page of the same area', async () => {
+    setUp()
+    surfaceIs('tab')
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    background.set({
+      logins: (() => [login()]) as never,
+      keys: (() => []) as never,
+      contacts: (() => []) as never,
+    })
+    const root = await openPopup()
+    const title = () => root.querySelector('.pane-detail header h1')?.textContent
+    const pick = async (kind: string) => {
+      await click(button(root, 'New item'))
+      await click(button(root, message('en', `extras_kind_${kind}`)))
+    }
+    await pick('key')
+    expect(title()).toBe(message('en', 'keys_addKey'))
+    // The keys screens were showing: they start again where the menu says, not where they were
+    await pick('contact')
+    expect(title()).toBe(message('en', 'keys_addContact'))
+    await pick('key')
+    expect(title()).toBe(message('en', 'keys_addKey'))
+    await pick('note')
+    expect(title()).toBe(message('en', 'items_newNote'))
   })
 
   it('stays one column when it is narrow, in a tab as in the popup', async () => {

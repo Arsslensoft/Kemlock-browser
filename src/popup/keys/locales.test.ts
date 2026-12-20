@@ -28,6 +28,14 @@ const used = new Set(
 for (const file of sources(join(root, 'src', 'keys')))
   for (const m of readFileSync(file, 'utf8').matchAll(/['"`](keys_[A-Za-z0-9_]+)['"`]/g))
     used.add(m[1]!)
+// A count's name (tCount) stands for its two forms, `_one` and `_other`
+for (const file of sources(join(root, 'src', 'popup', 'keys')))
+  for (const m of readFileSync(file, 'utf8').matchAll(
+    /tCount\(\s*['"`](keys_[A-Za-z0-9_]+)['"`]/g,
+  )) {
+    used.delete(m[1]!)
+    used.add(`${m[1]!}_one`).add(`${m[1]!}_other`)
+  }
 
 // Names the code builds: the kinds' help, the PGP types, a subkey's uses
 const dynamic = [

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { h } from 'preact'
+import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Send from './send'
 import { ToastProvider } from '../shared/ui/components'
@@ -18,6 +19,7 @@ import {
   mount,
   reportSettings,
   settle,
+  syncStatus,
   text,
   unlockedHandlers,
   unmountAll,
@@ -392,5 +394,284 @@ describe('locking now', () => {
     expect(background.of('lock')).toHaveLength(1)
     expect(root.querySelector('input[type="password"]')).not.toBeNull()
     expect(text(root)).not.toContain('Orbit Cloud')
+  })
+})
+
+describe('the lists strip', () => {
+  const tabs = (root: HTMLElement) => [
+    ...root.querySelectorAll<HTMLButtonElement>('[role="tablist"].many [role="tab"]'),
+  ]
+  // The five lists every vault has, and Files where the vault holds one or can keep them
+  const lists = [
+    message('en', 'popup_codes'),
+    message('en', 'popup_logins'),
+    message('en', 'items_notes'),
+    message('en', 'items_cards'),
+    message('en', 'items_identities'),
+  ]
+  const labelsOf = (root: HTMLElement) =>
+    tabs(root).map(
+      (tab) => (tab.querySelector('.tab-label, .visually-hidden') as Element).textContent,
+    )
+  const expectLists = (root: HTMLElement) => {
+    const labels = labelsOf(root)
+    expect(labels.slice(0, lists.length)).toEqual(lists)
+    expect(labels.slice(lists.length)).toSatisfy(
+      (more: (string | null)[]) =>
+        more.length === 0 || (more.length === 1 && more[0] === message('en', 'files_tab')),
+    )
+  }
+
+  // jsdom has no layout: this is a strip `stripWidth` px wide whose tabs each need 82px (40 of words and 40 of count, and a pixel of leeway for each), and a
+  // ResizeObserver the test can fire
+  let stripWidth = 1000
+  const watchers: (() => void)[] = []
+  const resize = async (width: number) => {
+    stripWidth = width
+    await act(() => watchers.forEach((watch) => watch()))
+  }
+  beforeEach(() => {
+    stripWidth = 1000
+    watchers.length = 0
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(watch: () => void) {
+          watchers.push(watch)
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.classList.contains('tabs') ? stripWidth : 0
+      },
+    })
+    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+      configurable: true,
+      get: () => 40,
+    })
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth
+    delete (HTMLElement.prototype as { scrollWidth?: number }).scrollWidth
+  })
+
+  it('shows each list’s words and count while they fit the row', async () => {
+    background.reset(unlockedHandlers(world()))
+    const root = await openPopup()
+    expectLists(root)
+    for (const tab of tabs(root)) {
+      expect(tab.querySelector('svg.icon')).toBeNull()
+      expect(tab.querySelector('.visually-hidden')).toBeNull()
+      expect(tab.querySelector('.tab-count')?.textContent?.trim()).toMatch(/^\d+$/)
+      expect(tab.hasAttribute('title')).toBe(false)
+    }
+    expect(root.querySelector('.tabs.many.compact')).toBeNull()
+    expect(button(root, 'MFA codes 3')).not.toBeNull()
+    expect(button(root, 'Logins 3')).not.toBeNull()
+  })
+
+  it('shows an icon and the count for each list, with the label as its name and tooltip, when they do not', async () => {
+    background.reset(unlockedHandlers(world()))
+    stripWidth = 100
+    const root = await openPopup()
+    expect(root.querySelector('.tabs.many.compact')).not.toBeNull()
+    expectLists(root)
+    for (const tab of tabs(root)) {
+      expect(tab.querySelector('svg.icon')).not.toBeNull()
+      expect(tab.querySelector('.tab-label')).toBeNull()
+      expect(tab.title).toBe(tab.querySelector('.visually-hidden')?.textContent)
+      expect(tab.querySelector('.tab-count')?.textContent?.trim()).toMatch(/^\d+$/)
+    }
+    // The name stays the label, and the count is found beside it, as in the words' form
+    expect(button(root, 'MFA codes 3')).not.toBeNull()
+    expect(button(root, 'Logins 3')).not.toBeNull()
+  })
+
+  it('goes to icons when the row narrows, and back to words once it has the room they needed', async () => {
+    background.reset(unlockedHandlers(world()))
+    const root = await openPopup()
+    const needed = tabs(root).length * 82
+    expect(root.querySelector('.tabs.many.compact')).toBeNull()
+    await resize(needed - 1)
+    expect(root.querySelector('.tabs.many.compact')).not.toBeNull()
+    // Nearly enough is not enough: the words come back only when the width they needed is there again
+    await resize(needed - 1)
+    expect(root.querySelector('.tabs.many.compact')).not.toBeNull()
+    await resize(needed)
+    expect(root.querySelector('.tabs.many.compact')).toBeNull()
+    expect(root.querySelector('.tab-label')).not.toBeNull()
+  })
+
+  it('selects a list by its tab, in either form', async () => {
+    background.reset(unlockedHandlers(world()))
+    const root = await openPopup()
+    expect(button(root, 'MFA codes 3')?.getAttribute('aria-selected')).toBe('true')
+    await click(button(root, 'Logins 3'))
+    expect(button(root, 'Logins 3')?.getAttribute('aria-selected')).toBe('true')
+    expect(button(root, 'Logins 3')?.classList.contains('on')).toBe(true)
+    expect(button(root, 'MFA codes 3')?.getAttribute('aria-selected')).toBe('false')
+    expect(names(root)).toContain('Linear')
+    await resize(100)
+    await click(button(root, 'MFA codes 3'))
+    expect(button(root, 'MFA codes 3')?.getAttribute('aria-selected')).toBe('true')
+    expect(names(root)).toContain('Proton')
+  })
+})
+
+describe('the top bar’s New item menu', () => {
+  let fake: ReturnType<typeof installChrome>
+  beforeEach(() => {
+    fake = installChrome()
+  })
+
+  const handlers = (over: Record<string, unknown> = {}) => ({
+    ...unlockedHandlers(world()),
+    keys: () => [],
+    contacts: () => [],
+    ...over,
+  })
+  const plus = (root: HTMLElement) => button(root, 'New item')!
+  const menu = (root: HTMLElement) => root.querySelector('[role="menu"]')
+  const entries = (root: HTMLElement) =>
+    [...root.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((item) => item.textContent)
+  const press = (element: Element, key: string) =>
+    act(() => {
+      element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+    })
+
+  // The kinds the extension has a page for, in the web vault's order
+  const everything = [
+    message('en', 'extras_kind_login'),
+    message('en', 'extras_kind_note'),
+    message('en', 'extras_kind_file'),
+    message('en', 'extras_kind_otp'),
+    message('en', 'extras_kind_backup_codes'),
+    message('en', 'extras_kind_card'),
+    message('en', 'extras_kind_identity'),
+    message('en', 'extras_kind_contact'),
+    message('en', 'extras_kind_key'),
+  ]
+
+  it('is a button that opens a menu of every kind of item to add, in the web vault’s order', async () => {
+    background.reset(handlers())
+    const root = await openPopup()
+    expect(plus(root).getAttribute('aria-haspopup')).toBe('menu')
+    expect(plus(root).getAttribute('aria-expanded')).toBe('false')
+    expect(menu(root)).toBeNull()
+    await click(plus(root))
+    expect(plus(root).getAttribute('aria-expanded')).toBe('true')
+    expect(menu(root)).not.toBeNull()
+    expect(entries(root)).toEqual(everything)
+  })
+
+  it('leaves out File where files cannot be added', async () => {
+    background.reset(handlers({ syncStatus: () => syncStatus({ fileSync: 'readOnly' }) }))
+    const root = await openPopup()
+    await click(plus(root))
+    expect(entries(root)).toEqual(
+      everything.filter((name) => name !== message('en', 'extras_kind_file')),
+    )
+  })
+
+  it('opens on the kind of the list on show, so Enter adds what is in view', async () => {
+    background.reset(handlers())
+    const root = await openPopup()
+    const starts: [string, string][] = [
+      ['MFA codes 3', message('en', 'extras_kind_otp')],
+      ['Logins 3', message('en', 'extras_kind_login')],
+      ['Notes 0', message('en', 'extras_kind_note')],
+      ['Cards 0', message('en', 'extras_kind_card')],
+      ['Identities 0', message('en', 'extras_kind_identity')],
+    ]
+    for (const [tab, entry] of starts) {
+      await click(button(root, tab))
+      await click(plus(root))
+      expect((document.activeElement as HTMLElement).textContent).toBe(entry)
+      await press(menu(root)!, 'Escape')
+      expect(menu(root)).toBeNull()
+    }
+  })
+
+  it('opens on the kind of the list on show while searching, too', async () => {
+    background.reset(handlers())
+    const root = await openPopup()
+    await click(button(root, 'Cards 0'))
+    await change(input(root, message('en', 'popup_searchLabel')), 'Orbit')
+    expect(root.querySelector('[role="tablist"]')).toBeNull()
+    await click(plus(root))
+    expect((document.activeElement as HTMLElement).textContent).toBe(
+      message('en', 'extras_kind_card'),
+    )
+  })
+
+  it('opens each kind’s own page to add it', async () => {
+    const opens: [string, string][] = [
+      [message('en', 'extras_kind_login'), message('en', 'popup_newLogin')],
+      [message('en', 'extras_kind_note'), message('en', 'items_newNote')],
+      [message('en', 'extras_kind_otp'), message('en', 'popup_addCode')],
+      [message('en', 'extras_kind_backup_codes'), message('en', 'tools_addBackupTitle')],
+      [message('en', 'extras_kind_card'), message('en', 'items_newCard')],
+      [message('en', 'extras_kind_identity'), message('en', 'items_newIdentity')],
+      [message('en', 'extras_kind_contact'), message('en', 'keys_addContact')],
+      [message('en', 'extras_kind_key'), message('en', 'keys_addKey')],
+    ]
+    for (const [entry, title] of opens) {
+      background.reset(handlers())
+      const root = await openPopup()
+      await click(plus(root))
+      await click(button(root, entry))
+      expect(menu(root)).toBeNull()
+      expect(root.querySelector('header h1')?.textContent).toBe(title)
+      unmountAll()
+    }
+  })
+
+  it('opens the files tab to add a file', async () => {
+    background.reset(handlers())
+    const root = await openPopup()
+    await click(plus(root))
+    await click(button(root, message('en', 'extras_kind_file')))
+    expect(fake.tabsCreated).toEqual(['chrome-extension://kemlock/src/files/index.html#newFile'])
+  })
+
+  it('moves with the arrow keys, Home and End, and wraps', async () => {
+    background.reset(handlers())
+    const root = await openPopup()
+    await click(plus(root))
+    const focused = () => (document.activeElement as HTMLElement).textContent
+    // It opened on the MFA code
+    expect(focused()).toBe(message('en', 'extras_kind_otp'))
+    await press(menu(root)!, 'ArrowDown')
+    expect(focused()).toBe(message('en', 'extras_kind_backup_codes'))
+    await press(menu(root)!, 'Home')
+    expect(focused()).toBe(everything[0])
+    await press(menu(root)!, 'ArrowUp')
+    expect(focused()).toBe(everything[everything.length - 1])
+    await press(menu(root)!, 'ArrowDown')
+    expect(focused()).toBe(everything[0])
+    await press(menu(root)!, 'End')
+    expect(focused()).toBe(everything[everything.length - 1])
+  })
+
+  it('closes on Escape with the focus back on the button, and on a click outside', async () => {
+    background.reset(handlers())
+    const root = await openPopup()
+    await click(plus(root))
+    await press(menu(root)!, 'Escape')
+    expect(menu(root)).toBeNull()
+    expect(document.activeElement).toBe(plus(root))
+    await click(plus(root))
+    expect(menu(root)).not.toBeNull()
+    await click(root.querySelector('.search-wrap'))
+    expect(menu(root)).toBeNull()
+    // The button toggles it
+    await click(plus(root))
+    await click(plus(root))
+    expect(menu(root)).toBeNull()
   })
 })

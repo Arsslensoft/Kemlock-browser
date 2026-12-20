@@ -210,6 +210,13 @@ export function LoginPage(props: {
             onMoved={() => void vault.reload()}
           />
         </Group>
+        {login.note !== undefined && login.note.trim() !== '' && (
+          <Section title={t('items_noteLabel')}>
+            <Group pad>
+              <p class="note-text">{login.note}</p>
+            </Group>
+          </Section>
+        )}
         {canSend && (
           <div class="actions start">
             <Button icon="link" onClick={() => void sendPassword()}>

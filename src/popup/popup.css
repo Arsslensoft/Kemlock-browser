@@ -127,6 +127,53 @@ body {
   width: 40px;
 }
 
+/* The New item menu: fixed to the view, over the lists and their clipping columns, and placed under its button by NewMenu */
+.new-menu {
+  flex: none;
+}
+
+.new-menu-list {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  display: flex;
+  min-width: 210px;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--line2);
+  border-radius: 14px;
+  background: var(--paper);
+  box-shadow: var(--shadow);
+}
+
+.new-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-size: 13.5px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.new-menu-item .icon {
+  flex: none;
+  color: var(--text2);
+}
+
+.new-menu-item:hover,
+.new-menu-item:focus {
+  background: var(--hover);
+}
+
 .home-bar .brand .sub {
   overflow: hidden;
   color: var(--text2);

@@ -2,10 +2,19 @@
 // never markup, and carry their accessible names themselves.
 import { createContext } from 'preact'
 import type { ComponentChildren } from 'preact'
-import { useCallback, useContext, useEffect, useId, useRef, useState } from 'preact/hooks'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'preact/hooks'
 import { KemlockIcon } from '../brand/brand'
 import { errorMessage } from './i18n'
 import { Icon, type IconName } from './icons'
+import { capCount, chooseCompact, neededWidth } from './tab-fit'
 
 export type ButtonKind = 'primary' | 'secondary' | 'danger' | 'ghost' | 'warn'
 
@@ -453,6 +462,11 @@ export interface TabItem {
   label: string
   /** Shown beside the label but not part of the tab's name ("Codes", not "Codes 3"). */
   count?: number
+  /**
+   * Lets the strip fall back to icons: when every tab has one and the words do not fit the row, each tab shows its icon with its
+   * count under it and keeps the label as visually hidden text (its name) and as the tooltip.
+   */
+  icon?: IconName
 }
 
 export function Tabs(props: {
@@ -461,6 +475,8 @@ export function Tabs(props: {
   label: string
   onSelect: (id: string) => void
   class?: string
+  /** Shows the icons whatever the width (for tests: there is no layout to measure there). Needs an icon on every tab. */
+  compact?: boolean
 }) {
   const list = useRef<HTMLDivElement>(null)
   const move = (from: number, step: number) => {
@@ -474,10 +490,63 @@ export function Tabs(props: {
     on.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
     if (list.current?.contains(document.activeElement) && document.activeElement !== on) on.focus()
   }, [props.selected])
+
+  // The words while they fit the row, the icons when they do not. The width the words needed when they were last shown is kept, and
+  // the words come back only when the row has it again; a change of words or counts is measured afresh.
+  const iconic = props.tabs.length > 0 && props.tabs.every((tab) => tab.icon !== undefined)
+  const [measured, setMeasured] = useState(false)
+  const needed = useRef<number | undefined>(undefined)
+  const signature = props.tabs.map((tab) => `${tab.label}\u0000${tab.count ?? ''}`).join('\u0001')
+  const compact = iconic && (props.compact === true || measured)
+  const compactNow = useRef(compact)
+  compactNow.current = compact
+  const fit = useCallback(() => {
+    const strip = list.current
+    if (!strip || props.compact !== undefined) return
+    if (!compactNow.current) needed.current = neededWidth(strip)
+    const next = chooseCompact(compactNow.current, strip.clientWidth, needed.current)
+    if (next !== compactNow.current) setMeasured(next)
+  }, [props.compact])
+  // Forget the measure and show the words, to measure them again
+  const remeasure = useCallback(() => {
+    needed.current = undefined
+    if (compactNow.current) setMeasured(false)
+    else fit()
+  }, [fit])
+  // Different words: measured afresh
+  useLayoutEffect(() => {
+    if (iconic) remeasure()
+  }, [iconic, signature, remeasure])
+  useLayoutEffect(() => {
+    if (iconic && !compact) fit()
+  }, [iconic, compact, fit])
+  useEffect(() => {
+    const strip = list.current
+    if (!iconic || !strip || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(fit)
+    observer.observe(strip)
+    return () => observer.disconnect()
+  }, [iconic, fit])
+  // The words were measured in the font on show, which may be a fallback while Geist loads: measure again when a font arrives
+  useEffect(() => {
+    const fonts = (document as { fonts?: FontFaceSet }).fonts
+    if (!iconic || fonts === undefined) return
+    let on = true
+    const again = () => {
+      if (on) remeasure()
+    }
+    fonts.addEventListener('loadingdone', again)
+    void fonts.ready.then(again)
+    return () => {
+      on = false
+      fonts.removeEventListener('loadingdone', again)
+    }
+  }, [iconic, remeasure])
+
   return (
     <div
       ref={list}
-      class={`tabs${props.class ? ` ${props.class}` : ''}`}
+      class={`tabs${props.class ? ` ${props.class}` : ''}${iconic ? ' iconic' : ''}${compact ? ' compact' : ''}`}
       role="tablist"
       aria-label={props.label}
     >
@@ -490,6 +559,13 @@ export function Tabs(props: {
           aria-selected={tab.id === props.selected ? 'true' : 'false'}
           aria-controls={`panel-${tab.id}`}
           tabIndex={tab.id === props.selected ? 0 : -1}
+          title={
+            !compact
+              ? undefined
+              : tab.count !== undefined && tab.count > 999
+                ? `${tab.label} ${tab.count}`
+                : tab.label
+          }
           class={tab.id === props.selected ? 'tab on' : 'tab'}
           onClick={() => props.onSelect(tab.id)}
           onKeyDown={(event) => {
@@ -499,9 +575,12 @@ export function Tabs(props: {
             event.preventDefault()
           }}
         >
-          {tab.label}
+          {compact && tab.icon !== undefined && <Icon name={tab.icon} size={16} />}
+          <span class={compact ? 'visually-hidden' : 'tab-label'}>{tab.label}</span>
           {tab.count !== undefined && (
-            <span class="tab-count" aria-hidden="true">{` ${tab.count}`}</span>
+            <span class="tab-count" aria-hidden="true">
+              {` ${compact ? capCount(tab.count) : tab.count}`}
+            </span>
           )}
         </button>
       ))}
@@ -583,6 +662,36 @@ export interface Loaded<T> {
   error: string | undefined
   loading: boolean
   reload: () => Promise<void>
+}
+
+/** How close the events of one return come; a second within it is the same return. */
+const returnWindowMs = 250
+
+/**
+ * Calls `again` each time the page is shown or focused anew. Another tab may change the vault while this page stays open (a file
+ * added in the files tab while the vault's tab or the side panel stays open), so a page loads what it shows again when the person
+ * comes back to it.
+ */
+export function useOnReturn(again: () => void): void {
+  const latest = useRef(again)
+  latest.current = again
+  useEffect(() => {
+    // Coming back to a tab fires both events: one call for the two
+    let last = -Infinity
+    const returned = () => {
+      if (document.visibilityState !== 'visible') return
+      const now = Date.now()
+      if (now - last < returnWindowMs) return
+      last = now
+      latest.current()
+    }
+    window.addEventListener('focus', returned)
+    document.addEventListener('visibilitychange', returned)
+    return () => {
+      window.removeEventListener('focus', returned)
+      document.removeEventListener('visibilitychange', returned)
+    }
+  }, [])
 }
 
 /** Runs `load` on mount and when `deps` change, and again on `reload()`; the newest run wins. */

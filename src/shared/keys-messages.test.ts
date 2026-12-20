@@ -2,7 +2,7 @@
 // script could send.
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { maxFileBytes } from './keys-api'
+import { maxFileBytes, pgpKeyTypes, type PgpKeyType } from './keys-api'
 import { parseContentMessage, parsePageMessage } from './messages'
 
 const keysKinds = [
@@ -88,6 +88,30 @@ describe('the keys requests', () => {
       keyIds: [],
       passphrase: 'p',
     })
+  })
+
+  it('take each kind of PGP key the add page offers, the recommended Category 5 one too', () => {
+    // Every kind, by name: the compiler says when a new one is missing here
+    const every = {
+      pqCat5: true,
+      pqStandard: true,
+      pqGnupg: true,
+      ed25519: true,
+      rsa4096: true,
+    } satisfies Record<PgpKeyType, true>
+    for (const type of [...Object.keys(every), ...pgpKeyTypes]) {
+      const input = { kind: 'pgp', type, name: 'Ada', email: 'a@b.c', expiresInYears: 2 }
+      expect(parsePageMessage({ kind: 'generateKey', input })).toEqual({
+        kind: 'generateKey',
+        input,
+      })
+    }
+    expect(
+      parsePageMessage({
+        kind: 'generateKey',
+        input: { kind: 'pgp', type: 'pqCat9', name: 'Ada' },
+      }),
+    ).toBeNull()
   })
 
   it('take a text or a file in base64, within the bounds', () => {

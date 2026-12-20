@@ -2,6 +2,7 @@
 import { h } from 'preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as SendsFiles from '../sends/files'
+import type * as ItemExtras from './item-extras'
 import type * as Send from './send'
 import { saveBlob } from '../sends/files'
 import { ToastProvider } from '../shared/ui/components'
@@ -19,6 +20,7 @@ import {
 import {
   background,
   button,
+  login,
   change,
   click,
   input,
@@ -52,9 +54,11 @@ vi.mock('../sends/files', async (importActual) => ({
 }))
 
 // The sections and the picker of custom fields and links are another change's: here they are stand-ins
-vi.mock('./item-extras', async () => {
+vi.mock('./item-extras', async (importActual) => {
   const { h } = await import('preact')
   return {
+    // The rest of the module as it is: Home's New item menu names each kind with kindName
+    ...(await importActual<typeof ItemExtras>()),
     FieldsSection: () => null,
     LinksSection: () => null,
     FieldsEditor: () => null,
@@ -146,6 +150,35 @@ async function openFile(over: Record<string, unknown> = {}, sync = withServer) {
 }
 
 describe('Home', () => {
+  it('lists a file another tab added once the person comes back to the vault', async () => {
+    let files = [fileView()]
+    let logins = [login()]
+    background.reset(handlers({ files: () => files, logins: () => logins }))
+    const root = await openPopup()
+    expect(button(root, 'Files 1')).not.toBeNull()
+    expect(button(root, 'Logins 1')).not.toBeNull()
+    // The files tab saves one while the vault's tab or the side panel stays open
+    files = [fileView(), fileView({ id: 'f2', name: 'Receipt' })]
+    logins = [login(), login({ id: 'l2', name: 'Bank' })]
+    document.dispatchEvent(new Event('visibilitychange'))
+    await settle()
+    expect(button(root, 'Files 2')).not.toBeNull()
+    expect(button(root, 'Logins 2')).not.toBeNull()
+    // The focus that comes with the same return loads nothing more
+    const asked = background.of('files').length
+    window.dispatchEvent(new Event('focus'))
+    await settle()
+    expect(background.of('files').length).toBe(asked)
+    // And when the side panel, always shown, gets the focus back later
+    const now = Date.now()
+    const later = vi.spyOn(Date, 'now').mockReturnValue(now + 1000)
+    files = [...files, fileView({ id: 'f3', name: 'Deed' })]
+    window.dispatchEvent(new Event('focus'))
+    await settle()
+    expect(button(root, 'Files 3')).not.toBeNull()
+    later.mockRestore()
+  })
+
   it('has a Files tab with its count, and lists each file with its kind and size', async () => {
     background.reset(handlers())
     const root = await openPopup()

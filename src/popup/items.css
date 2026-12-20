@@ -1,25 +1,32 @@
 /* Notes, cards and identities: the lists beside Codes and Logins, and the pages of each (docs/plans/add-items.md). Uses the
    popup's tokens and rows; only what they don't have is here. */
 
-/* Up to seven lists in the tab strip: each tab keeps its whole label and count, and what doesn't fit goes on a second row, so
-   every list is in sight (a strip that scrolled sideways hid Cards, Identities and Files past the popup's edge) */
+/* Up to seven lists in the tab strip: they share one row evenly, with their words while those fit and as icons with their counts when
+   they do not (Tabs measures, and adds .compact; the look of that is in the shared ui.css). A strip that wrapped onto a second row, or
+   scrolled sideways, hid Cards, Identities and Files past the edge. Tighter than a strip of two, to give the words room. */
 .tabs.many {
-  display: flex;
-  flex-wrap: wrap;
   gap: 2px;
 }
 
 .tabs.many .tab {
-  flex: 1 0 auto;
   gap: 3px;
-  height: 32px;
-  padding: 0 8px;
+  height: 34px;
+  padding: 0 4px;
   font-size: 12px;
   white-space: nowrap;
 }
 
 .tabs.many .tab-count {
   font-size: 11px;
+}
+
+.tabs.many.compact .tab {
+  height: 40px;
+  padding: 0 2px;
+}
+
+.tabs.many.compact .tab-count {
+  font-size: 10.5px;
 }
 
 /* A list's own header: its New button, right-aligned under the tabs */

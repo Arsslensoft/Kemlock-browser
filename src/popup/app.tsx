@@ -2,7 +2,7 @@
 import type { ComponentChild } from 'preact'
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 import type { PopupView } from '../shared/api'
-import { Notice, useLoad } from '../shared/ui/components'
+import { Notice, useLoad, useOnReturn } from '../shared/ui/components'
 import { errorMessage, t } from '../shared/ui/i18n'
 import { useVaultLock } from '../shared/vault-lock'
 import { AddCode } from './add-code'
@@ -46,8 +46,13 @@ function Unlocked(props: {
   onRemoved: () => void
 }) {
   const loaded = useLoad(loadVault)
+  // The vault again when the person comes back to this page: another tab may have changed it meanwhile
+  useOnReturn(() => void loaded.reload())
   const [stack, setStack] = useState<Route[]>([{ name: 'home' }])
   const [homeUi, setHomeUi] = useState<HomeUi>(homeStart)
+  // Bumped by each choice made on Home in the two panes: the page it opens is mounted afresh, as a page that keeps what it was given
+  // when it mounted (the keys screens' start, an edit page's fields) would otherwise stay as the last one left it
+  const [choice, setChoice] = useState(0)
   const route = stack[stack.length - 1] ?? { name: 'home' }
   const go = (next: Route) => setStack((previous) => [...previous, next])
   const back = () =>
@@ -229,8 +234,13 @@ function Unlocked(props: {
     // Home is the list and stays; what it opens replaces the item beside it, and the item's own pages stack over it
     return (
       <div class="two-pane">
-        <div class="pane-list">{home((next) => setStack([{ name: 'home' }, next]))}</div>
-        <div class="pane-detail">
+        <div class="pane-list">
+          {home((next) => {
+            setChoice((previous) => previous + 1)
+            setStack([{ name: 'home' }, next])
+          })}
+        </div>
+        <div class="pane-detail" key={choice}>
           {route.name === 'home' ? (
             <div class="pane-empty" role="status">
               {t('shell_pickItem')}
@@ -296,6 +306,12 @@ export function App() {
       }).then(setView, () => undefined)
     }, []),
   )
+
+  // The vault opened in another page (the toolbar popup) while this tab or panel showed the lock screen: it shows the vault once the
+  // person comes back to it
+  useOnReturn(() => {
+    if (view !== undefined && !view.state.unlocked) void refresh()
+  })
 
   useEffect(() => {
     void refresh()

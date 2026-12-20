@@ -429,6 +429,13 @@ describe('adding a key', () => {
     })
     const root = await open({ name: 'addKey' })
     await choose(selectOf(root, 'Kind of key'), 'pgp')
+    // One year in the singular
+    expect([...(selectOf(root, 'Expires')?.options ?? [])].map((option) => option.text)).toEqual([
+      'In 1 year',
+      'In 2 years',
+      'In 5 years',
+      'Never',
+    ])
     await submit(root.querySelector('form'))
     expect(background.of('generateKey')).toEqual([])
     expect(text(root)).toContain(say('keys_pgpNameMissing'))
@@ -669,6 +676,31 @@ describe('contacts', () => {
 })
 
 describe('the PGP tools', () => {
+  it('list no one to encrypt to when no contact’s key can encrypt, and say why', async () => {
+    vault({ keys: [pgpKey()], contacts: [ada({ canEncrypt: false })] })
+    const root = await open({ name: 'tools', tool: 'encrypt' })
+    expect(root.querySelector('.keys-people')).toBeNull()
+    expect(text(root)).toContain(say('keys_encryptNoContactKey'))
+    // The person's own key can still be chosen
+    expect(selectOf(root, say('keys_encryptAlsoToMe'))).not.toBeNull()
+  })
+
+  it('say the contacts’ keys only sign, not to add a contact, when there is no key of the person’s own either', async () => {
+    vault({ contacts: [ada({ canEncrypt: false })] })
+    const root = await open({ name: 'tools', tool: 'encrypt' })
+    expect(text(root)).toContain(say('keys_encryptNoContactKey'))
+    expect(text(root)).not.toContain(say('keys_encryptNoOne'))
+  })
+
+  it('say nothing of contacts when there are none, but offer the person’s own key', async () => {
+    vault({ keys: [pgpKey()] })
+    const root = await open({ name: 'tools', tool: 'encrypt' })
+    expect(root.querySelector('.keys-people')).toBeNull()
+    expect(text(root)).not.toContain(say('keys_encryptNoContactKey'))
+    expect(text(root)).not.toContain(say('keys_encryptNoOne'))
+    expect(selectOf(root, say('keys_encryptAlsoToMe'))).not.toBeNull()
+  })
+
   it('encrypt to the contacts chosen, warning about one never compared', async () => {
     vault({ contacts: [ada(), ada({ id: 'c2', name: 'Bo', canEncrypt: false })] })
     background.set({

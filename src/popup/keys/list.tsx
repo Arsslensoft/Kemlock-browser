@@ -126,7 +126,7 @@ export function KeysList(props: {
           onClick={() => props.onRoute({ name: onKeys ? 'addKey' : 'addContact' })}
         />
         <IconButton
-          icon="shieldCheck"
+          icon="badgeCheck"
           label={t('keys_tools')}
           onClick={() => props.onRoute({ name: 'tools' })}
         />
