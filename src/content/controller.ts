@@ -376,7 +376,14 @@ export class Controller {
     const badge = this.badges.get(id)
     if (badge === undefined) return
     const small = { width: 8, height: 8 }
-    const plain = pressableAt(badge.host, event.clientX, event.clientY, this.raw, small)
+    const plain = pressableAt(
+      badge.host,
+      event.clientX,
+      event.clientY,
+      this.raw,
+      small,
+      this.ownHosts,
+    )
     if (!plain.ok) return
     void this.openMenu(id, 'click')
   }
