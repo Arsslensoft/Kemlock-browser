@@ -18,9 +18,11 @@ fill on page load), and the menu still takes a click only in plain view (src/men
 2. When the person focuses a recognised field (a trusted `focusin`), and the field is empty, editable
    (not readonly or disabled) and not dismissed, the menu opens without taking the focus
    (`openMenu(id, 'auto')`). The focus has to be the person's: a page's own `focus()` makes an event as
-   trusted as theirs, so the menu opens only within a second of a trusted press or key (or while the
-   browser's `userActivation` is active), and at most three times on one field between two presses. A
-   field already focused when it is first recognised opens it the same way, once, with no press needed.
+   trusted as theirs, so the menu opens only within a second of a trusted press or key seen in the
+   document (the browser's `userActivation` is not asked: it lasts seconds and a press in Kemlock's own
+   frame gives it), and at most three times in a document between two presses. A field already focused
+   when the document first loaded opens it the same way, once per document and within the first three
+   seconds, with no press needed.
    Nothing opens while the window has lost the focus, or on a field the browser autofilled.
 3. A menu opened this way never takes the focus: the menu page doesn't focus its first item, its unlock
    field or anything else until the person moves into it (a click in it, or the down arrow in the field,
@@ -64,7 +66,7 @@ fill on page load), and the menu still takes a click only in plain view (src/men
 4. Usernames are compared without regard to case.
 5. Forms and buttons inside open shadow roots are seen: the send of a form in a shadow root counts, and
    formless capture looks through shadow roots.
-6. Only trusted events count as a send (`isTrusted`); a page's own `dispatchEvent` doesn't.
+6. Only trusted events count as a send (`isTrusted`); a page's own `dispatchEvent` or `click()` doesn't.
 
 ## Left for later
 

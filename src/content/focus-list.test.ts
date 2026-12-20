@@ -394,7 +394,7 @@ describe('after a fill', () => {
 })
 
 describe('a page that selects fields for itself', () => {
-  /** The browser's word that the person just acted, as `navigator.userActivation` gives it. */
+  /** The browser's word that the person just acted, as `navigator.userActivation` gives it: it proves nothing here (it lasts seconds). */
   const activation = (isActive: boolean) =>
     Object.defineProperty(document.defaultView!.navigator, 'userActivation', {
       configurable: true,
@@ -403,7 +403,7 @@ describe('a page that selects fields for itself', () => {
 
   afterEach(() => Reflect.deleteProperty(document.defaultView!.navigator, 'userActivation'))
 
-  it('opens nothing for a focus the person did not make, however trusted its event looks', async () => {
+  it('opens nothing for a focus the person did not make, however trusted its event looks or active the browser says they are', async () => {
     const c = make()
     await c.scan()
     c.focused(event($('[name=email]')))
@@ -411,13 +411,17 @@ describe('a page that selects fields for itself', () => {
     expect(c.menuOpen).toBe(false)
     activation(true)
     c.focused(event($('[name=email]')))
+    await flush()
+    expect(c.menuOpen).toBe(false)
+    touch(c)
+    c.focused(event($('[name=email]')))
     await vi.waitFor(() => expect(c.menuOpen).toBe(true))
   })
 
   it('stops a focus loop at a few lists, until the person presses something', async () => {
-    activation(true)
     const c = make()
     await c.scan()
+    touch(c)
     for (let round = 0; round < 6; round++) {
       c.focused(event($('[name=email]')))
       await flush()

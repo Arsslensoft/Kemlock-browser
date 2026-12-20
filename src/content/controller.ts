@@ -545,9 +545,11 @@ export class Controller {
     for (const element of entry.elements) this.dismissed.delete(element)
   }
 
-  /** Whether a focus now is the person's doing: a press or key of theirs, or the browser's word that they just acted. */
+  /**
+   * Whether a focus now is the person's doing: a trusted press or key of theirs in this document within the last second. The
+   * browser's `userActivation` is not asked: it stays true for seconds after any press, a press in Kemlock's own frame included.
+   */
   private activated(): boolean {
-    if (this.doc.defaultView?.navigator.userActivation?.isActive === true) return true
     return Date.now() - this.interactedAt < activeMs
   }
 
@@ -559,13 +561,37 @@ export class Controller {
 
   /** A key the person pressed (the page can't make one trusted). */
   keyed(event: Event): void {
-    if (event.isTrusted) this.touched()
+    if (!event.isTrusted) return
+    this.touched()
+    if ((event as KeyboardEvent).key === 'Enter') this.enterPressed(event)
+  }
+
+  /**
+   * Enter in a sign-in field sends the form as a press on its button does, and a page may answer it with a script's own click on
+   * the button (which is not a person's press): the person's key, in the field, is what arms the send then.
+   */
+  private enterPressed(event: Event): void {
+    if (this.stopped) return
+    // An Enter that picks a candidate of an input method editor sends nothing: the composition ends, the form stays
+    const { isComposing, keyCode } = event as KeyboardEvent
+    if (isComposing || keyCode === 229) return
+    const target = event.composedPath()[0]
+    if (!(target instanceof HTMLInputElement)) return
+    if (this.listable(target) === null) return
+    const form = target.form
+    const sent = readSent(this.registry, form ?? this.doc)
+    if (sent === null) return
+    const elements = [...this.registry.values()]
+      .filter((entry) => entry.kind !== 'code')
+      .map((entry) => entry.elements[0])
+      .filter((input) => form === null || within(form, input))
+    this.armed = { sent, at: Date.now(), form, elements }
   }
 
   /**
    * Opens the list of [entry] by itself, when the person's selecting [element] is a reason to: a field that is empty, that can be
-   * typed in, that they didn't dismiss, in a window that has the focus. The selecting has to be theirs (a press or key just before,
-   * or the browser's word that they acted), as a page's own `focus()` makes a focus event as trusted as theirs; a field that has the
+   * typed in, that they didn't dismiss, in a window that has the focus. The selecting has to be theirs (a trusted press or key just
+   * before), as a page's own `focus()` makes a focus event as trusted as theirs; a field that has the
    * focus as the page loads is the one exception, once each. A click on the field only undoes a dismissal ([asked]).
    */
   private offer(
@@ -985,10 +1011,8 @@ export class Controller {
   /** A press on a button: a send, if the page then navigates or the form goes. */
   pressedPage(event: MouseEvent): void {
     // A page can click its own buttons; only a person's press is a send. A script's click that answers the person's own key press
-    // or click (a sign-in button the page clicks on Enter) is theirs too: the browser's user activation says so.
-    if (this.stopped) return
-    if (!event.isTrusted && this.doc.defaultView?.navigator.userActivation?.isActive !== true)
-      return
+    // is not: the browser's user activation lasts seconds and a press in Kemlock's own frame gives it, so it proves nothing.
+    if (this.stopped || !event.isTrusted) return
     const target = event.composedPath()[0]
     if (!(target instanceof Element)) return
     const button = sendsForm(target)
