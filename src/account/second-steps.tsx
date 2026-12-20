@@ -1,7 +1,7 @@
 // The account's second steps: the authenticator app (a secret to type, confirmed by one of its codes) and turning it off, the code
 // mailed to an address, the recovery code, and security keys and passkeys (keys-panel.tsx: made in the server's own connector page,
-// since an extension page can't ask WebAuthn for the server's relying party). Beside a step that is on, turning another on or any off
-// takes the fresh proof the server asks for. YubiKey OTP and Duo are not offered: the server doesn't support them (a YubiKey works as
+// since an extension page can't ask WebAuthn for the server's relying party). Turning a step on, and any off, takes the fresh proof the
+// server asks for: the master password while no second step is on, else a code of one that is. YubiKey OTP and Duo are not offered: the server doesn't support them (a YubiKey works as
 // a security key).
 import { useState } from 'preact/hooks'
 import {
@@ -16,14 +16,16 @@ import {
 } from '../shared/ui/components'
 import { t } from '../shared/ui/i18n'
 import { described } from './errors'
-import { PasskeysCard, SecurityKeysCard } from './keys-panel'
+import { PasskeysCard, SecurityKeysCard, usePasskeys } from './keys-panel'
 import {
   anyStepOn,
   emptyProof,
   groupSecret,
-  otherStepOn,
   proofArgs,
   proofGiven,
+  proofPlan,
+  settleProof,
+  startProof,
   type ProofState,
 } from './model'
 import { ProofField } from './proof'
@@ -36,6 +38,8 @@ type Flow = 'totp' | 'totpOff' | 'email' | 'recovery' | null
 export function SecondStepsPanel() {
   const say = useToast()
   const view = useLoad(async () => described(account('twoStep')))
+  const profile = useLoad(async () => described(account('profile')))
+  const passkeys = usePasskeys()
   const runner = useRunner()
   const [flow, setFlow] = useState<Flow>(null)
   const [secret, setSecret] = useState<{ secret: string; uri: string } | null>(null)
@@ -44,8 +48,20 @@ export function SecondStepsPanel() {
   const [mailed, setMailed] = useState(false)
   const [proof, setProof] = useState('')
   const [offProof, setOffProof] = useState<ProofState>(emptyProof)
+  // The fresh proof that turning the app or the email step on asks
+  const [addProof, setAddProof] = useState<ProofState>(emptyProof)
   const [shown, setShown] = useState<string | null | undefined>(undefined)
   const v = view.value
+  // An account with no master password is not offered it as the proof; one that holds a passkey has something to prove with
+  const ready = profile.value !== undefined && passkeys.value !== undefined
+  const plan = proofPlan(v, {
+    hasPassword: profile.value?.hasPassword !== false,
+    passwordProof: profile.value?.passwordProof !== false,
+    holdsKey: (passkeys.value?.length ?? 0) > 0,
+  })
+
+  // What the add flows show and send: a password the plan has since turned away from is a code again
+  const adding = settleProof(addProof, plan.password)
 
   const open = (next: Flow) => {
     setFlow(next)
@@ -53,6 +69,7 @@ export function SecondStepsPanel() {
     setCode('')
     setProof('')
     setOffProof(emptyProof)
+    setAddProof(startProof(plan.password))
     setMailed(false)
     setShown(undefined)
     runner.clear()
@@ -70,7 +87,7 @@ export function SecondStepsPanel() {
     })
   const confirmTotp = () =>
     void runner.run(async () => {
-      await account('totpConfirm', { code: code.trim(), ...proofArg })
+      await account('totpConfirm', { code: code.trim(), ...proofArgs(adding) })
       await done(t('account_steps_totpOn'))
     })
   const totpOff = () =>
@@ -85,7 +102,11 @@ export function SecondStepsPanel() {
     })
   const confirmEmail = () =>
     void runner.run(async () => {
-      await account('emailConfirm', { address: address.trim(), code: code.trim(), ...proofArg })
+      await account('emailConfirm', {
+        address: address.trim(),
+        code: code.trim(),
+        ...proofArgs(adding),
+      })
       await done(t('account_steps_emailOn'))
     })
   const emailOff = () =>
@@ -99,7 +120,6 @@ export function SecondStepsPanel() {
     })
 
   const methodOn = (name: string) => v?.methods.some((m) => m.method === name && m.enabled) === true
-  const needsProof = (method: string) => v !== undefined && otherStepOn(v, method)
 
   return (
     <Section title={t('account_steps_title')}>
@@ -122,7 +142,7 @@ export function SecondStepsPanel() {
             </Button>
           ) : (
             <Button
-              disabled={runner.busy || v === undefined}
+              disabled={runner.busy || v === undefined || !ready}
               onClick={() => {
                 open('totp')
                 beginTotp()
@@ -149,7 +169,10 @@ export function SecondStepsPanel() {
               {t('account_steps_turnOff')}
             </Button>
           ) : (
-            <Button disabled={runner.busy || v === undefined} onClick={() => open('email')}>
+            <Button
+              disabled={runner.busy || v === undefined || !ready}
+              onClick={() => open('email')}
+            >
               {t('account_steps_setUp')}
             </Button>
           )}
@@ -166,21 +189,22 @@ export function SecondStepsPanel() {
       </Group>
       <Group>
         <SecurityKeysCard
-          proofNeeded={v !== undefined && anyStepOn(v)}
+          plan={plan}
+          ready={ready}
           onChanged={async () => {
             await view.reload()
           }}
         />
       </Group>
       <Group>
-        <PasskeysCard proofNeeded={v !== undefined && anyStepOn(v)} />
+        <PasskeysCard plan={plan} ready={ready} passkeys={passkeys} />
       </Group>
       <p class="muted small">{t('account_steps_unsupported')}</p>
 
       {flow === 'totpOff' ? (
         <Group pad>
           <p>{t('account_steps_totpOffBody')}</p>
-          <FreshProofField value={offProof} onChange={setOffProof} />
+          <FreshProofField value={offProof} onChange={setOffProof} password={false} />
           <div class="actions start">
             <Button
               kind="danger"
@@ -219,13 +243,15 @@ export function SecondStepsPanel() {
               autocomplete="one-time-code"
               mono
             />
-            {needsProof('totp') ? <ProofField value={proof} onInput={setProof} /> : null}
+            {plan.needed ? (
+              <FreshProofField value={adding} onChange={setAddProof} password={plan.password} />
+            ) : null}
             <div class="actions start">
               <Button
                 type="submit"
                 kind="primary"
                 busy={runner.busy}
-                disabled={code.trim() === '' || (needsProof('totp') && proof.trim() === '')}
+                disabled={code.trim() === '' || (plan.needed && !proofGiven(adding))}
               >
                 {t('account_steps_confirm')}
               </Button>
@@ -286,7 +312,13 @@ export function SecondStepsPanel() {
                     autocomplete="one-time-code"
                     mono
                   />
-                  {needsProof('email') ? <ProofField value={proof} onInput={setProof} /> : null}
+                  {plan.needed ? (
+                    <FreshProofField
+                      value={adding}
+                      onChange={setAddProof}
+                      password={plan.password}
+                    />
+                  ) : null}
                 </>
               ) : null}
               <div class="actions start">
@@ -296,7 +328,7 @@ export function SecondStepsPanel() {
                   busy={runner.busy}
                   disabled={
                     address.trim() === '' ||
-                    (mailed && (code.trim() === '' || (needsProof('email') && proof.trim() === '')))
+                    (mailed && (code.trim() === '' || (plan.needed && !proofGiven(adding))))
                   }
                 >
                   {mailed ? t('account_steps_confirm') : t('account_steps_sendCode')}

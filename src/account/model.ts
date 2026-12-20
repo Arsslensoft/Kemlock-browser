@@ -96,6 +96,41 @@ export function anyStepOn(view: TwoStepView): boolean {
   return view.methods.some((entry) => entry.enabled)
 }
 
+/**
+ * Which fresh proof adding a security key, a passkey, the authenticator app or the email step asks, and removing a passkey. The server
+ * always asks one; it lets through only an account with nothing to prove with (no password, no second step, no key or passkey).
+ */
+export interface ProofPlan {
+  /** A proof is asked. */
+  needed: boolean
+  /** The master password proves it: no second step is on, and the account has a password the core can prove again. Else a code only. */
+  password: boolean
+}
+
+/** What the plan needs to know of the account besides its second steps. */
+export interface ProofAccount {
+  /** The account has a master password. */
+  hasPassword: boolean
+  /** The core can make the password proof (the first protocol, no Secret Key); any other account is asked a code or a key instead. */
+  passwordProof: boolean
+  /** The account holds a security key or a passkey, so it has something to prove with. */
+  holdsKey?: boolean
+}
+
+/**
+ * The plan for an account whose second steps are [view] (undefined while they load: asked, and not by password). The password is the
+ * proof only while no second step is on and the core can make it for this account's protocol; a Secret Key or protocol 2 account
+ * gets a code (mailed or from a step) like one with a second step on.
+ */
+export function proofPlan(view: TwoStepView | undefined, account: ProofAccount): ProofPlan {
+  if (view === undefined) return { needed: true, password: false }
+  const stepOn = anyStepOn(view)
+  return {
+    needed: stepOn || account.hasPassword || account.holdsKey === true,
+    password: !stepOn && account.hasPassword && account.passwordProof,
+  }
+}
+
 /** The move's progress as a fraction of its current step, or null when it has no count. */
 export function moveFraction(status: MoveStatus): number | null {
   return status.total > 0 ? Math.min(1, status.done / status.total) : null
@@ -159,6 +194,19 @@ export interface ProofState {
 }
 
 export const emptyProof: ProofState = { mode: 'code', code: '', password: '' }
+
+/** The proof a panel starts with: the master password where that proves it, else a code. */
+export function startProof(password: boolean): ProofState {
+  return { mode: password ? 'password' : 'code', code: '', password: '' }
+}
+
+/**
+ * The proof as it is to be shown and sent: the password mode only where the password may prove. A panel opened while the plan was not
+ * known (the profile still loading) started in password mode, which would leave nothing to type into once the plan turned to a code.
+ */
+export function settleProof(proof: ProofState, password: boolean): ProofState {
+  return !password && proof.mode === 'password' ? { ...proof, mode: 'code' } : proof
+}
 
 /** What a request carries for the proof held: the password, or the trimmed code; nothing while it is blank. */
 export function proofArgs(proof: ProofState): { proof?: string; password?: string } {
