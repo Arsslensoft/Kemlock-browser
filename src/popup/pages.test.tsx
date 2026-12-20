@@ -42,6 +42,12 @@ vi.mock('./send', async (importActual) => {
 
 const openPopup = () => mount(h(ToastProvider, null, h(App, null)))
 
+/** Opens Add an MFA code from the top bar's New item menu. */
+const addAnMfaCode = async (root: HTMLElement) => {
+  await click(button(root, 'New item'))
+  await click(button(root, 'MFA code'))
+}
+
 const orbitCode = code({ id: 'c1', loginId: 'l1' })
 const spare = code({ id: 'c2', issuer: 'Spare', account: 'sam', websites: [] })
 const orbitLogin = login({
@@ -314,7 +320,7 @@ describe('adding a code', () => {
       readCodeFromTab: (() => null) as never,
     })
     const root = await openPopup()
-    await click(button(root, 'Add an MFA code'))
+    await addAnMfaCode(root)
     expect(background.of('readCodeFromTab')[0]?.args).toEqual({ tabId: 4 })
     expect(text(root)).toContain(message('en', 'popup_noCodeFound'))
     expect(background.of('addCodeFromLink')).toHaveLength(0)
@@ -329,7 +335,7 @@ describe('adding a code', () => {
       linkCode: (() => undefined) as never,
     })
     const root = await openPopup()
-    await click(button(root, 'Add an MFA code'))
+    await addAnMfaCode(root)
     expect(input(root, 'Name')?.value).toBe('Docs')
     // Nothing is added until the person says so
     expect(background.of('addCodeFromLink')).toHaveLength(0)
@@ -350,7 +356,7 @@ describe('adding a code', () => {
       addCodeFromLink: (() => added) as never,
     })
     const root = await openPopup()
-    await click(button(root, 'Add an MFA code'))
+    await addAnMfaCode(root)
     await change(input(root, 'Name'), 'Docs 2')
     const toggle = root.querySelector<HTMLInputElement>('input[role="switch"]')
     expect(text(root)).toContain('Link to the Docs login')
@@ -369,7 +375,7 @@ describe('adding a code', () => {
       readCodeFromTab: (() => ({ ...found, existing: spare })) as never,
     })
     const root = await openPopup()
-    await click(button(root, 'Add an MFA code'))
+    await addAnMfaCode(root)
     expect(text(root)).toContain(message('en', 'popup_codeAlready', ['Spare', 'sam']))
     expect(root.querySelector('input[role="switch"]')).toBeNull()
     expect(background.of('addCodeFromLink')).toHaveLength(0)
@@ -382,7 +388,7 @@ describe('adding a code', () => {
       addCodeFromLink: (() => code({ id: 'o', issuer: 'Orbit', account: 'sam' })) as never,
     })
     const root = await openPopup()
-    await click(button(root, 'Add an MFA code'))
+    await addAnMfaCode(root)
     await change(input(root, 'Paste an otpauth:// link'), link)
     await submit(root.querySelectorAll('form')[0] ?? null)
     expect(background.of('addCodeFromLink')[0]?.args).toEqual({ otpauth: link })
@@ -397,7 +403,7 @@ describe('adding a code', () => {
       }) as never,
     })
     const root = await openPopup()
-    await click(button(root, 'Add an MFA code'))
+    await addAnMfaCode(root)
     await change(input(root, 'Paste an otpauth:// link'), 'otpauth://totp/x?secret=AAAA')
     await submit(root.querySelectorAll('form')[0] ?? null)
     expect(text(root)).toContain('That code is already the Orbit Cloud account.')

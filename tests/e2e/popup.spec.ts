@@ -196,16 +196,22 @@ test.describe('the popup', () => {
   test.describe('Add an MFA code', () => {
     const qr = (uri?: string) => `/qr${uri ? `?uri=${encodeURIComponent(uri)}` : ''}`
 
+    // The top bar's New item menu, then its MFA code
+    const openAddCode = async (popup: Page) => {
+      await control(popup, /^new item$/i).click()
+      await control(popup, /^mfa code$/i).click()
+    }
+
     // "Add an MFA code" reads what the tab in front shows. The popup is a tab here, so the site is put in
     // front again, as it is behind the toolbar's popup, before the popup is asked.
     const addAnMfaCode = async (popup: Page, site: Page) => {
       await site.bringToFront()
-      await control(popup, /add an MFA code/i).click()
+      await openAddCode(popup)
     }
 
     test('a pasted link adds the code', async ({ kemlock }) => {
       const popup = await kemlock.popup()
-      await control(popup, /add an MFA code/i).click()
+      await openAddCode(popup)
       await popup
         .getByRole('textbox', { name: /link|otpauth|paste/i })
         .or(popup.getByPlaceholder(/otpauth/i))

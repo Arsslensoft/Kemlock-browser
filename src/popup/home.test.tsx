@@ -19,6 +19,7 @@ import {
   mount,
   reportSettings,
   settle,
+  syncStatus,
   text,
   unlockedHandlers,
   unmountAll,
@@ -409,7 +410,9 @@ describe('the lists strip', () => {
     message('en', 'items_identities'),
   ]
   const labelsOf = (root: HTMLElement) =>
-    tabs(root).map((tab) => (tab.querySelector('.tab-label, .visually-hidden') as Element).textContent)
+    tabs(root).map(
+      (tab) => (tab.querySelector('.tab-label, .visually-hidden') as Element).textContent,
+    )
   const expectLists = (root: HTMLElement) => {
     const labels = labelsOf(root)
     expect(labels.slice(0, lists.length)).toEqual(lists)
@@ -517,5 +520,158 @@ describe('the lists strip', () => {
     await click(button(root, 'MFA codes 3'))
     expect(button(root, 'MFA codes 3')?.getAttribute('aria-selected')).toBe('true')
     expect(names(root)).toContain('Proton')
+  })
+})
+
+describe('the top bar’s New item menu', () => {
+  let fake: ReturnType<typeof installChrome>
+  beforeEach(() => {
+    fake = installChrome()
+  })
+
+  const handlers = (over: Record<string, unknown> = {}) => ({
+    ...unlockedHandlers(world()),
+    keys: () => [],
+    contacts: () => [],
+    ...over,
+  })
+  const plus = (root: HTMLElement) => button(root, 'New item')!
+  const menu = (root: HTMLElement) => root.querySelector('[role="menu"]')
+  const entries = (root: HTMLElement) =>
+    [...root.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((item) => item.textContent)
+  const press = (element: Element, key: string) =>
+    act(() => {
+      element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+    })
+
+  // The kinds the extension has a page for, in the web vault's order
+  const everything = [
+    message('en', 'extras_kind_login'),
+    message('en', 'extras_kind_note'),
+    message('en', 'extras_kind_file'),
+    message('en', 'extras_kind_otp'),
+    message('en', 'extras_kind_backup_codes'),
+    message('en', 'extras_kind_card'),
+    message('en', 'extras_kind_identity'),
+    message('en', 'extras_kind_contact'),
+    message('en', 'extras_kind_key'),
+  ]
+
+  it('is a button that opens a menu of every kind of item to add, in the web vault’s order', async () => {
+    background.reset(handlers())
+    const root = await openPopup()
+    expect(plus(root).getAttribute('aria-haspopup')).toBe('menu')
+    expect(plus(root).getAttribute('aria-expanded')).toBe('false')
+    expect(menu(root)).toBeNull()
+    await click(plus(root))
+    expect(plus(root).getAttribute('aria-expanded')).toBe('true')
+    expect(menu(root)).not.toBeNull()
+    expect(entries(root)).toEqual(everything)
+  })
+
+  it('leaves out File where files cannot be added', async () => {
+    background.reset(handlers({ syncStatus: () => syncStatus({ fileSync: 'readOnly' }) }))
+    const root = await openPopup()
+    await click(plus(root))
+    expect(entries(root)).toEqual(
+      everything.filter((name) => name !== message('en', 'extras_kind_file')),
+    )
+  })
+
+  it('opens on the kind of the list on show, so Enter adds what is in view', async () => {
+    background.reset(handlers())
+    const root = await openPopup()
+    const starts: [string, string][] = [
+      ['MFA codes 3', message('en', 'extras_kind_otp')],
+      ['Logins 3', message('en', 'extras_kind_login')],
+      ['Notes 0', message('en', 'extras_kind_note')],
+      ['Cards 0', message('en', 'extras_kind_card')],
+      ['Identities 0', message('en', 'extras_kind_identity')],
+    ]
+    for (const [tab, entry] of starts) {
+      await click(button(root, tab))
+      await click(plus(root))
+      expect((document.activeElement as HTMLElement).textContent).toBe(entry)
+      await press(menu(root)!, 'Escape')
+      expect(menu(root)).toBeNull()
+    }
+  })
+
+  it('opens on the kind of the list on show while searching, too', async () => {
+    background.reset(handlers())
+    const root = await openPopup()
+    await click(button(root, 'Cards 0'))
+    await change(input(root, message('en', 'popup_searchLabel')), 'Orbit')
+    expect(root.querySelector('[role="tablist"]')).toBeNull()
+    await click(plus(root))
+    expect((document.activeElement as HTMLElement).textContent).toBe(
+      message('en', 'extras_kind_card'),
+    )
+  })
+
+  it('opens each kind’s own page to add it', async () => {
+    const opens: [string, string][] = [
+      [message('en', 'extras_kind_login'), message('en', 'popup_newLogin')],
+      [message('en', 'extras_kind_note'), message('en', 'items_newNote')],
+      [message('en', 'extras_kind_otp'), message('en', 'popup_addCode')],
+      [message('en', 'extras_kind_backup_codes'), message('en', 'tools_addBackupTitle')],
+      [message('en', 'extras_kind_card'), message('en', 'items_newCard')],
+      [message('en', 'extras_kind_identity'), message('en', 'items_newIdentity')],
+      [message('en', 'extras_kind_contact'), message('en', 'keys_addContact')],
+      [message('en', 'extras_kind_key'), message('en', 'keys_addKey')],
+    ]
+    for (const [entry, title] of opens) {
+      background.reset(handlers())
+      const root = await openPopup()
+      await click(plus(root))
+      await click(button(root, entry))
+      expect(menu(root)).toBeNull()
+      expect(root.querySelector('header h1')?.textContent).toBe(title)
+      unmountAll()
+    }
+  })
+
+  it('opens the files tab to add a file', async () => {
+    background.reset(handlers())
+    const root = await openPopup()
+    await click(plus(root))
+    await click(button(root, message('en', 'extras_kind_file')))
+    expect(fake.tabsCreated).toEqual(['chrome-extension://kemlock/src/files/index.html#newFile'])
+  })
+
+  it('moves with the arrow keys, Home and End, and wraps', async () => {
+    background.reset(handlers())
+    const root = await openPopup()
+    await click(plus(root))
+    const focused = () => (document.activeElement as HTMLElement).textContent
+    // It opened on the MFA code
+    expect(focused()).toBe(message('en', 'extras_kind_otp'))
+    await press(menu(root)!, 'ArrowDown')
+    expect(focused()).toBe(message('en', 'extras_kind_backup_codes'))
+    await press(menu(root)!, 'Home')
+    expect(focused()).toBe(everything[0])
+    await press(menu(root)!, 'ArrowUp')
+    expect(focused()).toBe(everything[everything.length - 1])
+    await press(menu(root)!, 'ArrowDown')
+    expect(focused()).toBe(everything[0])
+    await press(menu(root)!, 'End')
+    expect(focused()).toBe(everything[everything.length - 1])
+  })
+
+  it('closes on Escape with the focus back on the button, and on a click outside', async () => {
+    background.reset(handlers())
+    const root = await openPopup()
+    await click(plus(root))
+    await press(menu(root)!, 'Escape')
+    expect(menu(root)).toBeNull()
+    expect(document.activeElement).toBe(plus(root))
+    await click(plus(root))
+    expect(menu(root)).not.toBeNull()
+    await click(root.querySelector('.search-wrap'))
+    expect(menu(root)).toBeNull()
+    // The button toggles it
+    await click(plus(root))
+    await click(plus(root))
+    expect(menu(root)).toBeNull()
   })
 })

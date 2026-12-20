@@ -498,6 +498,37 @@ describe('a tab and the side panel', () => {
     )
   })
 
+  it('opens what the New item menu picks in the item beside the list, even over a page of the same area', async () => {
+    setUp()
+    surfaceIs('tab')
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: true,
+      media: query,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }))
+    background.set({
+      logins: (() => [login()]) as never,
+      keys: (() => []) as never,
+      contacts: (() => []) as never,
+    })
+    const root = await openPopup()
+    const title = () => root.querySelector('.pane-detail header h1')?.textContent
+    const pick = async (kind: string) => {
+      await click(button(root, 'New item'))
+      await click(button(root, message('en', `extras_kind_${kind}`)))
+    }
+    await pick('key')
+    expect(title()).toBe(message('en', 'keys_addKey'))
+    // The keys screens were showing: they start again where the menu says, not where they were
+    await pick('contact')
+    expect(title()).toBe(message('en', 'keys_addContact'))
+    await pick('key')
+    expect(title()).toBe(message('en', 'keys_addKey'))
+    await pick('note')
+    expect(title()).toBe(message('en', 'items_newNote'))
+  })
+
   it('stays one column when it is narrow, in a tab as in the popup', async () => {
     setUp()
     surfaceIs('tab')
