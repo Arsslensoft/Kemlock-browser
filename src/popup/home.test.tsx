@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { h } from 'preact'
+import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Send from './send'
 import { ToastProvider } from '../shared/ui/components'
@@ -392,5 +393,129 @@ describe('locking now', () => {
     expect(background.of('lock')).toHaveLength(1)
     expect(root.querySelector('input[type="password"]')).not.toBeNull()
     expect(text(root)).not.toContain('Orbit Cloud')
+  })
+})
+
+describe('the lists strip', () => {
+  const tabs = (root: HTMLElement) => [
+    ...root.querySelectorAll<HTMLButtonElement>('[role="tablist"].many [role="tab"]'),
+  ]
+  // The five lists every vault has, and Files where the vault holds one or can keep them
+  const lists = [
+    message('en', 'popup_codes'),
+    message('en', 'popup_logins'),
+    message('en', 'items_notes'),
+    message('en', 'items_cards'),
+    message('en', 'items_identities'),
+  ]
+  const labelsOf = (root: HTMLElement) =>
+    tabs(root).map((tab) => (tab.querySelector('.tab-label, .visually-hidden') as Element).textContent)
+  const expectLists = (root: HTMLElement) => {
+    const labels = labelsOf(root)
+    expect(labels.slice(0, lists.length)).toEqual(lists)
+    expect(labels.slice(lists.length)).toSatisfy(
+      (more: (string | null)[]) =>
+        more.length === 0 || (more.length === 1 && more[0] === message('en', 'files_tab')),
+    )
+  }
+
+  // jsdom has no layout: this is a strip `stripWidth` px wide whose tabs each need 82px (40 of words and 40 of count, and a pixel of leeway for each), and a
+  // ResizeObserver the test can fire
+  let stripWidth = 1000
+  const watchers: (() => void)[] = []
+  const resize = async (width: number) => {
+    stripWidth = width
+    await act(() => watchers.forEach((watch) => watch()))
+  }
+  beforeEach(() => {
+    stripWidth = 1000
+    watchers.length = 0
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(watch: () => void) {
+          watchers.push(watch)
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.classList.contains('tabs') ? stripWidth : 0
+      },
+    })
+    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+      configurable: true,
+      get: () => 40,
+    })
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth
+    delete (HTMLElement.prototype as { scrollWidth?: number }).scrollWidth
+  })
+
+  it('shows each list’s words and count while they fit the row', async () => {
+    background.reset(unlockedHandlers(world()))
+    const root = await openPopup()
+    expectLists(root)
+    for (const tab of tabs(root)) {
+      expect(tab.querySelector('svg.icon')).toBeNull()
+      expect(tab.querySelector('.visually-hidden')).toBeNull()
+      expect(tab.querySelector('.tab-count')?.textContent?.trim()).toMatch(/^\d+$/)
+      expect(tab.hasAttribute('title')).toBe(false)
+    }
+    expect(root.querySelector('.tabs.many.compact')).toBeNull()
+    expect(button(root, 'MFA codes 3')).not.toBeNull()
+    expect(button(root, 'Logins 3')).not.toBeNull()
+  })
+
+  it('shows an icon and the count for each list, with the label as its name and tooltip, when they do not', async () => {
+    background.reset(unlockedHandlers(world()))
+    stripWidth = 100
+    const root = await openPopup()
+    expect(root.querySelector('.tabs.many.compact')).not.toBeNull()
+    expectLists(root)
+    for (const tab of tabs(root)) {
+      expect(tab.querySelector('svg.icon')).not.toBeNull()
+      expect(tab.querySelector('.tab-label')).toBeNull()
+      expect(tab.title).toBe(tab.querySelector('.visually-hidden')?.textContent)
+      expect(tab.querySelector('.tab-count')?.textContent?.trim()).toMatch(/^\d+$/)
+    }
+    // The name stays the label, and the count is found beside it, as in the words' form
+    expect(button(root, 'MFA codes 3')).not.toBeNull()
+    expect(button(root, 'Logins 3')).not.toBeNull()
+  })
+
+  it('goes to icons when the row narrows, and back to words once it has the room they needed', async () => {
+    background.reset(unlockedHandlers(world()))
+    const root = await openPopup()
+    const needed = tabs(root).length * 82
+    expect(root.querySelector('.tabs.many.compact')).toBeNull()
+    await resize(needed - 1)
+    expect(root.querySelector('.tabs.many.compact')).not.toBeNull()
+    // Nearly enough is not enough: the words come back only when the width they needed is there again
+    await resize(needed - 1)
+    expect(root.querySelector('.tabs.many.compact')).not.toBeNull()
+    await resize(needed)
+    expect(root.querySelector('.tabs.many.compact')).toBeNull()
+    expect(root.querySelector('.tab-label')).not.toBeNull()
+  })
+
+  it('selects a list by its tab, in either form', async () => {
+    background.reset(unlockedHandlers(world()))
+    const root = await openPopup()
+    expect(button(root, 'MFA codes 3')?.getAttribute('aria-selected')).toBe('true')
+    await click(button(root, 'Logins 3'))
+    expect(button(root, 'Logins 3')?.getAttribute('aria-selected')).toBe('true')
+    expect(button(root, 'Logins 3')?.classList.contains('on')).toBe(true)
+    expect(button(root, 'MFA codes 3')?.getAttribute('aria-selected')).toBe('false')
+    expect(names(root)).toContain('Linear')
+    await resize(100)
+    await click(button(root, 'MFA codes 3'))
+    expect(button(root, 'MFA codes 3')?.getAttribute('aria-selected')).toBe('true')
+    expect(names(root)).toContain('Proton')
   })
 })
