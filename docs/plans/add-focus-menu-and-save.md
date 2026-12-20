@@ -61,8 +61,8 @@ fill on page load), and the menu still takes a click only in plain view (src/men
    (login.x.com then auth.x.com), not only of the same host.
 3. A send with no username is never offered as a new login. A password alone (a second step that lost
    its first, a change of password with no username field) updates the site's login whose password was
-   the form's current password, or, if the site has exactly one login the person may edit, that one;
-   otherwise nothing is offered.
+   the form's current password, when that is exactly one login the person may edit; otherwise nothing
+   is offered (a site's one login is not a reason to overwrite it).
 4. Usernames are compared without regard to case.
 5. Forms and buttons inside open shadow roots are seen: the send of a form in a shadow root counts, and
    formless capture looks through shadow roots.

@@ -1149,10 +1149,23 @@ describe('saving logins', () => {
     expect(await logins()).toHaveLength(2)
   })
 
-  it('updates the site’s only editable login with a password alone, and offers nothing once the vault holds it', async () => {
+  it('offers nothing for a password alone, even when the site has one login (KB-8)', async () => {
     await sent({ username: '', password: 'Orbit-Cloud-7731!' }, orbit)
     expect(await pending()).toBeNull()
+    // No current password says whose password this is: it is not a reason to overwrite the person's own login
     await sent({ username: '', password: 'Changed-On-The-Site-5' }, orbit)
+    expect(await pending()).toBeNull()
+    await sent({ username: '', password: 'nobody-had-this', newPassword: 'Their-New-5' }, orbit)
+    expect(await pending()).toBeNull()
+    const [login] = await logins()
+    expect(await h.ok({ kind: 'showPassword', id: login.id })).toBe('Orbit-Cloud-7731!')
+  })
+
+  it('updates the one login whose password was the current one, when a change form has no username', async () => {
+    await sent(
+      { username: '', password: 'Orbit-Cloud-7731!', newPassword: 'Changed-On-The-Site-5' },
+      orbit,
+    )
     const [login] = await logins()
     expect(await pending()).toEqual({
       site: 'orbit-cloud.com',
@@ -1185,13 +1198,9 @@ describe('saving logins', () => {
     )
     await sent({ username: '', password: 'Orbit-Cloud-7731!', newPassword: 'Their-New-4' }, orbit)
     expect(await pending()).toBeNull()
-    // A current password no login held falls back to the one login that may be edited
+    // A current password no login held is no reason to pick the one login that may be edited
     await sent({ username: '', password: 'nobody-had-this', newPassword: 'Their-New-5' }, orbit)
-    expect(await pending()).toEqual({
-      site: 'orbit-cloud.com',
-      username: 'jo@example.com',
-      updateOf: jo.id,
-    })
+    expect(await pending()).toBeNull()
   })
 
   it('offers nothing when two logins differ only in the case of the username, unless one is the one typed', async () => {

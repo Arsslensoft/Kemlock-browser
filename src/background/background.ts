@@ -1435,9 +1435,9 @@ export class Background {
 
   /**
    * A password with no username (a second step that lost its first, a change of password on a page with no username field) is
-   * never a new login. It updates the login whose password was the form's current one, if that is one login and the person may edit
-   * it. When no login held that password, it updates the site's one login the person may edit. With more than one candidate, or
-   * none, nothing is offered.
+   * never a new login. It updates the login whose password was the form's current one, when that is exactly one login and the person
+   * may edit it. Nothing else names a login: a site's one login is not a reason to overwrite it with a password the form may be
+   * setting for another account.
    */
   private async offerWithoutUsername(
     pending: PendingLogin,
@@ -1448,22 +1448,13 @@ export class Background {
     const passwords = new Map<string, string>()
     for (const login of onSite) passwords.set(login.id, (await core.revealLogin(login.id)).password)
     if (onSite.some((login) => passwords.get(login.id) === pending.password)) return null
-    const canEdit = (login: LoginView) => login.space?.canEdit !== false
     // The current password names its login among all of the site's, a login the person may only view (docs/plans/add-spaces.md)
-    // included: a view-only login's change is not an excuse to overwrite the one login they may edit
+    // included: a view-only login's change is not an excuse to overwrite another one
     const owners =
       pending.previous === undefined
         ? []
         : onSite.filter((login) => passwords.get(login.id) === pending.previous)
-    const editable = onSite.filter(canEdit)
-    const target =
-      owners.length > 0
-        ? owners.length === 1 && canEdit(owners[0])
-          ? owners[0]
-          : undefined
-        : editable.length === 1
-          ? editable[0]
-          : undefined
+    const target = owners.length === 1 && owners[0].space?.canEdit !== false ? owners[0] : undefined
     return target === undefined ? null : { site, username: target.username, updateOf: target.id }
   }
 
