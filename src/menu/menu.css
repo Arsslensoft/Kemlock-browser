@@ -80,6 +80,13 @@ input {
   overflow-y: auto;
 }
 
+/* The card scrolls as one: the tiles keep their height, or a list of a few logins shrinks to a strip of half a tile */
+.waiting .rows {
+  flex-shrink: 0;
+  max-height: none;
+  overflow: visible;
+}
+
 .card.prompt {
   gap: 8px;
 }
