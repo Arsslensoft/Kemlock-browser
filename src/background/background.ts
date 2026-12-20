@@ -1137,11 +1137,13 @@ export class Background {
         // Never persist plaintext credentials while the vault is locked (and no sweep alarm runs)
         if (!(await this.d.core.state()).unlocked) return
         if (!(await readPrefs()).offerToSave) return
+        const site = await this.siteOf(address, host)
         await tabs.update(sender.tabId, (state) => {
           const before = state.pending
+          // The steps of a sign-in may be on different hosts of one site (login.example.com, then auth.example.com)
           const joins =
             before !== undefined &&
-            before.host === host &&
+            (before.site ?? before.host) === site &&
             before.prompted !== true &&
             now() - before.at < keepMs
           const named = username !== '' ? username : joins ? before.username : ''
@@ -1153,6 +1155,7 @@ export class Background {
             frameId: sender.frameId,
             address,
             host,
+            site,
             at: now(),
           }
         })
@@ -1172,6 +1175,7 @@ export class Background {
         if (!(await readPrefs()).offerToSave) return
         const pending = pendingCardOf(sent, { frameId: sender.frameId, address, host }, now())
         if (pending === null) return
+        pending.site = await this.siteOf(address, host)
         await tabs.update(sender.tabId, (state) => {
           state.pendingCard = pending
         })
@@ -1189,6 +1193,7 @@ export class Background {
         if (!(await readPrefs()).offerToSave) return
         const pending = pendingIdentityOf(sent, { frameId: sender.frameId, address, host }, now())
         if (pending === null) return
+        pending.site = await this.siteOf(address, host)
         await tabs.update(sender.tabId, (state) => {
           state.pendingIdentity = pending
         })
@@ -1304,6 +1309,12 @@ export class Background {
   /* ------------------------------------------------------------------------------------------- */
   /* Saving logins (decision 10)                                                                   */
   /* ------------------------------------------------------------------------------------------- */
+
+  /** The registrable site of a page, as the core matches it; the host itself for an address it has no site for (an IP). */
+  private async siteOf(address: string, host: string): Promise<string> {
+    const { site } = await this.d.core.match(address)
+    return site === '' ? host : site
+  }
 
   /** What the vault says to a sent form: nothing, "Save to Kemlock?", or "Update in Kemlock?". */
   private async offerFor(pending: PendingLogin): Promise<PendingSave | null> {

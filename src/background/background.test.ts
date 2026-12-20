@@ -1172,6 +1172,25 @@ describe('saving logins', () => {
     expect(JSON.stringify(await h.bg['d'].tabs.get(7))).not.toContain('Orbit-Cloud-7731!')
   })
 
+  it('joins the steps of a sign-in of one site on different hosts', async () => {
+    await sent({ username: 'sam', password: '' }, 'https://login.harbornotes.app/sign-in')
+    await sent(
+      { username: '', password: 'Harbor-Pass-2026' },
+      'https://auth.harbornotes.app/password',
+    )
+    expect(await pending()).toEqual({ site: 'harbornotes.app', username: 'sam' })
+  })
+
+  it('does not join the steps of different sites', async () => {
+    await sent({ username: 'sam', password: '' }, 'https://login.harbornotes.app/sign-in')
+    await sent(
+      { username: '', password: 'Harbor-Pass-2026' },
+      'https://login.elsewhere.example/password',
+    )
+    // The password is alone, and a password alone is no new login
+    expect(await pending()).toBeNull()
+  })
+
   it('asks once, when the next page has loaded', async () => {
     await sent({ username: 'sam', password: 'Harbor-Pass-2026' })
     await h.bg.onTabUpdated(7, { status: 'loading', url: 'https://harbornotes.app/welcome' })
