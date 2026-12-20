@@ -383,7 +383,7 @@ export function Verify(_props: { data: KeysData }) {
       )}
       {error !== undefined && <Notice kind="error">{error}</Notice>}
       <div class="actions">
-        <Button kind="primary" tall type="submit" icon="shieldCheck" busy={busy} disabled={!ready}>
+        <Button kind="primary" tall type="submit" icon="badgeCheck" busy={busy} disabled={!ready}>
           {t('keys_verifyButton')}
         </Button>
       </div>

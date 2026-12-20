@@ -4,6 +4,7 @@ import { useState } from 'preact/hooks'
 import type { KeyView, PgpDecrypted, PgpEncrypted, SignerView, Source } from '../../shared/keys-api'
 import { Button, Notice, PageHeader, SelectField, Switch, Tabs } from '../../shared/ui/components'
 import { t } from '../../shared/ui/i18n'
+import type { IconName } from '../../shared/ui/icons'
 import { ask } from '../send'
 import type { KeysData } from './data'
 import { keysError, wantsPassphrase, wordOf } from './data'
@@ -337,6 +338,14 @@ const toolNames: Record<Tool, string> = {
   verify: 'keys_toolVerify',
 }
 
+/** What each tool looks like when its tab is too narrow for the word: a closed lock, an open one, a pen, a checked badge. */
+const toolIcons: Record<Tool, IconName> = {
+  encrypt: 'lock',
+  decrypt: 'lockOpen',
+  sign: 'penLine',
+  verify: 'badgeCheck',
+}
+
 export function Tools(props: {
   data: KeysData
   tool?: Tool
@@ -353,7 +362,11 @@ export function Tools(props: {
           label={t('keys_toolsLabel')}
           selected={tool}
           onSelect={(id) => setTool(id as Tool)}
-          tabs={(Object.keys(toolNames) as Tool[]).map((id) => ({ id, label: t(toolNames[id]) }))}
+          tabs={(Object.keys(toolNames) as Tool[]).map((id) => ({
+            id,
+            label: t(toolNames[id]),
+            icon: toolIcons[id],
+          }))}
         />
         <div role="tabpanel" id={`panel-${tool}`} aria-labelledby={`tab-${tool}`}>
           {tool === 'encrypt' && <Encrypt data={props.data} />}

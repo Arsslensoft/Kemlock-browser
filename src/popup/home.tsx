@@ -252,12 +252,12 @@ export function Home(props: {
           onClick={() => props.onRoute({ name: 'addCode' })}
         />
         <IconButton
-          icon="key"
+          icon="dices"
           label={t('popup_generator')}
           onClick={() => props.onRoute({ name: 'generator' })}
         />
         <IconButton
-          icon="shieldCheck"
+          icon="key"
           label={t('keys_open')}
           onClick={() => props.onRoute({ name: 'keys' })}
         />
@@ -368,7 +368,7 @@ export function Home(props: {
                       {
                         id: 'files',
                         label: t('files_tab'),
-                        icon: 'file' as const,
+                        icon: 'paperclip' as const,
                         count: allFiles.length,
                       },
                     ]
