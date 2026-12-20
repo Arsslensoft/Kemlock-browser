@@ -24,6 +24,12 @@ export interface FieldDescription {
   maxLength?: number
   /** What it says of itself: name, id, placeholder, labels, what a screen reader reads. */
   words: string[]
+  /** Its title and the text that describes it, which only a sign-in's first step reads: they are no part of `words`. */
+  hints?: string[]
+  /** What its form says of itself (id, name, class, action, the buttons that send it): the first step leaves out a newsletter's. */
+  formWords?: string[]
+  /** Another visible, editable text, email, tel or text area field is in its form (in the frame, for a field in no form). */
+  crowded?: boolean
   /** Its `passwordrules`, when it states them. */
   passwordRules?: string
   /** On screen, and not hidden, faded or covered (dom.ts decides). */
@@ -81,6 +87,63 @@ const otherCodes = new RegExp(
 const newOnlyWords = new Set(['new', 'nouveau', 'nouvelle'])
 const confirmWords = new Set(['confirm', 'confirmation', 'repeat', 'retype', 'confirmer'])
 const searchWords = new Set(['search', 'query', 'recherche', 'rechercher'])
+
+// A sign-in's first step has no password to anchor it: the field must say, in its own words, that it is who the person is.
+// The words are matched whole, after splitWords, so `user_id` and `userId` are user, id; `e-mail` is e, mail.
+const firstStepWords = new Set([
+  'username',
+  'userid',
+  'login',
+  'loginid',
+  'email',
+  'mail',
+  'courriel',
+  'identifiant',
+  'utilisateur',
+  'customerid',
+  'clientid',
+  'memberid',
+  'accountid',
+])
+const firstStepPairs = new Set([
+  'user name',
+  'user id',
+  'login id',
+  'customer id',
+  'client id',
+  'member id',
+  'account id',
+])
+// Fields that ask for an address or a name for something else, and the page's forgotten-password step
+const notFirstStepWords = new Set([
+  ...searchWords,
+  'newsletter',
+  'subscribe',
+  'subscription',
+  'abonner',
+  'abonnement',
+  'captcha',
+  'forgot',
+  'forgotten',
+  'oublie',
+  'oubliee',
+  // A code, a gift, a friend's address, a recovery address, a comment's or a contact form's, a billing form's
+  'code',
+  'otp',
+  'verification',
+  'coupon',
+  'promo',
+  'voucher',
+  'gift',
+  'recipient',
+  'friend',
+  'referral',
+  'recovery',
+  'contact',
+  'billing',
+  'comment',
+  'reset',
+])
 
 const codeTypes = new Set(['text', 'number', 'tel'])
 
@@ -204,6 +267,44 @@ function loginCandidate(field: FieldDescription): LoginCandidate | null {
   return candidate(null, false)
 }
 
+/** Whether the words of a field say it is where the person types who they are, and not what a search or a newsletter asks. */
+function saysFirstStep(field: FieldDescription): boolean {
+  const split = splitWords(wordsOf(field))
+  // One of several fields of a form is a contact form's, a comment's or a sign-up's: a first step asks for one
+  if (field.crowded === true) return false
+  if (split.some((word) => notFirstStepWords.has(word))) return false
+  if (
+    (field.formWords ?? []).some((words) => splitWords(words).some((w) => notFirstStepWords.has(w)))
+  )
+    return false
+  // What the field says of itself and, to say it is who the person is, what its title and description say too
+  const saying = [split, ...(field.hints ?? []).map(splitWords)]
+  if (saying.some((list) => list.some((word) => firstStepWords.has(word)))) return true
+  for (const list of saying)
+    for (let i = 0; i + 1 < list.length; i++)
+      if (firstStepPairs.has(`${list[i]} ${list[i + 1]}`)) return true
+  // An email field with some name of its own; one with no words at all is no more than a field (the app's cases)
+  return field.type === 'email' && split.length > 0
+}
+
+/**
+ * The username of a sign-in's first step: on a frame with no password field, the one text or email field that says it is the
+ * username. Two such fields, or none, and the frame gets nothing: a contact form's email beside a newsletter's is no sign-in.
+ */
+function firstStepUsername(
+  fields: FieldDescription[],
+  candidates: LoginCandidate[],
+): LoginCandidate | null {
+  if (fields.some((field) => field.visible && field.type === 'password')) return null
+  const found = candidates.filter(
+    (c) =>
+      (c.role === 'username' || c.role === null) &&
+      (c.field.type === 'text' || c.field.type === 'email') &&
+      saysFirstStep(c.field),
+  )
+  return found.length === 1 ? found[0] : null
+}
+
 /** A fresh empty answer each time: a shared one would carry what one caller changed to the next. */
 const nothing = (): LoginFields => ({
   username: null,
@@ -219,7 +320,7 @@ const nothing = (): LoginFields => ({
  * type, and words such as new and confirm beside a password. A username is
  * the field that says it is one, else the email or text field nearest before
  * the first password; a username alone counts only when the field says so
- * outright. Two passwords that say nothing are a new password and its
+ * outright, or is a sign-in's first step (firstStepUsername). Two passwords that say nothing are a new password and its
  * confirmation; three, the current one and the two new ones.
  */
 export function findLoginFields(fields: FieldDescription[]): LoginFields {
@@ -228,6 +329,25 @@ export function findLoginFields(fields: FieldDescription[]): LoginFields {
     .map(loginCandidate)
     .filter((candidate): candidate is LoginCandidate => candidate !== null)
   const focusedField = fields.find((field) => field.visible && field.focused)
+  const found = byAnchor(candidates, focusedField)
+  if (found.username !== null || found.password !== null || found.newPasswords.length > 0)
+    return found
+  // Nothing anchors a sign-in: a first step's lone username, in focus or not (an email field in focus is an anchor, with
+  // no outright username or password to go with it, and finds nothing above)
+  const first = firstStepUsername(fields, candidates)
+  if (first === null) return nothing()
+  return {
+    ...nothing(),
+    username: first.field.id,
+    focused: first.field === focusedField ? 'username' : null,
+  }
+}
+
+/** The login fields of the [candidates] about an anchor: the field in focus that has a role, else a password or an outright username. */
+function byAnchor(
+  candidates: LoginCandidate[],
+  focusedField: FieldDescription | undefined,
+): LoginFields {
   const roled = candidates.filter((candidate) => candidate.role !== null)
   const anchor =
     roled.find((c) => c.field === focusedField) ??

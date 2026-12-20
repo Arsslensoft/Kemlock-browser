@@ -49,6 +49,7 @@ describe('readFields', () => {
         type: 'text',
         autocomplete: ['username', 'email'],
         words: ['login', 'email', 'you@example.com', 'Work email'],
+        crowded: true,
         visible: true,
         focused: false,
       },
@@ -60,6 +61,7 @@ describe('readFields', () => {
         inputMode: 'numeric',
         maxLength: 6,
         words: ['otp', 'Code', 'Six digits from your app'],
+        crowded: true,
         visible: true,
         focused: false,
       },
@@ -78,13 +80,58 @@ describe('readFields', () => {
     expect(names($('[name=pw]'))).toBe('f3')
   })
 
-  it('reads the title and the text that describes a field too', () => {
+  it('reads the title and the text that describes a field apart from what it says of itself', () => {
     page(`
       <input name="a" title="Your user ID" aria-describedby="hint other">
       <span id="hint">We never share your email</span>
-      <span id="other">Used to sign in</span>`)
+      <span id="other">${'Used to sign in. '.repeat(10)}</span>`)
     const [a] = readFields(document, fieldNames(), layout())
-    expect(a.words).toEqual(['a', 'Your user ID', 'We never share your email', 'Used to sign in'])
+    expect(a.words).toEqual(['a'])
+    expect(a.hints).toEqual([
+      'Your user ID',
+      'We never share your email',
+      'Used to sign in. '.repeat(10).trim().slice(0, 80),
+    ])
+  })
+
+  it('says what its form says of itself, and whether other fields are typed in beside it', () => {
+    page(`
+      <form id="mc-embedded-subscribe-form" class="validate" action="/list/subscribe">
+        <input name="EMAIL" type="email">
+        <input name="b_hidden" type="text" style="display: none">
+        <input type="submit" value="Subscribe">
+      </form>
+      <form name="comment"><input name="author"><input name="mail" type="email"><textarea name="c"></textarea></form>`)
+    const hide = $('[name=b_hidden]')
+    const geometry: Geometry = {
+      ...layout(),
+      rect: (element) =>
+        element === hide
+          ? { left: 0, top: 0, width: 0, height: 0 }
+          : { left: 10, top: 10, width: 200, height: 30 },
+    }
+    const [email, hidden, author, mail] = readFields(document, fieldNames(), geometry)
+    expect(email.formWords).toEqual([
+      'mc-embedded-subscribe-form',
+      'validate',
+      '/list/subscribe',
+      'Subscribe',
+    ])
+    // A hidden field of its form is none the person types in
+    expect(email.crowded).toBeUndefined()
+    expect(hidden.visible).toBe(false)
+    expect(author.formWords).toEqual(['comment'])
+    expect(author.crowded).toBe(true)
+    expect(mail.crowded).toBe(true)
+  })
+
+  it('counts the fields of the frame beside one in no form, and a locked field for none', () => {
+    page('<input name="a"><input name="b" readonly><input name="c" disabled>')
+    const [a] = readFields(document, fieldNames(), layout())
+    expect(a.crowded).toBeUndefined()
+    expect(a.formWords).toBeUndefined()
+    page('<input name="a"><input name="b">')
+    expect(readFields(document, fieldNames(), layout())[0].crowded).toBe(true)
   })
 
   it('leaves out inputs that take no text, and says which field is in focus', () => {
@@ -292,6 +339,82 @@ describe('the page, read and judged', () => {
     // A code field that offers passkeys is still a code field
     page('<input name="otp" autocomplete="one-time-code webauthn">')
     expect(findLoginFields(read())).toMatchObject({ username: null, password: null })
+  })
+
+  it("takes the lone field a first step's title or description says is the username, its password on the next page", () => {
+    page(
+      '<form><input type="text" name="field1" title="Username or email"><button>Next</button></form>',
+    )
+    expect(findLoginFields(read())).toMatchObject({ username: 'f1', password: null })
+    page(`
+      <input name="f" aria-describedby="d"><p id="d">Enter your login ID</p>
+      <form><input name="q" placeholder="Search the help centre"></form>`)
+    expect(findLoginFields(read())).toMatchObject({ username: 'f1', password: null })
+    // Two fields that say it are no sign-in's first step
+    page('<input name="email"><input name="signup" title="Your e-mail">')
+    expect(findLoginFields(read())).toMatchObject({ username: null, password: null })
+  })
+
+  it('takes the first steps of Microsoft, Google and a bank, and no newsletter, comment or contact form', () => {
+    const username = (html: string) => {
+      page(html)
+      return findLoginFields(read()).username
+    }
+    // Microsoft: one email field, hidden ones beside it, and a Next button
+    expect(
+      username(
+        '<form><input type="email" name="loginfmt" aria-label="Email, phone, or Skype"><input type="hidden" name="ctx"><input type="submit" value="Next"></form>',
+      ),
+    ).toBe('f1')
+    // Google: no form of its own
+    expect(
+      username('<div><input type="email" id="identifierId" aria-label="Email or phone"></div>'),
+    ).toBe('f1')
+    expect(
+      username(
+        '<form><label>Customer ID <input name="cid"></label><button>Continue</button></form>',
+      ),
+    ).toBe('f1')
+    expect(
+      username(
+        '<form id="mc-embedded-subscribe-form"><input id="mce-EMAIL" type="email"><label for="mce-EMAIL">Email Address</label><button>Join</button></form>',
+      ),
+    ).toBeNull()
+    expect(
+      username('<form><input name="email" type="email"><button>Subscribe</button></form>'),
+    ).toBeNull()
+    expect(
+      username(
+        '<form action="/wp-comments-post.php"><input name="author"><input name="email" type="email"><textarea name="comment"></textarea></form>',
+      ),
+    ).toBeNull()
+    expect(
+      username(
+        '<form class="contact-form"><input name="email" type="email"><button>Send</button></form>',
+      ),
+    ).toBeNull()
+    expect(
+      username('<form><input name="friend_email" type="email"><button>Send</button></form>'),
+    ).toBeNull()
+    expect(
+      username(
+        '<form><input name="email" aria-label="Recovery email"><button>Next</button></form>',
+      ),
+    ).toBeNull()
+    expect(
+      username('<form><input name="email" placeholder="Gift voucher email"></form>'),
+    ).toBeNull()
+  })
+
+  it("doesn't let a help text change what a password or a first step is", () => {
+    page(`
+      <input type="password" name="pw" autocomplete="current-password" aria-describedby="d">
+      <p id="d">Enter your current password to confirm the change</p>`)
+    expect(findLoginFields(read())).toMatchObject({ password: 'f1', newPasswords: [] })
+    page(`
+      <form><input type="email" name="email" aria-describedby="d"><button>Next</button></form>
+      <p id="d">Forgot your username? Use the link below</p>`)
+    expect(findLoginFields(read())).toMatchObject({ username: 'f1', password: null })
   })
 
   it("doesn't take an email field alone for a username when it doesn't say so", () => {
