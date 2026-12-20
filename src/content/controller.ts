@@ -28,6 +28,7 @@ export type Incoming =
   | { kind: 'closeMenus' }
   | { kind: 'contextTarget' }
   | { kind: 'savePrompt'; token: string }
+  | { kind: 'promptOpen' }
   | { kind: 'passkeyPrompt'; token: string }
   | { kind: 'passkeyClose'; token: string }
   | { kind: 'frameVisible'; origin: string }
@@ -403,7 +404,8 @@ export class Controller {
               this.prompt = null
               this.cardToken = null
             }
-            if ((mode === 'menu' || mode === 'save') && token !== undefined) {
+            // A save prompt the page took away was not closed by the person: it is shown again on the next page
+            if ((mode === 'menu' || (mode === 'save' && !frame.lost)) && token !== undefined) {
               void this.deps.call('closeMenu', { token }).catch(() => undefined)
             }
             if (refocus) this.refocus(fieldId)
@@ -573,6 +575,8 @@ export class Controller {
         if (typeof token !== 'string' || token === '') return { ok: false }
         return this.showPrompt(token).then((ok) => ({ ok }))
       }
+      case 'promptOpen':
+        return { ok: this.deps.isTop && this.prompt?.isOpen === true }
       case 'passkeyPrompt': {
         const { token } = message as Incoming & { kind: 'passkeyPrompt' }
         if (typeof token !== 'string' || token === '') return { ok: false }
@@ -702,6 +706,8 @@ export class Controller {
    */
   private async showPasskeyCard(token: string): Promise<boolean> {
     if (!this.deps.isTop || this.stopped) return false
+    // A save prompt it takes the place of was not closed by the person: it is shown again on the next page
+    if (this.prompt !== null) this.prompt.lost = true
     this.prompt?.close(false)
     let who: { tabId: number; frameId: number }
     try {

@@ -1204,8 +1204,160 @@ describe('saving logins', () => {
         options: { frameId: 0 },
       },
     ])
-    await h.bg.onTabUpdated(7, { status: 'complete' })
-    expect(promptsOn()).toHaveLength(1)
+  })
+
+  describe('coming back on the pages of the site', () => {
+    const next = async (to: string) => {
+      h.mock.tabs.set(7, { id: 7, url: to, active: true, windowId: 1 })
+      await h.bg.onTabUpdated(7, { status: 'loading', url: to })
+      await h.bg.onTabUpdated(7, { status: 'complete' })
+    }
+    const tokenOf = (n: number) => (promptsOn()[n]?.message as { token: string }).token
+
+    beforeEach(async () => {
+      h.mock.tabs.set(7, { id: 7, url, active: true, windowId: 1 })
+      await sent({ username: 'sam', password: 'Harbor-Pass-2026' })
+    })
+
+    it('asks again on each page of the site, with a secret of its own, until it is answered', async () => {
+      await next('https://harbornotes.app/signing-in')
+      await next('https://www.harbornotes.app/welcome')
+      expect(promptsOn()).toHaveLength(2)
+      expect(tokenOf(1)).not.toBe(tokenOf(0))
+      // Only the latest prompt may ask and answer
+      expect(await h.send({ kind: 'pendingSave', tabId: 7, token: tokenOf(0) }, menuFrame)).toEqual(
+        {
+          ok: false,
+          error: 'refused',
+        },
+      )
+      expect(await h.send({ kind: 'pendingSave', tabId: 7, token: tokenOf(1) }, menuFrame)).toEqual(
+        {
+          ok: true,
+          value: { site: 'harbornotes.app', username: 'sam' },
+        },
+      )
+      await h.ok({ kind: 'answerSave', tabId: 7, save: true, token: tokenOf(1) }, menuFrame)
+      await next('https://harbornotes.app/home')
+      expect(promptsOn()).toHaveLength(2)
+    })
+
+    it('does not replace a prompt that is still on show', async () => {
+      await next('https://harbornotes.app/signing-in')
+      // An iframe loading, or a single-page site changing its address, is `complete` again with the prompt there
+      h.mock.tabReply = (message) =>
+        (message.message as { kind: string }).kind === 'promptOpen' ? { ok: true } : undefined
+      await next('https://harbornotes.app/home')
+      expect(promptsOn()).toHaveLength(1)
+      h.mock.tabReply = () => undefined
+      await next('https://harbornotes.app/home')
+      expect(promptsOn()).toHaveLength(2)
+    })
+
+    it('asks nothing of the page when the tab holds no offer, locked or not', async () => {
+      await next('https://harbornotes.app/signing-in')
+      await h.ok({ kind: 'answerSave', tabId: 7, save: false })
+      await next('https://harbornotes.app/home')
+      await h.ok({ kind: 'lock' })
+      await next('https://harbornotes.app/home')
+      const kinds = h.mock.sentToTabs.map((s) => (s.message as { kind: string }).kind)
+      expect(kinds).not.toContain('promptOpen')
+      expect(kinds.filter((kind) => kind === 'savePrompt')).toHaveLength(1)
+    })
+
+    it('lets a prompt be answered for as long as its offer comes back, and no longer', async () => {
+      await next('https://harbornotes.app/signing-in')
+      await vi.advanceTimersByTimeAsync(90_000)
+      expect(await h.send({ kind: 'pendingSave', tabId: 7, token: tokenOf(0) }, menuFrame)).toEqual(
+        {
+          ok: true,
+          value: { site: 'harbornotes.app', username: 'sam' },
+        },
+      )
+      await vi.advanceTimersByTimeAsync(40_000)
+      expect(await h.send({ kind: 'pendingSave', tabId: 7, token: tokenOf(0) }, menuFrame)).toEqual(
+        {
+          ok: false,
+          error: 'refused',
+        },
+      )
+    })
+
+    it('closes the offer the prompt showed, when the one it was asked for was gone', async () => {
+      await next('https://harbornotes.app/signing-in')
+      // A card sent later, which the prompt was not asked for
+      await h.ok(
+        {
+          kind: 'cardSent',
+          number: '4111 1111 1111 1111',
+          holder: 'Sam Rivera',
+          expiry: '05/29',
+          month: '',
+          year: '',
+          code: '123',
+        },
+        content('https://harbornotes.app/pay'),
+      )
+      // The login is in the vault by now, so the prompt shows the card
+      await h.core.saveLogin(null, {
+        name: 'Harbor Notes',
+        username: 'sam',
+        password: 'Harbor-Pass-2026',
+        websites: ['harbornotes.app'],
+      })
+      expect(
+        await h.ok<{ card?: unknown }>(
+          { kind: 'pendingSave', tabId: 7, token: tokenOf(0) },
+          menuFrame,
+        ),
+      ).toHaveProperty('card')
+      await h.ok(
+        { kind: 'closeMenu', token: tokenOf(0) },
+        content('https://harbornotes.app/signing-in'),
+      )
+      const held = await h.bg['d'].tabs.get(7)
+      expect(held.pendingCard?.closed).toBe(true)
+      expect(held.pending).toBeUndefined()
+    })
+
+    it('stops when the person says not now, or never', async () => {
+      await next('https://harbornotes.app/signing-in')
+      await h.ok({ kind: 'answerSave', tabId: 7, save: false, token: tokenOf(0) }, menuFrame)
+      await next('https://harbornotes.app/home')
+      expect(promptsOn()).toHaveLength(1)
+    })
+
+    it('stops when the person closes the prompt', async () => {
+      await next('https://harbornotes.app/signing-in')
+      await h.ok(
+        { kind: 'closeMenu', token: tokenOf(0) },
+        content('https://harbornotes.app/signing-in'),
+      )
+      expect((await h.bg['d'].tabs.get(7)).savePrompt).toBeUndefined()
+      await next('https://harbornotes.app/home')
+      expect(promptsOn()).toHaveLength(1)
+    })
+
+    it('does not come back to another site, or after two minutes', async () => {
+      await next('https://harbornotes.app/signing-in')
+      await next('https://elsewhere.example/')
+      expect(promptsOn()).toHaveLength(1)
+      await vi.advanceTimersByTimeAsync(2 * 60_000)
+      await next('https://harbornotes.app/home')
+      expect(promptsOn()).toHaveLength(1)
+    })
+
+    it('does not come back for a login the vault holds by then', async () => {
+      await next('https://harbornotes.app/signing-in')
+      await h.core.saveLogin(null, {
+        name: 'Harbor Notes',
+        username: 'sam',
+        password: 'Harbor-Pass-2026',
+        websites: ['harbornotes.app'],
+      })
+      await next('https://harbornotes.app/home')
+      expect(promptsOn()).toHaveLength(1)
+    })
   })
 
   it('asks soon on a page that does not go on, such as a form that vanished', async () => {

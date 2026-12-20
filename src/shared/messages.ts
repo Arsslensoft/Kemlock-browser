@@ -79,6 +79,8 @@ export type ToContent =
   | { kind: 'contextTarget' }
   /** A form was sent and the next page has loaded: show "Save to Kemlock?" if one is due. */
   | { kind: 'savePrompt'; token: string }
+  /** Is a save prompt or a passkey card on show in this top frame? Answers `{ ok: true }` when it is. */
+  | { kind: 'promptOpen' }
   /** Added by passkeys: show the passkey card (a request of this tab is waiting for the person). The top frame only. */
   | { kind: 'passkeyPrompt'; token: string }
   /** Added by passkeys: close the passkey card of this request, and no other menu or prompt. */

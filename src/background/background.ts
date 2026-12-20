@@ -112,6 +112,8 @@ export const menuGraceMs = 60_000
 const touchEveryMs = 5000
 /** The wait after a form is sent before a prompt on a page that didn't navigate. */
 const promptAfterMs = 2500
+/** How long after a send its prompt comes back on each page of the site, until the person answers or closes it. */
+const reshowMs = 2 * 60_000
 
 /** A 128-bit unpredictable secret for a menu or save prompt, delivered only inside the content script's isolated world. */
 const randomToken = (): string =>
@@ -119,11 +121,16 @@ const randomToken = (): string =>
     byte.toString(16).padStart(2, '0'),
   ).join('')
 
-/** What a tab offers to save: its kind, when it was sent, whether the prompt was shown already, and what the prompt says. */
+/**
+ * What a tab offers to save: its kind, when it was sent, whether the prompt was shown already or the person closed it, the site
+ * it was sent from, and what the prompt says.
+ */
 interface Offer {
   kind: 'login' | 'card' | 'identity'
   at: number
   prompted: boolean
+  closed: boolean
+  site: string | undefined
   offer: PendingSave
 }
 
@@ -369,7 +376,8 @@ export class Background {
     if (sender.tabId !== tabId || token === undefined || token === '')
       throw new BackgroundError('refused')
     const grant = (await this.d.tabs.get(tabId)).savePrompt
-    if (grant === undefined || grant.token !== token || this.d.now() - grant.at > menuGraceMs)
+    // A prompt may stay open as long as its offer is due to come back, not only for a menu's minute
+    if (grant === undefined || grant.token !== token || this.d.now() - grant.at > reshowMs)
       throw new BackgroundError('refused')
   }
 
@@ -802,8 +810,17 @@ export class Background {
       pendingSave: async ({ tabId, token }, sender): Promise<PendingSave | null> => {
         this.check(sender, menuAndPopup)
         await this.authorizeSave(sender, tabId, token)
-        // A tab may hold a sent login, card and identity: the newest is the one the prompt shows
-        return (await this.offersIn(tabId))[0]?.offer ?? null
+        // A tab may hold a sent login, card and identity: the prompt shows the one it was asked for, else the newest
+        const offers = await this.offersIn(tabId)
+        const asked = sender.page === 'menu' ? (await tabs.get(tabId)).savePrompt?.kind : undefined
+        const served = offers.find((offer) => offer.kind === asked) ?? offers[0]
+        // What the prompt shows is what closing it closes: the grant says the kind served, when the one asked for was gone
+        if (sender.page === 'menu' && served !== undefined && served.kind !== asked)
+          await tabs.update(tabId, (state) => {
+            const grant = state.savePrompt
+            if (grant !== undefined && grant.token === token) grant.kind = served.kind
+          })
+        return served?.offer ?? null
       },
       answerSave: async ({ tabId, save, never, card, identity, token }, sender) => {
         this.check(sender, menuAndPopup)
@@ -1216,7 +1233,20 @@ export class Background {
       closeMenu: async ({ token }, sender) => {
         await tabs.update(sender.tabId, (s) => {
           if (s.menu?.frameId === sender.frameId && s.menu.token === token) delete s.menu
-          if (sender.frameId === 0 && s.savePrompt?.token === token) delete s.savePrompt
+          if (sender.frameId === 0 && s.savePrompt?.token === token) {
+            // Closed without an answer (an answer has taken the offer and the grant already): not shown again
+            const { kind } = s.savePrompt
+            const held =
+              kind === 'login'
+                ? s.pending
+                : kind === 'card'
+                  ? s.pendingCard
+                  : kind === 'identity'
+                    ? s.pendingIdentity
+                    : undefined
+            if (held !== undefined) held.closed = true
+            delete s.savePrompt
+          }
         })
       },
 
@@ -1426,6 +1456,8 @@ export class Background {
             kind: 'login',
             at: held.pending.at,
             prompted: held.pending.prompted === true,
+            closed: held.pending.closed === true,
+            site: held.pending.site,
             offer,
           })
       }
@@ -1438,6 +1470,8 @@ export class Background {
           kind: 'card',
           at: held.pendingCard.at,
           prompted: held.pendingCard.prompted === true,
+          closed: held.pendingCard.closed === true,
+          site: held.pendingCard.site,
           offer,
         })
     }
@@ -1449,6 +1483,8 @@ export class Background {
           kind: 'identity',
           at: held.pendingIdentity.at,
           prompted: held.pendingIdentity.prompted === true,
+          closed: held.pendingIdentity.closed === true,
+          site: held.pendingIdentity.site,
           offer,
         })
     }
@@ -1459,23 +1495,66 @@ export class Background {
     return offers.sort((a, b) => b.at - a.at)
   }
 
-  /** A form was sent and the page has gone on (or gone quiet): the prompt for the newest offer not asked yet, if there is one. */
-  private async promptIfDue(tabId: number): Promise<void> {
-    const next = (await this.offersIn(tabId)).find((offer) => !offer.prompted)
+  /**
+   * A form was sent and the page has gone on (or gone quiet): the prompt for the newest offer not asked yet, if there is one.
+   * With [again], the page is one the tab loaded after that: an offer asked already comes back when it is of this page's site,
+   * was sent less than two minutes ago and its prompt was not closed or answered, so a sign-in that goes through redirects or a
+   * "Signing in…" page doesn't lose it.
+   */
+  private async promptIfDue(tabId: number, again = false): Promise<void> {
+    const offers = await this.offersIn(tabId)
+    if (offers.length === 0) return
+    let next = offers.find((offer) => !offer.prompted)
+    if (next === undefined && again) {
+      const site = await this.siteOfTab(tabId)
+      if (site !== '')
+        next = offers.find(
+          (offer) =>
+            offer.prompted &&
+            !offer.closed &&
+            offer.site === site &&
+            this.d.now() - offer.at < reshowMs,
+        )
+      // `complete` is also an iframe loading or a single-page site changing its address, with the prompt still there: a new one
+      // would only replace it (and a press on the old one would carry a secret that is gone)
+      if (next !== undefined && (await this.promptShown(tabId))) return
+    }
     if (next === undefined) return
+    const { kind } = next
+    // A new secret each time: the prompt that was on the last page is gone, and only this one may answer
     const token = randomToken()
     await this.d.tabs.update(tabId, (state) => {
       const held =
-        next.kind === 'login'
+        kind === 'login'
           ? state.pending
-          : next.kind === 'card'
+          : kind === 'card'
             ? state.pendingCard
             : state.pendingIdentity
       if (held !== undefined) held.prompted = true
-      state.savePrompt = { token, at: this.d.now() }
+      state.savePrompt = { token, at: this.d.now(), kind }
     })
     const message: ToContent = { kind: 'savePrompt', token }
     await chrome.tabs.sendMessage(tabId, message, { frameId: 0 }).catch(() => undefined)
+  }
+
+  /** The registrable site of the page the tab is on now, or '' when it has none the extension may read. */
+  private async siteOfTab(tabId: number): Promise<string> {
+    try {
+      const address = (await chrome.tabs.get(tabId).catch(() => undefined))?.url
+      const host = address === undefined ? null : hostOf(address)
+      return address === undefined || host === null ? '' : await this.siteOf(address, host)
+    } catch {
+      return ''
+    }
+  }
+
+  /** Whether the tab's top frame has a save prompt or a passkey card on show. */
+  private async promptShown(tabId: number): Promise<boolean> {
+    const message: ToContent = { kind: 'promptOpen' }
+    const answer = (await chrome.tabs
+      .sendMessage(tabId, message, { frameId: 0 })
+      .catch(() => undefined)) as { ok?: boolean } | undefined
+    return answer?.ok === true
   }
 
   /* ------------------------------------------------------------------------------------------- */
@@ -1527,7 +1606,7 @@ export class Background {
       this.loading.delete(tabId)
       await this.passkeys.reap(tabId)
       void this.refreshBadge(tabId)
-      await this.promptIfDue(tabId)
+      await this.promptIfDue(tabId, true)
     }
   }
 

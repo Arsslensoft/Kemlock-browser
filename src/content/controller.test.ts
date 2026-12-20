@@ -427,6 +427,40 @@ describe('the menu frame', () => {
     expect(top.handle({ kind: 'closeMenus' })).toEqual({ ok: true })
   })
 
+  it('tells the background a save prompt was closed, unless the page took it away', async () => {
+    // The person closes it: the background must not show it again
+    const top = make(true)
+    expect(await top.handle({ kind: 'savePrompt', token: 'save-tok' })).toEqual({ ok: true })
+    top.handle({ kind: 'closeMenus' })
+    expect(calls.filter((c) => c.kind === 'closeMenu').map((c) => c.args)).toEqual([
+      { token: 'save-tok' },
+    ])
+    // The page's own script removes it (a single-page site drawing its next view): it comes back on the next page
+    calls = []
+    vi.useFakeTimers()
+    try {
+      expect(await top.handle({ kind: 'savePrompt', token: 'again-tok' })).toEqual({ ok: true })
+      document.body.lastElementChild!.remove()
+      await vi.advanceTimersByTimeAsync(500)
+      expect(calls.filter((c) => c.kind === 'closeMenu')).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not count a save prompt that a passkey card replaced as closed', async () => {
+    const top = make(true)
+    expect(await top.handle({ kind: 'savePrompt', token: 'save-tok' })).toEqual({ ok: true })
+    expect(top.handle({ kind: 'promptOpen' })).toEqual({ ok: true })
+    expect(await top.handle({ kind: 'passkeyPrompt', token: 'abc' })).toEqual({ ok: true })
+    expect(calls.filter((c) => c.kind === 'closeMenu')).toEqual([])
+    // A card is a prompt on show too
+    expect(top.handle({ kind: 'promptOpen' })).toEqual({ ok: true })
+    top.handle({ kind: 'closeMenus' })
+    expect(top.handle({ kind: 'promptOpen' })).toEqual({ ok: false })
+    expect(make(false).handle({ kind: 'promptOpen' })).toEqual({ ok: false })
+  })
+
   it('shows the passkey card in the top frame only, whichever frame asked, and closes it with the menus', async () => {
     expect(await make(false).handle({ kind: 'passkeyPrompt', token: 'abc' })).toEqual({ ok: false })
     const top = make(true)

@@ -123,6 +123,8 @@ export class MenuFrame {
   private timer: ReturnType<typeof setInterval> | undefined
   private height: number
   private closed = false
+  /** Not closed by the person: the page took the frame away, or another prompt took its place. */
+  lost = false
   /** The page's own popovers and dialogs seen open at the last beat, so one opened since is noticed. */
   private seen = new Set<Element>()
 
@@ -227,6 +229,7 @@ export class MenuFrame {
     if (this.closed) return
     if (!this.host.isConnected) {
       // The page took it away: it comes back or the menu ends, never half there
+      this.lost = true
       this.close(false)
       return
     }

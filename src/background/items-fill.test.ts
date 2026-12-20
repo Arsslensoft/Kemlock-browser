@@ -580,6 +580,19 @@ describe('saving a card after a checkout', () => {
     expect(h.mock.sentToTabs.at(-1)?.options).toMatchObject({ frameId: 0 })
   })
 
+  it('comes back on the next pages of the site until it is answered', async () => {
+    h.mock.tabs.set(7, { id: 7, url: shop, active: true, windowId: 1 })
+    await h.ok({ kind: 'cardSent', ...sentCard }, content(shop))
+    const prompts = () =>
+      h.mock.sentToTabs.filter((s) => (s.message as { kind: string }).kind === 'savePrompt')
+    await h.bg.onTabUpdated(7, { status: 'complete' })
+    await h.bg.onTabUpdated(7, { status: 'complete' })
+    expect(prompts()).toHaveLength(2)
+    await answer(false)
+    await h.bg.onTabUpdated(7, { status: 'complete' })
+    expect(prompts()).toHaveLength(2)
+  })
+
   it('saves it, as a card from the page, when the person says yes', async () => {
     await h.ok({ kind: 'cardSent', ...sentCard }, content(shop))
     await answer(true)
