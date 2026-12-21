@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="Licence: GPL-3.0-or-later" src="https://img.shields.io/badge/licence-GPL--3.0--or--later-blue"></a>
+  <a href="LICENSE"><img alt="Licence: AGPL-3.0-only" src="https://img.shields.io/badge/licence-AGPL--3.0--only-blue"></a>
   <a href="https://github.com/Arsslensoft/Kemlock-browser/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Arsslensoft/Kemlock-browser?display_name=tag&include_prereleases"></a>
   <img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-orange">
   <a href="docs/reproducible-builds.md"><img alt="Reproducible builds" src="https://img.shields.io/badge/builds-reproducible-success"></a>
@@ -375,7 +375,7 @@ commit is signed off ([DCO](CONTRIBUTING.md#signing-off-dco)), and the
 ## Licence
 
 Kemlock for browsers is free software under the
-[GNU General Public License v3.0 or later](LICENSE). The Geist fonts in `fonts/` are under the
+[GNU Affero General Public License v3.0 only](LICENSE). The Geist fonts in `fonts/` are under the
 SIL Open Font License ([fonts/OFL.txt](fonts/OFL.txt)).
 
 The zips carry the licences of what is compiled or copied into them, in `licenses/`: Geist's
@@ -387,4 +387,4 @@ reads: the Public Suffix List (MPL-2.0, `public-suffix-list.txt`), the EFF's lar
 (CC BY 3.0 US, `eff-wordlist.txt`) and the 2FA directory of 2fa.directory (MIT,
 `2fa-directory.txt`). The Licences check holds the npm packages
 (`.github/scripts/check-licences.mjs`) and the Dart packages
-(`.github/scripts/check-pub-licences.mjs`) to GPL-3.0-or-later compatible licences.
+(`.github/scripts/check-pub-licences.mjs`) to licences an AGPL-3.0-only project may build with and ship.

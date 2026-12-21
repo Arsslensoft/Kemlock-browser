@@ -2,7 +2,7 @@
 
 The owner asked, on 2026-12-19, for autofill that works the moment a sign-in field is focused, and for
 new and changed logins to be offered for saving as reliably as Bitwarden does. Bitwarden's browser
-extension (GPL-3.0, as Kemlock is) was read for its behaviour, at bitwarden/clients f16227f
+extension (GPL-3.0) was read for its behaviour, at bitwarden/clients f16227f
 (apps/browser/src/autofill; nothing under bitwarden_license). What follows is Kemlock's own design, in
 Kemlock's code: it takes the rules, not the code.
 
