@@ -151,7 +151,7 @@ extension in its own repository, the package gets one too (D3):
 - **What it holds.** What task 2 moves (the crypto, the models, the vault store, the sync merge,
   the WebDAV client, OTP, the generator and site matching), and this
   plan's additions: `lib/features/sync/kemlock`, `lib/crypto/account`, `lib/crypto/opaque`. Pure
-  Dart, no Flutter, licensed GPL-3.0-or-later like the app. Its tests and the fixtures they read
+  Dart, no Flutter, licensed AGPL-3.0-only. Its tests and the fixtures they read
   move with it. The app's fixtures that other formats pin stay in the app too, and a test there
   checks they are byte for byte the core's copies.
 - **History.** Carried over with `git subtree split` per moved folder, as the extension's was,
