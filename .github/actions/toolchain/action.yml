@@ -2,9 +2,9 @@ name: Toolchain
 description: >-
   Node and the Dart SDK, the versions tool/docker/Containerfile pins, each downloaded and checked
   against its SHA-256 before it is unpacked. Used in place of actions/setup-node and
-  dart-lang/setup-dart, which download by version alone. Linux x64 only. Needs curl, python3 and
-  sha256sum, which the hosted runner and the Playwright image have (neither has unzip or xz, and
-  none is needed).
+  dart-lang/setup-dart, which download by version alone. Linux x64 only. Needs curl, sha256sum,
+  tar and node, which the hosted runner and the Playwright image have (the Playwright image has no
+  python3, unzip or xz, and none is needed).
 
 inputs:
   node:
@@ -25,25 +25,21 @@ runs:
       shell: bash
       env:
         NODE_VERSION: 26.13.0
-        NODE_SHA256: d28a96af6c38596f6d9d97c0ee531c13d238d757742387d1928de822d959e997
+        # The .tar.gz's, which tar unpacks without xz (the Containerfile pins the .tar.xz's)
+        NODE_SHA256: 5848553868b402d3fabb5b09270649977780a390f832155721025a08b5104455
       # Only a fixed path under RUNNER_TEMP, built from the constant version above, reaches $GITHUB_PATH:
       # nothing a pull request controls is written, which is what github-env guards against
       run: | # zizmor: ignore[github-env]
         set -euo pipefail
         dest="${RUNNER_TEMP}/toolchain"
-        archive="${RUNNER_TEMP}/node-${NODE_VERSION}.tar.xz"
+        archive="${RUNNER_TEMP}/node-${NODE_VERSION}.tar.gz"
         mkdir -p "${dest}"
         curl --fail --retry 3 --retry-all-errors -sSL -o "${archive}" \
-          "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz"
+          "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.gz"
         echo "${NODE_SHA256}  ${archive}" | sha256sum -c -
         rm -rf "${dest}/node-v${NODE_VERSION}-linux-x64"
-        # Python unpacks it: the Playwright image has no xz. Its 'data' filter refuses links and
-        # paths that leave the folder, and the special permission bits
-        python3 -I - "${archive}" "${dest}" <<'PY'
-        import sys, tarfile
-        with tarfile.open(sys.argv[1], 'r:xz') as tar:
-            tar.extractall(sys.argv[2], filter='data')
-        PY
+        # GNU tar skips members whose names hold '..' and drops a leading '/'
+        tar -xzf "${archive}" -C "${dest}" --no-same-owner
         rm -f "${archive}"
         echo "${dest}/node-v${NODE_VERSION}-linux-x64/bin" >> "$GITHUB_PATH"
 
@@ -63,18 +59,51 @@ runs:
           "https://storage.googleapis.com/dart-archive/channels/stable/release/${DART_VERSION}/sdk/dartsdk-linux-x64-release.zip"
         echo "${DART_SHA256}  ${archive}" | sha256sum -c -
         rm -rf "${dest}/dart-sdk"
-        # Python unpacks it: the Playwright image has no unzip. A zip keeps the executable bits in
-        # its entries' attributes, which extract() drops, so they are set again
-        python3 -I - "${archive}" "${dest}" <<'PY'
-        import os, stat, sys, zipfile
-        dest = sys.argv[2]
-        with zipfile.ZipFile(sys.argv[1]) as zf:
-            for info in zf.infolist():
-                path = zf.extract(info, dest)
-                mode = info.external_attr >> 16
-                if stat.S_ISREG(mode):
-                    os.chmod(path, mode & 0o755)
-        PY
+        # Node unpacks it with its own zlib: the Playwright image has no unzip or python3. It reads
+        # the zip's central directory, refuses a name that leaves the folder and anything but files
+        # and folders (links included), and keeps a file's executable bits
+        node - "${archive}" "${dest}" <<'JS'
+        const fs = require('node:fs');
+        const path = require('node:path');
+        const zlib = require('node:zlib');
+        const [archive, dest] = process.argv.slice(2);
+        const zip = fs.readFileSync(archive);
+        const root = path.resolve(dest);
+        let end = zip.length - 22;
+        while (end >= 0 && zip.readUInt32LE(end) !== 0x06054b50) end--;
+        if (end < 0) throw new Error('not a zip: no end of central directory');
+        const count = zip.readUInt16LE(end + 10);
+        let at = zip.readUInt32LE(end + 16);
+        if (count === 0xffff || at === 0xffffffff) throw new Error('refused: a ZIP64 archive');
+        for (let i = 0; i < count; i++) {
+          if (zip.readUInt32LE(at) !== 0x02014b50) throw new Error(`bad central directory entry ${i}`);
+          const method = zip.readUInt16LE(at + 10);
+          const size = zip.readUInt32LE(at + 20);
+          const nameLength = zip.readUInt16LE(at + 28);
+          const next = at + 46 + nameLength + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32);
+          const mode = zip.readUInt32LE(at + 38) >>> 16;
+          const local = zip.readUInt32LE(at + 42);
+          const name = zip.toString('utf8', at + 46, at + 46 + nameLength);
+          at = next;
+          const target = path.resolve(root, name);
+          if (!target.startsWith(root + path.sep)) throw new Error(`refused: ${name} leaves the folder`);
+          const type = mode & 0o170000;
+          if (name.endsWith('/')) {
+            fs.mkdirSync(target, { recursive: true });
+            continue;
+          }
+          if (type !== 0 && type !== 0o100000) throw new Error(`refused: ${name} is not a file`);
+          if (zip.readUInt32LE(local) !== 0x04034b50) throw new Error(`bad local header: ${name}`);
+          const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+          const data = zip.subarray(start, start + size);
+          let body;
+          if (method === 0) body = data;
+          else if (method === 8) body = zlib.inflateRawSync(data);
+          else throw new Error(`refused: ${name} uses compression method ${method}`);
+          fs.mkdirSync(path.dirname(target), { recursive: true });
+          fs.writeFileSync(target, body, { mode: type ? mode & 0o755 : 0o644 });
+        }
+        JS
         rm -f "${archive}"
         echo "${dest}/dart-sdk/bin" >> "$GITHUB_PATH"
         echo "DART_SDK=${dest}/dart-sdk" >> "$GITHUB_ENV"
