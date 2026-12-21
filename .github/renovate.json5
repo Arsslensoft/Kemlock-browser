@@ -1,0 +1,71 @@
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  // Dependabot updates the npm packages and the actions (.github/dependabot.yml). Renovate watches
+  // only what Dependabot cannot read: the Node and Dart the toolchain action and the release
+  // container install, and the container's base image (the owner's decision of 2026-12-21).
+  //
+  // Each is pinned with the SHA-256 of its download, which Renovate cannot work out, and the build
+  // is reproducible from them (docs/reproducible-builds.md). So nothing here merges by itself:
+  // Renovate lists a new version on its dashboard issue and opens a pull request only when it is
+  // ticked there. That pull request changes every place the version is named; the checksums and
+  // the docs that name it are then updated by hand, as CONTRIBUTING.md describes.
+  extends: ['config:best-practices'],
+  enabledManagers: ['custom.regex', 'dockerfile'],
+  // Commits through GitHub's API, so they carry its verified signature
+  platformCommit: 'enabled',
+  semanticCommits: 'enabled',
+  semanticCommitType: 'chore',
+  semanticCommitScope: 'deps',
+  rebaseWhen: 'behind-base-branch',
+  labels: ['dependencies'],
+  dependencyDashboardApproval: true,
+  // The dockerfile manager finds tool/docker/Containerfile, the release container, by its name
+  customManagers: [
+    {
+      customType: 'regex',
+      managerFilePatterns: [
+        '/^\\.github/actions/toolchain/action\\.yml$/',
+        '/^tool/docker/Containerfile$/',
+        '/^tool/build\\.sh$/',
+      ],
+      matchStrings: [
+        'NODE_VERSION: (?<currentValue>\\d+\\.\\d+\\.\\d+)',
+        '# Node (?<currentValue>\\d+\\.\\d+\\.\\d+)',
+        'nodejs\\.org/dist/v(?<currentValue>\\d+\\.\\d+\\.\\d+)/',
+        '/node-v(?<currentValue>\\d+\\.\\d+\\.\\d+)-linux',
+        'kemlock-extension:node-(?<currentValue>\\d+\\.\\d+\\.\\d+)-dart',
+      ],
+      depNameTemplate: 'node',
+      datasourceTemplate: 'node-version',
+      versioningTemplate: 'node',
+    },
+    {
+      customType: 'regex',
+      managerFilePatterns: [
+        '/^\\.github/actions/toolchain/action\\.yml$/',
+        '/^tool/docker/Containerfile$/',
+        '/^tool/build\\.(sh|mjs)$/',
+      ],
+      matchStrings: [
+        'DART_VERSION: (?<currentValue>\\d+\\.\\d+\\.\\d+)',
+        '# Dart (?<currentValue>\\d+\\.\\d+\\.\\d+)',
+        'release/(?<currentValue>\\d+\\.\\d+\\.\\d+)/sdk/',
+        "dartVersion = '(?<currentValue>\\d+\\.\\d+\\.\\d+)'",
+        '-dart-(?<currentValue>\\d+\\.\\d+\\.\\d+)',
+      ],
+      depNameTemplate: 'dart',
+      datasourceTemplate: 'dart-version',
+    },
+  ],
+  packageRules: [
+    {
+      matchDepNames: ['node'],
+      groupName: 'Node.js',
+    },
+    {
+      // The core's Dart is the one in the app's Flutter, so it moves with the app
+      matchDepNames: ['dart'],
+      groupName: 'Dart SDK',
+    },
+  ],
+}
