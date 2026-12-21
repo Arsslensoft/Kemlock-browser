@@ -14,7 +14,7 @@ screenshots are [chrome.md](chrome.md)'s; what differs is here.
 - **Categories**: Privacy & Security; Other.
 - **Support site**: https://github.com/Arsslensoft/Kemlock-browser/issues
   **Support email**: <the project's address>.
-- **License**: GNU General Public License v3.0 or later. **Privacy policy**:
+- **License**: GNU Affero General Public License v3.0 only. **Privacy policy**:
   https://github.com/Arsslensoft/Kemlock-browser#what-the-extension-keeps-and-where-it-goes
 - **Tags**: authenticator, 2fa, totp, password manager, autofill.
 - **Experimental / requires payment**: neither. It is free, with no paywall.

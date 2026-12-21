@@ -398,8 +398,9 @@ jobs:
 
   # The licence of every package in package-lock.json, the tools that build the zips as well as what
   # the zips hold, and of every Dart package of the core (core/pubspec.lock, which the zips hold
-  # compiled), against the list of GPL-3.0-or-later compatible ones, and the fonts' licence beside the
-  # fonts. No account and no secret: the scripts read the lockfiles and the packages' licence files
+  # compiled), against the list of those an AGPL-3.0-only project may build with and ship, and the
+  # fonts' licence beside the fonts. No account and no secret: the scripts read the lockfiles and the
+  # packages' licence files
   licences:
     name: Licences
     runs-on: ubuntu-24.04

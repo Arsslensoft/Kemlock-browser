@@ -60,7 +60,7 @@ or a WebDAV folder. There is no Kemlock cloud in between and no account with us.
 It installs with no access to websites. Access to all sites is optional and only adds Kemlock's button in
 fields: without it, the toolbar popup and the right-click menu still fill the tab in front.
 
-Open source (GPL-3.0-or-later). Every release is built twice and compared byte for byte:
+Open source (AGPL-3.0-only). Every release is built twice and compared byte for byte:
 https://github.com/Arsslensoft/Kemlock-browser
 ```
 
@@ -91,7 +91,7 @@ Kemlock Server ou un dossier WebDAV. Aucun cloud Kemlock au milieu, aucun compte
 L'extension s'installe sans accès aux sites web. L'accès à tous les sites est facultatif et n'ajoute que
 le bouton Kemlock dans les champs.
 
-Logiciel libre (GPL-3.0-or-later) : https://github.com/Arsslensoft/Kemlock-browser
+Logiciel libre (AGPL-3.0-only) : https://github.com/Arsslensoft/Kemlock-browser
 ```
 
 ## Privacy practices tab

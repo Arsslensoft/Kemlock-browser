@@ -18,7 +18,7 @@ release's path: nothing here blocks a release.
 - **Support / homepage URL**: https://github.com/Arsslensoft/Kemlock-browser
 - **Issues**: https://github.com/Arsslensoft/Kemlock-browser/issues
 - **Privacy policy URL**: https://github.com/Arsslensoft/Kemlock-browser#what-the-extension-keeps-and-where-it-goes
-- **Licence**: GPL-3.0-or-later. The source is public.
+- **Licence**: AGPL-3.0-only. The source is public.
 
 ## Store listing
 

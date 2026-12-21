@@ -1,6 +1,6 @@
 // Fails when a Dart package pub resolves for the core (core/), a dependency, a development tool or
 // one of theirs, has no licence file, a licence this script cannot tell, or one that is not on the
-// list below, which is what a GPL-3.0-or-later project may build with and ship. The core is compiled
+// list below, which is what an AGPL-3.0-only project may build with and ship. The core is compiled
 // into the zips, and tool/build.mjs copies its shipped packages' licence files into licenses/dart/;
 // the development tools count here too. This is Kemlock-core's script (.github/scripts/
 // check-licences.mjs there), pointed at core/. For the Checks workflow's Licences job; run it, after
@@ -29,10 +29,15 @@ const repo = dirname(dirname(dirname(fileURLToPath(import.meta.url))))
 /** The core's folder, where pubspec.yaml, pubspec.lock and .dart_tool are. */
 const root = join(repo, 'core')
 
-/** What GPL-3.0-or-later software may use and ship alongside its own code. */
+/**
+ * What AGPL-3.0-only software may use and ship alongside its own code. The GPL-3.0 licences stay on the
+ * list: section 13 of the GPLv3 and of the AGPLv3 lets the two combine. GPL-2.0-only is not on it.
+ */
 const allowed = new Set(
   [
     '0BSD',
+    'AGPL-3.0-only',
+    'AGPL-3.0-or-later',
     'Apache-2.0',
     'BlueOak-1.0.0',
     'BSD-2-Clause',
@@ -133,8 +138,8 @@ function isAllowed(expression) {
 /**
  * The SPDX ids of the licences a licence file's text holds, told by their characteristic wording.
  * An empty list is a text this script does not know. A GPL, LGPL or AGPL text that is not a short
- * notice naming "any later version" is the `-only` kind, which the list takes for GPL-3.0 and
- * LGPL-3.0 and not for GPL-2.0, LGPL-2.1 or AGPL, so that a person decides those.
+ * notice naming "any later version" is the `-only` kind, which the list takes for GPL-3.0, LGPL-3.0 and
+ * AGPL-3.0, and not for GPL-2.0 or LGPL-2.1, so that a person decides those.
  */
 function classify(raw) {
   const text = raw

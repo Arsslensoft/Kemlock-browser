@@ -1,5 +1,5 @@
 // Fails when a package in package-lock.json, a dependency or a development tool, has no licence
-// or one that is not on the list below, which is what a GPL-3.0-or-later project may build with
+// or one that is not on the list below, which is what an AGPL-3.0-only project may build with
 // and ship. The development tools count: they build the zips. For the Checks workflow's
 // Licences job (CONTRIBUTING.md); run it as `node .github/scripts/check-licences.mjs`.
 //
@@ -15,10 +15,15 @@ import { fileURLToPath } from 'node:url'
 
 const root = dirname(dirname(dirname(fileURLToPath(import.meta.url))))
 
-/** What GPL-3.0-or-later software may use and ship alongside its own code. */
+/**
+ * What AGPL-3.0-only software may use and ship alongside its own code. The GPL-3.0 licences stay on the
+ * list: section 13 of the GPLv3 and of the AGPLv3 lets the two combine. GPL-2.0-only is not on it.
+ */
 const allowed = new Set(
   [
     '0BSD',
+    'AGPL-3.0-only',
+    'AGPL-3.0-or-later',
     'Apache-2.0',
     'BlueOak-1.0.0',
     'BSD-2-Clause',
