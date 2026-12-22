@@ -144,6 +144,7 @@ interface Offer {
 }
 
 const backupKey = 'kemlock_backup_used'
+const autoFilledKey = 'kemlock_autofilled'
 const unknownMatch = (site: string): SiteMatch => ({ site, logins: [], codes: [] })
 
 export class Background {
@@ -156,6 +157,7 @@ export class Background {
   private waiting: WaitingCommand | undefined
   /** The documents fill on page load has handled already: once each (`tabId:documentId`). */
   private readonly autoFilled = new Set<string>()
+  private autoFilledChain: Promise<unknown> = Promise.resolve()
   /** The account's own calls and its approval watcher (account.ts). */
   private readonly account: AccountManager
   /** Kemlock Server's live socket (live.ts), started and stopped with the open vault. */
@@ -1377,6 +1379,11 @@ export class Background {
       }
       if (this.autoFilled.size > 200) this.autoFilled.clear()
       this.autoFilled.add(key)
+      // A restarted worker lost its in-memory set: check what session storage kept for this document
+      if ((await this.readAutoFilled()).includes(key)) {
+        key = undefined
+        return
+      }
       const { core } = this.d
       if (!(await core.state()).unlocked || (await core.settings()).fillOnLoad !== true) return
       const host = hostOf(address)
@@ -1389,6 +1396,7 @@ export class Background {
       const tab = await chrome.tabs.get(sender.tabId).catch(() => undefined)
       if (tab?.active !== true) return
       filling = true
+      await this.rememberAutoFilled(key)
       await this.filler.fill({ tabId: sender.tabId, frameId: 0, loginId }, false, false, true)
     } catch {
       // The page went on, or the fill refused: the person fills it by hand as before
@@ -1398,14 +1406,42 @@ export class Background {
     }
   }
 
+  private serialAutoFilled<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.autoFilledChain.then(work, work)
+    this.autoFilledChain = next.catch(() => undefined)
+    return next
+  }
+
+  private async readAutoFilled(): Promise<string[]> {
+    const stored = (await chrome.storage.session.get(autoFilledKey).catch(() => ({})))[
+      autoFilledKey
+    ] as unknown
+    return Array.isArray(stored) ? stored.filter((v): v is string => typeof v === 'string') : []
+  }
+
+  private rememberAutoFilled(key: string): Promise<void> {
+    return this.serialAutoFilled(async () => {
+      const list = await this.readAutoFilled()
+      if (list.includes(key)) return
+      const next = list.length >= 200 ? [...list.slice(-199), key] : [...list, key]
+      await chrome.storage.session.set({ [autoFilledKey]: next }).catch(() => undefined)
+    })
+  }
+
   /**
    * The documents of a tab that fill on page load handled are forgotten when it closes. A change of address does not forget a
    * document that has an id: it is the same document, and filling it again would be filling a page that did not load. [byAddress]
    * forgets only those kept by address, for a browser that gives no document id.
    */
-  private forgetAutoFilled(tabId: number, byAddress = false): void {
+  private async forgetAutoFilled(tabId: number, byAddress = false): Promise<void> {
     const start = byAddress ? `${tabId}:~` : `${tabId}:`
     for (const key of this.autoFilled) if (key.startsWith(start)) this.autoFilled.delete(key)
+    await this.serialAutoFilled(async () => {
+      const list = await this.readAutoFilled()
+      const kept = list.filter((key) => !key.startsWith(start))
+      if (kept.length !== list.length)
+        await chrome.storage.session.set({ [autoFilledKey]: kept }).catch(() => undefined)
+    })
   }
 
   /** After a login with a linked code filled: the next code field on its site offers the code. */
@@ -1683,7 +1719,7 @@ export class Background {
       this.loading.add(tabId)
       // Another page: what its frames reported before is not its any more
       if (change.url !== undefined) {
-        this.forgetAutoFilled(tabId, true)
+        await this.forgetAutoFilled(tabId, true)
         await this.d.tabs.forgetFrames(tabId)
         // The browser says the same of a single-page site changing its address, whose documents stay: their frames say their fields
         // again, or the button's menu finds none. A new document's script reports by itself; one that is gone answers nothing
@@ -1707,7 +1743,7 @@ export class Background {
 
   async onTabRemoved(tabId: number): Promise<void> {
     this.loading.delete(tabId)
-    this.forgetAutoFilled(tabId)
+    await this.forgetAutoFilled(tabId)
     await this.d.tabs.remove(tabId)
     await this.passkeys.forgetTab(tabId)
   }
