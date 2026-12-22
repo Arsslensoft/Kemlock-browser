@@ -132,7 +132,10 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  render(null, document.body)
+  // Inside act, so the effects' cleanups run while the document is still there
+  void act(() => {
+    render(null, document.body)
+  })
   vi.unstubAllGlobals()
 })
 

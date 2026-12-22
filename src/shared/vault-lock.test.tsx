@@ -41,7 +41,10 @@ const mounted: HTMLElement[] = []
 
 afterEach(() => {
   vi.useRealTimers()
-  for (const root of mounted.splice(0)) render(null, root)
+  // Inside act, so the effects' cleanups run now: left to Preact's timer, they can run once the test's document is gone
+  void act(() => {
+    for (const root of mounted.splice(0)) render(null, root)
+  })
   document.body.replaceChildren()
 })
 

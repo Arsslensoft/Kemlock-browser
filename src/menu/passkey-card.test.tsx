@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Needs the Preact JSX transform in vitest.config.ts (`oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } }`).
 import { render } from 'preact'
+import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { LoginView, MenuView } from '../shared/api'
 import type { PasskeyPrompt } from '../shared/passkeys'
@@ -102,7 +103,10 @@ beforeEach(() => {
 
 afterEach(() => {
   endPassive()
-  render(null, document.body)
+  // Inside act, so the effects' cleanups run while the document is still there
+  void act(() => {
+    render(null, document.body)
+  })
   vi.unstubAllGlobals()
 })
 
