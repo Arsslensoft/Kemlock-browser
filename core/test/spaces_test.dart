@@ -147,6 +147,33 @@ void main() {
     expect(await kmAnchorsOf(store, session).load(), store.held.toJson());
   });
 
+  test('"Keep" refuses a folder’s file that lost its counter, as a run does', () async {
+    const passphrase = 'a long sync passphrase';
+    final file = Folder(syncFile);
+    final syncing = await CoreService.start(
+      fakePlatform(MemoryArea(), clientFor: (_) => file.client()),
+      CoreData(publicSuffixList: smallSuffixList),
+    );
+    await syncing.call('createVault', [password]);
+    await syncing.call('signInWebdav', [
+      {'folder': folder, 'username': '', 'password': ''},
+    ]);
+    await syncing.call('answerStep', [
+      {'step': 'passphrase', 'passphrase': passphrase},
+    ]);
+    await syncing.call('answerStep', [
+      {'step': 'firstSync', 'go': true},
+    ]);
+    await syncing.call('syncNow');
+    final kdf = readKdf(file.body!)!;
+    final stripped = await encryptSyncFile(const SyncDoc(), await deriveSyncKey(passphrase, kdf), kdf: kdf);
+    file.body = stripped;
+
+    final status = await object(syncing, 'keepRemovals');
+    expect(status['problem'], isNotNull);
+    expect(file.body, stripped);
+  });
+
   group('a vault that syncs nowhere', () {
     test('has no spaces on a server, and says so', () async {
       final view = await object(core, 'spaces');

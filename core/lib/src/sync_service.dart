@@ -1116,7 +1116,7 @@ class SyncService implements SpacesHost {
       final file = await dav.readFile(target.dav, target.file);
       final read = file == null ? null : await decryptSyncFile(file.text, key);
       final count = read?.seq;
-      if (count != null && seen != null && count < seen) {
+      if (read != null && seen != null && (count == null || count < seen)) {
         if (attempt < 3) continue;
         throw const SyncFileError(SyncFileProblem.older);
       }
