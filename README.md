@@ -91,7 +91,7 @@ one (below). To load a build unzipped:
 **Every day.**
 
 - The popup: the site in front comes first, with its login and its live code, Fill login and Fill
-  code. Under it, every code (with the shared countdown) and login, search, the vault's own order
+  code. Under it, every login, then every code (with the shared countdown), search, the vault's own order
   and tags, password health, the generator, recently generated passwords, and Settings.
 - Passkeys in a shared space (2026-12-07): a passkey can be moved into a space like any other item, from its
   page (Move) or from the space's page (Add one of yours), after a warning that everyone in the space who can

@@ -93,7 +93,8 @@ Record: any step above that behaved otherwise.
 
 ## 3. Unlock and lock
 
-1. Click the icon. Expect: the popup shows codes (the same as on the phone), azure icon.
+1. Click the icon. Expect: the popup opens on Logins, with MFA codes in the next tab (the
+   same codes as on the phone), azure icon.
 2. Lock now. Expect: the lock screen; the icon is grey with no count; no item name anywhere.
 3. Type a wrong password three times, close the popup, open it. Expect: "3 wrong tries since the vault last
    opened" and the time of the last. The right password opens it and says it once.

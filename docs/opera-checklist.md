@@ -39,7 +39,8 @@ Run it on a current Opera, in a new profile, and record the run at the end.
 
 ## 2. The toolbar popup
 
-1. Set up with a Kemlock Server. Click the icon. Expect: the popup with the codes.
+1. Set up with a Kemlock Server. Click the icon. Expect: the popup opens on Logins, with MFA codes in
+   the next tab.
 2. Lock, unlock, close and open it. Expect: the same as on Chrome.
 
 ## 3. The device
