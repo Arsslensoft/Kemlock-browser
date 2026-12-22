@@ -4,6 +4,7 @@ import { vi } from 'vitest'
 import filesEn from '../../locales/parts/files.en.json'
 import filesFr from '../../locales/parts/files.fr.json'
 import type { AttachmentView, FileFull, FileView, NoteFull } from '../shared/api'
+import { itemFilesKeepAlivePort } from '../shared/item-files'
 import { installChrome, message, type FakeChrome } from './testing'
 
 const sets = { en: filesEn, fr: filesFr } as Record<'en' | 'fr', Record<string, string>>
@@ -51,6 +52,13 @@ export function installFilesChrome(lang: 'en' | 'fr' = 'en'): FilesChrome {
   const port: FakePort = { postMessage: vi.fn(), disconnect: vi.fn() }
   const connects: string[] = []
   chromeLike.runtime['connect'] = (info: { name: string }) => {
+    if (info.name !== itemFilesKeepAlivePort) {
+      return {
+        postMessage: vi.fn(),
+        disconnect: vi.fn(),
+        onDisconnect: { addListener: vi.fn(), removeListener: vi.fn() },
+      }
+    }
     connects.push(info.name)
     return port
   }

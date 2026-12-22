@@ -2,7 +2,13 @@
 import { h, render } from 'preact'
 import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { isLockedMessage, lockedMessage, useVaultLock, fromExtension } from './vault-lock'
+import {
+  fromExtension,
+  isLockedMessage,
+  lockedMessage,
+  lockWatchPort,
+  useVaultLock,
+} from './vault-lock'
 
 type Listener = (message: unknown, sender: { id?: string; url?: string }) => unknown
 
@@ -32,6 +38,7 @@ beforeEach(() => {
 const mounted: HTMLElement[] = []
 
 afterEach(() => {
+  vi.useRealTimers()
   for (const root of mounted.splice(0)) render(null, root)
   document.body.replaceChildren()
 })
@@ -123,5 +130,133 @@ describe('useVaultLock', () => {
     expect(listeners).toHaveLength(0)
     await visible('visible')
     expect(onLocked).toHaveBeenCalledTimes(1)
+  })
+
+  function installConnect() {
+    interface MockPort {
+      name: string
+      disconnect: Mock<() => void>
+      onDisconnect: {
+        addListener: (listener: () => void) => void
+        removeListener: (listener: () => void) => void
+      }
+      drop: () => void
+    }
+    const ports: MockPort[] = []
+    const connect = vi.fn((info: { name: string }) => {
+      let onDisconnectListeners: (() => void)[] = []
+      const port: MockPort = {
+        name: info.name,
+        disconnect: vi.fn(),
+        onDisconnect: {
+          addListener: (listener) => {
+            onDisconnectListeners.push(listener)
+          },
+          removeListener: (listener) => {
+            onDisconnectListeners = onDisconnectListeners.filter((other) => other !== listener)
+          },
+        },
+        drop: () => {
+          for (const listener of [...onDisconnectListeners]) listener()
+        },
+      }
+      ports.push(port)
+      return port
+    })
+    Object.assign(chrome.runtime, { connect })
+    return { connect, ports }
+  }
+
+  it('re-checks when the watch port drops and transitions to locked (B-1)', async () => {
+    vi.useFakeTimers()
+    const { connect, ports } = installConnect()
+    let open = true
+    await mountProbe(async () => open)
+    expect(connect).toHaveBeenCalledTimes(1)
+    expect(connect).toHaveBeenCalledWith({ name: lockWatchPort })
+
+    open = false
+    await act(async () => {
+      ports[0]!.drop()
+      await Promise.resolve()
+    })
+    expect(onLocked).toHaveBeenCalledTimes(1)
+
+    // Locked pages do not keep reconnecting in a loop
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(connect).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes a failing check on port drop as a lock without reconnecting (B-1)', async () => {
+    vi.useFakeTimers()
+    const { connect, ports } = installConnect()
+    await mountProbe(async () => {
+      throw new Error('worker gone')
+    })
+    expect(ports).toHaveLength(1)
+    await act(async () => {
+      ports[0]!.drop()
+      await Promise.resolve()
+    })
+    expect(onLocked).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(connect).toHaveBeenCalledTimes(1)
+  })
+
+  it('reconnects with back-off while the vault stays open, then locks on a later drop (B-1)', async () => {
+    vi.useFakeTimers()
+    const { connect, ports } = installConnect()
+    let open = true
+    await mountProbe(async () => open)
+    expect(connect).toHaveBeenCalledTimes(1)
+
+    // First disconnect while open: waits 1s before reconnecting
+    await act(async () => {
+      ports[0]!.drop()
+      await Promise.resolve()
+    })
+    expect(onLocked).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(999)
+    expect(connect).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(connect).toHaveBeenCalledTimes(2)
+
+    // Immediate second disconnect: backs off to 2s instead of spinning
+    await act(async () => {
+      ports[1]!.drop()
+      await Promise.resolve()
+    })
+    expect(onLocked).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1999)
+    expect(connect).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(connect).toHaveBeenCalledTimes(3)
+
+    // Later disconnect once the vault locked: transitions to locked and stops reconnecting
+    open = false
+    await act(async () => {
+      ports[2]!.drop()
+      await Promise.resolve()
+    })
+    expect(onLocked).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(connect).toHaveBeenCalledTimes(3)
+  })
+
+  it('disconnects the watch port on unmount and ignores later drops (B-1)', async () => {
+    const { ports } = installConnect()
+    const isOpen = vi.fn(async () => false)
+    const root = await mountProbe(isOpen)
+    expect(ports).toHaveLength(1)
+    await act(() => {
+      render(null, root)
+    })
+    expect(ports[0]!.disconnect).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      ports[0]!.drop()
+      await Promise.resolve()
+    })
+    expect(isOpen).not.toHaveBeenCalled()
+    expect(onLocked).not.toHaveBeenCalled()
   })
 })

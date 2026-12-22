@@ -3,12 +3,13 @@
 // again; locking clears them. Idle, screen lock and sleep end in `lock` too.
 import type { CoreApi } from '../shared/api'
 import type { ToContent } from '../shared/messages'
-import { broadcastLocked } from '../shared/vault-lock'
+import { broadcastLocked, lockWatchPort } from '../shared/vault-lock'
 import { lockNever, type AutoLock } from './autolock'
 import { limitSessionToTrusted } from '../shared/capabilities'
 import { indexedDbNeverWrapper, type NeverWrapper } from './core/never-key'
 import { newSessionSealKey, sessionSealKeyName } from './core/session-key'
 import { dropPasskeyScripts } from './passkey-scripts'
+import { identifySender, type Identity } from './senders'
 import { dropContentScripts } from './site-access'
 import type { SyncScheduler } from './sync'
 import type { TabStore } from './tabs'
@@ -269,4 +270,21 @@ export class VaultSession {
       tabIds.map((tabId) => chrome.tabs.sendMessage(tabId, message).catch(() => undefined)),
     )
   }
+}
+
+/**
+ * A quiet port from an extension page watching for a worker restart (`useVaultLock`): nothing is sent on it, so it does not keep
+ * an idle worker awake; when the browser stops the worker, the port disconnects and the page re-checks whether the vault is open.
+ * Only the extension's own pages, by what the browser reports of them, are kept: any other connection is closed.
+ */
+export function acceptLockWatchPort(port: chrome.runtime.Port, self: Identity): void {
+  const sender =
+    port.name === lockWatchPort && port.sender !== undefined
+      ? identifySender(port.sender, self)
+      : null
+  if (sender === null || sender.from !== 'page') {
+    port.disconnect()
+    return
+  }
+  port.onMessage.addListener(() => undefined)
 }
