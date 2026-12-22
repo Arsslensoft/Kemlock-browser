@@ -246,6 +246,25 @@ void main() {
       }
     });
 
+    test('never takes the counter back when a higher one was kept while it signed', () async {
+      final made = await make(core);
+      await core.vault.updatePasskeys((held) => [for (final p in held) p.copyWith(signCount: 41)]);
+      // The guard is asked between the signature and the save: another sign-in's higher counter gets in first there
+      final guard = core.vault.editGuard;
+      Future<void>? other;
+      core.vault.editGuard = (spaceId, id) {
+        guard?.call(spaceId, id);
+        other ??= core.vault.updatePasskeys((held) => [for (final p in held) p.copyWith(signCount: 100)]);
+      };
+      final response = (await core.call('signPasskey', [made['passkeyId'], challenge, 'https://orbit.test']))! as Map<String, Object?>;
+      expect(other, isNotNull);
+      await other;
+      final authData = unb64url((response['response']! as Map<String, Object?>)['authenticatorData']! as String);
+      expect(authData.sublist(33), [0, 0, 0, 42]);
+      expect(response.containsKey('counterSaved'), isFalse);
+      expect(core.vault.lists.passkeys.single.signCount, 100);
+    });
+
     test('is refused from an origin that is not the passkey’s site, and for a passkey the vault does not hold', () async {
       final made = await make(core);
       await expectLater(core.call('signPasskey', [made['passkeyId'], challenge, 'https://evil.test']), failure(PasskeyFailures.security));
