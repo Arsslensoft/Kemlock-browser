@@ -109,13 +109,14 @@ describe('an empty vault', () => {
   it('invites to add a code, a login, and to set up sync when it doesn’t sync', async () => {
     background.reset(unlockedHandlers({ codes: [], logins: [] }))
     const root = await openPopup()
-    expect(text(root)).toContain('No MFA codes yet.')
+    expect(text(root)).toContain('No logins yet.')
     expect(root.querySelector('footer')).toBeNull()
     await click(button(root, 'Set up sync'))
     expect(fake.tabsCreated).toEqual(['chrome-extension://kemlock/src/setup/index.html#again'])
 
+    await click(button(root, 'MFA codes 0'))
+    expect(text(root)).toContain('No MFA codes yet.')
     await click(button(root, 'Logins 0'))
-    expect(text(root)).toContain('No logins yet.')
     await click(button(root, 'New login'))
     expect(text(root)).toContain(message('en', 'popup_newLogin'))
     expect(input(root, 'Name')).not.toBeNull()

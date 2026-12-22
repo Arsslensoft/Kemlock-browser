@@ -52,6 +52,7 @@ test.describe('the popup', () => {
     test.slow()
     await kemlock.seedOrbit()
     const popup = await kemlock.popup()
+    await openSection(popup, 'MFA codes')
     const shown = () => codeShownIn(row(popup, ORBIT.name))
     const first = await shown()
     expect(totpNear(ORBIT.secret)).toContain(first)
@@ -93,6 +94,7 @@ test.describe('the popup', () => {
   test('copying puts the code and the password on the clipboard', async ({ kemlock }) => {
     await kemlock.seedOrbit()
     const popup = await kemlock.popup()
+    await openSection(popup, 'MFA codes')
     await row(popup, ORBIT.name).getByRole('button', { name: /copy/i }).first().click()
     // Copying is the background's work: the clipboard is read until it holds what was copied
     await expect

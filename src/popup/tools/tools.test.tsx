@@ -207,6 +207,7 @@ describe('order', () => {
   it('moves a code by its Move up and Move down buttons, which are buttons, so the keyboard reaches them', async () => {
     background.reset(handlers())
     const root = await openPopup()
+    await click(button(root, 'MFA codes 2'))
     await click(button(root, t('tools_reorderCodes')))
     expect(rows(root)).toEqual(['Orbit Cloud', 'Spare'])
     expect(button(root, t('tools_moveUp', 'Orbit Cloud'))?.disabled).toBe(true)
@@ -221,6 +222,7 @@ describe('order', () => {
   it('moves a row by dragging it onto another', async () => {
     background.reset(handlers())
     const root = await openPopup()
+    await click(button(root, 'MFA codes 2'))
     await click(button(root, t('tools_reorderCodes')))
     const [first, second] = [...root.querySelectorAll('li.reorder-row')]
     await act(() => {
@@ -252,6 +254,7 @@ describe('order', () => {
   it('shows a pinned code before the others on Home', async () => {
     background.reset(unlockedHandlers(world({ codes: [orbitCode, { ...spare, pinned: true }] })))
     const root = await openPopup()
+    await click(button(root, 'MFA codes 2'))
     expect([...root.querySelectorAll('li.item .name')].map((n) => n.textContent)).toEqual([
       'Spare',
       'Orbit Cloud',
@@ -293,12 +296,14 @@ describe('backup codes', () => {
     ...over,
   })
   const openList = async (root: HTMLElement) => {
+    await click(button(root, 'MFA codes 2'))
     await click(root.querySelector('button.link-card'))
   }
 
   it('say on Home how to add a service’s when there are none', async () => {
     background.reset(unlockedHandlers(world({ backups: [] })))
     const root = await openPopup()
+    await click(button(root, 'MFA codes 2'))
     expect(text(root)).toContain(t('tools_addServiceCodes'))
   })
 

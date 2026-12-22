@@ -205,6 +205,7 @@ describe('the lock screen', () => {
       popup: () => ({ state: vaultState({ unlocked }) }),
     })
     const root = await openPopup()
+    await click(button(root, 'MFA codes 1'))
     expect(text(root)).toContain('Orbit Cloud')
     // The page does not wait for the answer to its next question: the broadcast alone replaces what it showed
     background.reset({
