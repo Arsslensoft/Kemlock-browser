@@ -166,7 +166,8 @@ class PasskeyService {
   }
 
   /// Signs [challenge] (base64url) with the passkey [id] for [origin], after checking that the passkey's relying party is one the
-  /// origin may use, and answers the `AuthenticationResponseJSON`. A passkey that came with a signature counter has it kept.
+  /// origin may use, and answers the `AuthenticationResponseJSON`. A passkey that came with a signature counter has it kept, and
+  /// the answer then also says `counterSaved`, which the background takes off before the page gets it.
   Future<Map<String, Object?>> sign(String id, String challenge, String origin, String? topOrigin) async {
     vault.requireSession();
     final passkey = _passkey(id);
@@ -184,23 +185,27 @@ class PasskeyService {
     if (bytes.isEmpty) throw const CoreFailure(PasskeyFailures.encoding, 'no challenge');
     final asserted = await signPasskey(passkey: passkey, challenge: bytes, origin: origin, topOrigin: topOrigin);
     // Kept before the site gets the response. A passkey made here has no counter (it stays 0), so nothing is written for it
-    if (asserted.counterChanged) await _keepSignCount(passkey, asserted.signCount);
-    return asserted.response;
+    final saved = asserted.counterChanged && await _keepSignCount(passkey, asserted.signCount);
+    return {...asserted.response, if (saved) 'counterSaved': true};
   }
 
   /// Keeps the counter a sign-in used, so that the next one goes on from it: never back, and not for a passkey of a space this
-  /// account may not edit. A save that fails leaves the sign-in be.
-  Future<void> _keepSignCount(Passkey passkey, int count) async {
+  /// account may not edit. A save that fails leaves the sign-in be. Answers whether a new counter was saved.
+  Future<bool> _keepSignCount(Passkey passkey, int count) async {
+    var moved = false;
     try {
       vault.editGuard?.call(passkey.spaceId, passkey.id);
-      await vault.updatePasskeys(
-        (list) => [
+      await vault.updatePasskeys((list) {
+        moved = list.any((held) => held.id == passkey.id && held.signCount < count);
+        return [
           for (final held in list)
             if (held.id == passkey.id) held.copyWith(signCount: max(held.signCount, count)) else held,
-        ],
-      );
+        ];
+      });
+      return moved;
     } catch (_) {
       // The site has a valid signature either way
+      return false;
     }
   }
 }

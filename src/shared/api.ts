@@ -32,11 +32,11 @@ import type {
   PasskeyAction,
   PasskeyChoice,
   PasskeyCreationOptions,
-  PasskeyCredentialJson,
   PasskeyPrompt,
   PasskeyRequestOptions,
   PasskeyStart,
   PasskeyView,
+  SignedPasskey,
 } from './passkeys'
 
 import type {
@@ -1111,7 +1111,7 @@ export interface CoreApi
     challenge: string,
     origin: string,
     topOrigin?: string,
-  ): Promise<PasskeyCredentialJson>
+  ): Promise<SignedPasskey>
   // Added by transfer (begin): import and export (docs/plans/add-transfer.md). A file's items stay in the core until they are merged.
   /** Opens a file (its bytes as base64) as far as telling what it is, without its password. */
   transferOpen(data: string): Promise<TransferOpened>

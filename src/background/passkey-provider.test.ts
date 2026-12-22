@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MenuView, PopupView } from '../shared/api'
 import type {
   PasskeyCredentialJson,
@@ -554,6 +554,27 @@ describe('a sign-in', () => {
     expect(await verifies(String(alex.response.response.publicKey), credential)).toBe(true)
     expect(clientDataOf(credential)).toMatchObject({ type: 'webauthn.get', challenge, origin })
     expect(endOf(id)!.options).toEqual({ frameId: 0, documentId: 'doc-7-0' })
+  })
+
+  it('reports a change to sync only for a saved counter, which the page never sees', async () => {
+    const sam = await made()
+    const signIn = async () => {
+      h.mock.session.delete('kemlock_sync_due')
+      const id = rid()
+      await begin({ id, type: 'get', options: assertion() })
+      await answered('use', sam.passkeyId)
+      return id
+    }
+    await signIn()
+    expect(h.mock.session.has('kemlock_sync_due')).toBe(false)
+    const sign = h.core.signPasskey.bind(h.core)
+    vi.spyOn(h.core, 'signPasskey').mockImplementation(async (...args) => ({
+      ...(await sign(...args)),
+      counterSaved: true,
+    }))
+    const id = await signIn()
+    expect(h.mock.session.has('kemlock_sync_due')).toBe(true)
+    expect(credentialOf(id)).not.toHaveProperty('counterSaved')
   })
 
   it('takes only a passkey the card offered', async () => {

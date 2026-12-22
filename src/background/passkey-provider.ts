@@ -18,13 +18,13 @@ import type {
   PasskeyAction,
   PasskeyChoice,
   PasskeyCreationOptions,
-  PasskeyCredentialJson,
   PasskeyErrorName,
   PasskeyOutcome,
   PasskeyPrompt,
   PasskeyRequestOptions,
   PasskeyStart,
   PasskeyView,
+  SignedPasskey,
 } from '../shared/passkeys'
 import type { Deps } from './deps'
 import { BackgroundError, errorWord } from './errors'
@@ -474,9 +474,9 @@ export class PasskeyProvider {
       await this.requests.remove(request.tabId, request.frameId, request.id)
       throw new BackgroundError('unknownField')
     }
-    let credential: PasskeyCredentialJson
+    let signed: SignedPasskey
     try {
-      credential = await core.signPasskey(
+      signed = await core.signPasskey(
         passkeyId,
         options.challenge,
         request.origin,
@@ -486,8 +486,9 @@ export class PasskeyProvider {
       return this.end(request, { outcome: 'error', name: errorNameOf(error) })
     }
     await this.hooks.touch()
-    // The core keeps a signature counter the sign-in moved on, which sync carries
-    await this.hooks.changed()
+    const { counterSaved, ...credential } = signed
+    // A counter the sign-in moved on is a change sync carries
+    if (counterSaved === true) await this.hooks.changed()
     await this.end(request, { outcome: 'credential', credential })
   }
 

@@ -230,6 +230,7 @@ void main() {
         final response = (await core.call('signPasskey', [made['passkeyId'], challenge, 'https://orbit.test']))! as Map<String, Object?>;
         final authData = unb64url((response['response']! as Map<String, Object?>)['authenticatorData']! as String);
         expect(authData.sublist(33), [0, 0, 0, 0]);
+        expect(response.containsKey('counterSaved'), isFalse);
       }
     });
 
@@ -240,6 +241,7 @@ void main() {
         final response = (await core.call('signPasskey', [made['passkeyId'], challenge, 'https://orbit.test']))! as Map<String, Object?>;
         final authData = unb64url((response['response']! as Map<String, Object?>)['authenticatorData']! as String);
         expect(authData.sublist(33), [0, 0, 0, count]);
+        expect(response['counterSaved'], isTrue);
         expect(core.vault.lists.passkeys.single.signCount, count);
       }
     });

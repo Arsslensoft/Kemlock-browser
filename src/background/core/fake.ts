@@ -91,8 +91,8 @@ import { fakeUsernameMethods, type StoredUsername } from './fake-username'
 import type {
   CreatedPasskey,
   PasskeyCreationOptions,
-  PasskeyCredentialJson,
   PasskeyView,
+  SignedPasskey,
 } from '../../shared/passkeys'
 import * as fakePasskeys from './fake-passkeys'
 import type { StoredPasskey } from './fake-passkeys'
@@ -1341,7 +1341,7 @@ export class FakeCore implements CoreApi {
     challenge: string,
     origin: string,
     topOrigin?: string,
-  ): Promise<PasskeyCredentialJson> {
+  ): Promise<SignedPasskey> {
     this.log('signPasskey')
     const passkey = this.passkeyList().find((candidate) => candidate.id === id)
     if (passkey === undefined) throw new FakeError('notFound')

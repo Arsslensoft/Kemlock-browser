@@ -110,10 +110,12 @@ void main() {
     test('a counter is kept by an editor only, and a read-only member still signs in', () async {
       await core.vault.updatePasskeys((held) => [for (final p in held) p.copyWith(signCount: 7)]);
       await inSpace(chain: open, who: erin);
-      await core.call('signPasskey', [id, challenge, 'https://app.orbit.test']);
+      final refused = (await core.call('signPasskey', [id, challenge, 'https://app.orbit.test']))! as Map<String, Object?>;
+      expect(refused.containsKey('counterSaved'), isFalse);
       expect(core.vault.lists.passkeys.single.signCount, 7);
       spaces.report(space, bob.id, open, collections: {id: everyone});
-      await core.call('signPasskey', [id, challenge, 'https://app.orbit.test']);
+      final kept = (await core.call('signPasskey', [id, challenge, 'https://app.orbit.test']))! as Map<String, Object?>;
+      expect(kept['counterSaved'], isTrue);
       expect(core.vault.lists.passkeys.single.signCount, 8);
     });
 
