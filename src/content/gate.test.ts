@@ -108,10 +108,14 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
   }
   const decoy = () => {
     const el = document.createElement('div')
-    el.style.cssText = 'position: fixed; pointer-events: none; opacity: 1'
+    el.style.cssText = 'position: fixed; pointer-events: none; opacity: 1; z-index: 2147483647'
     document.body.append(el)
     return el
   }
+  // As the field button's own style computes in a browser (jsdom does not read a shadow tree's)
+  beforeEach(() => {
+    host.style.zIndex = '2147483646'
+  })
   /** jsdom has no top layer: the elements marked data-open count as open. */
   const open = (selector: string, element: Element) =>
     element.hasAttribute('data-open') && (selector === ':popover-open' || selector === ':modal')
@@ -218,7 +222,7 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
     const field = document.createElement('div')
     const frame = document.createElement('fieldset')
     frame.style.cssText =
-      'position: absolute; pointer-events: none; border: 1px solid rgb(0, 0, 0); outline: 1px solid red'
+      'position: absolute; pointer-events: none; z-index: 2147483647; border: 1px solid rgb(0, 0, 0); outline: 1px solid red'
     const legend = document.createElement('legend')
     frame.append(legend)
     field.append(frame)
@@ -284,7 +288,7 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
   })
 
   it('does not mistake the menu, what is in it, or an ancestor of it for the page', () => {
-    host.style.cssText = 'position: fixed; pointer-events: none'
+    host.style.cssText = 'position: fixed; pointer-events: none; z-index: 2147483646'
     const inside = document.createElement('div')
     inside.style.cssText = 'position: fixed; pointer-events: none'
     host.append(inside)
@@ -297,9 +301,68 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
     const shadowHost = document.createElement('div')
     document.body.append(shadowHost)
     const inner = document.createElement('div')
-    inner.style.cssText = 'position: fixed; pointer-events: none'
+    inner.style.cssText = 'position: fixed; pointer-events: none; z-index: 2147483647'
     shadowHost.attachShadow({ mode: 'open' }).append(inner)
     expect(coverOver(host, boxes(inner))).toBe(true)
+  })
+
+  it("leaves the button alive under a dialog page's body that takes no pointer (Radix)", () => {
+    const small = { width: 8, height: 8 }
+    document.body.style.pointerEvents = 'none'
+    const app = document.createElement('main')
+    app.style.cssText = 'position: relative; pointer-events: none; background-color: white'
+    for (let i = 0; i < 600; i += 1) app.append(document.createElement('div'))
+    document.body.append(app)
+    expect(pressableAt(host, 250, 200, boxes(app), small)).toEqual({ ok: true })
+    expect(coverOver(host, boxes(app))).toBe(false)
+  })
+
+  it("leaves the button alive under a filled text field's ripple (Material)", () => {
+    const small = { width: 8, height: 8 }
+    const field = document.createElement('div')
+    field.style.cssText = 'position: relative; z-index: 1'
+    const ripple = document.createElement('div')
+    ripple.style.cssText =
+      'position: absolute; pointer-events: none; background-color: rgb(0, 0, 0); opacity: 0.04'
+    field.append(ripple)
+    document.body.append(field)
+    expect(pressableAt(host, 250, 200, boxes(ripple), small)).toEqual({ ok: true })
+  })
+
+  it('counts a layer as high as the button, itself or by what it is in', () => {
+    const small = { width: 8, height: 8 }
+    const covered = { ok: false, why: 'covered' }
+    const overlay = decoy()
+    overlay.style.backgroundColor = 'white'
+    overlay.style.zIndex = '2147483646'
+    expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual(covered)
+    overlay.style.zIndex = '2147483645'
+    expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({ ok: true })
+    // The wrapper's z-index lifts it, through a shadow root and its slot too
+    const wrapper = document.createElement('div')
+    wrapper.style.cssText = 'position: relative; z-index: 2147483647'
+    const shadowHost = document.createElement('div')
+    shadowHost.attachShadow({ mode: 'open' }).append(wrapper)
+    wrapper.append(document.createElement('slot'))
+    shadowHost.append(overlay)
+    document.body.append(shadowHost)
+    expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual(covered)
+    wrapper.style.zIndex = '1'
+    expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({ ok: true })
+    // Outside the button's parent every layer still counts
+    document.documentElement.append(overlay)
+    expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual(covered)
+    overlay.remove()
+  })
+
+  it('counts a raised flex item over the button that is not positioned', () => {
+    const row = document.createElement('div')
+    row.style.display = 'flex'
+    const item = document.createElement('div')
+    item.style.cssText = 'pointer-events: none; z-index: 2147483647'
+    row.append(item)
+    document.body.append(row)
+    expect(coverOver(host, boxes(item))).toBe(true)
   })
 
   it('refuses a sticky or relative click-through overlay (B-3)', () => {
@@ -307,7 +370,6 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
     for (const position of ['sticky', 'relative'] as const) {
       const overlay = decoy()
       overlay.style.position = position
-      overlay.style.zIndex = '2147483647'
       expect(coverOver(host, boxes(overlay)), position).toBe(true)
       expect(plainView(host, boxes(overlay)), position).toEqual({ ok: false, why: 'covered' })
       // Transparent click-through layer lets button presses through; an opaque one covers it

@@ -188,12 +188,46 @@ function paints(element: Element, style: CSSStyleDeclaration, view: Window): boo
 
 const overlayPositions = new Set(['fixed', 'absolute', 'sticky', 'relative'])
 
+/** The element [element] is drawn in: its slot, else its parent or shadow host. */
+const drawnIn = (element: Element): Element | null => element.assignedSlot ?? parentOf(element)
+
+const zOf = (style: CSSStyleDeclaration): number => Number.parseInt(style.zIndex, 10)
+
+/** Whether z-index layers [element]: it is positioned, or is a flex or grid item with one. */
+function layered(element: Element, style: CSSStyleDeclaration, view: Window): boolean {
+  if (overlayPositions.has(style.position)) return true
+  if (Number.isNaN(zOf(style))) return false
+  const parent = drawnIn(element)
+  return parent !== null && /flex|grid/.test(view.getComputedStyle(parent).display)
+}
+
+/**
+ * Whether [other] could paint above [host]. Inside the host's parent only a z-index at least the host's does that: on [other]
+ * itself, its pseudo-elements, or an element between it and that parent (a stacking context there paints as one, so this errs
+ * towards yes). A tie goes to tree order or flex `order`, so it counts. Without this a page's ordinary layers (a ripple, or
+ * everything under a dialog's `body { pointer-events: none }`) would leave the button dead. Outside the host's parent, or
+ * when the host has no z-index to compare with, the answer is yes, and in a 3D context z-index does not decide.
+ */
+function canPaintOver(other: Element, host: Element, view: Window): boolean {
+  const parent = host.parentElement
+  const level = zOf(view.getComputedStyle(host))
+  if (parent === null || Number.isNaN(level)) return true
+  const reaches = (style: CSSStyleDeclaration): boolean => zOf(style) >= level
+  if (pseudos.some((which) => reaches(view.getComputedStyle(other, which)))) return true
+  for (let at: Element | null = other; at !== null; at = drawnIn(at)) {
+    if (at === parent)
+      return view.getComputedStyle(parent).getPropertyValue('transform-style') === 'preserve-3d'
+    if (reaches(view.getComputedStyle(at))) return true
+  }
+  return true
+}
+
 /**
  * Whether the page has something over [host] that elementsFromPoint can't see: a popover or modal
  * dialog of its own; or, when [host] is not on the top layer (no popover support, or it failed to
- * show), a positioned element (fixed, absolute, sticky or relative) over the menu's box that is
- * shown but takes no pointer, so a press goes through it to the menu while the person sees what it
- * draws. A host on the top layer can't be painted over by an ordinary element, so a page's
+ * show), a positioned element (fixed, absolute, sticky or relative, or a flex or grid item with a
+ * z-index) over the menu's box that is shown but takes no pointer, so a press goes through it to the
+ * menu while the person sees what it draws, and that can paint above the host (canPaintOver). A host on the top layer can't be painted over by an ordinary element, so a page's
  * click-through toast layer is no cover. With [paintedOnly], a layer that draws nothing itself is
  * no cover either (a button's press: see `pressableAt`).
  */
@@ -211,8 +245,8 @@ export function coverOver(
   for (const other of allElements(host.ownerDocument)) {
     if (isOurs(other, host, own)) continue
     const style = view.getComputedStyle(other)
-    if (!overlayPositions.has(style.position)) continue
     if (style.pointerEvents !== 'none') continue
+    if (!layered(other, style, view)) continue
     if (
       style.display === 'none' ||
       style.visibility === 'hidden' ||
@@ -220,6 +254,8 @@ export function coverOver(
     )
       continue
     if (!(Number.parseFloat(style.opacity || '1') > 0)) continue
+    // Before the layer's descendants are counted: a whole app under the host is no cover
+    if (!canPaintOver(other, host, view)) continue
     if (paintedOnly ? paintsOver(other, box, geometry, view) : overlaps(geometry.rect(other), box))
       return true
   }
