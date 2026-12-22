@@ -2241,6 +2241,25 @@ describe('audit security regressions (KB-1, KB-2, KB-5, KB-8, KB-10)', () => {
     woken.done()
   })
 
+  it('locks and wakes while a frozen tab answers nothing', async () => {
+    activeTab(orbit, 7)
+    await report(h, orbit, loginFields)
+    h.mock.tabReply = () => new Promise(() => undefined)
+    h.mock.runtimeMessages.length = 0
+    h.mock.sentToTabs.length = 0
+    vi.setSystemTime(Date.now() + 10 * 60_000)
+    const waking = h.restart()
+    await until(() => h.mock.runtimeMessages.length > 0)
+    // Told before anything was answered, and with the session already gone
+    expect(h.mock.sentToTabs.map((sent) => sent.message)).toContainEqual({ kind: 'closeMenus' })
+    expect(h.mock.runtimeMessages).toContainEqual(lockedMessage)
+    expect(h.mock.session.has('kemlock_session')).toBe(false)
+    await vi.advanceTimersByTimeAsync(1000)
+    const woken = await waking
+    expect((await woken.core.state()).unlocked).toBe(false)
+    woken.done()
+  })
+
   it('clears all session secrets, sync, badges, menus and pending passkeys on lock (B-1)', async () => {
     activeTab(orbit, 7)
     await report(h, orbit, loginFields)

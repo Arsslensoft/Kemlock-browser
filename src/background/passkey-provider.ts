@@ -268,10 +268,13 @@ export class PasskeyProvider {
 
   /** The vault locked: every request that waits for the person is over, and handed to the browser. */
   async locked(): Promise<void> {
-    for (const request of await this.requests.takeAll()) {
-      await this.deliver(request, { outcome: 'fallback' })
-      await this.closeCard(request)
-    }
+    // Each on its own, so a frozen tab holds back no other's
+    await Promise.all(
+      (await this.requests.takeAll()).map(async (request) => {
+        await this.deliver(request, { outcome: 'fallback' })
+        await this.closeCard(request)
+      }),
+    )
   }
 
   /* ------------------------------------------------------------------------------------------- */

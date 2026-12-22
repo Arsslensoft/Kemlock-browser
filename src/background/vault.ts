@@ -44,6 +44,9 @@ export const deviceKeysDatabase = 'kemlock-device-keys'
 /** The IndexedDB database the core keeps the sealed files of notes and File items in (core/lib/src/js/file_blobs.dart). */
 export const itemFilesDatabase = 'kemlock-item-files'
 
+/** The longest the worker waits for tabs and pages to answer what they were told (see [briefly]). */
+const answerWaitMs = 1000
+
 /** Deletes the database [name]; it never fails, and never waits on a connection that stays open. */
 function deleteDatabase(name: string): Promise<void> {
   if (typeof indexedDB === 'undefined') return Promise.resolve()
@@ -74,7 +77,7 @@ export class VaultSession {
   }
   /** Said when `restore()` determines whether `storage.session` is restricted to trusted contexts. */
   onSessionTrusted: ((trusted: boolean) => Promise<void>) | undefined
-  /** Said when the vault has locked, after the menus closed: the passkey requests that waited for the person end here. */
+  /** Said when the vault has locked, as the menus close: the passkey requests that waited for the person end here. */
   afterLock: (() => Promise<void>) | undefined
   /** What the background holds in memory that came out of the vault (the text of a note on its way to the Sends tab): let go on a lock. */
   readonly forgetters = new Set<() => void>()
@@ -154,7 +157,7 @@ export class VaultSession {
     await this.autoLock?.unlocked()
     await this.toolbar.setIcon('unlocked')
     await this.sync.opened()
-    await broadcastUnlocked()
+    await briefly(broadcastUnlocked())
   }
 
   /**
@@ -227,10 +230,9 @@ export class VaultSession {
     await this.toolbar.setIcon('locked')
     await this.tabs.clearSecrets()
     await this.toolbar.clearBadges(await this.badgedTabs(ids))
-    await this.closeMenus(ids)
-    await this.afterLock?.().catch(() => undefined)
-    // Pages that hold decrypted text wipe it
-    await broadcastLocked()
+    // The vault's own state is gone by here. What follows tells tabs and pages (pages that hold decrypted text wipe it),
+    // all at once, so that one that never answers holds back neither the others nor the worker
+    await briefly(Promise.all([this.closeMenus(ids), this.afterLock?.(), broadcastLocked()]))
   }
 
   /** "Remove Kemlock from this browser": signs out of sync, then the vault, the device keys and everything the extension stored. */
@@ -253,8 +255,7 @@ export class VaultSession {
     await chrome.storage.session.clear()
     await this.toolbar.setIcon('locked')
     await this.toolbar.clearBadges(await this.badgedTabs(tabIds))
-    await this.closeMenus(tabIds)
-    await broadcastLocked()
+    await briefly(Promise.all([this.closeMenus(tabIds), broadcastLocked()]))
   }
 
   /** Every tab that may show a count: those with frames, and the others the browser has. */
@@ -271,6 +272,19 @@ export class VaultSession {
       tabIds.map((tabId) => chrome.tabs.sendMessage(tabId, message).catch(() => undefined)),
     )
   }
+}
+
+/**
+ * Waits for what tabs and pages were told, but not for long: a frozen tab answers no message until it is thawed, and the
+ * worker's `ready`, so every handler, waits on a wake that locks or opens the vault.
+ */
+async function briefly(told: Promise<unknown>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const waited = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, answerWaitMs)
+  })
+  await Promise.race([told.catch(() => undefined), waited])
+  clearTimeout(timer)
 }
 
 /**

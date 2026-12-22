@@ -174,9 +174,10 @@ export class Background {
     this.filler = new Filler(d)
     // Locking ends every request that waits for the person and clears backup code cache and held image codes
     d.vault.afterLock = async () => {
-      await this.passkeys.locked()
       await chrome.storage.session.remove(backupKey).catch(() => undefined)
       await this.images.drop()
+      // Last: it tells the pages that asked, and a frozen one never answers
+      await this.passkeys.locked()
     }
     d.vault.forgetters.add(() => {
       this.backupMemory = undefined
