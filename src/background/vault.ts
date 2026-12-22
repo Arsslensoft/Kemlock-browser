@@ -71,6 +71,8 @@ export class VaultSession {
   get sessionTrusted(): boolean {
     return this.sessionKept
   }
+  /** Said when `restore()` determines whether `storage.session` is restricted to trusted contexts. */
+  onSessionTrusted: ((trusted: boolean) => Promise<void>) | undefined
   /** Said when the vault has locked, after the menus closed: the passkey requests that waited for the person end here. */
   afterLock: (() => Promise<void>) | undefined
   /** What the background holds in memory that came out of the vault (the text of a note on its way to the Sends tab): let go on a lock. */
@@ -95,16 +97,13 @@ export class VaultSession {
     // No content script may read the session. Where the browser can't promise it (Safari), nothing is kept in it
     this.sessionKept = await limitSessionToTrusted()
     await this.tabs.setSessionTrusted(this.sessionKept)
+    await this.onSessionTrusted?.(this.sessionKept)
     if ((await this.autoLock?.isExpired()) === true) {
       if ((await this.core.state()).unlocked) {
         await this.lock()
         return
       }
-      await this.autoLock?.locked()
-      await chrome.storage.session.remove([sessionKey, sessionSealKeyName])
-      await this.dropNeverCopy()
-      await this.tabs.clearSecrets()
-      await this.toolbar.setIcon('locked')
+      await this.finishLock()
       return
     }
     if ((await this.core.state()).unlocked) return this.sync.restored()
@@ -206,18 +205,30 @@ export class VaultSession {
         await this.core.setSessionKey(newSessionSealKey()).catch(() => undefined)
       }
     } finally {
-      await chrome.storage.session.remove([sessionKey, sessionSealKeyName])
-      await this.dropNeverCopy()
-      await this.autoLock?.locked()
-      await this.sync.closed()
-      await this.toolbar.setIcon('locked')
-      await this.tabs.clearSecrets()
-      await this.toolbar.clearBadges(await this.badgedTabs(tabIds))
-      await this.closeMenus(tabIds)
-      await this.afterLock?.().catch(() => undefined)
-      // Pages that hold decrypted text wipe it
-      await broadcastLocked()
+      await this.finishLock(tabIds)
     }
+  }
+
+  /**
+   * Finishes locking once the core is locked (or the worker woke with an expired session):
+   * clears session storage, alarms, sync, badges, open menus and pending work, and tells open pages.
+   */
+  private async finishLock(tabIds?: number[]): Promise<void> {
+    const ids = tabIds ?? (await this.tabs.tabIds())
+    if (tabIds === undefined) {
+      for (const forget of this.forgetters) forget()
+    }
+    await chrome.storage.session.remove([sessionKey, sessionSealKeyName])
+    await this.dropNeverCopy()
+    await this.autoLock?.locked()
+    await this.sync.closed()
+    await this.toolbar.setIcon('locked')
+    await this.tabs.clearSecrets()
+    await this.toolbar.clearBadges(await this.badgedTabs(ids))
+    await this.closeMenus(ids)
+    await this.afterLock?.().catch(() => undefined)
+    // Pages that hold decrypted text wipe it
+    await broadcastLocked()
   }
 
   /** "Remove Kemlock from this browser": signs out of sync, then the vault, the device keys and everything the extension stored. */

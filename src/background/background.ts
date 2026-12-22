@@ -158,6 +158,8 @@ export class Background {
   private readonly autoFilled = new Set<string>()
   /** The account's own calls and its approval watcher (account.ts). */
   private readonly account: AccountManager
+  /** Kemlock Server's live socket (live.ts), started and stopped with the open vault. */
+  private readonly live: LiveManager
   /** The staged and opened files each page made, let go when its port closes (item-files.ts). */
   readonly fileHandles: ItemFileHandles
   private lastTouch = 0
@@ -168,10 +170,11 @@ export class Background {
 
   constructor(private readonly d: Deps) {
     this.filler = new Filler(d)
-    // Locking ends every request that waits for the person and clears backup code cache
+    // Locking ends every request that waits for the person and clears backup code cache and held image codes
     d.vault.afterLock = async () => {
       await this.passkeys.locked()
       await chrome.storage.session.remove(backupKey).catch(() => undefined)
+      await this.images.drop()
     }
     d.vault.forgetters.add(() => {
       this.backupMemory = undefined
@@ -181,10 +184,10 @@ export class Background {
       touch: () => this.touch(),
       changed: () => this.changed(),
     })
-    void this.passkeys.requests.setSessionTrusted(d.vault.sessionTrusted)
+    d.vault.onSessionTrusted = (trusted) => this.passkeys.requests.setSessionTrusted(trusted)
     this.account = new AccountManager(d)
     // The live socket nudges a sync (and a look at the approvals) at once; the alarms stay as the floor
-    const live = new LiveManager({
+    this.live = new LiveManager({
       upgrade: async () => (await d.core.liveUpgrade?.()) ?? null,
       onSync: async () => {
         await d.sync.run()
@@ -195,14 +198,19 @@ export class Background {
       now: () => d.now(),
       ping: () => void chrome.runtime.getPlatformInfo().catch(() => undefined),
     })
-    d.sync.live = live
-    // A rule that outlived the last worker would still set the headers of the next socket it matches
-    void live.clearStale()
+    d.sync.live = this.live
     this.images = new ImageCodes({ d, say: (problem) => this.sayImage(problem) })
     // A code an image gave (or a migration's picture) is not kept past a lock
     d.vault.forgetters.add(() => void this.images.drop())
     this.fileHandles = new ItemFileHandles(d.core)
     this.handlers = { content: this.contentHandlers(), page: this.pageHandlers() }
+  }
+
+  /** Clears stale socket rules and restores an open vault, or finishes locking an expired one. */
+  async init(): Promise<void> {
+    // A rule that outlived the last worker would still set the headers of the next socket it matches
+    await this.live.clearStale()
+    await this.d.vault.restore()
   }
 
   /* ------------------------------------------------------------------------------------------- */
@@ -2049,6 +2057,7 @@ export async function createBackground(
     () => vault.lock(),
   )
   vault.autoLock = autoLock
-  await vault.restore()
-  return new Background({ core, tabs, toolbar, sync, clipboard, autoLock, vault, now })
+  const bg = new Background({ core, tabs, toolbar, sync, clipboard, autoLock, vault, now })
+  await bg.init()
+  return bg
 }

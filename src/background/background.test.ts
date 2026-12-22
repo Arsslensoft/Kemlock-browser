@@ -8,6 +8,7 @@ import type {
   SyncStatus,
   UnlockResult,
 } from '../shared/api'
+import { lockedMessage } from '../shared/vault-lock'
 import { idleAlarm } from './autolock'
 import { codeFor, decodeBase32 } from './core/fake'
 import { siteMatch } from './site'
@@ -2164,5 +2165,150 @@ describe('audit security regressions (KB-1, KB-2, KB-5, KB-8, KB-10)', () => {
     await h.ok({ kind: 'lock' })
     expect(h.mock.session.has('kemlock.sessionKey')).toBe(false)
     expect(h.mock.session.has('kemlock_session')).toBe(false)
+  })
+
+  it('finishes locking when the vault expired while the worker slept (B-1)', async () => {
+    activeTab(orbit, 7)
+    await report(h, orbit, loginFields)
+    h.mock.badgeText.set(7, '1')
+    h.mock.alarms.set('kemlock-sync-soon', { when: Date.now() + 10_000 })
+    h.mock.session.set('kemlock_sync_due', Date.now() + 10_000)
+    h.mock.session.set('kemlock_image_code', {
+      kind: 'link',
+      link: 'otpauth://totp/Orbit?secret=JBSWY3DPEHPK3PXP',
+      host: 'accounts.orbit-cloud.com',
+      at: Date.now(),
+    })
+    h.mock.session.set('kemlock_backup_used', {
+      serviceId: 'svc-1',
+      code: 'abcd-1234',
+      at: Date.now(),
+    })
+    h.mock.session.set('kemlock_passkey_requests', {
+      '7:0:req-1': {
+        id: 'req-1',
+        tabId: 7,
+        frameId: 0,
+        origin: 'https://accounts.orbit-cloud.com',
+        host: 'accounts.orbit-cloud.com',
+        type: 'get',
+        conditional: false,
+        rpId: 'orbit-cloud.com',
+        options: { challenge: 'abc' },
+        at: Date.now(),
+        expires: Date.now() + 60_000,
+        token: 'pk-tok',
+      },
+    })
+    h.mock.runtimeMessages.length = 0
+    h.mock.sentToTabs.length = 0
+
+    vi.setSystemTime(Date.now() + 10 * 60_000)
+    const woken = await h.restart()
+    expect((await woken.core.state()).unlocked).toBe(false)
+    expect(h.mock.runtimeMessages).toContainEqual(lockedMessage)
+    for (const key of [
+      'kemlock_session',
+      'kemlock.sessionKey',
+      'kemlock_autolock',
+      'kemlock_sync_due',
+      'kemlock_image_code',
+      'kemlock_backup_used',
+      'kemlock_passkey_requests',
+    ]) {
+      expect(h.mock.session.has(key), key).toBe(false)
+    }
+    expect(h.mock.alarms.has('kemlock-sync')).toBe(false)
+    expect(h.mock.alarms.has('kemlock-sync-soon')).toBe(false)
+    expect(h.mock.alarms.has('kemlock-approvals')).toBe(false)
+    expect(h.mock.badgeText.get(7)).toBe('')
+    expect(h.mock.icons.at(-1)).toBe('icons/locked-16.png')
+    expect(h.mock.sentToTabs).toContainEqual({
+      tabId: 7,
+      message: { kind: 'closeMenus' },
+      options: undefined,
+    })
+    expect(h.mock.sentToTabs).toContainEqual({
+      tabId: 7,
+      message: { kind: 'passkeyDone', id: 'req-1', result: { outcome: 'fallback' } },
+      options: { frameId: 0 },
+    })
+    expect(h.mock.sentToTabs).toContainEqual({
+      tabId: 7,
+      message: { kind: 'passkeyClose', token: 'pk-tok' },
+      options: { frameId: 0 },
+    })
+    woken.done()
+  })
+
+  it('clears all session secrets, sync, badges, menus and pending passkeys on lock (B-1)', async () => {
+    activeTab(orbit, 7)
+    await report(h, orbit, loginFields)
+    h.mock.badgeText.set(7, '1')
+    h.mock.alarms.set('kemlock-sync-soon', { when: Date.now() + 10_000 })
+    h.mock.session.set('kemlock_sync_due', Date.now() + 10_000)
+    h.mock.session.set('kemlock_image_code', {
+      kind: 'link',
+      link: 'otpauth://totp/Orbit?secret=JBSWY3DPEHPK3PXP',
+      host: 'accounts.orbit-cloud.com',
+      at: Date.now(),
+    })
+    h.mock.session.set('kemlock_backup_used', {
+      serviceId: 'svc-1',
+      code: 'abcd-1234',
+      at: Date.now(),
+    })
+    h.mock.session.set('kemlock_passkey_requests', {
+      '7:0:req-2': {
+        id: 'req-2',
+        tabId: 7,
+        frameId: 0,
+        origin: 'https://accounts.orbit-cloud.com',
+        host: 'accounts.orbit-cloud.com',
+        type: 'get',
+        conditional: false,
+        rpId: 'orbit-cloud.com',
+        options: { challenge: 'def' },
+        at: Date.now(),
+        expires: Date.now() + 60_000,
+        token: 'pk-tok-2',
+      },
+    })
+    h.mock.runtimeMessages.length = 0
+    h.mock.sentToTabs.length = 0
+
+    await h.ok({ kind: 'lock' })
+    expect(h.mock.runtimeMessages).toContainEqual(lockedMessage)
+    for (const key of [
+      'kemlock_session',
+      'kemlock.sessionKey',
+      'kemlock_autolock',
+      'kemlock_sync_due',
+      'kemlock_image_code',
+      'kemlock_backup_used',
+      'kemlock_passkey_requests',
+    ]) {
+      expect(h.mock.session.has(key), key).toBe(false)
+    }
+    expect(h.mock.alarms.has('kemlock-sync')).toBe(false)
+    expect(h.mock.alarms.has('kemlock-sync-soon')).toBe(false)
+    expect(h.mock.alarms.has('kemlock-approvals')).toBe(false)
+    expect(h.mock.badgeText.get(7)).toBe('')
+    expect(h.mock.icons.at(-1)).toBe('icons/locked-16.png')
+    expect(h.mock.sentToTabs).toContainEqual({
+      tabId: 7,
+      message: { kind: 'closeMenus' },
+      options: undefined,
+    })
+    expect(h.mock.sentToTabs).toContainEqual({
+      tabId: 7,
+      message: { kind: 'passkeyDone', id: 'req-2', result: { outcome: 'fallback' } },
+      options: { frameId: 0 },
+    })
+    expect(h.mock.sentToTabs).toContainEqual({
+      tabId: 7,
+      message: { kind: 'passkeyClose', token: 'pk-tok-2' },
+      options: { frameId: 0 },
+    })
   })
 })
