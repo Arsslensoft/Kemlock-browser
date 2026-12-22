@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test'
 import { expect, GATE_MS, menuItem, PASSWORD, test, type Kemlock } from './kemlock'
 import { hosts } from './hosts'
-import { control } from './ui'
+import { control, unlockWith } from './ui'
 
 const status = (page: Page) => page.locator('#status')
 
@@ -96,15 +96,27 @@ test.describe('passkeys', () => {
     await expect(status(page)).toHaveText('idle')
   })
 
-  test('a locked vault is opened in the card itself, and then the passkey is saved', async ({
+  test('a locked vault is opened in Kemlock’s own window, and then the passkey is saved', async ({
     kemlock,
   }) => {
     const page = await kemlock.visit(hosts.orbit, '/passkey')
     await kemlock.call('lock')
     await page.getByRole('button', { name: 'Create passkey' }).click()
     const card = await kemlock.frameWithText(page, /Unlock Kemlock to use a passkey/)
-    await card.getByLabel('Password').fill(PASSWORD)
-    await card.getByRole('button', { name: 'Unlock' }).click()
+    // A box in a page never asks for the password
+    await expect(card.getByLabel('Password')).toHaveCount(0)
+    await page.waitForTimeout(GATE_MS)
+    // The toolbar popup is no page a test can drive: refused, as some browsers do, it opens as a tab
+    await kemlock.context.serviceWorkers()[0]!.evaluate(() => {
+      chrome.action.openPopup = () => Promise.reject(new Error('refused by the test'))
+    })
+    const opened = kemlock.context.waitForEvent('page')
+    await card.getByRole('button', { name: 'Unlock Kemlock' }).click()
+    const unlock = await opened
+    await unlockWith(unlock, PASSWORD)
+    // The window closes, and the card asks again once the person is back on the page
+    await unlock.waitForEvent('close')
+    await page.bringToFront()
     await kemlock.frameWithText(page, /Save a passkey in Kemlock/)
     await page.waitForTimeout(GATE_MS)
     await card.getByRole('button', { name: /^Save a passkey$/ }).click()
