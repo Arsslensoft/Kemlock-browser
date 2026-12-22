@@ -301,6 +301,115 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
     shadowHost.attachShadow({ mode: 'open' }).append(inner)
     expect(coverOver(host, boxes(inner))).toBe(true)
   })
+
+  it('refuses a sticky or relative click-through overlay (B-3)', () => {
+    const small = { width: 8, height: 8 }
+    for (const position of ['sticky', 'relative'] as const) {
+      const overlay = decoy()
+      overlay.style.position = position
+      overlay.style.zIndex = '2147483647'
+      expect(coverOver(host, boxes(overlay)), position).toBe(true)
+      expect(plainView(host, boxes(overlay)), position).toEqual({ ok: false, why: 'covered' })
+      // Transparent click-through layer lets button presses through; an opaque one covers it
+      expect(pressableAt(host, 250, 200, boxes(overlay), small), position).toEqual({ ok: true })
+      overlay.style.backgroundColor = 'rgb(255, 255, 255)'
+      expect(pressableAt(host, 250, 200, boxes(overlay), small), position).toEqual({
+        ok: false,
+        why: 'covered',
+      })
+      overlay.remove()
+    }
+  })
+
+  it('fails closed when a click-through layer holds more than 500 descendants (B-3)', () => {
+    const small = { width: 8, height: 8 }
+    const overlay = decoy()
+    for (let i = 0; i < 500; i += 1) overlay.append(document.createElement('div'))
+    expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({ ok: true })
+    // One more descendant pushes past the cap and must fail closed as covered
+    overlay.append(document.createElement('div'))
+    expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({
+      ok: false,
+      why: 'covered',
+    })
+  })
+
+  it('detects a painted overlay inside an open shadow root of a click-through layer (B-3)', () => {
+    const small = { width: 8, height: 8 }
+    const overlay = decoy()
+    const inner = document.createElement('div')
+    const shadow = overlay.attachShadow({ mode: 'open' })
+    shadow.append(inner)
+    expect(pressableAt(host, 250, 200, boxes(inner), small)).toEqual({ ok: true })
+    inner.style.backgroundColor = 'rgb(255, 255, 255)'
+    expect(pressableAt(host, 250, 200, boxes(inner), small)).toEqual({
+      ok: false,
+      why: 'covered',
+    })
+    // A child inside the shadow root that takes presses is seen by elementsFromPoint, not a hidden cover
+    inner.style.pointerEvents = 'auto'
+    expect(pressableAt(host, 250, 200, boxes(inner), small)).toEqual({ ok: true })
+  })
+
+  it('detects painted ::before and ::after pseudo-element overlays (B-3)', () => {
+    const small = { width: 8, height: 8 }
+    const overlay = decoy()
+    const real = window.getComputedStyle.bind(window)
+    const pseudoStyle = (cssText: string, content: string): CSSStyleDeclaration => {
+      const holder = document.createElement('div')
+      holder.style.cssText = cssText
+      const base = real(holder)
+      return new Proxy(base, {
+        get(target, prop) {
+          if (prop === 'content') return content
+          const value = Reflect.get(target, prop, target)
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      })
+    }
+    let before: CSSStyleDeclaration | null = null
+    let after: CSSStyleDeclaration | null = null
+    const spy = vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      if (el === overlay && pseudo === '::before' && before !== null) return before
+      if (el === overlay && pseudo === '::after' && after !== null) return after
+      return real(el, pseudo)
+    })
+    try {
+      // No pseudo-element or an unpainted clearfix (`content: ""`) is not a cover
+      after = pseudoStyle('display: table', '""')
+      expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({ ok: true })
+      // `content: none` generates no box even with a background colour
+      before = pseudoStyle('background-color: rgb(255, 255, 255)', 'none')
+      expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({ ok: true })
+      // Text drawn by `::before` covers the button
+      before = pseudoStyle('display: block', '"Continue"')
+      expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({
+        ok: false,
+        why: 'covered',
+      })
+      // An empty-content `::after` with a painted background also covers the button
+      before = null
+      after = pseudoStyle('background-color: rgb(255, 255, 255)', '""')
+      expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({
+        ok: false,
+        why: 'covered',
+      })
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('detects a thick painted border while allowing thin or transparent ones (B-3)', () => {
+    const small = { width: 8, height: 8 }
+    const overlay = decoy()
+    overlay.style.border = '20px solid transparent'
+    expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({ ok: true })
+    overlay.style.border = '20px solid rgb(255, 255, 255)'
+    expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({
+      ok: false,
+      why: 'covered',
+    })
+  })
 })
 
 describe('helpers', () => {

@@ -113,30 +113,89 @@ const clear = (color: string): boolean =>
 
 const replaced = new Set(['img', 'svg', 'canvas', 'video', 'iframe', 'picture', 'object', 'embed'])
 
-/**
- * Whether [element] draws something that could pose as a button: a background, an image, a shadow, a blur behind it, text of its
- * own or a picture. A border or an outline is not one: a text field's own frame (a material design field draws a one pixel
- * fieldset over the whole field, click-through) is not a decoy, and a border alone has no inside to write "Continue" in.
- */
-function paints(element: Element, style: CSSStyleDeclaration): boolean {
+/** Borders wider than this (CSS px) can paint a solid decoy surface rather than a thin field frame. */
+const thickBorder = 2
+
+const borderSides = ['top', 'right', 'bottom', 'left'] as const
+
+/** Whether [style] draws a visible border thick enough to paint over a button. */
+function hasThickBorder(style: CSSStyleDeclaration): boolean {
+  for (const side of borderSides) {
+    const line = style.getPropertyValue(`border-${side}-style`) || style.borderStyle
+    if (off(line) || line === 'hidden') continue
+    const width = Number.parseFloat(
+      style.getPropertyValue(`border-${side}-width`) || style.borderWidth || '0',
+    )
+    if (!(width > thickBorder)) continue
+    const color = style.getPropertyValue(`border-${side}-color`) || style.borderColor
+    if (color === '' ? style.color === '' || !clear(style.color) : !clear(color)) return true
+  }
+  return false
+}
+
+/** Whether [style] paints a visible surface: background, image, shadow, backdrop blur, or thick border. */
+function paintsSurface(style: CSSStyleDeclaration): boolean {
   if (!clear(style.backgroundColor)) return true
   if (!off(style.backgroundImage)) return true
   // A shadow list never holds `none`; jsdom writes no shadow as `currentcolor none`
   if (!off(style.boxShadow) && !/(^|\s)none(\s|$)/.test(style.boxShadow)) return true
   if (!off(style.getPropertyValue('backdrop-filter'))) return true
-  if (replaced.has(element.localName)) return true
-  return Array.from(element.childNodes).some(
-    (node) => node.nodeType === 3 && (node.textContent ?? '').trim() !== '',
-  )
+  return hasThickBorder(style)
 }
+
+const pseudos = ['::before', '::after'] as const
+
+const isBlankQuoted = (value: string, quote: string): boolean =>
+  value.startsWith(quote) && value.endsWith(quote) && value.slice(1, -1).trim() === ''
+
+/** Whether a `::before` or `::after` pseudo-element of [element] draws visible text or a painted surface. */
+function paintsPseudo(element: Element, view: Window): boolean {
+  for (const which of pseudos) {
+    const pseudo = view.getComputedStyle(element, which)
+    const content = pseudo.content
+    // `none`, `normal`, or unset (`''` in jsdom when no rule matches) generate no pseudo-element box
+    if (!content || content === 'none' || content === 'normal') continue
+    if (
+      pseudo.display === 'none' ||
+      pseudo.visibility === 'hidden' ||
+      pseudo.visibility === 'collapse'
+    )
+      continue
+    if (!(Number.parseFloat(pseudo.opacity || '1') > 0)) continue
+    const blank = isBlankQuoted(content, '"') || isBlankQuoted(content, "'")
+    if (!blank) return true
+    if (paintsSurface(pseudo)) return true
+  }
+  return false
+}
+
+/**
+ * Whether [element] draws something that could pose as a button: a background, an image, a shadow, a blur behind it, a thick
+ * painted border, a painted `::before`/`::after` pseudo-element, text of its own, or a picture. A thin border or an outline is
+ * not one: a material design field draws a one pixel fieldset over the whole field, click-through, which is not a decoy.
+ */
+function paints(element: Element, style: CSSStyleDeclaration, view: Window): boolean {
+  if (paintsSurface(style)) return true
+  if (replaced.has(element.localName)) return true
+  if (
+    Array.from(element.childNodes).some(
+      (node) => node.nodeType === 3 && (node.textContent ?? '').trim() !== '',
+    )
+  )
+    return true
+  return paintsPseudo(element, view)
+}
+
+const overlayPositions = new Set(['fixed', 'absolute', 'sticky', 'relative'])
 
 /**
  * Whether the page has something over [host] that elementsFromPoint can't see: a popover or modal
  * dialog of its own; or, when [host] is not on the top layer (no popover support, or it failed to
- * show), a fixed or absolute element over the menu's box that is shown but takes no pointer, so a
- * press goes through it to the menu while the person sees what it draws. A host on the top layer
- * can't be painted over by an ordinary element, so a page's click-through toast layer is no cover. With [paintedOnly], a layer that
- * draws nothing itself is no cover either (a button's press: see `pressableAt`).
+ * show), a positioned element (fixed, absolute, sticky or relative) over the menu's box that is
+ * shown but takes no pointer, so a press goes through it to the menu while the person sees what it
+ * draws. A host on the top layer can't be painted over by an ordinary element, so a page's
+ * click-through toast layer is no cover. With [paintedOnly], a layer that draws nothing itself is
+ * no cover either (a button's press: see `pressableAt`).
  */
 export function coverOver(
   host: Element,
@@ -152,7 +211,7 @@ export function coverOver(
   for (const other of allElements(host.ownerDocument)) {
     if (isOurs(other, host, own)) continue
     const style = view.getComputedStyle(other)
-    if (style.position !== 'fixed' && style.position !== 'absolute') continue
+    if (!overlayPositions.has(style.position)) continue
     if (style.pointerEvents !== 'none') continue
     if (
       style.display === 'none' ||
@@ -179,29 +238,47 @@ const overlaps = (rect: Box, box: Box): boolean =>
   Math.min(rect.left + rect.width, box.left + box.width) - Math.max(rect.left, box.left) > 0 &&
   Math.min(rect.top + rect.height, box.top + box.height) - Math.max(rect.top, box.top) > 0
 
-/** The most of a click-through layer's own elements looked at for what it draws. */
+/** The most of a click-through layer's descendants looked at before failing closed as covered. */
 const layerElements = 500
 
+type LayerNode = { element: Element; pointerNone: boolean }
+
 /**
- * Whether a click-through [layer], or what it holds that lets presses through as well, draws something over [box]. What it
- * holds that takes presses (a modal wrapper's dialog) is not looked at: elementsFromPoint sees it, so it is no hidden cover.
+ * Whether a click-through [layer], or what it holds (including inside open shadow roots) that lets presses through as well,
+ * draws something over [box]. What it holds that takes presses (a modal wrapper's dialog) is not counted as a hidden cover
+ * itself, as elementsFromPoint sees it, though click-through descendants inside it are still checked. When the subtree holds
+ * more than [layerElements] descendants, this fails closed so an attacker cannot bury a decoy past the cap.
  */
 function paintsOver(layer: Element, box: Box, geometry: Geometry, view: Window): boolean {
   const centre = { x: box.left + box.width / 2, y: box.top + box.height / 2 }
-  const inside = Array.from(layer.querySelectorAll('*')).slice(0, layerElements)
-  for (const element of [layer, ...inside]) {
+  const stack: LayerNode[] = [{ element: layer, pointerNone: true }]
+  let visited = 0
+  while (stack.length > 0) {
+    const { element, pointerNone } = stack.pop()!
+    if (element !== layer) {
+      visited += 1
+      if (visited > layerElements) return true
+    }
     const style = view.getComputedStyle(element)
-    if (style.pointerEvents !== 'none') continue
-    if (
-      style.display === 'none' ||
-      style.visibility === 'hidden' ||
-      style.visibility === 'collapse'
-    )
-      continue
+    if (style.display === 'none') continue
     if (!(Number.parseFloat(style.opacity || '1') > 0)) continue
-    if (!paints(element, style)) continue
-    // What is drawn where the person would press: the button's centre, not any corner of its box that something touches
-    if (holds(geometry.rect(element), centre)) return true
+    const pe = style.pointerEvents
+    const isPointerNone = pe === 'none' || (pe === '' && pointerNone)
+    if (
+      isPointerNone &&
+      style.visibility !== 'hidden' &&
+      style.visibility !== 'collapse' &&
+      paints(element, style, view) &&
+      holds(geometry.rect(element), centre)
+    )
+      return true
+    for (let i = element.children.length - 1; i >= 0; i -= 1)
+      stack.push({ element: element.children[i]!, pointerNone: isPointerNone })
+    const root = element.shadowRoot
+    if (root !== null) {
+      for (let i = root.children.length - 1; i >= 0; i -= 1)
+        stack.push({ element: root.children[i]!, pointerNone: isPointerNone })
+    }
   }
   return false
 }
