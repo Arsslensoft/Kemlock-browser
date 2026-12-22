@@ -24,8 +24,9 @@ test.describe('the popup', () => {
     await expect(popup.getByText(ORBIT.name).first()).toBeVisible()
     await expect(popup.getByText(ORBIT.username).first()).toBeVisible()
     await expect(popup.getByText(ORBIT.password)).toHaveCount(0)
-    expect(totpNear(ORBIT.secret)).toContain(await codeShownIn(row(popup, ORBIT.name)))
     await expect(control(popup, /fill MFA code/i)).toBeVisible()
+    await openSection(popup, 'MFA codes')
+    expect(totpNear(ORBIT.secret)).toContain(await codeShownIn(row(popup, ORBIT.name)))
 
     // Nothing was filled by itself
     await expect(site.getByLabel('Email')).toHaveValue('')
