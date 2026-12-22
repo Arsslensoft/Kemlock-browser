@@ -171,7 +171,7 @@ class SpacesService {
   final Map<String, String> _names = {};
   final Map<String, String> _problems = {};
 
-  /// The WebDAV spaces whose missing file their last run can start again: not one that runs beside a Kemlock Server copy.
+  /// The WebDAV spaces whose missing file their last run can start again.
   final Set<String> _restartable = {};
 
   /// The names the chains' commitments opened for each space's collections and groups, by space id, then by collection or group id.
@@ -1691,11 +1691,13 @@ class SpacesService {
               now: now,
               writeFile: writeFile,
               files: _host.filesOn(dav),
+              allowMissingFile: writeFile && (restartFiles?.remove(space.id) ?? false),
               server: (entries, kept) async {
                 final run = await server(uuid!, rescopedTo(entries, uuid), kept, joining: !writeFile, bridged: true, asSpace: space.id);
                 return (doc: run.doc, known: run.known, state: run.state, skipped: run.skipped);
               },
             );
+            if (run.failure case SyncFileError(problem: SyncFileProblem.missing) when writeFile) restartable.add(space.id);
             told(run.signal, run.reason);
             return (doc: run.doc, known: run.known, state: run.state, skipped: run.skipped, failure: run.failure);
           }
