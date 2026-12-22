@@ -404,7 +404,9 @@ export class Filler {
       if (address === null || origin === null) continue
       const holds = entry.frame.fields.some((field) =>
         kind === 'login'
-          ? field.kind === 'username' || field.kind === 'password'
+          ? field.kind === 'username' ||
+            field.kind === 'password' ||
+            (field.kind === 'newPassword' && field.signIn === true)
           : kind === 'code'
             ? field.kind === 'code'
             : field.kind === kind && field.part !== undefined,

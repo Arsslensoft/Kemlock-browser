@@ -162,6 +162,15 @@ describe('what the popup asks before it fills', () => {
     })
   })
 
+  it('counts a sign-in newPassword field in the fill plan', async () => {
+    await report(plain, [{ id: 'p', kind: 'newPassword', signIn: true }])
+    expect(await plan({ loginId: await loginId() })).toEqual({
+      confirm: { origin: 'http://accounts.orbit-cloud.com', frameId: 0, reason: 'insecure' },
+    })
+    await report(plain, [{ id: 'p', kind: 'newPassword' }])
+    expect(await plan({ loginId: await loginId() })).toEqual({ confirm: null })
+  })
+
   it('fills only the frame the person was shown', async () => {
     await report(orbit, loginFields)
     await report(lookAlike, loginFields, 3)
