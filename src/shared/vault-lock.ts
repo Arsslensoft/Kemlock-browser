@@ -16,8 +16,11 @@ export const lockWatchPort = 'kemlock-lock-watch'
 
 const initialReconnectMs = 1000
 const maxReconnectMs = 60_000
-/** A port that stayed up this long resets reconnect back-off if it later drops. */
-const steadyPortMs = 5000
+/**
+ * A port that stayed up this long resets reconnect back-off if it later drops. Well over the 30 seconds after which the
+ * browser stops an idle worker, or every such stop would bring the worker (and its core) back a second later.
+ */
+const steadyPortMs = 120_000
 
 export function isLockedMessage(raw: unknown): boolean {
   if (typeof raw !== 'object' || raw === null) return false
@@ -63,7 +66,8 @@ export async function broadcastUnlocked(): Promise<void> {
 
 /**
  * Calls `onLocked` when the background says the vault locked, when the watch port to the background disconnects and `isOpen`
- * answers that the vault is not open (or fails), and when the page becomes visible with the same result.
+ * answers that the vault is not open (or fails), and when the page becomes visible with the same result. A hidden page does
+ * not reconnect the port: it asks, and watches again, once it is seen.
  */
 export function useVaultLock(onLocked: () => void, isOpen?: () => Promise<boolean>): void {
   const latest = useRef({ onLocked, isOpen })
@@ -74,6 +78,8 @@ export function useVaultLock(onLocked: () => void, isOpen?: () => Promise<boolea
     let connectedAt = 0
     let reconnectDelay = initialReconnectMs
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined
+
+    const hidden = () => document.visibilityState === 'hidden'
 
     const clearReconnect = () => {
       if (reconnectTimer !== undefined) {
@@ -98,12 +104,12 @@ export function useVaultLock(onLocked: () => void, isOpen?: () => Promise<boolea
     }
 
     const scheduleReconnect = () => {
-      if (disposed || port !== undefined || reconnectTimer !== undefined) return
+      if (disposed || port !== undefined || reconnectTimer !== undefined || hidden()) return
       const delay = reconnectDelay
       reconnectDelay = Math.min(reconnectDelay * 2, maxReconnectMs)
       reconnectTimer = setTimeout(() => {
         reconnectTimer = undefined
-        watch()
+        if (!hidden()) watch()
       }, delay)
     }
 
@@ -137,7 +143,7 @@ export function useVaultLock(onLocked: () => void, isOpen?: () => Promise<boolea
       if (!fromExtension(sender)) return false
       if (isLockedMessage(message)) {
         latest.current.onLocked()
-      } else if (isUnlockedMessage(message) && !disposed && port === undefined) {
+      } else if (isUnlockedMessage(message) && !disposed && !hidden() && port === undefined) {
         clearReconnect()
         reconnectDelay = initialReconnectMs
         watch()

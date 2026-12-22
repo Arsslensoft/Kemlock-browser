@@ -92,6 +92,14 @@ describe('SyncScheduler', () => {
     expect((await core.syncStatus())?.problem).toBeUndefined()
   })
 
+  it('makes only the alarms that are missing when the vault is restored', async () => {
+    const kept = { when: 1 }
+    mock.alarms.set(syncAlarm, kept)
+    await sync.restored()
+    expect(mock.alarms.get(syncAlarm)).toBe(kept)
+    expect(mock.alarms.get(approvalsAlarm)).toEqual({ periodInMinutes: 1 })
+  })
+
   it('runs one at a time, and not at all when locked or not set up', async () => {
     const first = sync.run()
     expect(sync.run()).toBe(first)

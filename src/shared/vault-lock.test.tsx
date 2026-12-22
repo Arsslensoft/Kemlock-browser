@@ -248,6 +248,45 @@ describe('useVaultLock', () => {
     expect(connect).toHaveBeenCalledTimes(3)
   })
 
+  const dropped = async (port: { drop: () => void }) => {
+    await act(async () => {
+      port.drop()
+      await Promise.resolve()
+    })
+  }
+
+  it('does not take a port an idle worker dropped for a steady one', async () => {
+    vi.useFakeTimers()
+    const { connect, ports } = installConnect()
+    await mountProbe(async () => true)
+
+    await vi.advanceTimersByTimeAsync(31_000)
+    await dropped(ports[0]!)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(connect).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(31_000)
+    await dropped(ports[1]!)
+    await vi.advanceTimersByTimeAsync(1999)
+    expect(connect).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(connect).toHaveBeenCalledTimes(3)
+  })
+
+  it('reconnects only while the page is visible, and at once when it becomes so', async () => {
+    vi.useFakeTimers()
+    const { connect, ports } = installConnect()
+    await mountProbe(async () => true)
+    await visible('hidden')
+    await dropped(ports[0]!)
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(connect).toHaveBeenCalledTimes(1)
+
+    await visible('visible')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(connect).toHaveBeenCalledTimes(2)
+  })
+
   it('disconnects the watch port on unmount and ignores later drops (B-1)', async () => {
     const { ports } = installConnect()
     const isOpen = vi.fn(async () => false)

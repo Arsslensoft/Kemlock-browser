@@ -38,10 +38,18 @@ export class SyncScheduler {
     void this.run()
   }
 
-  /** The vault is open again after the worker was stopped: the alarm is still there. */
+  /**
+   * The vault is open again after the worker was stopped: the alarms are usually still there. One made again starts its period
+   * over, and would never go off with a worker that wakes more often, so only a missing one is made.
+   */
   async restored(): Promise<void> {
-    await chrome.alarms.create(syncAlarm, { periodInMinutes: everyMinutes })
-    await chrome.alarms.create(approvalsAlarm, { periodInMinutes: 1 })
+    for (const [name, periodInMinutes] of [
+      [syncAlarm, everyMinutes],
+      [approvalsAlarm, 1],
+    ] as const) {
+      if ((await chrome.alarms.get(name)) === undefined)
+        await chrome.alarms.create(name, { periodInMinutes })
+    }
     this.live?.start()
     await this.showIcon()
   }
