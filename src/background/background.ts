@@ -1414,7 +1414,9 @@ export class Background {
     return next
   }
 
+  /** None where content scripts may read the session (Safari): the in-memory set is then all there is. */
   private async readAutoFilled(): Promise<string[]> {
+    if (!this.d.vault.sessionTrusted) return []
     const kept: Record<string, unknown> = await chrome.storage.session
       .get(autoFilledKey)
       .catch(() => ({}))
@@ -1423,6 +1425,7 @@ export class Background {
   }
 
   private rememberAutoFilled(key: string): Promise<void> {
+    if (!this.d.vault.sessionTrusted) return Promise.resolve()
     return this.serialAutoFilled(async () => {
       const list = await this.readAutoFilled()
       if (list.includes(key)) return
