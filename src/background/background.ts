@@ -1369,18 +1369,19 @@ export class Background {
       // The page is claimed before anything is awaited: two reports of the same document must not both fill it
       // A document is told apart by the browser's id for it, which a change of address inside it (a single-page site) keeps; with no
       // id (Safari) the address stands in, and a change of address starts over
-      key =
+      const docKey =
         sender.documentId === undefined
           ? `${sender.tabId}:~${address}`
           : `${sender.tabId}:${sender.documentId}`
-      if (this.autoFilled.has(key)) {
-        key = undefined
-        return
-      }
+      if (this.autoFilled.has(docKey)) return
       if (this.autoFilled.size > 200) this.autoFilled.clear()
-      this.autoFilled.add(key)
+      key = docKey
+      this.autoFilled.add(docKey)
       // A restarted worker lost its in-memory set: check what session storage kept for this document
-      if ((await this.readAutoFilled()).includes(key)) {
+      const already = await this.serialAutoFilled(async () =>
+        (await this.readAutoFilled()).includes(docKey),
+      )
+      if (already) {
         key = undefined
         return
       }
