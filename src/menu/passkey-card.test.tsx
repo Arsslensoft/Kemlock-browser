@@ -224,6 +224,24 @@ describe('signing in with a passkey', () => {
     await vi.waitFor(() => expect(sent('passkeyAnswer')).toHaveLength(1))
     expect(sent('passkeyAnswer')[0]).toMatchObject({ action: 'never' })
   })
+
+  it('shows an empty state with no matching passkeys, and falls back on click', async () => {
+    handlers.passkeyPrompt = () => prompt({ kind: 'get', user: undefined, choices: [] })
+    handlers.passkeyAnswer = () => undefined
+    mount()
+    await vi.waitFor(() => expect(shown()).toContain(en.passkeys_no_match))
+    expect(shown()).toContain(en.passkeys_get_title)
+    expect(rows()).toHaveLength(0)
+    expect([...document.querySelectorAll('button')].map((b) => b.textContent)).not.toContain(
+      en.passkeys_save,
+    )
+    press(button(en.passkeys_other))
+    await vi.waitFor(() => expect(channel.close).toHaveBeenCalledWith(false))
+    expect(channel.permit).toHaveBeenCalledTimes(1)
+    expect(sent('passkeyAnswer')).toEqual([
+      { kind: 'passkeyAnswer', tabId: 4, token: 'tok', action: 'other' },
+    ])
+  })
 })
 
 describe('the keyboard', () => {

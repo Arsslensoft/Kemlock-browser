@@ -68,7 +68,7 @@ function Card({
     }
     ask('passkeyPrompt', { tabId: init.tabId, token }).then(
       (prompt) => {
-        // The request ended meanwhile (answered, aborted, or nothing of Kemlock's fits it): the card goes
+        // The request ended meanwhile (answered or aborted): the card goes
         if (prompt === null) channel.close(false)
         else setLoaded({ status: 'ready', prompt })
       },
@@ -175,6 +175,7 @@ function Body(props: {
   const create = prompt.kind === 'create'
   const unlocked = prompt.state.unlocked
   const held = prompt.alreadyHeld === true
+  const empty = unlocked && !create && prompt.choices.length === 0
   const lead = create ? t('passkeys_create_title') : t('passkeys_get_title')
   return (
     <>
@@ -201,6 +202,8 @@ function Body(props: {
         held ? (
           <p class="notice">{t('passkeys_already')}</p>
         ) : null
+      ) : empty ? (
+        <p class="muted">{t('passkeys_no_match')}</p>
       ) : (
         <Rows>
           {prompt.choices.map((choice) => (
@@ -226,7 +229,7 @@ function Body(props: {
       <div class="buttons">
         <button
           type="button"
-          class="secondary"
+          class={empty ? 'primary' : 'secondary'}
           disabled={busy}
           onClick={(event) => props.onAnswer(event, 'other')}
         >

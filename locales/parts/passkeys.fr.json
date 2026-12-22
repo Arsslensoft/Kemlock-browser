@@ -38,5 +38,6 @@
   "passkeys_never": "Ne pas proposer ici",
   "passkeys_click": "Cliquez sur le bouton pour répondre.",
   "passkeys_already": "Kemlock a déjà une clé d’accès pour ce compte sur ce site.",
+  "passkeys_no_match": "Aucune clé d’accès correspondante dans Kemlock.",
   "passkeys_close": "Fermer"
 }

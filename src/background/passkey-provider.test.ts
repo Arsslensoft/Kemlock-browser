@@ -579,16 +579,53 @@ describe('a sign-in', () => {
     expect((await card())!.choices.map((choice) => choice.id)).toEqual([alex.passkeyId])
   })
 
-  it('goes to the browser at once when the vault holds none for the site', async () => {
+  it('shows the card even when no passkey matches, without falling back at once', async () => {
     await made('sam@harbor.test', 'https://harbornotes.app', 'harbornotes.app')
-    expect(await begin({ type: 'get', options: assertion() })).toEqual({ outcome: 'fallback' })
+    // Requests Kemlock cannot serve from the page's own options still go straight to the browser
     expect(await begin({ type: 'get', options: assertion({ extensions: { prf: true } }) })).toEqual(
       { outcome: 'fallback' },
     )
     expect(cardRequests()).toHaveLength(0)
+
+    const id = rid()
+    expect(await begin({ id, type: 'get', options: assertion() })).toEqual({ outcome: 'pending' })
+    expect(cardRequests()).toHaveLength(1)
+    expect(await card()).toMatchObject({
+      kind: 'get',
+      site: 'orbit-cloud.com',
+      state: { exists: true, unlocked: true },
+      choices: [],
+    })
+    expect(endOf(id)).toBeUndefined()
+    await answered('other')
+    expect(endOf(id)!.message.result).toEqual({ outcome: 'fallback' })
   })
 
-  it('asks to unlock first, then shows the passkeys, or hands the request over when there are none', async () => {
+  it('shows the card for non-matching allowCredentials while unlocked', async () => {
+    await made()
+    const id = rid()
+    expect(
+      await begin({
+        id,
+        type: 'get',
+        options: assertion({
+          allowCredentials: [{ type: 'public-key', id: 'non-matching-credential-id' }],
+        }),
+      }),
+    ).toEqual({ outcome: 'pending' })
+    expect(cardRequests()).toHaveLength(1)
+    expect(await card()).toMatchObject({
+      kind: 'get',
+      site: 'orbit-cloud.com',
+      state: { exists: true, unlocked: true },
+      choices: [],
+    })
+    expect(endOf(id)).toBeUndefined()
+    await answered('other')
+    expect(endOf(id)!.message.result).toEqual({ outcome: 'fallback' })
+  })
+
+  it('asks to unlock first, then shows passkeys or an empty card', async () => {
     const sam = await made()
     await h.ok({ kind: 'lock' })
     const id = rid()
@@ -599,7 +636,7 @@ describe('a sign-in', () => {
     expect((await card())!.choices.map((choice) => choice.id)).toEqual([sam.passkeyId])
     await answered('cancel')
 
-    // For a site with none, the card is over as soon as the vault opens, and the browser takes it
+    // For a site with none, the card stays open with no choices until the person chooses fallback
     await h.ok({ kind: 'lock' })
     const other = rid()
     await begin(
@@ -611,7 +648,14 @@ describe('a sign-in', () => {
       content('https://harbornotes.app/signin'),
     )
     await h.ok({ kind: 'unlock', password: 'correct horse', token: tokenOf() }, menuFrame)
-    expect(await card()).toBeNull()
+    expect(await card()).toMatchObject({
+      kind: 'get',
+      site: 'harbornotes.app',
+      state: { exists: true, unlocked: true },
+      choices: [],
+    })
+    expect(endOf(other)).toBeUndefined()
+    await answered('other')
     expect(endOf(other)!.message.result).toEqual({ outcome: 'fallback' })
   })
 
@@ -693,11 +737,16 @@ describe('a sign-in with passkeys of a space', () => {
     expect(endOf(id)).toBeUndefined()
   })
 
-  it('goes to the browser at once when the only passkey of the site is one the space shuts', async () => {
+  it('shows an empty card when the only passkey is in a closed space', async () => {
     const shared = await made('family@example.com')
     share(shared.passkeyId, false)
-    expect(await begin({ type: 'get', options: assertion() })).toEqual({ outcome: 'fallback' })
-    expect(cardRequests()).toHaveLength(0)
+    const id = rid()
+    expect(await begin({ id, type: 'get', options: assertion() })).toEqual({ outcome: 'pending' })
+    expect(cardRequests()).toHaveLength(1)
+    expect((await card())!.choices).toEqual([])
+    expect(await answer('use', shared.passkeyId)).toEqual({ ok: false, error: 'refused' })
+    await answered('other')
+    expect(endOf(id)!.message.result).toEqual({ outcome: 'fallback' })
   })
 
   it('names the space in the field’s menu for a conditional request, and leaves out one the space shuts', async () => {
