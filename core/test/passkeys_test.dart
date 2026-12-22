@@ -233,6 +233,17 @@ void main() {
       }
     });
 
+    test('goes on from the counter a passkey came with, and keeps it', () async {
+      final made = await make(core);
+      await core.vault.updatePasskeys((held) => [for (final p in held) p.copyWith(signCount: 41)]);
+      for (final count in [42, 43]) {
+        final response = (await core.call('signPasskey', [made['passkeyId'], challenge, 'https://orbit.test']))! as Map<String, Object?>;
+        final authData = unb64url((response['response']! as Map<String, Object?>)['authenticatorData']! as String);
+        expect(authData.sublist(33), [0, 0, 0, count]);
+        expect(core.vault.lists.passkeys.single.signCount, count);
+      }
+    });
+
     test('is refused from an origin that is not the passkey’s site, and for a passkey the vault does not hold', () async {
       final made = await make(core);
       await expectLater(core.call('signPasskey', [made['passkeyId'], challenge, 'https://evil.test']), failure(PasskeyFailures.security));

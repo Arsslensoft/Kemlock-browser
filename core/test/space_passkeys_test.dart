@@ -102,10 +102,20 @@ void main() {
         expect(await found(), hasLength(1));
         final signed = (await core.call('signPasskey', [id, challenge, 'https://app.orbit.test']))! as Map<String, Object?>;
         expect(signed['id'], view['credentialId']);
-        // Signing in changes nothing: the passkey's counter is 0 in what it signs, and the item is not written
+        // Signing in changes nothing: this passkey's counter is 0, so the item is not written
         expect(core.vault.lists.passkeys.single.changedAt, 1700000000000);
       });
     }
+
+    test('a counter is kept by an editor only, and a read-only member still signs in', () async {
+      await core.vault.updatePasskeys((held) => [for (final p in held) p.copyWith(signCount: 7)]);
+      await inSpace(chain: open, who: erin);
+      await core.call('signPasskey', [id, challenge, 'https://app.orbit.test']);
+      expect(core.vault.lists.passkeys.single.signCount, 7);
+      spaces.report(space, bob.id, open, collections: {id: everyone});
+      await core.call('signPasskey', [id, challenge, 'https://app.orbit.test']);
+      expect(core.vault.lists.passkeys.single.signCount, 8);
+    });
 
     test('only an editor changes it', () async {
       await inSpace(chain: open, who: erin);

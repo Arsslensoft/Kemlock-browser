@@ -1,6 +1,7 @@
 // The passkeys of the vault, and the extension as a passkey provider (docs/plans/add-passkeys.md): what the popup lists, the
 // relying-party check, and making and signing a passkey. The bytes, the key and the checks are Kemlock-core's
 // (features/passkeys/passkey_provider.dart), which the phone's providers are held to; this only reads and writes the vault.
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:kemlock_core/crypto/bytes.dart';
@@ -165,11 +166,11 @@ class PasskeyService {
   }
 
   /// Signs [challenge] (base64url) with the passkey [id] for [origin], after checking that the passkey's relying party is one the
-  /// origin may use, and answers the `AuthenticationResponseJSON`.
+  /// origin may use, and answers the `AuthenticationResponseJSON`. A passkey that came with a signature counter has it kept.
   Future<Map<String, Object?>> sign(String id, String challenge, String origin, String? topOrigin) async {
     vault.requireSession();
     final passkey = _passkey(id);
-    // A passkey of a space is signed with only while the space lets this account (the sign counter stays 0, so nothing is written)
+    // A passkey of a space is signed with only while the space lets this account
     if (!_mayUse(passkey)) throw const CoreFailure(PasskeyFailures.notAllowed, 'this account may not sign in with the passkey');
     if (checkRp(origin, passkey.rpId) != passkey.rpId) {
       throw const CoreFailure(PasskeyFailures.security, 'the passkey is for another site');
@@ -181,6 +182,25 @@ class PasskeyService {
       throw const CoreFailure(PasskeyFailures.encoding, 'the challenge is not base64url');
     }
     if (bytes.isEmpty) throw const CoreFailure(PasskeyFailures.encoding, 'no challenge');
-    return assertPasskey(passkey: passkey, challenge: bytes, origin: origin, topOrigin: topOrigin);
+    final asserted = await signPasskey(passkey: passkey, challenge: bytes, origin: origin, topOrigin: topOrigin);
+    // Kept before the site gets the response. A passkey made here has no counter (it stays 0), so nothing is written for it
+    if (asserted.counterChanged) await _keepSignCount(passkey, asserted.signCount);
+    return asserted.response;
+  }
+
+  /// Keeps the counter a sign-in used, so that the next one goes on from it: never back, and not for a passkey of a space this
+  /// account may not edit. A save that fails leaves the sign-in be.
+  Future<void> _keepSignCount(Passkey passkey, int count) async {
+    try {
+      vault.editGuard?.call(passkey.spaceId, passkey.id);
+      await vault.updatePasskeys(
+        (list) => [
+          for (final held in list)
+            if (held.id == passkey.id) held.copyWith(signCount: max(held.signCount, count)) else held,
+        ],
+      );
+    } catch (_) {
+      // The site has a valid signature either way
+    }
   }
 }

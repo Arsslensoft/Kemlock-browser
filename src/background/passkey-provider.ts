@@ -486,6 +486,8 @@ export class PasskeyProvider {
       return this.end(request, { outcome: 'error', name: errorNameOf(error) })
     }
     await this.hooks.touch()
+    // The core keeps a signature counter the sign-in moved on, which sync carries
+    await this.hooks.changed()
     await this.end(request, { outcome: 'credential', credential })
   }
 
