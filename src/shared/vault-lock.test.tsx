@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import {
   fromExtension,
   isLockedMessage,
+  isUnlockedMessage,
   lockedMessage,
   lockWatchPort,
+  unlockedMessage,
   useVaultLock,
 } from './vault-lock'
 
@@ -73,6 +75,9 @@ describe('the lock message', () => {
     expect(isLockedMessage(lockedMessage)).toBe(true)
     for (const raw of [null, 'locked', {}, { kemlock: 'unlocked' }, { kemlock: 'locked', x: 1 }])
       expect(isLockedMessage(raw), JSON.stringify(raw)).toBe(false)
+    expect(isUnlockedMessage(unlockedMessage)).toBe(true)
+    for (const raw of [null, 'unlocked', {}, { kemlock: 'locked' }, { kemlock: 'unlocked', x: 1 }])
+      expect(isUnlockedMessage(raw), JSON.stringify(raw)).toBe(false)
     expect(fromExtension(background)).toBe(true)
     expect(fromExtension(web)).toBe(false)
     expect(fromExtension({ id: 'other', url: background.url })).toBe(false)
@@ -258,5 +263,43 @@ describe('useVaultLock', () => {
     })
     expect(isOpen).not.toHaveBeenCalled()
     expect(onLocked).not.toHaveBeenCalled()
+  })
+
+  it('re-establishes the watch port when the vault unlocks in-place after a locked disconnect (B-1)', async () => {
+    vi.useFakeTimers()
+    const { connect, ports } = installConnect()
+    let open = false
+    await mountProbe(async () => open)
+    expect(connect).toHaveBeenCalledTimes(1)
+
+    // Worker stops while vault is locked: transitions to locked and stops reconnecting
+    await act(async () => {
+      ports[0]!.drop()
+      await Promise.resolve()
+    })
+    expect(onLocked).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(connect).toHaveBeenCalledTimes(1)
+
+    // A spoofed unlocked message from a web page does not reconnect
+    await act(() => {
+      listeners[0]!(unlockedMessage, web)
+    })
+    expect(connect).toHaveBeenCalledTimes(1)
+
+    // Vault unlocks in-place (no visibilitychange): watch port reconnects immediately
+    open = true
+    await act(() => {
+      listeners[0]!(unlockedMessage, background)
+    })
+    expect(connect).toHaveBeenCalledTimes(2)
+
+    // Subsequent worker stop after expiry is caught and triggers onLocked
+    open = false
+    await act(async () => {
+      ports[1]!.drop()
+      await Promise.resolve()
+    })
+    expect(onLocked).toHaveBeenCalledTimes(2)
   })
 })

@@ -3,7 +3,7 @@
 // again; locking clears them. Idle, screen lock and sleep end in `lock` too.
 import type { CoreApi } from '../shared/api'
 import type { ToContent } from '../shared/messages'
-import { broadcastLocked, lockWatchPort } from '../shared/vault-lock'
+import { broadcastLocked, broadcastUnlocked, lockWatchPort } from '../shared/vault-lock'
 import { lockNever, type AutoLock } from './autolock'
 import { limitSessionToTrusted } from '../shared/capabilities'
 import { indexedDbNeverWrapper, type NeverWrapper } from './core/never-key'
@@ -154,6 +154,7 @@ export class VaultSession {
     await this.autoLock?.unlocked()
     await this.toolbar.setIcon('unlocked')
     await this.sync.opened()
+    await broadcastUnlocked()
   }
 
   /**
@@ -282,7 +283,12 @@ export function acceptLockWatchPort(port: chrome.runtime.Port, self: Identity): 
     port.name === lockWatchPort && port.sender !== undefined
       ? identifySender(port.sender, self)
       : null
-  if (sender === null || sender.from !== 'page') {
+  if (
+    sender === null ||
+    sender.from !== 'page' ||
+    sender.page === 'menu' ||
+    sender.page === 'offscreen'
+  ) {
     port.disconnect()
     return
   }

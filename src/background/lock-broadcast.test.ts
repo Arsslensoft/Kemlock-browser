@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { lockedMessage, lockWatchPort } from '../shared/vault-lock'
-import { content, harness, popup, self, setup, useClock, type Harness } from './test/harness'
+import { lockedMessage, lockWatchPort, unlockedMessage } from '../shared/vault-lock'
+import {
+  content,
+  harness,
+  menuFrame,
+  popup,
+  self,
+  setup,
+  useClock,
+  type Harness,
+} from './test/harness'
 import { acceptLockWatchPort } from './vault'
 
 let h: Harness
@@ -29,6 +38,13 @@ describe('telling the pages the vault locked', () => {
 
   it('says nothing while the vault stays open', async () => {
     expect(h.mock.runtimeMessages).not.toContainEqual(lockedMessage)
+  })
+
+  it('broadcasts unlocked when the vault opens so pages re-attach their watch port', async () => {
+    await h.ok({ kind: 'lock' })
+    h.mock.runtimeMessages.length = 0
+    await h.ok({ kind: 'unlock', password: 'correct horse' })
+    expect(h.mock.runtimeMessages).toContainEqual(unlockedMessage)
   })
 })
 
@@ -60,8 +76,13 @@ describe('the lock-watch port', () => {
     }
   })
 
-  it('is closed for web pages, another port name, no sender, or another extension (B-1)', () => {
-    for (const sender of [content('https://evil.example/'), undefined]) {
+  it('is closed for menu, offscreen, web pages, another port name, no sender, or another extension (B-1)', () => {
+    const offscreen = {
+      id: 'kemlockid',
+      url: 'chrome-extension://kemlockid/src/offscreen/index.html',
+      origin: 'chrome-extension://kemlockid',
+    }
+    for (const sender of [menuFrame, offscreen, content('https://evil.example/'), undefined]) {
       const { port, listeners } = portFrom(sender)
       acceptLockWatchPort(port, self)
       expect(port.disconnect).toHaveBeenCalledTimes(1)

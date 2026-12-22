@@ -8,6 +8,9 @@ import { useEffect, useRef } from 'preact/hooks'
 /** What the background sends the extension's pages when the vault locks. */
 export const lockedMessage = { kemlock: 'locked' } as const
 
+/** What the background sends the extension's pages when the vault opens, so pages watching for a worker restart reconnect. */
+export const unlockedMessage = { kemlock: 'unlocked' } as const
+
 /** The quiet port an extension page holds so a worker stop or restart prompts a lock re-check. */
 export const lockWatchPort = 'kemlock-lock-watch'
 
@@ -20,6 +23,12 @@ export function isLockedMessage(raw: unknown): boolean {
   if (typeof raw !== 'object' || raw === null) return false
   const keys = Object.keys(raw)
   return keys.length === 1 && (raw as { kemlock?: unknown }).kemlock === 'locked'
+}
+
+export function isUnlockedMessage(raw: unknown): boolean {
+  if (typeof raw !== 'object' || raw === null) return false
+  const keys = Object.keys(raw)
+  return keys.length === 1 && (raw as { kemlock?: unknown }).kemlock === 'unlocked'
 }
 
 /**
@@ -38,6 +47,15 @@ export function fromExtension(sender: { id?: string; url?: string }): boolean {
 export async function broadcastLocked(): Promise<void> {
   try {
     await chrome.runtime.sendMessage(lockedMessage)
+  } catch {
+    // No page is open to hear it
+  }
+}
+
+/** The background's side: tells every open page of the extension that the vault opened. It never fails. */
+export async function broadcastUnlocked(): Promise<void> {
+  try {
+    await chrome.runtime.sendMessage(unlockedMessage)
   } catch {
     // No page is open to hear it
   }
@@ -116,7 +134,14 @@ export function useVaultLock(onLocked: () => void, isOpen?: () => Promise<boolea
     }
 
     const listener = (message: unknown, sender: chrome.runtime.MessageSender) => {
-      if (isLockedMessage(message) && fromExtension(sender)) latest.current.onLocked()
+      if (!fromExtension(sender)) return false
+      if (isLockedMessage(message)) {
+        latest.current.onLocked()
+      } else if (isUnlockedMessage(message) && !disposed && port === undefined) {
+        clearReconnect()
+        reconnectDelay = initialReconnectMs
+        watch()
+      }
       // Nothing to answer: the background and the other pages are not waiting on this one
       return false
     }
