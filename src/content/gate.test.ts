@@ -355,13 +355,16 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
     const small = { width: 8, height: 8 }
     const overlay = decoy()
     const real = window.getComputedStyle.bind(window)
-    const pseudoStyle = (cssText: string, content: string): CSSStyleDeclaration => {
-      const holder = document.createElement('div')
-      holder.style.cssText = cssText
-      const base = real(holder)
+    // jsdom gives a detached element no background colour, so what the rule says is laid over the computed style
+    const pseudoStyle = (
+      rules: Partial<Record<'display' | 'backgroundColor', string>>,
+      content: string,
+    ): CSSStyleDeclaration => {
+      const base = real(document.createElement('div'))
+      const said: Record<string, string> = { ...rules, content }
       return new Proxy(base, {
         get(target, prop) {
-          if (prop === 'content') return content
+          if (typeof prop === 'string' && prop in said) return said[prop]
           const value = Reflect.get(target, prop, target)
           return typeof value === 'function' ? value.bind(target) : value
         },
@@ -376,20 +379,20 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
     })
     try {
       // No pseudo-element or an unpainted clearfix (`content: ""`) is not a cover
-      after = pseudoStyle('display: table', '""')
+      after = pseudoStyle({ display: 'table' }, '""')
       expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({ ok: true })
       // `content: none` generates no box even with a background colour
-      before = pseudoStyle('background-color: rgb(255, 255, 255)', 'none')
+      before = pseudoStyle({ backgroundColor: 'rgb(255, 255, 255)' }, 'none')
       expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({ ok: true })
       // Text drawn by `::before` covers the button
-      before = pseudoStyle('display: block', '"Continue"')
+      before = pseudoStyle({ display: 'block' }, '"Continue"')
       expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({
         ok: false,
         why: 'covered',
       })
       // An empty-content `::after` with a painted background also covers the button
       before = null
-      after = pseudoStyle('background-color: rgb(255, 255, 255)', '""')
+      after = pseudoStyle({ backgroundColor: 'rgb(255, 255, 255)' }, '""')
       expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({
         ok: false,
         why: 'covered',
