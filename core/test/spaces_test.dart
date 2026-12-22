@@ -7,14 +7,17 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kemlock_core/features/spaces/space_bridge.dart';
+import 'package:kemlock_core/features/spaces/space_head_store.dart';
 import 'package:kemlock_core/features/sync/sync.dart';
 import 'package:kemlock_core/features/sync/sync_crypto.dart';
 import 'package:kemlock_core/features/sync/sync_merge.dart';
 import 'package:kemlock_core/models/item_history.dart';
 import 'package:kemlock_core/models/secure_note.dart';
+import 'package:kemlock_core/vault/vault_store.dart' show VaultSession;
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
 import 'package:kemlock_extension_core/src/platform.dart';
+import 'package:kemlock_extension_core/src/spaces_service.dart' show kmAnchorsOf;
 import 'package:kemlock_extension_core/src/storage_area.dart';
 import 'package:test/test.dart';
 
@@ -32,6 +35,19 @@ Future<Map<String, Object?>> object(CoreService core, String method, [List<Objec
 
 Future<List<Map<String, Object?>>> list(CoreService core, String method, [List<Object?> args = const []]) async =>
     ((await core.call(method, args))! as List<Object?>).cast<Map<String, Object?>>();
+
+/// An anchor store that holds [held] and nothing else.
+class HeldAnchors implements SpaceAnchorStorage {
+  HeldAnchors(this.held);
+
+  SpaceAnchors held;
+
+  @override
+  Future<SpaceAnchors> load(VaultSession session) async => held;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 /// A WebDAV folder in memory: the space's file, as the server holds it.
 class Folder {
@@ -121,6 +137,14 @@ void main() {
         'deleteDavFile',
       ]),
     );
+  });
+
+  test('a run carries the tombstone of the last space forgotten, and nothing where there was never one', () async {
+    final session = VaultSession(publicKey: Uint8List(0), secretKey: Uint8List(0));
+    final store = HeldAnchors(SpaceAnchors());
+    expect(await kmAnchorsOf(store, session).load(), isNull);
+    store.held = SpaceAnchors().forgetting(serverSpace, 1);
+    expect(await kmAnchorsOf(store, session).load(), store.held.toJson());
   });
 
   group('a vault that syncs nowhere', () {

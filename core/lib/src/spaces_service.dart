@@ -76,12 +76,12 @@ part 'space_reports.dart';
 /// The storage key of a server space's cache, under the vault's own suffix (the app's key, so one vault opens in either).
 String spaceCacheKey(String space) => 'backmycodes_kemlock_space_$space';
 
-/// The anchors of the account's server spaces in [store], as a Kemlock Server run carries them: none when the vault holds none, so a
-/// run with nothing to carry writes nothing (the app's `kmAnchorsOf`).
+/// The anchors of the account's server spaces in [store], as a Kemlock Server run carries them: none when the vault holds none and no
+/// tombstone of a space it forgot, so a run with nothing to carry writes nothing (the app's `kmAnchorsOf`).
 KmAnchors kmAnchorsOf(SpaceAnchorStorage store, VaultSession session) => KmAnchors(
   load: () async {
     final anchors = await store.load(session);
-    return anchors.length == 0 && anchors.extra.isEmpty ? null : anchors.toJson();
+    return anchors.isEmpty ? null : anchors.toJson();
   },
   save: (anchors) => store.save(SpaceAnchors.fromJson(anchors), session),
 );
