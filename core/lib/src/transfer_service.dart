@@ -22,7 +22,7 @@ import 'package:kemlock_core/features/export/csv_export.dart';
 import 'package:kemlock_core/features/export/export_scope.dart';
 import 'package:kemlock_core/features/import/formats/cxf_writer.dart';
 import 'package:kemlock_core/features/import/formats/google_migration.dart';
-import 'package:kemlock_core/features/import/formats/keepass/kdbx_container.dart' show Argon2Kdf;
+import 'package:kemlock_core/features/import/formats/keepass/kdbx_container.dart' show AesKdf, Argon2Kdf;
 import 'package:kemlock_core/features/import/formats/keepass/keepass_import.dart';
 import 'package:kemlock_core/features/import/import_destinations.dart';
 import 'package:kemlock_core/features/import/import_file.dart';
@@ -216,10 +216,17 @@ const _kdfMemoryKiB = 256 * 1024;
 /// The most work (memory in KiB times passes) a database's Argon2 may ask for here: about 1 GiB of memory passes.
 const _kdfWork = 1024 * 1024;
 
+/// The most AES-KDF rounds a KeePass database may ask for on one browser thread (well above KeePass's 600,000 default).
+const _kdfAesRounds = 10 * 1000 * 1000;
+
 /// Runs a KeePass key derivation as the core does everywhere, after checking it fits what the browser can do on one thread (a refusal
 /// comes as a failed future, never thrown at the call).
 Future<Uint8List> runBoundedKdf(Uint8List key, KdbxKdf kdf) async {
-  if (kdf is Argon2Kdf && (kdf.memoryKiB > _kdfMemoryKiB || kdf.memoryKiB * kdf.iterations > _kdfWork)) {
+  if (kdf is Argon2Kdf &&
+      (kdf.memoryKiB <= 0 || kdf.iterations <= 0 || kdf.memoryKiB > _kdfMemoryKiB || kdf.iterations > _kdfWork ~/ kdf.memoryKiB)) {
+    throw const KdbxException(KdbxProblem.tooHeavy, 'browser');
+  }
+  if (kdf is AesKdf && (kdf.rounds <= 0 || kdf.rounds > _kdfAesRounds)) {
     throw const KdbxException(KdbxProblem.tooHeavy, 'browser');
   }
   return runKdfInBackground(key, kdf);

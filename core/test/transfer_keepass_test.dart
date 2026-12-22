@@ -136,6 +136,16 @@ void main() {
     // 300 MiB of memory is over 256 MiB, and 512 MiB for two passes is over a million KiB-passes
     await expectLater(runBoundedKdf(key, argon(memoryKiB: 300 * 1024, iterations: 1)), tooHeavy());
     await expectLater(runBoundedKdf(key, argon(memoryKiB: 200 * 1024, iterations: 6)), tooHeavy());
+    // Overflowing 64-bit multiplication (memoryKiB * iterations) and non-positive parameters are refused too
+    await expectLater(runBoundedKdf(key, argon(memoryKiB: 1024, iterations: 1 << 54)), tooHeavy());
+    await expectLater(runBoundedKdf(key, argon(memoryKiB: 0, iterations: 1)), tooHeavy());
+    await expectLater(runBoundedKdf(key, argon(memoryKiB: -64, iterations: 1)), tooHeavy());
+    await expectLater(runBoundedKdf(key, argon(memoryKiB: 64, iterations: 0)), tooHeavy());
+    await expectLater(runBoundedKdf(key, argon(memoryKiB: 64, iterations: -1)), tooHeavy());
+    // AES-KDF rounds must be positive and within the browser's single-thread cap
+    await expectLater(runBoundedKdf(key, AesKdf(Uint8List(32), 0)), tooHeavy());
+    await expectLater(runBoundedKdf(key, AesKdf(Uint8List(32), -1)), tooHeavy());
+    await expectLater(runBoundedKdf(key, AesKdf(Uint8List(32), 10 * 1000 * 1000 + 1)), tooHeavy());
     // A derivation within the limits runs (a small one here, to keep the test quick), and so does an AES-KDF
     final small = await runBoundedKdf(key, argon(memoryKiB: 64, iterations: 1));
     expect(small, hasLength(32));
