@@ -11,14 +11,7 @@ import '../failure.dart';
 import 'kit_pieces.dart';
 
 class AccountContext {
-  AccountContext({
-    required this.connection,
-    required this.account,
-    this.words,
-    this.passkeys,
-    this.suffixes,
-    this.clock = DateTime.now,
-  });
+  AccountContext({required this.connection, required this.account, this.words, this.passkeys, this.suffixes, this.clock = DateTime.now});
 
   final KmConnection connection;
 

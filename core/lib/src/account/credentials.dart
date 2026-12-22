@@ -36,8 +36,7 @@ Future<Object?> profileView(AccountContext c) async {
   final profileProtocol = profile['authProtocolVersion'];
   final profileSecretKey = profile['secretKeyVersion'];
   final expectedProtocol = profileProtocol is int ? profileProtocol : 1;
-  final profileAllows =
-      (expectedProtocol == 1 || expectedProtocol == 2) && (profileSecretKey == null || profileSecretKey == 0);
+  final profileAllows = (expectedProtocol == 1 || expectedProtocol == 2) && (profileSecretKey == null || profileSecretKey == 0);
   return {
     'email': textOf(profile['email']) ?? '',
     'name': textOf(profile['name']),

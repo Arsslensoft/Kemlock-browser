@@ -190,14 +190,8 @@ class AccountService {
         return _withAccount(securityKeyList);
       case 'securityKeyAdd':
         return _withAccount(
-          (c) => securityKeyAdd(
-            c,
-            _vault.platform.passkeyCreator,
-            _text(a, 'name'),
-            code: _code(a),
-            password: _pw(a),
-            webauthn: _webauthn(a),
-          ),
+          (c) =>
+              securityKeyAdd(c, _vault.platform.passkeyCreator, _text(a, 'name'), code: _code(a), password: _pw(a), webauthn: _webauthn(a)),
         );
       case 'securityKeyRemove':
         return _withAccount((c) => securityKeyRemove(c, _number(a, 'slot'), code: _code(a), password: _pw(a), webauthn: _webauthn(a)));
@@ -205,14 +199,7 @@ class AccountService {
         return _withAccount(passkeyList);
       case 'passkeyAdd':
         return _withAccount(
-          (c) => passkeyAdd(
-            c,
-            _vault.platform.passkeyCreator,
-            _text(a, 'name'),
-            code: _code(a),
-            password: _pw(a),
-            webauthn: _webauthn(a),
-          ),
+          (c) => passkeyAdd(c, _vault.platform.passkeyCreator, _text(a, 'name'), code: _code(a), password: _pw(a), webauthn: _webauthn(a)),
         );
       case 'passkeyRemove':
         return _withAccount((c) => passkeyRemove(c, _text(a, 'id'), code: _code(a), password: _pw(a), webauthn: _webauthn(a)));

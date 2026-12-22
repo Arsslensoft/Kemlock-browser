@@ -421,12 +421,7 @@ void main() {
           'authProtocolVersion': 2,
           'secretKeyVersion': 0,
           'opaqueEpoch': 3,
-          'kdf': {
-            'memoryKib': 65536,
-            'iterations': 3,
-            'parallelism': 1,
-            'salt': b64urlEncode(Uint8List(Argon2idSettings.saltLength)),
-          },
+          'kdf': {'memoryKib': 65536, 'iterations': 3, 'parallelism': 1, 'salt': b64urlEncode(Uint8List(Argon2idSettings.saltLength))},
           'serverKx1Public': b64urlEncode(kx1.publicKey),
           'serverKx1Sig': b64urlEncode(sig),
         },
@@ -448,7 +443,10 @@ void main() {
 
       final proof = await freshProof(c, password: 'my password', argon2: cheapArgon2, opaque2: fakeOpaque2);
       expect(proof, {
-        'password': {'loginState': 'state-v2', 'finalization': b64urlEncode(Uint8List.fromList([7, 8, 9]))},
+        'password': {
+          'loginState': 'state-v2',
+          'finalization': b64urlEncode(Uint8List.fromList([7, 8, 9])),
+        },
       });
       expect(fakeOpaque2.seenEpoch, 3);
       expect(server.bodies['POST /kem/v2/auth/login/start'], {
@@ -513,12 +511,7 @@ void main() {
       server.routes['POST /kem/v1/auth/prelogin'] = (_) => _json({
         'authProtocolVersion': 1,
         'secretKeyVersion': 0,
-        'kdf': {
-          'memoryKib': 65536,
-          'iterations': 3,
-          'parallelism': 1,
-          'salt': b64urlEncode(Uint8List(Argon2idSettings.saltLength)),
-        },
+        'kdf': {'memoryKib': 65536, 'iterations': 3, 'parallelism': 1, 'salt': b64urlEncode(Uint8List(Argon2idSettings.saltLength))},
       });
       final c = await _context(server.client);
 
@@ -549,7 +542,10 @@ void main() {
           'challenge': b64urlEncode(Uint8List.fromList([1, 2, 3, 4])),
           'rpId': rpId,
           'allowCredentials': [
-            {'type': 'public-key', 'id': b64urlEncode(Uint8List.fromList([9, 8, 7]))},
+            {
+              'type': 'public-key',
+              'id': b64urlEncode(Uint8List.fromList([9, 8, 7])),
+            },
           ],
           'userVerification': 'required',
         },
@@ -596,10 +592,7 @@ void main() {
         isA<Map<String, Object?>>(),
       );
       await passkeyRemove(c, passkeyId, webauthn: true);
-      expect(
-        (server.bodies['DELETE /kem/v1/account/passkeys/$passkeyId']! as Map<String, Object?>)['proof'],
-        isA<Map<String, Object?>>(),
-      );
+      expect((server.bodies['DELETE /kem/v1/account/passkeys/$passkeyId']! as Map<String, Object?>)['proof'], isA<Map<String, Object?>>());
     });
 
     test('fails cleanly when unavailable, no key exists (404), rpId mismatches, or cancelled', () async {
