@@ -498,6 +498,48 @@ void main() {
         _failure('wrongPassword'),
       );
     });
+
+    test('refuses prelogin protocol downgrade or secret-key stripping before Argon2id runs', () async {
+      final server = _Routes();
+      var kdfRan = false;
+      Future<Uint8List> spyArgon2(Uint8List pw, Uint8List salt, Argon2idSettings settings) async {
+        kdfRan = true;
+        return Uint8List(32);
+      }
+
+      // Authenticated profile says protocol 2, unauthenticated prelogin attempts downgrade to protocol 1
+      server.routes['GET /kem/v1/account/profile'] = (_) =>
+          _json({'email': 'me@example.com', 'authProtocolVersion': 2, 'secretKeyVersion': 0});
+      server.routes['POST /kem/v1/auth/prelogin'] = (_) => _json({
+        'authProtocolVersion': 1,
+        'secretKeyVersion': 0,
+        'kdf': {
+          'memoryKib': 65536,
+          'iterations': 3,
+          'parallelism': 1,
+          'salt': b64urlEncode(Uint8List(Argon2idSettings.saltLength)),
+        },
+      });
+      final c = await _context(server.client);
+
+      await expectLater(freshProof(c, password: 'my password', argon2: spyArgon2), _failure(CoreFailure.failed));
+      await expectLater(
+        deleteAccount(c, typed: 'me@example.com', password: 'my password', argon2: spyArgon2),
+        _failure(CoreFailure.failed),
+      );
+      expect(kdfRan, isFalse);
+      expect(server.bodies.containsKey('POST /kem/v1/auth/opaque/start'), isFalse);
+
+      // Authenticated profile says account has a Secret Key, unauthenticated prelogin claims secretKeyVersion 0
+      server.routes['GET /kem/v1/account/profile'] = (_) =>
+          _json({'email': 'me@example.com', 'authProtocolVersion': 2, 'secretKeyVersion': 1});
+      await expectLater(freshProof(c, password: 'my password', argon2: spyArgon2), _failure('passwordProtocol'));
+      await expectLater(
+        deleteAccount(c, typed: 'me@example.com', password: 'my password', argon2: spyArgon2),
+        _failure('passwordProtocol'),
+      );
+      expect(kdfRan, isFalse);
+    });
   });
 
   group('webauthn fresh proof', () {

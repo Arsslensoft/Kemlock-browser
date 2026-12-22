@@ -75,9 +75,11 @@ AccountContext _context(KmAccount account, http.Client client, {List<String>? wo
 class _Server {
   final routes = <String, http.Response Function(http.Request request)>{};
   final bodies = <String, Object?>{};
+  final requests = <String>[];
 
   late final client = MockClient((request) async {
     final key = '${request.method} ${request.url.path}';
+    requests.add(key);
     if (request.body.isNotEmpty) bodies[key] = jsonDecode(request.body);
     final route = routes[key];
     return route == null ? http.Response('{"title":"not found"}', 404, headers: {'content-type': 'application/json'}) : route(request);
@@ -461,12 +463,14 @@ void main() {
     test('refuses path-traversal or invalid grant ids before sending any request', () async {
       final server = _Server();
       final c = _context(grantor, server.client);
+      final localError = throwsA(isA<KmError>().having((e) => e.status, 'status', 0));
       for (final bad in const ['../other', 'a/b', 'g1?x=1', '']) {
-        await expectLater(emergencyRevoke(c, bad), throwsA(isA<KmError>()));
-        await expectLater(emergencyStep(c, bad, 'accept'), throwsA(isA<KmError>()));
-        await expectLater(emergencyConfirm(c, bad, '00000'), throwsA(isA<KmError>()));
-        await expectLater(emergencyKey(c, bad), throwsA(isA<KmError>()));
+        await expectLater(emergencyRevoke(c, bad), localError);
+        await expectLater(emergencyStep(c, bad, 'accept'), localError);
+        await expectLater(emergencyConfirm(c, bad, '00000'), localError);
+        await expectLater(emergencyKey(c, bad), localError);
       }
+      expect(server.requests, isEmpty);
     });
   });
 
@@ -656,13 +660,24 @@ void main() {
       final account = await _account();
       final server = _Server();
       var calls = 0;
+      var refreshes = 0;
+      server.routes['POST /kem/v1/auth/token'] = (_) {
+        refreshes += 1;
+        return _json({'accessToken': 'access-2', 'refreshToken': 'refresh-2', 'expiresIn': 3600, 'refreshExpiresIn': 86400});
+      };
       server.routes['DELETE /kem/v1/account/two-factor/totp'] = (_) {
         calls += 1;
-        return _json({'title': 'no'}, 401);
+        return http.Response(
+          jsonEncode({'title': 'no'}),
+          401,
+          headers: {'content-type': 'application/json', 'www-authenticate': 'DPoP error="invalid_token"'},
+        );
       };
       final c = _context(account, server.client);
-      await expectLater(c.call('DELETE', '/account/two-factor/totp', body: {'proof': '123456'}), throwsA(isA<KmError>()));
+      final unauthorized = throwsA(isA<KmError>().having((e) => e.status, 'status', 401));
+      await expectLater(c.call('DELETE', '/account/two-factor/totp', body: {'proof': '123456'}), unauthorized);
       expect(calls, 1);
+      expect(refreshes, 0);
       await expectLater(
         c.call(
           'DELETE',
@@ -673,9 +688,10 @@ void main() {
             },
           },
         ),
-        throwsA(isA<KmError>()),
+        unauthorized,
       );
       expect(calls, 2);
+      expect(refreshes, 0);
     });
   });
 

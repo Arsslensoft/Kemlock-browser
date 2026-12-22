@@ -61,7 +61,7 @@ Future<Object?> emailConfirm(
   return const <String, Object?>{};
 }
 
-Future<Object?> emailOff(AccountContext c, [String? proof, {String? password, bool webauthn = false}]) async {
+Future<Object?> emailOff(AccountContext c, String? proof, {String? password, bool webauthn = false}) async {
   final fresh = await freshProof(c, code: proof, password: password, webauthn: webauthn);
   if (fresh == null) throw const CoreFailure('proofNeeded');
   await asFailure(() => c.call('DELETE', '$_factor/email', body: {'proof': fresh}));

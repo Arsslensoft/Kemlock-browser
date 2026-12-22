@@ -33,12 +33,17 @@ const _webauthnProofOptionsRoute = '/account/two-factor/proof/webauthn/options';
 /// What `GET /account/profile` says, as the pages read it.
 Future<Object?> profileView(AccountContext c) async {
   final profile = objectOf(await c.call('GET', '/account/profile'), 'a profile');
+  final profileProtocol = profile['authProtocolVersion'];
+  final profileSecretKey = profile['secretKeyVersion'];
+  final expectedProtocol = profileProtocol is int ? profileProtocol : 1;
+  final profileAllows =
+      (expectedProtocol == 1 || expectedProtocol == 2) && (profileSecretKey == null || profileSecretKey == 0);
   return {
     'email': textOf(profile['email']) ?? '',
     'name': textOf(profile['name']),
     'sso': profile['sso'] == true,
     'hasPassword': profile['hasPassword'] != false,
-    'passwordProof': await _passwordProves(c, textOf(profile['email'])),
+    'passwordProof': profileAllows && await _passwordProves(c, textOf(profile['email']), expectedProtocol: expectedProtocol),
     'webauthnProof': c.passkeys != null,
     'pendingEmail': textOf(profile['pendingEmail']),
     'twoStep': profile['twoStep'] == true,
@@ -49,27 +54,31 @@ Future<Object?> profileView(AccountContext c) async {
 /// Whether the master password can be the fresh proof from here: the core makes it as a fresh OPAQUE login (protocol 1 or 2) with no
 /// Secret Key (`passwordProof`), and refuses any other account with `passwordProtocol`, so those are asked a code or a key instead.
 /// Answers true when the server can't say (the call itself then says why).
-Future<bool> _passwordProves(AccountContext c, String? email) async {
+Future<bool> _passwordProves(AccountContext c, String? email, {int expectedProtocol = 1}) async {
   if (email == null || email.isEmpty) return true;
   try {
     final prelogin = await KmAuthApi(c.api, clock: c.clock).prelogin(c.server, email);
-    return (prelogin.authProtocolVersion == 1 || prelogin.authProtocolVersion == 2) && prelogin.secretKeyVersion == 0;
+    return prelogin.authProtocolVersion >= expectedProtocol &&
+        (prelogin.authProtocolVersion == 1 || prelogin.authProtocolVersion == 2) &&
+        prelogin.secretKeyVersion == 0;
   } on Object {
     return true;
   }
 }
 
 /// The address the server holds for the account now (a change of address leaves the one the session was opened with behind).
-Future<({String email, bool hasPassword, bool sso, int authProtocolVersion})> _profile(AccountContext c) async {
+Future<({String email, bool hasPassword, bool sso, int authProtocolVersion, int secretKeyVersion})> _profile(AccountContext c) async {
   final profile = objectOf(await c.call('GET', '/account/profile'), 'a profile');
   final email = textOf(profile['email']);
   if (email == null || email.isEmpty) throw const CoreFailure(CoreFailure.failed, 'a profile with no address');
   final protocol = profile['authProtocolVersion'];
+  final secretKey = profile['secretKeyVersion'];
   return (
     email: email,
     hasPassword: profile['hasPassword'] != false,
     sso: profile['sso'] == true,
     authProtocolVersion: protocol is int ? protocol : 1,
+    secretKeyVersion: secretKey is int ? secretKey : 0,
   );
 }
 
@@ -148,11 +157,18 @@ Future<Map<String, Object?>> passwordProof(
   KmOpaque2? opaque2,
   Uint8List? pinnedOpaque2ServerKey,
   bool allowProtocol2 = true,
+  int expectedProtocol = 1,
 }) async {
   if (password.isEmpty) throw const CoreFailure('proofNeeded');
+  if (expectedProtocol != 1 && (!allowProtocol2 || expectedProtocol != 2)) {
+    throw const CoreFailure('passwordProtocol');
+  }
   final auth = KmAuthApi(c.api, clock: c.clock);
   final prelogin = await auth.prelogin(c.server, email);
   final protocol = prelogin.authProtocolVersion;
+  if (protocol < expectedProtocol) {
+    throw CoreFailure(CoreFailure.failed, 'prelogin downgraded authProtocolVersion from $expectedProtocol to $protocol');
+  }
   if ((protocol != 1 && (!allowProtocol2 || protocol != 2)) || prelogin.secretKeyVersion != 0) {
     throw const CoreFailure('passwordProtocol');
   }
@@ -268,6 +284,7 @@ Future<Object?> freshProof(
   }
   if (password != null && password.isNotEmpty) {
     final profile = await _profile(c);
+    if (profile.secretKeyVersion != 0) throw const CoreFailure('passwordProtocol');
     final body = await passwordProof(
       c,
       profile.email,
@@ -276,6 +293,7 @@ Future<Object?> freshProof(
       opaque: opaque,
       opaque2: opaque2,
       pinnedOpaque2ServerKey: pinnedOpaque2ServerKey,
+      expectedProtocol: profile.authProtocolVersion,
     );
     return KmFreshProof.password(body).resolve();
   }
@@ -359,7 +377,7 @@ Future<Object?> changePassword(
   if (next.isEmpty || next == current) throw const CoreFailure(CoreFailure.invalid, 'the new password is the old one or empty');
   final profile = await _profile(c);
   if (profile.sso && !profile.hasPassword) throw const CoreFailure('noPassword');
-  if (profile.authProtocolVersion != 1) throw const CoreFailure('passwordProtocol');
+  if (profile.authProtocolVersion != 1 || profile.secretKeyVersion != 0) throw const CoreFailure('passwordProtocol');
   final proof = await passwordProof(c, profile.email, current, argon2: argon2, allowProtocol2: false);
   final second = code == null || code.trim().isEmpty ? null : code.trim();
   final credential = await _newCredential(c, next, argon2: argon2);
@@ -391,7 +409,7 @@ Future<Object?> requestEmailChange(
   final profile = await _profile(c);
   if (profile.sso) throw const CoreFailure('forbidden');
   if (profile.email.trim().toLowerCase() == wanted) throw const CoreFailure(CoreFailure.invalid, 'the address is the same');
-  if (profile.authProtocolVersion != 1) throw const CoreFailure('passwordProtocol');
+  if (profile.authProtocolVersion != 1 || profile.secretKeyVersion != 0) throw const CoreFailure('passwordProtocol');
   final proof = await passwordProof(c, profile.email, password, argon2: argon2, allowProtocol2: false);
   final second = code == null || code.trim().isEmpty ? null : code.trim();
   final credential = await _newCredential(c, password, email: wanted, argon2: argon2);
@@ -448,7 +466,8 @@ Future<Object?> deleteAccount(
 }) async {
   final profile = await _profile(c);
   if (typed.trim().toLowerCase() != profile.email.trim().toLowerCase()) throw const CoreFailure('addressMismatch');
-  final proof = await passwordProof(c, profile.email, password, argon2: argon2);
+  if (profile.secretKeyVersion != 0) throw const CoreFailure('passwordProtocol');
+  final proof = await passwordProof(c, profile.email, password, argon2: argon2, expectedProtocol: profile.authProtocolVersion);
   final second = code == null || code.trim().isEmpty ? null : code.trim();
   await _asWrongPassword(() => c.call('DELETE', '/account', body: {...proof, 'proof': ?second}));
   return const <String, Object?>{};
