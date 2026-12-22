@@ -13,6 +13,7 @@ import {
   click,
   installChrome,
   login,
+  message,
   mount,
   text,
   unlockedHandlers,
@@ -451,6 +452,22 @@ describe('a WebDAV space and its copy on Kemlock Server', () => {
   /** The Confirm's own button, which is the last of the page's. */
   const confirm = (root: HTMLElement) =>
     [...root.querySelectorAll<HTMLButtonElement>('.confirm .btn')].at(-1) ?? null
+
+  it('starts a missing sync file again after a question, where the run can', async () => {
+    const restart = vi.fn()
+    const root = await open([dav({ problem: 'missing', canRestartFile: true })], {
+      restartSyncFile: restart as never,
+    })
+    await click(button(root, message('en', 'sync_missing_restart')))
+    expect(restart).not.toHaveBeenCalled()
+    await click(confirm(root))
+    expect(restart).toHaveBeenCalledWith({ space: 'd1' })
+  })
+
+  it('offers no new file where the run beside a server copy could not write it', async () => {
+    const root = await open([dav({ problem: 'missing' })])
+    expect(text(root)).not.toContain(message('en', 'sync_missing_body'))
+  })
 
   it('moves after a question, and only when there is an account on the server', async () => {
     const move = vi.fn()

@@ -6,6 +6,7 @@ import 'package:kemlock_core/crypto/account/bundle.dart';
 import 'package:kemlock_core/crypto/account/encoding.dart';
 import 'package:kemlock_core/crypto/account/keys.dart';
 import 'package:kemlock_core/crypto/account/sealed_box.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_api.dart' show kmPathSegment;
 
 import '../failure.dart';
 import 'account_context.dart';
@@ -58,14 +59,16 @@ Future<Object?> emergencyInvite(AccountContext c, String email, String kind, int
 }
 
 Future<Object?> emergencyRevoke(AccountContext c, String id) async {
-  await c.call('DELETE', '$_grants/$id');
+  final path = kmPathSegment(id, label: 'grantId');
+  await c.call('DELETE', '$_grants/$path');
   return const <String, Object?>{};
 }
 
 /// One more step of a grant that takes no body: `accept`, `initiate`, `approve` or `reject`.
 Future<Object?> emergencyStep(AccountContext c, String id, String step) async {
   if (!const {'accept', 'initiate', 'approve', 'reject'}.contains(step)) throw const CoreFailure(CoreFailure.invalid, 'no such step');
-  return _grant(await c.call('POST', '$_grants/$id/$step'));
+  final path = kmPathSegment(id, label: 'grantId');
+  return _grant(await c.call('POST', '$_grants/$path/$step'));
 }
 
 /// The contact's keys as the grantor reads them before sealing: the bundle must be well formed, signed by its own key and the account's
@@ -109,6 +112,7 @@ Future<Object?> emergencyContact(AccountContext c, String id) async {
 /// Confirms the contact: seals the root key to their kx1 key, bound to their account id, and sends the box. [fingerprint] is what the
 /// person compared; if the contact's keys are others now, nothing is sealed.
 Future<Object?> emergencyConfirm(AccountContext c, String id, String fingerprint) async {
+  final path = kmPathSegment(id, label: 'grantId');
   final found = await _contact(c, id);
   if (found.bundle.fingerprintDigits != fingerprint.trim()) throw const CoreFailure('changed');
   final sealed = await sealBox(
@@ -117,13 +121,14 @@ Future<Object?> emergencyConfirm(AccountContext c, String id, String fingerprint
     context: SealContext.emergencyAccess,
     aad: found.bundle.accountId,
   );
-  return _grant(await c.call('POST', '$_grants/$id/confirm', body: {'sealedKey': b64urlEncode(sealed)}));
+  return _grant(await c.call('POST', '$_grants/$path/confirm', body: {'sealedKey': b64urlEncode(sealed)}));
 }
 
 /// The contact's side once a request is approved: fetches the sealed key and opens it with this account's key, to say it opens. The key
 /// is wiped at once: the server has no route that reads the grantor's items with it, and the web vault stops here too.
 Future<Object?> emergencyKey(AccountContext c, String id) async {
-  final release = objectOf(await c.call('GET', '$_grants/$id/key'), 'a key release');
+  final path = kmPathSegment(id, label: 'grantId');
+  final release = objectOf(await c.call('GET', '$_grants/$path/key'), 'a key release');
   final sealed = release['sealedKey'];
   if (sealed is! String) throw const CoreFailure(CoreFailure.failed, 'an answer without a key');
   try {

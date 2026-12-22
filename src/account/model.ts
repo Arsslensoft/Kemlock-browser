@@ -3,6 +3,7 @@ import type {
   ApprovalView,
   EmergencyGrant,
   EmergencyState,
+  FreshProof,
   MoveStatus,
   TwoStepView,
 } from '../shared/account'
@@ -103,31 +104,38 @@ export function anyStepOn(view: TwoStepView): boolean {
 export interface ProofPlan {
   /** A proof is asked. */
   needed: boolean
-  /** The master password proves it: no second step is on, and the account has a password the core can prove again. Else a code only. */
+  /** The master password proves it: no second step is on, and the account has a password the core can prove again. Else a code or key. */
   password: boolean
+  /** A passkey or security key of the account can prove it: the account holds one and this browser can ask it. */
+  webauthn: boolean
 }
 
 /** What the plan needs to know of the account besides its second steps. */
 export interface ProofAccount {
   /** The account has a master password. */
   hasPassword: boolean
-  /** The core can make the password proof (the first protocol, no Secret Key); any other account is asked a code or a key instead. */
+  /** The core can make the password proof (protocol 1 or 2, no Secret Key); any other account is asked a code or a key instead. */
   passwordProof: boolean
   /** The account holds a security key or a passkey, so it has something to prove with. */
   holdsKey?: boolean
+  /** This browser can ask a passkey or security key for a fresh proof (defaults to true). */
+  webauthnProof?: boolean
 }
 
 /**
  * The plan for an account whose second steps are [view] (undefined while they load: asked, and not by password). The password is the
- * proof only while no second step is on and the core can make it for this account's protocol; a Secret Key or protocol 2 account
- * gets a code (mailed or from a step) like one with a second step on.
+ * proof only while no second step is on and the core can make it for this account's protocol; a Secret Key account gets a code
+ * (mailed or from a step) or a passkey/security key.
  */
 export function proofPlan(view: TwoStepView | undefined, account: ProofAccount): ProofPlan {
-  if (view === undefined) return { needed: true, password: false }
+  if (view === undefined) return { needed: true, password: false, webauthn: false }
   const stepOn = anyStepOn(view)
+  const hasKey =
+    account.holdsKey === true || view.methods.some((m) => m.method === 'webauthn' && m.enabled)
   return {
-    needed: stepOn || account.hasPassword || account.holdsKey === true,
+    needed: stepOn || account.hasPassword || hasKey,
     password: !stepOn && account.hasPassword && account.passwordProof,
+    webauthn: hasKey && account.webauthnProof !== false,
   }
 }
 
@@ -186,9 +194,9 @@ export function confirmsEmail(typed: string, email: string): boolean {
   return email.trim() !== '' && sameEmail(typed, email)
 }
 
-/** The fresh proof as a page holds it: a code, or the master password. */
+/** The fresh proof as a page holds it: a code, the master password, or a passkey / security key assertion. */
 export interface ProofState {
-  mode: 'code' | 'password'
+  mode: 'code' | 'password' | 'webauthn'
   code: string
   password: string
 }
@@ -201,15 +209,18 @@ export function startProof(password: boolean): ProofState {
 }
 
 /**
- * The proof as it is to be shown and sent: the password mode only where the password may prove. A panel opened while the plan was not
- * known (the profile still loading) started in password mode, which would leave nothing to type into once the plan turned to a code.
+ * The proof as it is to be shown and sent: password mode only where the password may prove, and webauthn mode only where a key may
+ * prove. A panel opened before the plan finished loading falls back to code mode if its mode is unavailable.
  */
-export function settleProof(proof: ProofState, password: boolean): ProofState {
-  return !password && proof.mode === 'password' ? { ...proof, mode: 'code' } : proof
+export function settleProof(proof: ProofState, password: boolean, webauthn = false): ProofState {
+  if (!password && proof.mode === 'password') return { ...proof, mode: 'code' }
+  if (!webauthn && proof.mode === 'webauthn') return { ...proof, mode: 'code' }
+  return proof
 }
 
-/** What a request carries for the proof held: the password, or the trimmed code; nothing while it is blank. */
-export function proofArgs(proof: ProofState): { proof?: string; password?: string } {
+/** What a request carries for the proof held: `webauthn: true`, the password, or the trimmed code; nothing while blank. */
+export function proofArgs(proof: ProofState): FreshProof {
+  if (proof.mode === 'webauthn') return { webauthn: true }
   if (proof.mode === 'password') return proof.password === '' ? {} : { password: proof.password }
   const code = proof.code.trim()
   return code === '' ? {} : { proof: code }

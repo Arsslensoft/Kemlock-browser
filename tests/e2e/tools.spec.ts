@@ -34,6 +34,7 @@ test.describe('the vault tools', () => {
       otpauth: 'otpauth://totp/Beta:sam?secret=JBSWY3DPEHPK3PXQ&issuer=Beta',
     })
     const popup = await kemlock.popup()
+    await openSection(popup, 'MFA codes')
     await control(popup, 'Reorder MFA codes').click()
     await control(popup, 'Move Beta up').click()
     await expect
@@ -53,6 +54,7 @@ test.describe('the vault tools', () => {
   }) => {
     await kemlock.seedOrbit()
     const popup = await kemlock.popup()
+    await openSection(popup, 'MFA codes')
     await control(popup, /recovery codes/i).click()
     await control(popup, /add a service’s recovery codes/i).click()
     await popup.getByLabel('Service', { exact: true }).fill('Google')

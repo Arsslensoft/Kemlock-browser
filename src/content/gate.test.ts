@@ -108,10 +108,14 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
   }
   const decoy = () => {
     const el = document.createElement('div')
-    el.style.cssText = 'position: fixed; pointer-events: none; opacity: 1'
+    el.style.cssText = 'position: fixed; pointer-events: none; opacity: 1; z-index: 2147483647'
     document.body.append(el)
     return el
   }
+  // As the field button's own style computes in a browser (jsdom does not read a shadow tree's)
+  beforeEach(() => {
+    host.style.zIndex = '2147483646'
+  })
   /** jsdom has no top layer: the elements marked data-open count as open. */
   const open = (selector: string, element: Element) =>
     element.hasAttribute('data-open') && (selector === ':popover-open' || selector === ':modal')
@@ -218,7 +222,7 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
     const field = document.createElement('div')
     const frame = document.createElement('fieldset')
     frame.style.cssText =
-      'position: absolute; pointer-events: none; border: 1px solid rgb(0, 0, 0); outline: 1px solid red'
+      'position: absolute; pointer-events: none; z-index: 2147483647; border: 1px solid rgb(0, 0, 0); outline: 1px solid red'
     const legend = document.createElement('legend')
     frame.append(legend)
     field.append(frame)
@@ -284,7 +288,7 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
   })
 
   it('does not mistake the menu, what is in it, or an ancestor of it for the page', () => {
-    host.style.cssText = 'position: fixed; pointer-events: none'
+    host.style.cssText = 'position: fixed; pointer-events: none; z-index: 2147483646'
     const inside = document.createElement('div')
     inside.style.cssText = 'position: fixed; pointer-events: none'
     host.append(inside)
@@ -297,9 +301,179 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
     const shadowHost = document.createElement('div')
     document.body.append(shadowHost)
     const inner = document.createElement('div')
-    inner.style.cssText = 'position: fixed; pointer-events: none'
+    inner.style.cssText = 'position: fixed; pointer-events: none; z-index: 2147483647'
     shadowHost.attachShadow({ mode: 'open' }).append(inner)
     expect(coverOver(host, boxes(inner))).toBe(true)
+  })
+
+  it("leaves the button alive under a dialog page's body that takes no pointer (Radix)", () => {
+    const small = { width: 8, height: 8 }
+    document.body.style.pointerEvents = 'none'
+    const app = document.createElement('main')
+    app.style.cssText = 'position: relative; pointer-events: none; background-color: white'
+    for (let i = 0; i < 600; i += 1) app.append(document.createElement('div'))
+    document.body.append(app)
+    expect(pressableAt(host, 250, 200, boxes(app), small)).toEqual({ ok: true })
+    expect(coverOver(host, boxes(app))).toBe(false)
+  })
+
+  it("leaves the button alive under a filled text field's ripple (Material)", () => {
+    const small = { width: 8, height: 8 }
+    const field = document.createElement('div')
+    field.style.cssText = 'position: relative; z-index: 1'
+    const ripple = document.createElement('div')
+    ripple.style.cssText =
+      'position: absolute; pointer-events: none; background-color: rgb(0, 0, 0); opacity: 0.04'
+    field.append(ripple)
+    document.body.append(field)
+    expect(pressableAt(host, 250, 200, boxes(ripple), small)).toEqual({ ok: true })
+  })
+
+  it('counts a layer as high as the button, itself or by what it is in', () => {
+    const small = { width: 8, height: 8 }
+    const covered = { ok: false, why: 'covered' }
+    const overlay = decoy()
+    overlay.style.backgroundColor = 'white'
+    overlay.style.zIndex = '2147483646'
+    expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual(covered)
+    overlay.style.zIndex = '2147483645'
+    expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({ ok: true })
+    // The wrapper's z-index lifts it, through a shadow root and its slot too
+    const wrapper = document.createElement('div')
+    wrapper.style.cssText = 'position: relative; z-index: 2147483647'
+    const shadowHost = document.createElement('div')
+    shadowHost.attachShadow({ mode: 'open' }).append(wrapper)
+    wrapper.append(document.createElement('slot'))
+    shadowHost.append(overlay)
+    document.body.append(shadowHost)
+    expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual(covered)
+    wrapper.style.zIndex = '1'
+    expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({ ok: true })
+    // Outside the button's parent every layer still counts
+    document.documentElement.append(overlay)
+    expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual(covered)
+    overlay.remove()
+  })
+
+  it('counts a raised flex item over the button that is not positioned', () => {
+    const row = document.createElement('div')
+    row.style.display = 'flex'
+    const item = document.createElement('div')
+    item.style.cssText = 'pointer-events: none; z-index: 2147483647'
+    row.append(item)
+    document.body.append(row)
+    expect(coverOver(host, boxes(item))).toBe(true)
+  })
+
+  it('refuses a sticky or relative click-through overlay (B-3)', () => {
+    const small = { width: 8, height: 8 }
+    for (const position of ['sticky', 'relative'] as const) {
+      const overlay = decoy()
+      overlay.style.position = position
+      expect(coverOver(host, boxes(overlay)), position).toBe(true)
+      expect(plainView(host, boxes(overlay)), position).toEqual({ ok: false, why: 'covered' })
+      // Transparent click-through layer lets button presses through; an opaque one covers it
+      expect(pressableAt(host, 250, 200, boxes(overlay), small), position).toEqual({ ok: true })
+      overlay.style.backgroundColor = 'rgb(255, 255, 255)'
+      expect(pressableAt(host, 250, 200, boxes(overlay), small), position).toEqual({
+        ok: false,
+        why: 'covered',
+      })
+      overlay.remove()
+    }
+  })
+
+  it('fails closed when a click-through layer holds more than 500 descendants (B-3)', () => {
+    const small = { width: 8, height: 8 }
+    const overlay = decoy()
+    for (let i = 0; i < 500; i += 1) overlay.append(document.createElement('div'))
+    expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({ ok: true })
+    // One more descendant pushes past the cap and must fail closed as covered
+    overlay.append(document.createElement('div'))
+    expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({
+      ok: false,
+      why: 'covered',
+    })
+  })
+
+  it('detects a painted overlay inside an open shadow root of a click-through layer (B-3)', () => {
+    const small = { width: 8, height: 8 }
+    const overlay = decoy()
+    const inner = document.createElement('div')
+    const shadow = overlay.attachShadow({ mode: 'open' })
+    shadow.append(inner)
+    expect(pressableAt(host, 250, 200, boxes(inner), small)).toEqual({ ok: true })
+    inner.style.backgroundColor = 'rgb(255, 255, 255)'
+    expect(pressableAt(host, 250, 200, boxes(inner), small)).toEqual({
+      ok: false,
+      why: 'covered',
+    })
+    // A child inside the shadow root that takes presses is seen by elementsFromPoint, not a hidden cover
+    inner.style.pointerEvents = 'auto'
+    expect(pressableAt(host, 250, 200, boxes(inner), small)).toEqual({ ok: true })
+  })
+
+  it('detects painted ::before and ::after pseudo-element overlays (B-3)', () => {
+    const small = { width: 8, height: 8 }
+    const overlay = decoy()
+    const real = window.getComputedStyle.bind(window)
+    // jsdom gives a detached element no background colour, so what the rule says is laid over the computed style
+    const pseudoStyle = (
+      rules: Partial<Record<'display' | 'backgroundColor', string>>,
+      content: string,
+    ): CSSStyleDeclaration => {
+      const base = real(document.createElement('div'))
+      const said: Record<string, string> = { ...rules, content }
+      return new Proxy(base, {
+        get(target, prop) {
+          if (typeof prop === 'string' && prop in said) return said[prop]
+          const value = Reflect.get(target, prop, target)
+          return typeof value === 'function' ? value.bind(target) : value
+        },
+      })
+    }
+    let before: CSSStyleDeclaration | null = null
+    let after: CSSStyleDeclaration | null = null
+    const spy = vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => {
+      if (el === overlay && pseudo === '::before' && before !== null) return before
+      if (el === overlay && pseudo === '::after' && after !== null) return after
+      return real(el, pseudo)
+    })
+    try {
+      // No pseudo-element or an unpainted clearfix (`content: ""`) is not a cover
+      after = pseudoStyle({ display: 'table' }, '""')
+      expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({ ok: true })
+      // `content: none` generates no box even with a background colour
+      before = pseudoStyle({ backgroundColor: 'rgb(255, 255, 255)' }, 'none')
+      expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({ ok: true })
+      // Text drawn by `::before` covers the button
+      before = pseudoStyle({ display: 'block' }, '"Continue"')
+      expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({
+        ok: false,
+        why: 'covered',
+      })
+      // An empty-content `::after` with a painted background also covers the button
+      before = null
+      after = pseudoStyle({ backgroundColor: 'rgb(255, 255, 255)' }, '""')
+      expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({
+        ok: false,
+        why: 'covered',
+      })
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('detects a thick painted border while allowing thin or transparent ones (B-3)', () => {
+    const small = { width: 8, height: 8 }
+    const overlay = decoy()
+    overlay.style.border = '20px solid transparent'
+    expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({ ok: true })
+    overlay.style.border = '20px solid rgb(255, 255, 255)'
+    expect(pressableAt(host, 250, 200, boxes(overlay), small)).toEqual({
+      ok: false,
+      why: 'covered',
+    })
   })
 })
 

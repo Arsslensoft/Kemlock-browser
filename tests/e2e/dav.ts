@@ -35,9 +35,11 @@ export function readFolder(dav: WebDavServer, passphrase: string): SyncDoc {
   return openSyncFile(dav.text(SYNC_PATH)!, { passphrase })
 }
 
-/** The phone writes again: the same file, the same key, a new document. */
+/** The phone writes again: the same file, the same key, a new document, and the file's next number, as every app counts it. */
 export function phoneWrites(dav: WebDavServer, doc: SyncDoc, passphrase: string): void {
-  dav.put(SYNC_PATH, makeSyncFile(doc, passphrase, saltOf(dav.text(SYNC_PATH)!)))
+  const { seq } = readFolder(dav, passphrase)
+  const next = { ...doc, ...(typeof seq === 'number' ? { seq: seq + 1 } : {}) }
+  dav.put(SYNC_PATH, makeSyncFile(next, passphrase, saltOf(dav.text(SYNC_PATH)!)))
 }
 
 /**

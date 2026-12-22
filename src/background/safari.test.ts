@@ -1,11 +1,11 @@
 // The background in a browser that lacks what Chrome has (docs/plans/add-safari.md): each API the extension leans on is taken
 // away from the chrome mock, as Safari does not have it, and the background still starts and works.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { browserHooks } from './browser-hooks'
 import { createMenus, menuItems, parentMenuId } from './menus'
 import { contentScriptId, dropContentScripts, syncContentScripts } from './site-access'
 import { installChromeMock, type ChromeMock } from './test/chrome-mock'
-import { harness, popup, report } from './test/harness'
+import { harness, popup, report, until, useClock } from './test/harness'
 
 let mock: ChromeMock
 beforeEach(() => {
@@ -171,6 +171,29 @@ describe('the whole background with what Safari lacks taken away', () => {
     const woken = await h.restart()
     expect((await woken.core.state()).unlocked).toBe(true)
     woken.done()
+  })
+
+  it('fills a page on load once, and keeps nothing of it in a session storage that may be open', async () => {
+    asSafari()
+    useClock()
+    const h = await harness({ mock, unlocked: true })
+    await h.ok({ kind: 'saveSettings', settings: { fillOnLoad: true } })
+    const url = 'https://accounts.orbit-cloud.com/sign-in'
+    mock.tabs.set(7, { id: 7, url, active: true, windowId: 1 })
+    const fields = [
+      { id: 'u', kind: 'username' },
+      { id: 'p', kind: 'password' },
+    ]
+    const fills = () =>
+      mock.sentToTabs.filter((sent) => (sent.message as { kind: string }).kind === 'fill')
+    await report(h, url, fields)
+    await until(() => fills().length === 2)
+    await report(h, url, fields)
+    await until(() => false, 150)
+    expect(fills()).toHaveLength(2)
+    expect(mock.session.has('kemlock_autofilled')).toBe(false)
+    vi.useRealTimers()
+    h.done()
   })
 
   it('writes no plaintext secrets or tokens to storage.session on Safari (KB-8)', async () => {

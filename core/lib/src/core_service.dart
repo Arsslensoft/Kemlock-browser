@@ -148,6 +148,7 @@ class CoreService {
     'syncNow',
     'confirmRemovals',
     'keepRemovals',
+    'restartSyncFile',
     'signOut',
     'settings',
     'saveSettings',
@@ -527,6 +528,9 @@ class CoreService {
         return sync.confirmRemovals();
       case 'keepRemovals':
         return sync.keepRemovals();
+      case 'restartSyncFile':
+        await sync.restartFile(_optionalString(args, 0));
+        return null;
       case 'signOut':
         await sync.signOut();
         return null;

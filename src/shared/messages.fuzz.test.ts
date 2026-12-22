@@ -354,6 +354,7 @@ const pageArgs: Record<string, Spec> = {
   syncNow: rec({}),
   confirmRemovals: rec({}),
   keepRemovals: rec({}),
+  restartSyncFile: rec({}, { space: fc.string({ minLength: 1, maxLength: 128 }) }),
   signOut: rec({}),
   settings: rec({}),
   saveSettings: rec({ settings: settingsPatch }),

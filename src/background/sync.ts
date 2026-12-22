@@ -11,7 +11,7 @@ const dueKey = 'kemlock_sync_due'
 const everyMinutes = 5
 const afterChangeMs = 10_000
 /** Problems that may pass by themselves, so the five-minute run tries again; the others wait for the person. */
-const passing = new Set(['network', 'server'])
+const passing = new Set(['network', 'server', 'missing'])
 
 /** The live socket (live.ts), which the scheduler starts and stops with the open vault. */
 export interface LiveSocketControl {
@@ -38,10 +38,18 @@ export class SyncScheduler {
     void this.run()
   }
 
-  /** The vault is open again after the worker was stopped: the alarm is still there. */
+  /**
+   * The vault is open again after the worker was stopped: the alarms are usually still there. One made again starts its period
+   * over, and would never go off with a worker that wakes more often, so only a missing one is made.
+   */
   async restored(): Promise<void> {
-    await chrome.alarms.create(syncAlarm, { periodInMinutes: everyMinutes })
-    await chrome.alarms.create(approvalsAlarm, { periodInMinutes: 1 })
+    for (const [name, periodInMinutes] of [
+      [syncAlarm, everyMinutes],
+      [approvalsAlarm, 1],
+    ] as const) {
+      if ((await chrome.alarms.get(name)) === undefined)
+        await chrome.alarms.create(name, { periodInMinutes })
+    }
     this.live?.start()
     await this.showIcon()
   }

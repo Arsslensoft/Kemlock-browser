@@ -1,4 +1,4 @@
-// The popup's first screen: the site in front, then search, Codes and Logins.
+// The popup's first screen: the site in front, then search, Logins and Codes.
 import type { CodeView, GeneratedPassword, LoginView, TabView } from '../shared/api'
 import { Wordmark } from '../shared/brand/brand'
 import {
@@ -42,10 +42,10 @@ import { taggableKind } from './tools/tag-kinds'
 import { byPinnedThenOrder } from './tools/order'
 
 /** The lists Home has tabs for. */
-export type HomeList = 'codes' | 'logins' | 'passkeys' | 'notes' | 'cards' | 'identities' | 'files'
+export type HomeList = 'logins' | 'codes' | 'passkeys' | 'notes' | 'cards' | 'identities' | 'files'
 const homeLists: readonly string[] = [
-  'codes',
   'logins',
+  'codes',
   'passkeys',
   'notes',
   'cards',
@@ -60,7 +60,7 @@ export interface HomeUi {
   tag: string | null
 }
 
-export const homeStart: HomeUi = { query: '', list: 'codes', tag: null }
+export const homeStart: HomeUi = { query: '', list: 'logins', tag: null }
 
 /** The vault's order, with the pinned items first (the app's custom sort). */
 const byOrder = <T extends { id: string; order: number; pinned?: boolean }>(items: T[]): T[] =>
@@ -181,12 +181,12 @@ export function Home(props: {
     allFiles,
   )
   const items = siteItems(tab, vault)
-  // The last passkey went: its tab with it, and the list falls back to the codes
+  // The last passkey went: its tab with it, and the list falls back to the logins
   // The Files tab is there where files can be added (Kemlock Server sync) or once the vault holds one
   const fileSync = sync === undefined ? undefined : fileSyncOf(sync)
   const hasFilesTab = filesWritable(fileSync) || allFiles.length > 0
   const shownList =
-    (list === 'passkeys' && !hasPasskeys) || (list === 'files' && !hasFilesTab) ? 'codes' : list
+    (list === 'passkeys' && !hasPasskeys) || (list === 'files' && !hasFilesTab) ? 'logins' : list
   const showFiles = searching ? files.length > 0 : shownList === 'files'
   const showCodes = searching || shownList === 'codes'
   const showLogins = searching || shownList === 'logins'
@@ -398,19 +398,19 @@ export function Home(props: {
               label={t('popup_listsLabel')}
               selected={shownList}
               class="many"
-              onSelect={(id) => setList(homeLists.includes(id) ? (id as HomeList) : 'codes')}
+              onSelect={(id) => setList(homeLists.includes(id) ? (id as HomeList) : 'logins')}
               tabs={[
-                {
-                  id: 'codes',
-                  label: t('popup_codes'),
-                  icon: 'timer' as const,
-                  count: vault.codes.length,
-                },
                 {
                   id: 'logins',
                   label: t('popup_logins'),
                   icon: 'password' as const,
                   count: vault.logins.length,
+                },
+                {
+                  id: 'codes',
+                  label: t('popup_codes'),
+                  icon: 'timer' as const,
+                  count: vault.codes.length,
                 },
                 ...(hasPasskeys
                   ? [

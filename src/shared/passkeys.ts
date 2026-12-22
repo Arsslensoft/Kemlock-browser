@@ -88,6 +88,9 @@ export interface PasskeyCredentialJson {
   clientExtensionResults: Record<string, unknown>
 }
 
+/** What the core answers to `signPasskey`: the credential, and whether the vault kept a new signature counter. */
+export type SignedPasskey = PasskeyCredentialJson & { counterSaved?: boolean }
+
 /** What the core answers to `createPasskey`. */
 export interface CreatedPasskey {
   passkeyId: string

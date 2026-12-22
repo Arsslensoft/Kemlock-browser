@@ -369,6 +369,11 @@ describe('adding a code', () => {
       website: 'example.org',
     })
     expect(text(root)).toContain('Added Docs · sam')
+
+    // Home opens on Logins, so going back shows the list the new code is in
+    await click(button(root, 'Back'))
+    const shown = root.querySelector('[role="tablist"].many [role="tab"][aria-selected="true"]')
+    expect(shown?.textContent).toContain(message('en', 'popup_codes'))
   })
 
   it('adds the code under the name the person typed, linked to the site’s login when asked', async () => {

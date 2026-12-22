@@ -24,8 +24,9 @@ test.describe('the popup', () => {
     await expect(popup.getByText(ORBIT.name).first()).toBeVisible()
     await expect(popup.getByText(ORBIT.username).first()).toBeVisible()
     await expect(popup.getByText(ORBIT.password)).toHaveCount(0)
-    expect(totpNear(ORBIT.secret)).toContain(await codeShownIn(row(popup, ORBIT.name)))
     await expect(control(popup, /fill MFA code/i)).toBeVisible()
+    await openSection(popup, 'MFA codes')
+    expect(totpNear(ORBIT.secret)).toContain(await codeShownIn(row(popup, ORBIT.name)))
 
     // Nothing was filled by itself
     await expect(site.getByLabel('Email')).toHaveValue('')
@@ -52,6 +53,7 @@ test.describe('the popup', () => {
     test.slow()
     await kemlock.seedOrbit()
     const popup = await kemlock.popup()
+    await openSection(popup, 'MFA codes')
     const shown = () => codeShownIn(row(popup, ORBIT.name))
     const first = await shown()
     expect(totpNear(ORBIT.secret)).toContain(first)
@@ -93,6 +95,7 @@ test.describe('the popup', () => {
   test('copying puts the code and the password on the clipboard', async ({ kemlock }) => {
     await kemlock.seedOrbit()
     const popup = await kemlock.popup()
+    await openSection(popup, 'MFA codes')
     await row(popup, ORBIT.name).getByRole('button', { name: /copy/i }).first().click()
     // Copying is the background's work: the clipboard is read until it holds what was copied
     await expect

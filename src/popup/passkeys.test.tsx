@@ -117,7 +117,7 @@ describe('the Passkeys list on Home', () => {
     expect(text(root)).not.toContain(message('en', 'passkeys_tab'))
   })
 
-  it('goes back to the codes when the last passkey is deleted', async () => {
+  it('goes back to the logins when the last passkey is deleted', async () => {
     setUp()
     held = [orbit]
     const root = await openPopup()
@@ -126,7 +126,7 @@ describe('the Passkeys list on Home', () => {
     await click(button(root, message('en', 'passkeys_deleteLabel')))
     await click(button(root, 'Delete'))
     expect(button(root, 'Passkeys 0')).toBeNull()
-    expect(button(root, 'MFA codes 0')?.getAttribute('aria-selected')).toBe('true')
+    expect(button(root, 'Logins 0')?.getAttribute('aria-selected')).toBe('true')
   })
 
   it('is searched with the codes and the logins, by site, name or account', async () => {

@@ -121,7 +121,10 @@ export function SyncBanner(props: {
               {t('popup_signInAgain')}
             </Button>
           )}
-          {removals && <Button onClick={props.onReview}>{t('popup_removalsReview')}</Button>}
+          {/* The missing file's answers are on the sync card, as what the removal guard names is */}
+          {(removals || problem === 'missing') && (
+            <Button onClick={props.onReview}>{t('popup_removalsReview')}</Button>
+          )}
           {retry && (
             <Button busy={busy} onClick={() => void syncNow()}>
               {busy ? t('popup_syncing') : t('popup_syncNow')}

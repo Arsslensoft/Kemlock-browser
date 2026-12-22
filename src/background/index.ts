@@ -17,9 +17,11 @@ import {
 import { loadBackgroundCore } from './core/load'
 import { route } from './router'
 import { itemFilesKeepAlivePort } from '../shared/item-files'
+import { lockWatchPort } from '../shared/vault-lock'
 import { acceptItemFilesPort } from './item-files'
 import { acceptSendsPort } from './sends'
 import { originOf, type Identity } from './senders'
+import { acceptLockWatchPort } from './vault'
 
 /**
  * The extension's own origin. Chrome loads the menu frame from a
@@ -76,17 +78,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 // Added by sends: the Sends tab holds a port while it holds a Send, so the worker is not stopped under it. Added by item format: the
 // files tab holds one while a file is staged, uploading or being read, and the popup while it downloads one; the files a page made are
-// let go when its last port closes. Each accepts its own name and closes any other, so one listener
-// hands a port to the one it is for.
-chrome.runtime.onConnect.addListener((port) =>
-  port.name === itemFilesKeepAlivePort
-    ? acceptItemFilesPort(
-        port,
-        self,
-        ready.then((background) => background.fileHandles),
-      )
-    : acceptSendsPort(port, self),
-)
+// let go when its last port closes. Extension pages also hold a quiet lock-watch port (`useVaultLock`) so a worker stop prompts them to
+// re-check whether the vault expired. Each accepts its own name and closes any other, so one listener hands a port to the one it is for.
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name === itemFilesKeepAlivePort) {
+    acceptItemFilesPort(
+      port,
+      self,
+      ready.then((background) => background.fileHandles),
+    )
+  } else if (port.name === lockWatchPort) {
+    acceptLockWatchPort(port, self)
+  } else {
+    acceptSendsPort(port, self)
+  }
+})
 
 chrome.runtime.onInstalled.addListener(() => whenReady((background) => background.setup()))
 chrome.runtime.onStartup.addListener(() => whenReady((background) => background.setup()))

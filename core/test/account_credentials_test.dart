@@ -1,19 +1,29 @@
 // The account's credentials, keys and the email breach lookup over a fake server (lib/src/account/credentials.dart, webauthn.dart,
 // breach.dart): the pieces that need no OPAQUE exchange. The server is a `MockClient` that answers by `METHOD path`.
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kemlock_core/core/ids.dart';
+import 'package:kemlock_core/crypto/account/argon2id.dart';
+import 'package:kemlock_core/crypto/account/encoding.dart';
 import 'package:kemlock_core/crypto/account/keys.dart';
 import 'package:kemlock_core/crypto/account/kx1.dart';
 import 'package:kemlock_core/crypto/account/sig1.dart';
+import 'package:kemlock_core/crypto/account/sig2.dart';
+import 'package:kemlock_core/crypto/opaque/opaque2_client.dart' show opaque2ServerKeySigningInput;
+import 'package:kemlock_core/crypto/opaque/opaque_client.dart' show OpaqueException, OpaqueFailure;
 import 'package:kemlock_core/features/sync/kemlock/km_account.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_api.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_auth_api.dart' show KmPasskeyOptions;
+import 'package:kemlock_core/features/sync/kemlock/km_passkey.dart' show KmPasskeyAsserter, KmPasskeyAssertion;
 import 'package:kemlock_core/features/sync/kemlock/km_session.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_signin.dart' show KmOpaque2, KmSignInError, KmSignInIssue;
 import 'package:kemlock_extension_core/src/account/account_context.dart';
 import 'package:kemlock_extension_core/src/account/breach.dart';
 import 'package:kemlock_extension_core/src/account/credentials.dart';
+import 'package:kemlock_extension_core/src/account/two_step.dart';
 import 'package:kemlock_extension_core/src/account/webauthn.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
 import 'package:kemlock_extension_core/src/platform.dart' show NewCredential, PasskeyCreator;
@@ -26,7 +36,7 @@ http.Response _json(Object? body, [int status = 200]) =>
 
 Matcher _failure(String code) => throwsA(isA<CoreFailure>().having((e) => e.code, 'code', code));
 
-Future<AccountContext> _context(http.Client client) async {
+Future<AccountContext> _context(http.Client client, {KmPasskeyAsserter? passkeys}) async {
   final kx1 = await Kx1.generate();
   final sig1 = await Sig1.generate();
   final account = KmAccount(
@@ -45,7 +55,7 @@ Future<AccountContext> _context(http.Client client) async {
     tokens: KmTokens(access: 'access', refresh: 'refresh', accessExpiresAt: later, refreshExpiresAt: later),
   );
   final connection = KmConnection(api: KmApi(client), server: _server, session: session, save: (_) async {});
-  return AccountContext(connection: connection, account: account);
+  return AccountContext(connection: connection, account: account, passkeys: passkeys);
 }
 
 /// A client that answers by `METHOD path` and remembers the bodies it was sent.
@@ -200,15 +210,17 @@ void main() {
   });
 
   group('the profile', () {
-    test('says whether the master password can be the fresh proof from here: the first protocol and no Secret Key only', () async {
+    test('says whether the master password can be the fresh proof from here: protocol 1 or 2 and no Secret Key', () async {
       final server = _Routes();
       server.routes['GET /kem/v1/account/profile'] = (_) => _json({'email': 'me@example.com', 'hasPassword': true});
       final c = await _context(server.client);
       const cases = {
         <String, Object?>{'authProtocolVersion': 1, 'secretKeyVersion': 0}: true,
         <String, Object?>{}: true,
-        <String, Object?>{'authProtocolVersion': 2, 'secretKeyVersion': 0}: false,
+        <String, Object?>{'authProtocolVersion': 2, 'secretKeyVersion': 0}: true,
+        <String, Object?>{'authProtocolVersion': 3, 'secretKeyVersion': 0}: false,
         <String, Object?>{'authProtocolVersion': 1, 'secretKeyVersion': 1}: false,
+        <String, Object?>{'authProtocolVersion': 2, 'secretKeyVersion': 1}: false,
         <String, Object?>{'authProtocolVersion': 1, 'secretKeyVersion': 2}: false,
       };
       for (final MapEntry(key: prelogin, value: proves) in cases.entries) {
@@ -216,6 +228,7 @@ void main() {
         final view = await profileView(c) as Map<String, Object?>;
         expect(view['passwordProof'], proves, reason: '$prelogin');
         expect(view['hasPassword'], isTrue);
+        expect(view['webauthnProof'], isFalse);
       }
       expect(server.bodies['POST /kem/v1/auth/prelogin'], {'email': 'me@example.com'});
     });
@@ -377,4 +390,286 @@ void main() {
       await expectLater(passkeyAdd(c, null, 'Key'), _failure('unavailable'));
     });
   });
+
+  group('protocol 2 password proof', () {
+    Future<Uint8List> cheapArgon2(Uint8List password, Uint8List salt, Argon2idSettings settings) async => Uint8List(32);
+
+    Future<({Uint8List identityPublic, Map<String, Object?> prelogin, Map<String, Object?> config})> signedPrelogin({
+      bool tamperSig = false,
+    }) async {
+      final identity = await Sig2.generate();
+      final kx1 = await Kx1.generate();
+      final sig = await Sig2.sign(
+        identity.privateKey,
+        opaque2ServerKeySigningInput(3, kx1.publicKey),
+        context: SignContext.opaque2ServerKey,
+      );
+      if (tamperSig) sig[0] ^= 0xff;
+      return (
+        identityPublic: identity.publicKey,
+        config: <String, Object?>{
+          'server': 'kemlock-server',
+          'apiVersions': ['v1'],
+          'serverId': newUuid(),
+          'domain': 'km.example',
+          'version': '1.0.0',
+          'features': const <String>[],
+          'setup': 'complete',
+          'opaque2IdentityKey': b64urlEncode(identity.publicKey),
+        },
+        prelogin: <String, Object?>{
+          'authProtocolVersion': 2,
+          'secretKeyVersion': 0,
+          'opaqueEpoch': 3,
+          'kdf': {'memoryKib': 65536, 'iterations': 3, 'parallelism': 1, 'salt': b64urlEncode(Uint8List(Argon2idSettings.saltLength))},
+          'serverKx1Public': b64urlEncode(kx1.publicKey),
+          'serverKx1Sig': b64urlEncode(sig),
+        },
+      );
+    }
+
+    test('proves the master password over /kem/v2/auth/login/start after verifying the server key', () async {
+      final server = _Routes();
+      final data = await signedPrelogin();
+      server.routes['GET /kem/v1/account/profile'] = (_) => _json({'email': 'me@example.com', 'authProtocolVersion': 2});
+      server.routes['GET /kem/v1/config'] = (_) => _json(data.config);
+      server.routes['POST /kem/v1/auth/prelogin'] = (_) => _json(data.prelogin);
+      server.routes['POST /kem/v2/auth/login/start'] = (_) => _json({
+        'loginState': 'state-v2',
+        'response': b64urlEncode(Uint8List.fromList([4, 5, 6])),
+      });
+      final fakeOpaque2 = _FakeOpaque2(finalization: Uint8List.fromList([7, 8, 9]));
+      final c = await _context(server.client);
+
+      final proof = await freshProof(c, password: 'my password', argon2: cheapArgon2, opaque2: fakeOpaque2);
+      expect(proof, {
+        'password': {
+          'loginState': 'state-v2',
+          'finalization': b64urlEncode(Uint8List.fromList([7, 8, 9])),
+        },
+      });
+      expect(fakeOpaque2.seenEpoch, 3);
+      expect(server.bodies['POST /kem/v2/auth/login/start'], {
+        'email': 'me@example.com',
+        'request': b64urlEncode(Uint8List.fromList([1, 2, 3])),
+      });
+    });
+
+    test('refuses an unverified opaque2 server key before running Argon2id or sending login start', () async {
+      final server = _Routes();
+      final data = await signedPrelogin(tamperSig: true);
+      server.routes['GET /kem/v1/config'] = (_) => _json(data.config);
+      server.routes['POST /kem/v1/auth/prelogin'] = (_) => _json(data.prelogin);
+      var kdfRan = false;
+      final c = await _context(server.client);
+
+      await expectLater(
+        passwordProof(
+          c,
+          'me@example.com',
+          'my password',
+          argon2: (pw, salt, settings) async {
+            kdfRan = true;
+            return Uint8List(32);
+          },
+          opaque2: _FakeOpaque2(),
+        ),
+        _failure(CoreFailure.failed),
+      );
+      expect(kdfRan, isFalse);
+      expect(server.bodies.containsKey('POST /kem/v2/auth/login/start'), isFalse);
+    });
+
+    test('maps opaque2 authentication failure to wrongPassword', () async {
+      final server = _Routes();
+      final data = await signedPrelogin();
+      server.routes['GET /kem/v1/config'] = (_) => _json(data.config);
+      server.routes['POST /kem/v1/auth/prelogin'] = (_) => _json(data.prelogin);
+      server.routes['POST /kem/v2/auth/login/start'] = (_) => _json({
+        'loginState': 'state-v2',
+        'response': b64urlEncode(Uint8List.fromList([4, 5, 6])),
+      });
+      final c = await _context(server.client);
+
+      await expectLater(
+        passwordProof(c, 'me@example.com', 'wrong', argon2: cheapArgon2, opaque2: _FakeOpaque2(failAuth: true)),
+        _failure('wrongPassword'),
+      );
+    });
+
+    test('refuses prelogin protocol downgrade or secret-key stripping before Argon2id runs', () async {
+      final server = _Routes();
+      var kdfRan = false;
+      Future<Uint8List> spyArgon2(Uint8List pw, Uint8List salt, Argon2idSettings settings) async {
+        kdfRan = true;
+        return Uint8List(32);
+      }
+
+      // Authenticated profile says protocol 2, unauthenticated prelogin attempts downgrade to protocol 1
+      server.routes['GET /kem/v1/account/profile'] = (_) =>
+          _json({'email': 'me@example.com', 'authProtocolVersion': 2, 'secretKeyVersion': 0});
+      server.routes['POST /kem/v1/auth/prelogin'] = (_) => _json({
+        'authProtocolVersion': 1,
+        'secretKeyVersion': 0,
+        'kdf': {'memoryKib': 65536, 'iterations': 3, 'parallelism': 1, 'salt': b64urlEncode(Uint8List(Argon2idSettings.saltLength))},
+      });
+      final c = await _context(server.client);
+
+      await expectLater(freshProof(c, password: 'my password', argon2: spyArgon2), _failure(CoreFailure.failed));
+      await expectLater(
+        deleteAccount(c, typed: 'me@example.com', password: 'my password', argon2: spyArgon2),
+        _failure(CoreFailure.failed),
+      );
+      expect(kdfRan, isFalse);
+      expect(server.bodies.containsKey('POST /kem/v1/auth/opaque/start'), isFalse);
+
+      // Authenticated profile says account has a Secret Key, unauthenticated prelogin claims secretKeyVersion 0
+      server.routes['GET /kem/v1/account/profile'] = (_) =>
+          _json({'email': 'me@example.com', 'authProtocolVersion': 2, 'secretKeyVersion': 1});
+      await expectLater(freshProof(c, password: 'my password', argon2: spyArgon2), _failure('passwordProtocol'));
+      await expectLater(
+        deleteAccount(c, typed: 'me@example.com', password: 'my password', argon2: spyArgon2),
+        _failure('passwordProtocol'),
+      );
+      expect(kdfRan, isFalse);
+    });
+  });
+
+  group('webauthn fresh proof', () {
+    Map<String, Object?> proofOptionsResponse({String rpId = 'km.example'}) => {
+      'options': {
+        'publicKey': {
+          'challenge': b64urlEncode(Uint8List.fromList([1, 2, 3, 4])),
+          'rpId': rpId,
+          'allowCredentials': [
+            {
+              'type': 'public-key',
+              'id': b64urlEncode(Uint8List.fromList([9, 8, 7])),
+            },
+          ],
+          'userVerification': 'required',
+        },
+      },
+    };
+
+    test('fetches proof options, asserts via passkeys, wipes prfOutput, and sends {"webauthn": ...}', () async {
+      final server = _Routes();
+      server.routes['POST /kem/v1/account/two-factor/proof/webauthn/options'] = (_) => _json(proofOptionsResponse());
+      server.routes['DELETE /kem/v1/account/two-factor/totp'] = (_) => http.Response('', 204);
+      server.routes['DELETE /kem/v1/account/two-factor/email'] = (_) => http.Response('', 204);
+      server.routes['DELETE /kem/v1/account/two-factor/webauthn/1'] = (_) => _json({'keys': <Object?>[]});
+      const passkeyId = '77777777-7777-4777-8777-777777777777';
+      server.routes['DELETE /kem/v1/account/passkeys/$passkeyId'] = (_) => http.Response('', 204);
+      final prfBytes = Uint8List.fromList(List.filled(32, 0xaa));
+      final asserter = _FakeAsserter(prfOutput: prfBytes);
+      final c = await _context(server.client, passkeys: asserter);
+
+      await totpOff(c, webauthn: true);
+      expect(prfBytes.every((b) => b == 0), isTrue, reason: 'any PRF output must be wiped');
+      final sentTotp = server.bodies['DELETE /kem/v1/account/two-factor/totp']! as Map<String, Object?>;
+      expect(sentTotp['proof'], {
+        'webauthn': {
+          'id': b64urlEncode(Uint8List.fromList([9, 8, 7])),
+          'rawId': b64urlEncode(Uint8List.fromList([9, 8, 7])),
+          'type': 'public-key',
+          'response': {
+            'authenticatorData': b64urlEncode(Uint8List.fromList([11, 12])),
+            'clientDataJSON': b64urlEncode(Uint8List.fromList([13, 14])),
+            'signature': b64urlEncode(Uint8List.fromList([15, 16])),
+            'userHandle': null,
+          },
+          'clientExtensionResults': <String, Object?>{},
+        },
+      });
+      expect(asserter.lastOptions?.sealedChallenge, '');
+      expect(asserter.lastOptions?.rpId, 'km.example');
+
+      await emailOff(c, null, webauthn: true);
+      expect((server.bodies['DELETE /kem/v1/account/two-factor/email']! as Map<String, Object?>)['proof'], isA<Map<String, Object?>>());
+      await securityKeyRemove(c, 1, webauthn: true);
+      expect(
+        (server.bodies['DELETE /kem/v1/account/two-factor/webauthn/1']! as Map<String, Object?>)['proof'],
+        isA<Map<String, Object?>>(),
+      );
+      await passkeyRemove(c, passkeyId, webauthn: true);
+      expect((server.bodies['DELETE /kem/v1/account/passkeys/$passkeyId']! as Map<String, Object?>)['proof'], isA<Map<String, Object?>>());
+    });
+
+    test('fails cleanly when unavailable, no key exists (404), rpId mismatches, or cancelled', () async {
+      final server = _Routes();
+      final noPasskeys = await _context(server.client);
+      await expectLater(freshProof(noPasskeys, webauthn: true), _failure('unavailable'));
+
+      final c = await _context(server.client, passkeys: _FakeAsserter());
+      // 404 from options -> proofNeeded
+      await expectLater(freshProof(c, webauthn: true), _failure('proofNeeded'));
+
+      // Disallowed rpId -> failed before asserter is called
+      server.routes['POST /kem/v1/account/two-factor/proof/webauthn/options'] = (_) => _json(proofOptionsResponse(rpId: 'evil.example'));
+      await expectLater(freshProof(c, webauthn: true), _failure(CoreFailure.failed));
+
+      // Cancelled by user -> cancelled
+      server.routes['POST /kem/v1/account/two-factor/proof/webauthn/options'] = (_) => _json(proofOptionsResponse());
+      final cancelled = await _context(server.client, passkeys: _FakeAsserter(cancel: true));
+      await expectLater(freshProof(cancelled, webauthn: true), _failure('cancelled'));
+    });
+  });
+}
+
+class _FakeOpaque2 implements KmOpaque2 {
+  _FakeOpaque2({Uint8List? finalization, this.failAuth = false}) : _finalization = finalization ?? Uint8List.fromList([7, 8, 9]);
+
+  final Uint8List _finalization;
+  final bool failAuth;
+  int? seenEpoch;
+
+  @override
+  Future<({Uint8List request, Object state})> start(
+    Uint8List authSecret, {
+    required Uint8List credentialId,
+    required int epoch,
+    required Uint8List serverKx1Public,
+  }) async {
+    seenEpoch = epoch;
+    return (request: Uint8List.fromList([1, 2, 3]), state: Object());
+  }
+
+  @override
+  Future<({Uint8List finalization, Uint8List exportKey})> finish(Object state, Uint8List authSecret, Uint8List response) async {
+    if (failAuth) throw const OpaqueException(OpaqueFailure.authentication, 'bad password');
+    return (finalization: Uint8List.fromList(_finalization), exportKey: Uint8List(32));
+  }
+
+  @override
+  Future<({Uint8List request, Object state})> registerStart(
+    Uint8List authSecret, {
+    required Uint8List credentialId,
+    required int epoch,
+    required Uint8List serverKx1Public,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<({Uint8List upload, Uint8List exportKey})> registerFinish(Object state, Uint8List authSecret, Uint8List response) =>
+      throw UnimplementedError();
+}
+
+class _FakeAsserter implements KmPasskeyAsserter {
+  _FakeAsserter({this.prfOutput, this.cancel = false});
+
+  final Uint8List? prfOutput;
+  final bool cancel;
+  KmPasskeyOptions? lastOptions;
+
+  @override
+  Future<KmPasskeyAssertion> assertion(KmPasskeyOptions options, Uint8List prfInput, Uri server) async {
+    lastOptions = options;
+    if (cancel) throw const KmSignInError(KmSignInIssue.cancelled);
+    return KmPasskeyAssertion(
+      credentialId: Uint8List.fromList([9, 8, 7]),
+      authenticatorData: Uint8List.fromList([11, 12]),
+      clientData: Uint8List.fromList([13, 14]),
+      signature: Uint8List.fromList([15, 16]),
+      prfOutput: prfOutput,
+    );
+  }
 }

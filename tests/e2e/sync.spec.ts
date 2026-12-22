@@ -62,6 +62,7 @@ test.describe('sync with a WebDAV folder', () => {
     expect((await kemlock.call('popup')).state.sync).toMatchObject({ place: 'webdav' })
 
     const popup = await kemlock.popup()
+    await openSection(popup, 'MFA codes')
     await expect(popup.getByText('GitHub').first()).toBeVisible()
     await expect(popup.getByText('Société Générale ✓').first()).toBeVisible()
     await expect(popup.getByText('Steam').first()).toBeVisible()
@@ -163,6 +164,7 @@ test.describe('sync with a WebDAV folder', () => {
 
     // And on screen
     const popup = await kemlock.popup()
+    await openSection(popup, 'MFA codes')
     await expect(popup.getByText('Zephyr').first()).toBeVisible()
   })
 

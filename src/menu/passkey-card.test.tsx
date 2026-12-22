@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Needs the Preact JSX transform in vitest.config.ts (`oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } }`).
 import { render } from 'preact'
+import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { LoginView, MenuView } from '../shared/api'
 import type { PasskeyPrompt } from '../shared/passkeys'
@@ -9,6 +10,7 @@ import passkeysEn from '../../locales/parts/passkeys.en.json'
 import { App } from './App'
 import type { Channel, Init } from './channel'
 import type { Verdict } from './gate'
+import { beginPassive, endPassive } from './passive'
 import { PasskeyApp } from './passkey-card'
 
 const en: Record<string, string> = { ...contentEn, ...passkeysEn }
@@ -100,7 +102,11 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  render(null, document.body)
+  endPassive()
+  // Inside act, so the effects' cleanups run while the document is still there
+  void act(() => {
+    render(null, document.body)
+  })
   vi.unstubAllGlobals()
 })
 
@@ -222,6 +228,24 @@ describe('signing in with a passkey', () => {
     await vi.waitFor(() => expect(sent('passkeyAnswer')).toHaveLength(1))
     expect(sent('passkeyAnswer')[0]).toMatchObject({ action: 'never' })
   })
+
+  it('shows an empty state with no matching passkeys, and falls back on click', async () => {
+    handlers.passkeyPrompt = () => prompt({ kind: 'get', user: undefined, choices: [] })
+    handlers.passkeyAnswer = () => undefined
+    mount()
+    await vi.waitFor(() => expect(shown()).toContain(en.passkeys_no_match))
+    expect(shown()).toContain(en.passkeys_get_title)
+    expect(rows()).toHaveLength(0)
+    expect([...document.querySelectorAll('button')].map((b) => b.textContent)).not.toContain(
+      en.passkeys_save,
+    )
+    press(button(en.passkeys_other))
+    await vi.waitFor(() => expect(channel.close).toHaveBeenCalledWith(false))
+    expect(channel.permit).toHaveBeenCalledTimes(1)
+    expect(sent('passkeyAnswer')).toEqual([
+      { kind: 'passkeyAnswer', tabId: 4, token: 'tok', action: 'other' },
+    ])
+  })
 })
 
 describe('the keyboard', () => {
@@ -310,7 +334,7 @@ describe('a credential the vault holds', () => {
 })
 
 describe('the card', () => {
-  it('asks for the vault’s password while it is locked, and shows the passkeys once it opens', async () => {
+  it('opens Kemlock’s own window to unlock instead of an inline password field, never focuses, and reloads once unlocked (B-2)', async () => {
     let unlocked = false
     handlers.passkeyPrompt = () =>
       unlocked
@@ -320,19 +344,35 @@ describe('the card', () => {
             state: { exists: true, unlocked: false, wrongPasswords: 2 },
             choices: [],
           })
-    handlers.unlock = () => {
-      unlocked = true
-      return { ok: true, wrongPasswords: 0 }
-    }
+    handlers.openUnlock = () => undefined
+    beginPassive()
     mount()
     await vi.waitFor(() => expect(shown()).toContain(en.passkeys_locked_title))
+    expect(shown()).toContain(en.menu_locked_window)
+    expect(shown()).toContain(en.menu_unlock_open)
     expect(shown()).toContain(en.passkeys_other)
     expect(shown()).not.toContain(en.passkeys_get_title)
-    const password = document.querySelector<HTMLInputElement>('input[type=password]')!
-    password.value = 'correct horse'
-    password.dispatchEvent(new Event('input', { bubbles: true }))
-    await vi.waitFor(() => expect(button(en.menu_unlock).disabled).toBe(false))
-    button(en.menu_unlock).click()
+    // No inline password field, and nothing takes focus
+    expect(document.querySelector('input[type=password]')).toBeNull()
+    expect(document.querySelector('input')).toBeNull()
+    expect(document.activeElement).toBe(document.body)
+
+    // The click gate still guards opening unlock
+    channel.permit.mockResolvedValueOnce({ ok: false, why: 'covered' })
+    press(button(en.menu_unlock_open))
+    await vi.waitFor(() => expect(shown()).toContain(en.menu_gate_covered))
+    expect(sent('openUnlock')).toEqual([])
+
+    press(button(en.menu_unlock_open))
+    await vi.waitFor(() => expect(sent('openUnlock')).toHaveLength(1))
+    expect(channel.permit).toHaveBeenCalledTimes(2)
+    expect(sent('openUnlock')).toEqual([{ kind: 'openUnlock', tabId: 4, token: 'tok' }])
+    expect(sent('unlock')).toEqual([])
+    expect(channel.close).not.toHaveBeenCalled()
+
+    // Returning to the tab once the vault is open reloads the passkey choices
+    unlocked = true
+    window.dispatchEvent(new Event('focus'))
     await vi.waitFor(() => expect(rows()).toHaveLength(2))
     expect(sent('passkeyPrompt')).toHaveLength(2)
   })

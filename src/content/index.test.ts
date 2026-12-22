@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const made = vi.hoisted(() => ({
   controllers: 0,
   reportAgain: 0,
+  reportAgainArgs: [] as (boolean | undefined)[],
   scan: 0,
   heard: [] as string[],
   // The controller of the latest injection: earlier tests' scripts keep their listeners on the same page
@@ -20,8 +21,9 @@ vi.mock('./controller', () => ({
     scan = vi.fn(async () => {
       made.scan++
     })
-    reportAgain = vi.fn(async () => {
+    reportAgain = vi.fn(async (asked?: boolean) => {
       made.reportAgain++
+      made.reportAgainArgs.push(asked)
     })
     handle = vi.fn()
     stop = vi.fn()
@@ -73,6 +75,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   made.controllers = 0
   made.reportAgain = 0
+  made.reportAgainArgs = []
   made.scan = 0
   made.heard = []
   delete (globalThis as Record<symbol, unknown>)[Symbol.for('kemlock.content')]
@@ -93,13 +96,14 @@ afterEach(() => {
 })
 
 describe('the content script injected twice', () => {
-  it('keeps the first controller, and has it report its fields again', async () => {
+  it('keeps the first controller, and has it report its fields again as asked', async () => {
     await inject()
     expect(made).toMatchObject({ controllers: 1, scan: 1, reportAgain: 0 })
     await inject()
     expect(made).toMatchObject({ controllers: 1, scan: 1, reportAgain: 1 })
     await inject()
     expect(made).toMatchObject({ controllers: 1, scan: 1, reportAgain: 2 })
+    expect(made.reportAgainArgs).toEqual([true, true])
   })
 
   it('lets a script start again once the first found its extension gone', async () => {

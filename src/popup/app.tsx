@@ -137,6 +137,8 @@ function Unlocked(props: {
             vault={vault}
             tab={surface() === 'tab' ? undefined : tab}
             onBack={back}
+            // Home opens on Logins: the list the new code is in is the one to come back to
+            onAdded={() => setHomeUi({ ...homeStart, list: 'codes' })}
             prefill={route.prefill}
           />
         )

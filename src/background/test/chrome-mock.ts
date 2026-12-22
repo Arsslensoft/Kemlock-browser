@@ -185,6 +185,7 @@ export function installChromeMock(): ChromeMock {
         mock.alarms.clear()
         return true
       },
+      get: async (name: string) => (mock.alarms.has(name) ? { name } : undefined),
       getAll: async () => [...mock.alarms.keys()].map((name) => ({ name })),
     },
     idle: { onStateChanged: events.onIdle },

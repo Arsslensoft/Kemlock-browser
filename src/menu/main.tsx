@@ -19,8 +19,8 @@ const hash = parseHash(location.hash)
 if (hash !== null) {
   void connect(hash.nonce).then(({ channel, init }) => {
     const root = document.getElementById('app')!
-    // Opened by the page's field being selected: nothing in it takes the focus until the person moves in
-    if (init.auto === true) beginPassive()
+    // Opened by the page's field being selected, or by a page's passkey request: nothing in it takes the focus until the person moves in
+    if (init.auto === true || init.mode === 'passkey') beginPassive()
     // The passkey card is its own screen (docs/plans/add-passkeys.md); the menu and the save prompt are App's
     if (init.mode === 'passkey') render(<PasskeyApp channel={channel} init={init} />, root)
     else render(<App channel={channel} init={init} />, root)

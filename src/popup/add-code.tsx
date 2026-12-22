@@ -42,6 +42,8 @@ export function AddCode(props: {
   vault: Vault
   tab: TabView | undefined
   onBack: () => void
+  /** The code is in the vault; the page still says so, and offers to link it. */
+  onAdded?: () => void
   /** A code an image's right-click menu already read: shown as found, and the page in front is not scanned. */
   prefill?: CodePreview
 }) {
@@ -98,6 +100,7 @@ export function AddCode(props: {
     try {
       const code = await work()
       setAdded(code)
+      props.onAdded?.()
       if (offered !== undefined) setLinkedTo(offers.find((login) => login.id === offered)?.name)
       await vault.reload()
     } catch (failure) {

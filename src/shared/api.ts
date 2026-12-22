@@ -32,11 +32,11 @@ import type {
   PasskeyAction,
   PasskeyChoice,
   PasskeyCreationOptions,
-  PasskeyCredentialJson,
   PasskeyPrompt,
   PasskeyRequestOptions,
   PasskeyStart,
   PasskeyView,
+  SignedPasskey,
 } from './passkeys'
 
 import type {
@@ -1031,6 +1031,11 @@ export interface CoreApi
   confirmRemovals(): Promise<SyncStatus>
   /** The removal guard's other answer: run once more with no deletion either way (the app's "Keep"). */
   keepRemovals(): Promise<SyncStatus>
+  /**
+   * The missing sync file's answer "start it again" (the app's): the next run of the vault's own WebDAV file, or of the
+   * WebDAV space [space], writes it anew from what this browser holds, or merges one put back without its count.
+   */
+  restartSyncFile(space?: string): Promise<void>
   signOut(): Promise<void>
   // Added by setup
   /** Checks that the address answers as a supported server, before any password is asked. */
@@ -1105,13 +1110,16 @@ export interface CoreApi
     origin: string,
     topOrigin?: string,
   ): Promise<CreatedPasskey>
-  /** Signs the challenge (base64url) with a passkey for the origin. */
+  /**
+   * Signs the challenge (base64url) with a passkey for the origin. `counterSaved` says the vault kept a new signature
+   * counter; it is not part of what the page gets.
+   */
   signPasskey(
     id: string,
     challenge: string,
     origin: string,
     topOrigin?: string,
-  ): Promise<PasskeyCredentialJson>
+  ): Promise<SignedPasskey>
   // Added by transfer (begin): import and export (docs/plans/add-transfer.md). A file's items stay in the core until they are merged.
   /** Opens a file (its bytes as base64) as far as telling what it is, without its password. */
   transferOpen(data: string): Promise<TransferOpened>
@@ -1363,6 +1371,8 @@ export interface PageApi
   confirmRemovals(): Promise<SyncStatus>
   /** The removal guard's "Keep": runs once with no deletion either way. */
   keepRemovals(): Promise<SyncStatus>
+  /** The missing sync file's "start it again": see `CoreApi.restartSyncFile`. */
+  restartSyncFile(args: { space?: string }): Promise<void>
   signOut(): Promise<void>
   // Added by unlock (begin): the credentials that open the vault. The unlock page is the one that makes and asks them.
   passkeyUnlockInfo(): Promise<PasskeyUnlockInfo>
@@ -1390,13 +1400,13 @@ export interface PageApi
   /** The in-page menu's list for the frame that opened it. */
   menu(args: { tabId: number; frameId: number; fieldId: string; token: string }): Promise<MenuView>
   /**
-   * From a menu that opened by itself while the vault was locked: opens Kemlock's own window (the toolbar popup, or its page in a
-   * tab) to unlock in, instead of asking for the master password inside the page.
+   * From a menu or passkey card that opened by itself while the vault was locked: opens Kemlock's own window (the toolbar popup, or
+   * its page in a tab) to unlock in, instead of asking for the master password inside the page.
    */
   openUnlock(args: {
     tabId: number
-    frameId: number
-    fieldId: string
+    frameId?: number
+    fieldId?: string
     token: string
   }): Promise<void>
   /** Saving or updating a login the content script saw sent (decision 10). */

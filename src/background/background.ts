@@ -144,6 +144,7 @@ interface Offer {
 }
 
 const backupKey = 'kemlock_backup_used'
+const autoFilledKey = 'kemlock_autofilled'
 const unknownMatch = (site: string): SiteMatch => ({ site, logins: [], codes: [] })
 
 export class Background {
@@ -156,8 +157,11 @@ export class Background {
   private waiting: WaitingCommand | undefined
   /** The documents fill on page load has handled already: once each (`tabId:documentId`). */
   private readonly autoFilled = new Set<string>()
+  private autoFilledChain: Promise<unknown> = Promise.resolve()
   /** The account's own calls and its approval watcher (account.ts). */
   private readonly account: AccountManager
+  /** Kemlock Server's live socket (live.ts), started and stopped with the open vault. */
+  private readonly live: LiveManager
   /** The staged and opened files each page made, let go when its port closes (item-files.ts). */
   readonly fileHandles: ItemFileHandles
   private lastTouch = 0
@@ -168,10 +172,12 @@ export class Background {
 
   constructor(private readonly d: Deps) {
     this.filler = new Filler(d)
-    // Locking ends every request that waits for the person and clears backup code cache
+    // Locking ends every request that waits for the person and clears backup code cache and held image codes
     d.vault.afterLock = async () => {
-      await this.passkeys.locked()
       await chrome.storage.session.remove(backupKey).catch(() => undefined)
+      await this.images.drop()
+      // Last: it tells the pages that asked, and a frozen one never answers
+      await this.passkeys.locked()
     }
     d.vault.forgetters.add(() => {
       this.backupMemory = undefined
@@ -181,10 +187,10 @@ export class Background {
       touch: () => this.touch(),
       changed: () => this.changed(),
     })
-    void this.passkeys.requests.setSessionTrusted(d.vault.sessionTrusted)
+    d.vault.onSessionTrusted = (trusted) => this.passkeys.requests.setSessionTrusted(trusted)
     this.account = new AccountManager(d)
     // The live socket nudges a sync (and a look at the approvals) at once; the alarms stay as the floor
-    const live = new LiveManager({
+    this.live = new LiveManager({
       upgrade: async () => (await d.core.liveUpgrade?.()) ?? null,
       onSync: async () => {
         await d.sync.run()
@@ -195,14 +201,19 @@ export class Background {
       now: () => d.now(),
       ping: () => void chrome.runtime.getPlatformInfo().catch(() => undefined),
     })
-    d.sync.live = live
-    // A rule that outlived the last worker would still set the headers of the next socket it matches
-    void live.clearStale()
+    d.sync.live = this.live
     this.images = new ImageCodes({ d, say: (problem) => this.sayImage(problem) })
     // A code an image gave (or a migration's picture) is not kept past a lock
     d.vault.forgetters.add(() => void this.images.drop())
     this.fileHandles = new ItemFileHandles(d.core)
     this.handlers = { content: this.contentHandlers(), page: this.pageHandlers() }
+  }
+
+  /** Clears stale socket rules and restores an open vault, or finishes locking an expired one. */
+  async init(): Promise<void> {
+    // A rule that outlived the last worker would still set the headers of the next socket it matches
+    await this.live.clearStale()
+    await this.d.vault.restore()
   }
 
   /* ------------------------------------------------------------------------------------------- */
@@ -812,6 +823,12 @@ export class Background {
         await this.d.sync.showIcon()
         return status
       },
+      restartSyncFile: async ({ space }, sender) => {
+        this.check(sender, pages)
+        await this.needOpen()
+        await core.restartSyncFile(space)
+        await this.d.sync.showIcon()
+      },
       signOut: async (_message, sender) => {
         this.check(sender, pages)
         await this.needOpen()
@@ -854,7 +871,12 @@ export class Background {
       },
       openUnlock: async ({ tabId, frameId, fieldId, token }, sender) => {
         this.check(sender, menuOnly)
-        await this.authorizeMenu(sender, tabId, frameId, fieldId, token)
+        if (frameId === undefined && fieldId === undefined) {
+          if (sender.tabId !== tabId || !(await this.passkeys.hasToken(tabId, token)))
+            throw new BackgroundError('refused')
+        } else {
+          await this.authorizeMenu(sender, tabId, frameId, fieldId, token)
+        }
         await openPopup(tabId, true)
       },
       pendingSave: async ({ tabId, token }, sender): Promise<PendingSave | null> => {
@@ -1354,16 +1376,22 @@ export class Background {
       // The page is claimed before anything is awaited: two reports of the same document must not both fill it
       // A document is told apart by the browser's id for it, which a change of address inside it (a single-page site) keeps; with no
       // id (Safari) the address stands in, and a change of address starts over
-      key =
+      const docKey =
         sender.documentId === undefined
           ? `${sender.tabId}:~${address}`
           : `${sender.tabId}:${sender.documentId}`
-      if (this.autoFilled.has(key)) {
+      if (this.autoFilled.has(docKey)) return
+      if (this.autoFilled.size > 200) this.autoFilled.clear()
+      key = docKey
+      this.autoFilled.add(docKey)
+      // A restarted worker lost its in-memory set: check what session storage kept for this document
+      const already = await this.serialAutoFilled(async () =>
+        (await this.readAutoFilled()).includes(docKey),
+      )
+      if (already) {
         key = undefined
         return
       }
-      if (this.autoFilled.size > 200) this.autoFilled.clear()
-      this.autoFilled.add(key)
       const { core } = this.d
       if (!(await core.state()).unlocked || (await core.settings()).fillOnLoad !== true) return
       const host = hostOf(address)
@@ -1376,6 +1404,7 @@ export class Background {
       const tab = await chrome.tabs.get(sender.tabId).catch(() => undefined)
       if (tab?.active !== true) return
       filling = true
+      await this.rememberAutoFilled(key)
       await this.filler.fill({ tabId: sender.tabId, frameId: 0, loginId }, false, false, true)
     } catch {
       // The page went on, or the fill refused: the person fills it by hand as before
@@ -1385,14 +1414,46 @@ export class Background {
     }
   }
 
+  private serialAutoFilled<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.autoFilledChain.then(work, work)
+    this.autoFilledChain = next.catch(() => undefined)
+    return next
+  }
+
+  /** None where content scripts may read the session (Safari): the in-memory set is then all there is. */
+  private async readAutoFilled(): Promise<string[]> {
+    if (!this.d.vault.sessionTrusted) return []
+    const kept: Record<string, unknown> = await chrome.storage.session
+      .get(autoFilledKey)
+      .catch(() => ({}))
+    const stored = kept[autoFilledKey]
+    return Array.isArray(stored) ? stored.filter((v): v is string => typeof v === 'string') : []
+  }
+
+  private rememberAutoFilled(key: string): Promise<void> {
+    if (!this.d.vault.sessionTrusted) return Promise.resolve()
+    return this.serialAutoFilled(async () => {
+      const list = await this.readAutoFilled()
+      if (list.includes(key)) return
+      const next = list.length >= 200 ? [...list.slice(-199), key] : [...list, key]
+      await chrome.storage.session.set({ [autoFilledKey]: next }).catch(() => undefined)
+    })
+  }
+
   /**
    * The documents of a tab that fill on page load handled are forgotten when it closes. A change of address does not forget a
    * document that has an id: it is the same document, and filling it again would be filling a page that did not load. [byAddress]
    * forgets only those kept by address, for a browser that gives no document id.
    */
-  private forgetAutoFilled(tabId: number, byAddress = false): void {
+  private async forgetAutoFilled(tabId: number, byAddress = false): Promise<void> {
     const start = byAddress ? `${tabId}:~` : `${tabId}:`
     for (const key of this.autoFilled) if (key.startsWith(start)) this.autoFilled.delete(key)
+    await this.serialAutoFilled(async () => {
+      const list = await this.readAutoFilled()
+      const kept = list.filter((key) => !key.startsWith(start))
+      if (kept.length !== list.length)
+        await chrome.storage.session.set({ [autoFilledKey]: kept }).catch(() => undefined)
+    })
   }
 
   /** After a login with a linked code filled: the next code field on its site offers the code. */
@@ -1670,7 +1731,7 @@ export class Background {
       this.loading.add(tabId)
       // Another page: what its frames reported before is not its any more
       if (change.url !== undefined) {
-        this.forgetAutoFilled(tabId, true)
+        await this.forgetAutoFilled(tabId, true)
         await this.d.tabs.forgetFrames(tabId)
         // The browser says the same of a single-page site changing its address, whose documents stay: their frames say their fields
         // again, or the button's menu finds none. A new document's script reports by itself; one that is gone answers nothing
@@ -1694,7 +1755,7 @@ export class Background {
 
   async onTabRemoved(tabId: number): Promise<void> {
     this.loading.delete(tabId)
-    this.forgetAutoFilled(tabId)
+    await this.forgetAutoFilled(tabId)
     await this.d.tabs.remove(tabId)
     await this.passkeys.forgetTab(tabId)
   }
@@ -2049,6 +2110,7 @@ export async function createBackground(
     () => vault.lock(),
   )
   vault.autoLock = autoLock
-  await vault.restore()
-  return new Background({ core, tabs, toolbar, sync, clipboard, autoLock, vault, now })
+  const bg = new Background({ core, tabs, toolbar, sync, clipboard, autoLock, vault, now })
+  await bg.init()
+  return bg
 }

@@ -459,14 +459,33 @@ describe('the second steps', () => {
     expect(asked).toContainEqual({ op: 'totpConfirm', code: '123456', proof: fakeProof })
   })
 
-  it('ask no proof of an account with nothing to prove with', async () => {
+  it('gate second-step setup behind a passkey on passwordless accounts', async () => {
     fake.state.hasPassword = false
     await open('steps')
-    await click('Set up')
-    await type('Code', '123456')
+    expect(text()).toContain(
+      'Add a passkey before setting up a second step on an account with no master password.',
+    )
+    const setUps = [...container.querySelectorAll('button')].filter(
+      (b) => b.textContent === 'Set up',
+    ) as HTMLButtonElement[]
+    expect(setUps).toHaveLength(2)
+    expect(setUps.every((b) => b.disabled)).toBe(true)
+    expect(button('Add a key').disabled).toBe(true)
+    expect(button('Add a passkey').disabled).toBe(false)
+    await click('Add a passkey')
+    await type('Name of the passkey', 'Laptop')
     expect(text()).not.toContain('Master password')
-    await click('Confirm')
-    expect(asked).toContainEqual({ op: 'totpConfirm', code: '123456' })
+    await click('Add the passkey')
+    expect(asked).toContainEqual({ op: 'passkeyAdd', name: 'Laptop' })
+    // Once a passkey exists, second-step setup is enabled and the notice clears
+    expect(text()).not.toContain(
+      'Add a passkey before setting up a second step on an account with no master password.',
+    )
+    const enabledSetUps = [...container.querySelectorAll('button')].filter(
+      (b) => b.textContent === 'Set up',
+    ) as HTMLButtonElement[]
+    expect(enabledSetUps.every((b) => !b.disabled)).toBe(true)
+    expect(button('Add a key').disabled).toBe(false)
   })
 
   it('say what the server refused when the proof is wrong, in words of the page', async () => {
@@ -603,6 +622,34 @@ describe('the security keys and passkeys', () => {
     await open('steps')
     expect(text()).toContain("YubiKey codes and Duo aren't supported")
     expect(text()).not.toContain('set up in the web vault')
+  })
+
+  it('prove two-step setup and key removal with a passkey or security key', async () => {
+    fake.state.hasPassword = false
+    fake.state.passkeys = [
+      {
+        id: 'p1',
+        name: 'Laptop',
+        prf: true,
+        createdAt: new Date().toISOString(),
+        lastUsedAt: null,
+      },
+    ]
+    await open('steps')
+    await click('Set up')
+    await type('Code', '123456')
+    await click('Use a passkey or security key instead')
+    expect(text()).toContain('asks for your passkey or security key')
+    await click('Confirm')
+    expect(asked).toContainEqual({ op: 'totpConfirm', code: '123456', webauthn: true })
+    expect(fake.state.methods).toEqual([{ method: 'totp', enabled: true }])
+
+    // Turning TOTP off can also use a WebAuthn proof when the account holds a passkey
+    await click('Turn off')
+    await click('Use a passkey or security key instead')
+    await clickLast('Turn off')
+    expect(asked).toContainEqual({ op: 'totpOff', webauthn: true })
+    expect(fake.state.methods).toEqual([])
   })
 })
 

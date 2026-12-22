@@ -6,6 +6,7 @@ import { Button, Confirm, Group, Notice, Section, useLoad, useToast } from '../s
 import { errorMessage, formatDateTime, problemMessage, t } from '../shared/ui/i18n'
 import { AccountActions } from './account-actions'
 import { openSetup } from './links'
+import { MissingFileChoice } from './missing-file'
 import { ask } from './send'
 import { placeNames, rememberPlace, signInProblems } from './sync-state'
 
@@ -147,6 +148,18 @@ export function SyncCard() {
                 </div>
               )}
             </Notice>
+          )}
+
+          {shown.problem === 'missing' && (
+            <MissingFileChoice
+              busy={busy || shown.running}
+              onRestart={() =>
+                void run(async () => {
+                  await ask('restartSyncFile', {})
+                  return ask('syncStatus')
+                })
+              }
+            />
           )}
 
           {removals && asking !== 'removals' && (

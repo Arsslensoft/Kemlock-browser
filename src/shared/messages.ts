@@ -711,6 +711,7 @@ const pageSpecs: PageSpecs = {
   syncNow: {},
   confirmRemovals: {},
   keepRemovals: {},
+  restartSyncFile: { space: opt(text(128, 1)) },
   signOut: {},
   settings: {},
   saveSettings: { settings: req(settingsPatch), password: opt(text(4096, 1)) },
@@ -723,8 +724,8 @@ const pageSpecs: PageSpecs = {
   },
   openUnlock: {
     tabId: req(browserId),
-    frameId: req(browserId),
-    fieldId: req(fieldId),
+    frameId: opt(browserId),
+    fieldId: opt(fieldId),
     token: req(menuToken),
   },
   pendingSave: { tabId: req(browserId), token: opt(menuToken) },

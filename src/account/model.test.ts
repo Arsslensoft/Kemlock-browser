@@ -192,36 +192,61 @@ describe('the proof plan', () => {
   const account = { hasPassword: true, passwordProof: true }
 
   it('asks the password while no second step is on', () => {
-    expect(proofPlan(view(), account)).toEqual({ needed: true, password: true })
+    expect(proofPlan(view(), account)).toEqual({ needed: true, password: true, webauthn: false })
   })
 
-  it('asks a code alone beside a second step', () => {
-    expect(proofPlan(view('totp'), account)).toEqual({ needed: true, password: false })
-  })
-
-  it('asks a code, not the password, of an account the core can not prove the password of (a Secret Key or protocol 2)', () => {
-    expect(proofPlan(view(), { hasPassword: true, passwordProof: false })).toEqual({
+  it('asks a code alone beside a second step, or a key when webauthn is on', () => {
+    expect(proofPlan(view('totp'), account)).toEqual({
       needed: true,
       password: false,
+      webauthn: false,
+    })
+    expect(proofPlan(view('webauthn'), account)).toEqual({
+      needed: true,
+      password: false,
+      webauthn: true,
+    })
+    expect(proofPlan(view('webauthn'), { ...account, webauthnProof: false })).toEqual({
+      needed: true,
+      password: false,
+      webauthn: false,
     })
   })
 
-  it('asks nothing of an account with nothing to prove with, and a code of one that holds a passkey', () => {
+  it('asks a code, not the password, of an account the core can not prove the password of', () => {
+    expect(proofPlan(view(), { hasPassword: true, passwordProof: false })).toEqual({
+      needed: true,
+      password: false,
+      webauthn: false,
+    })
+  })
+
+  it('asks nothing of an account with nothing to prove with, and a code or key of one that holds a passkey', () => {
     const none = { hasPassword: false, passwordProof: true }
-    expect(proofPlan(view(), none)).toEqual({ needed: false, password: false })
+    expect(proofPlan(view(), none)).toEqual({ needed: false, password: false, webauthn: false })
     expect(proofPlan(view(), { ...none, holdsKey: true })).toEqual({
       needed: true,
       password: false,
+      webauthn: true,
+    })
+    expect(proofPlan(view(), { ...none, holdsKey: true, webauthnProof: false })).toEqual({
+      needed: true,
+      password: false,
+      webauthn: false,
     })
   })
 
   it('asks a code while the second steps load', () => {
-    expect(proofPlan(undefined, account)).toEqual({ needed: true, password: false })
+    expect(proofPlan(undefined, account)).toEqual({
+      needed: true,
+      password: false,
+      webauthn: false,
+    })
   })
 })
 
 describe('the fresh proof', () => {
-  it('is a trimmed code, or the password, and nothing while blank', () => {
+  it('is a trimmed code, the password, or webauthn, and nothing while blank', () => {
     expect(proofArgs(emptyProof)).toEqual({})
     expect(proofArgs({ mode: 'code', code: ' 123456 ', password: 'x' })).toEqual({
       proof: '123456',
@@ -230,8 +255,10 @@ describe('the fresh proof', () => {
       password: 'pw',
     })
     expect(proofArgs({ mode: 'password', code: '123456', password: '' })).toEqual({})
+    expect(proofArgs({ mode: 'webauthn', code: '', password: '' })).toEqual({ webauthn: true })
     expect(proofGiven(emptyProof)).toBe(false)
     expect(proofGiven({ mode: 'code', code: '1', password: '' })).toBe(true)
+    expect(proofGiven({ mode: 'webauthn', code: '', password: '' })).toBe(true)
   })
 
   it('counts the slots a key list leaves', () => {
@@ -242,10 +269,13 @@ describe('the fresh proof', () => {
 })
 
 describe('settleProof', () => {
-  it('turns a password mode back to a code where the password can not prove', () => {
+  it('turns password or webauthn mode back to a code where unavailable', () => {
     const typed = { mode: 'password' as const, code: '', password: 'x' }
     expect(settleProof(typed, false)).toEqual({ ...typed, mode: 'code' })
     expect(settleProof(typed, true)).toBe(typed)
     expect(proofGiven(settleProof(typed, false))).toBe(false)
+    const keyed = { mode: 'webauthn' as const, code: '', password: '' }
+    expect(settleProof(keyed, false, false)).toEqual({ ...keyed, mode: 'code' })
+    expect(settleProof(keyed, false, true)).toBe(keyed)
   })
 })

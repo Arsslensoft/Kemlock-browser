@@ -810,7 +810,7 @@ function LockedHere({ channel, init }: AppProps) {
 
 /* Unlock, inline */
 
-export function Unlock({
+function Unlock({
   wrong,
   token,
   onUnlocked,

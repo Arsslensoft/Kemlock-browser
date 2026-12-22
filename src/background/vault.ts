@@ -3,12 +3,13 @@
 // again; locking clears them. Idle, screen lock and sleep end in `lock` too.
 import type { CoreApi } from '../shared/api'
 import type { ToContent } from '../shared/messages'
-import { broadcastLocked } from '../shared/vault-lock'
+import { broadcastLocked, broadcastUnlocked, lockWatchPort } from '../shared/vault-lock'
 import { lockNever, type AutoLock } from './autolock'
 import { limitSessionToTrusted } from '../shared/capabilities'
 import { indexedDbNeverWrapper, type NeverWrapper } from './core/never-key'
 import { newSessionSealKey, sessionSealKeyName } from './core/session-key'
 import { dropPasskeyScripts } from './passkey-scripts'
+import { identifySender, type Identity } from './senders'
 import { dropContentScripts } from './site-access'
 import type { SyncScheduler } from './sync'
 import type { TabStore } from './tabs'
@@ -43,6 +44,9 @@ export const deviceKeysDatabase = 'kemlock-device-keys'
 /** The IndexedDB database the core keeps the sealed files of notes and File items in (core/lib/src/js/file_blobs.dart). */
 export const itemFilesDatabase = 'kemlock-item-files'
 
+/** The longest the worker waits for tabs and pages to answer what they were told (see [briefly]). */
+const answerWaitMs = 1000
+
 /** Deletes the database [name]; it never fails, and never waits on a connection that stays open. */
 function deleteDatabase(name: string): Promise<void> {
   if (typeof indexedDB === 'undefined') return Promise.resolve()
@@ -71,7 +75,9 @@ export class VaultSession {
   get sessionTrusted(): boolean {
     return this.sessionKept
   }
-  /** Said when the vault has locked, after the menus closed: the passkey requests that waited for the person end here. */
+  /** Said when `restore()` determines whether `storage.session` is restricted to trusted contexts. */
+  onSessionTrusted: ((trusted: boolean) => Promise<void>) | undefined
+  /** Said when the vault has locked, as the menus close: the passkey requests that waited for the person end here. */
   afterLock: (() => Promise<void>) | undefined
   /** What the background holds in memory that came out of the vault (the text of a note on its way to the Sends tab): let go on a lock. */
   readonly forgetters = new Set<() => void>()
@@ -95,16 +101,13 @@ export class VaultSession {
     // No content script may read the session. Where the browser can't promise it (Safari), nothing is kept in it
     this.sessionKept = await limitSessionToTrusted()
     await this.tabs.setSessionTrusted(this.sessionKept)
+    await this.onSessionTrusted?.(this.sessionKept)
     if ((await this.autoLock?.isExpired()) === true) {
       if ((await this.core.state()).unlocked) {
         await this.lock()
         return
       }
-      await this.autoLock?.locked()
-      await chrome.storage.session.remove([sessionKey, sessionSealKeyName])
-      await this.dropNeverCopy()
-      await this.tabs.clearSecrets()
-      await this.toolbar.setIcon('locked')
+      await this.finishLock()
       return
     }
     if ((await this.core.state()).unlocked) return this.sync.restored()
@@ -154,6 +157,7 @@ export class VaultSession {
     await this.autoLock?.unlocked()
     await this.toolbar.setIcon('unlocked')
     await this.sync.opened()
+    await briefly(broadcastUnlocked())
   }
 
   /**
@@ -206,18 +210,29 @@ export class VaultSession {
         await this.core.setSessionKey(newSessionSealKey()).catch(() => undefined)
       }
     } finally {
-      await chrome.storage.session.remove([sessionKey, sessionSealKeyName])
-      await this.dropNeverCopy()
-      await this.autoLock?.locked()
-      await this.sync.closed()
-      await this.toolbar.setIcon('locked')
-      await this.tabs.clearSecrets()
-      await this.toolbar.clearBadges(await this.badgedTabs(tabIds))
-      await this.closeMenus(tabIds)
-      await this.afterLock?.().catch(() => undefined)
-      // Pages that hold decrypted text wipe it
-      await broadcastLocked()
+      await this.finishLock(tabIds)
     }
+  }
+
+  /**
+   * Finishes locking once the core is locked (or the worker woke with an expired session):
+   * clears session storage, alarms, sync, badges, open menus and pending work, and tells open pages.
+   */
+  private async finishLock(tabIds?: number[]): Promise<void> {
+    const ids = tabIds ?? (await this.tabs.tabIds())
+    if (tabIds === undefined) {
+      for (const forget of this.forgetters) forget()
+    }
+    await chrome.storage.session.remove([sessionKey, sessionSealKeyName])
+    await this.dropNeverCopy()
+    await this.autoLock?.locked()
+    await this.sync.closed()
+    await this.toolbar.setIcon('locked')
+    await this.tabs.clearSecrets()
+    await this.toolbar.clearBadges(await this.badgedTabs(ids))
+    // The vault's own state is gone by here. What follows tells tabs and pages (pages that hold decrypted text wipe it),
+    // all at once, so that one that never answers holds back neither the others nor the worker
+    await briefly(Promise.all([this.closeMenus(ids), this.afterLock?.(), broadcastLocked()]))
   }
 
   /** "Remove Kemlock from this browser": signs out of sync, then the vault, the device keys and everything the extension stored. */
@@ -240,8 +255,7 @@ export class VaultSession {
     await chrome.storage.session.clear()
     await this.toolbar.setIcon('locked')
     await this.toolbar.clearBadges(await this.badgedTabs(tabIds))
-    await this.closeMenus(tabIds)
-    await broadcastLocked()
+    await briefly(Promise.all([this.closeMenus(tabIds), broadcastLocked()]))
   }
 
   /** Every tab that may show a count: those with frames, and the others the browser has. */
@@ -258,4 +272,39 @@ export class VaultSession {
       tabIds.map((tabId) => chrome.tabs.sendMessage(tabId, message).catch(() => undefined)),
     )
   }
+}
+
+/**
+ * Waits for what tabs and pages were told, but not for long: a frozen tab answers no message until it is thawed, and the
+ * worker's `ready`, so every handler, waits on a wake that locks or opens the vault.
+ */
+async function briefly(told: Promise<unknown>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const waited = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, answerWaitMs)
+  })
+  await Promise.race([told.catch(() => undefined), waited])
+  clearTimeout(timer)
+}
+
+/**
+ * A quiet port from an extension page watching for a worker restart (`useVaultLock`): nothing is sent on it, so it does not keep
+ * an idle worker awake; when the browser stops the worker, the port disconnects and the page re-checks whether the vault is open.
+ * Only the extension's own pages, by what the browser reports of them, are kept: any other connection is closed.
+ */
+export function acceptLockWatchPort(port: chrome.runtime.Port, self: Identity): void {
+  const sender =
+    port.name === lockWatchPort && port.sender !== undefined
+      ? identifySender(port.sender, self)
+      : null
+  if (
+    sender === null ||
+    sender.from !== 'page' ||
+    sender.page === 'menu' ||
+    sender.page === 'offscreen'
+  ) {
+    port.disconnect()
+    return
+  }
+  port.onMessage.addListener(() => undefined)
 }

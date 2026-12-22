@@ -33,6 +33,15 @@ const allowed: readonly ExtensionPage[] = ['popup', 'setup', 'account']
  * click, never the popup or setup (which take only what they show: approvals, the move, the breach lookup).
  */
 const accountPageOnly: ReadonlySet<AccountOp> = new Set([
+  'signOutDevice',
+  'emergencyInvite',
+  'emergencyConfirm',
+  'kitKeep',
+  'kitRemove',
+  'totpConfirm',
+  'emailConfirm',
+  'emailOff',
+  'recoveryCode',
   'totpOff',
   'securityKeyAdd',
   'securityKeyRemove',

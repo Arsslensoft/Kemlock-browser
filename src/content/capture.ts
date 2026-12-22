@@ -74,7 +74,11 @@ export function sendsForm(target: Element): HTMLElement | null {
 
 /** The form a button belongs to, if any. */
 export function formOf(button: HTMLElement): HTMLFormElement | null {
-  if (button instanceof HTMLButtonElement || button instanceof HTMLInputElement) return button.form
+  if (
+    (button instanceof HTMLButtonElement || button instanceof HTMLInputElement) &&
+    button.form !== null
+  )
+    return button.form
   const form = closestAcross(button, 'form')
   return form instanceof HTMLFormElement ? form : null
 }

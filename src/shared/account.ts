@@ -97,10 +97,12 @@ export interface ProfileView {
   /** The account has a master password; one that signs in through SSO only may not. */
   hasPassword: boolean
   /**
-   * The master password can be a fresh proof from here: the account signs in with the first protocol and no Secret Key. Any other
+   * The master password can be a fresh proof from here: the account signs in with protocol 1 or 2 and no Secret Key. Any other
    * account has a password the core can't prove again (`passwordProtocol`), so it gives a code or a key.
    */
   passwordProof: boolean
+  /** Whether this browser can assert a passkey or security key for a fresh proof. */
+  webauthnProof?: boolean
   /** An address change waits for its link to be opened. */
   pendingEmail: string | null
   /** A second step is on: a change asks a fresh proof of it beside the password. */
@@ -150,12 +152,14 @@ export interface BreachConfigView {
 }
 
 /**
- * The fresh proof a request that takes one carries: a code typed (a mailed code, an authenticator code, the recovery code), or the
- * master password, which the core turns into a fresh OPAQUE login. A password wins when both are given.
+ * The fresh proof a request that takes one carries: a code typed (a mailed code, an authenticator code, the recovery code), the
+ * master password (which the core turns into a fresh OPAQUE login), or `webauthn: true` (the core asks a passkey or security key of
+ * the account via the server's connector page).
  */
 export interface FreshProof {
   proof?: string
   password?: string
+  webauthn?: boolean
 }
 
 export type MoveSource = 'webdav'
@@ -263,9 +267,9 @@ export interface AccountOps {
   /** Turns the authenticator app on with a code from it; the server always wants a fresh proof beside it (password, or a step's code). */
   totpConfirm: { args: { code: string } & FreshProof; result: None }
   emailBegin: { args: { address: string }; result: None }
-  /** `code` is the one mailed to `address`, not the proof: the fresh proof is `proof` or `password`. */
+  /** `code` is the one mailed to `address`, not the proof: the fresh proof is `proof`, `password`, or `webauthn`. */
   emailConfirm: { args: { address: string; code: string } & FreshProof; result: None }
-  emailOff: { args: { proof: string }; result: None }
+  emailOff: { args: FreshProof; result: None }
   /** The account's recovery code, or null when it has none; `proof` is a fresh proof that isn't the code. */
   recoveryCode: { args: { proof?: string }; result: { code: string | null } }
   /** Turns the authenticator app off, on a fresh proof. */
@@ -351,7 +355,7 @@ const opt = (check: Check): Field => ({ check, optional: true })
 const proof = text(256, 1)
 /** A password as typed: not empty, and as long as a master password may be. */
 const password = text(4096, 1)
-const freshProof = { proof: opt(proof), password: opt(password) }
+const freshProof = { proof: opt(proof), password: opt(password), webauthn: opt(bool) }
 
 const specs: { [K in AccountOp]: Record<string, Field> } = {
   register: {
@@ -391,7 +395,7 @@ const specs: { [K in AccountOp]: Record<string, Field> } = {
   totpConfirm: { code: req(text(16, 1)), ...freshProof },
   emailBegin: { address: req(text(320, 3)) },
   emailConfirm: { address: req(text(320, 3)), code: req(text(16, 1)), ...freshProof },
-  emailOff: { proof: req(proof) },
+  emailOff: { ...freshProof },
   recoveryCode: { proof: opt(proof) },
   totpOff: { ...freshProof },
   securityKeys: {},

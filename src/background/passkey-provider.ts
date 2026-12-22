@@ -18,13 +18,13 @@ import type {
   PasskeyAction,
   PasskeyChoice,
   PasskeyCreationOptions,
-  PasskeyCredentialJson,
   PasskeyErrorName,
   PasskeyOutcome,
   PasskeyPrompt,
   PasskeyRequestOptions,
   PasskeyStart,
   PasskeyView,
+  SignedPasskey,
 } from '../shared/passkeys'
 import type { Deps } from './deps'
 import { BackgroundError, errorWord } from './errors'
@@ -171,13 +171,9 @@ export class PasskeyProvider {
       const rpId = await core.checkPasskeyRp(origin, served.rpId).catch(() => null)
       if (rpId === null) return fallback
       const topOrigin = await this.crossTop(sender, origin)
-      // A page must not learn what the vault holds before the person is asked: a conditional request is always kept, and a
-      // creation that names a credential the vault holds is asked too (the card says so, and the page is told once it is closed).
-      // Only a sign-in with nothing of Kemlock's to offer, which no card could answer, is left to the browser at once.
-      if (!create && !message.conditional && (await core.state()).unlocked) {
-        const allowed = descriptorIds((served.options as PasskeyRequestOptions).allowCredentials)
-        if ((await core.findPasskeys(rpId, allowed)).length === 0) return fallback
-      }
+      // A page must not learn what the vault holds or whether it is unlocked before the person is asked: conditional and modal
+      // requests alike are kept without checking vault matches (including `allowCredentials` and `excludeCredentials`). When a
+      // modal sign-in has no match, the card says so and lets the person fall back to the browser.
       const at = now()
       const token = message.conditional ? undefined : randomToken()
       const request: StoredRequest = {
@@ -272,10 +268,13 @@ export class PasskeyProvider {
 
   /** The vault locked: every request that waits for the person is over, and handed to the browser. */
   async locked(): Promise<void> {
-    for (const request of await this.requests.takeAll()) {
-      await this.deliver(request, { outcome: 'fallback' })
-      await this.closeCard(request)
-    }
+    // Each on its own, so a frozen tab holds back no other's
+    await Promise.all(
+      (await this.requests.takeAll()).map(async (request) => {
+        await this.deliver(request, { outcome: 'fallback' })
+        await this.closeCard(request)
+      }),
+    )
   }
 
   /* ------------------------------------------------------------------------------------------- */
@@ -374,11 +373,6 @@ export class PasskeyProvider {
     } else if (state.unlocked) {
       const options = request.options as PasskeyRequestOptions
       const found = await core.findPasskeys(request.rpId, descriptorIds(options.allowCredentials))
-      // Nothing of Kemlock's answers it: the browser's own prompt takes over at once
-      if (found.length === 0) {
-        await this.end(request, { outcome: 'fallback' })
-        return null
-      }
       prompt.choices = found.map(toChoice)
     }
     return prompt
@@ -480,9 +474,9 @@ export class PasskeyProvider {
       await this.requests.remove(request.tabId, request.frameId, request.id)
       throw new BackgroundError('unknownField')
     }
-    let credential: PasskeyCredentialJson
+    let signed: SignedPasskey
     try {
-      credential = await core.signPasskey(
+      signed = await core.signPasskey(
         passkeyId,
         options.challenge,
         request.origin,
@@ -492,6 +486,9 @@ export class PasskeyProvider {
       return this.end(request, { outcome: 'error', name: errorNameOf(error) })
     }
     await this.hooks.touch()
+    const { counterSaved, ...credential } = signed
+    // A counter the sign-in moved on is a change sync carries
+    if (counterSaved === true) await this.hooks.changed()
     await this.end(request, { outcome: 'credential', credential })
   }
 

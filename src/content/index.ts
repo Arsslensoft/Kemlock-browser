@@ -43,7 +43,7 @@ function start(): void {
   })
 
   const report = () => {
-    if (chrome.runtime?.id) void controller.reportAgain()
+    if (chrome.runtime?.id) void controller.reportAgain(true)
   }
   scope[reportKey] = report
 

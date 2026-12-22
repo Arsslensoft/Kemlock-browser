@@ -162,6 +162,15 @@ describe('what the popup asks before it fills', () => {
     })
   })
 
+  it('counts a sign-in newPassword field in the fill plan', async () => {
+    await report(plain, [{ id: 'p', kind: 'newPassword', signIn: true }])
+    expect(await plan({ loginId: await loginId() })).toEqual({
+      confirm: { origin: 'http://accounts.orbit-cloud.com', frameId: 0, reason: 'insecure' },
+    })
+    await report(plain, [{ id: 'p', kind: 'newPassword' }])
+    expect(await plan({ loginId: await loginId() })).toEqual({ confirm: null })
+  })
+
   it('fills only the frame the person was shown', async () => {
     await report(orbit, loginFields)
     await report(lookAlike, loginFields, 3)
@@ -438,6 +447,29 @@ describe('fill on page load', () => {
     // A new document of the tab is a new page
     await report(orbit, loginFields, 0, 'doc-b')
     await until(() => fills().length === 2)
+  })
+
+  it('does not fill the same document again after the background worker restarts', async () => {
+    await on()
+    await report(orbit, loginFields, 0, 'doc-a')
+    await until(() => fills().length === 2)
+    h.mock.sentToTabs.length = 0
+    // A stopped worker wakes with empty in-memory state but keeps storage.session
+    h = await h.restart()
+    expect((await h.core.state()).unlocked).toBe(true)
+    await report(orbit, loginFields, 0, 'doc-a')
+    await waits()
+    expect(fills()).toEqual([])
+    // A new document still fills once, and closing the tab clears its remembered documents
+    await report(orbit, loginFields, 0, 'doc-b')
+    await until(() => fills().length === 2)
+    expect(fills()).toHaveLength(2)
+    await h.bg.onTabRemoved(7)
+    h.mock.sentToTabs.length = 0
+    h = await h.restart()
+    await report(orbit, loginFields, 0, 'doc-a')
+    await until(() => fills().length === 2)
+    expect(fills()).toHaveLength(2)
   })
 
   it('does not fill a sign-up, a code form, or a page with no password field', async () => {

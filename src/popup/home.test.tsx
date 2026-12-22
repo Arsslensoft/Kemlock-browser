@@ -38,6 +38,13 @@ vi.mock('./send', async (importActual) => {
 
 const openPopup = () => mount(h(ToastProvider, null, h(App, null)))
 
+/** The popup on its MFA codes list; it opens on Logins. */
+const openCodes = async () => {
+  const root = await openPopup()
+  await click(button(root, 'MFA codes 3'))
+  return root
+}
+
 const proton = code({
   id: 'c2',
   issuer: 'Proton',
@@ -101,7 +108,7 @@ afterEach(() => {
 describe('the Codes list', () => {
   it('follows the vault order, and names a code kept on a security key without computing it', async () => {
     background.reset(unlockedHandlers(world()))
-    const root = await openPopup()
+    const root = await openCodes()
     expect(names(root)).toEqual(['Proton', 'Orbit Cloud', 'Ledger'])
     expect(text(root)).toContain('123 456')
     expect(text(root)).toContain(message('en', 'popup_onSecurityKey'))
@@ -118,7 +125,7 @@ describe('the Codes list', () => {
 
   it('shows the tags as filters and the backup codes as a page of their own', async () => {
     background.reset(unlockedHandlers(world({ backups: [backup()] })))
-    const root = await openPopup()
+    const root = await openCodes()
     expect(text(root)).toContain('Work')
     const link = root.querySelector('button.link-card')
     expect(link?.textContent).toContain('8 of 10 left · Orbit Cloud')
@@ -139,7 +146,7 @@ describe('the Codes list', () => {
         }),
       ),
     )
-    const root = await openPopup()
+    const root = await openCodes()
     expect(root.querySelector('.code.warn')).toBeNull()
     expect(text(root)).not.toContain('next 654 321')
     const before = background.of('liveCodes').length
@@ -159,7 +166,7 @@ describe('the Codes list', () => {
       ...unlockedHandlers(world()),
       nextHotp: ((args: { id: string }) => ({ id: args.id, code: '999999' })) as never,
     })
-    const root = await openPopup()
+    const root = await openCodes()
     await click(button(root, 'Next MFA code for Ledger'))
     expect(background.of('nextHotp')[0]?.args).toEqual({ id: 'c3' })
     expect(text(root)).toContain('999 999')
@@ -167,7 +174,7 @@ describe('the Codes list', () => {
 
   it('copies a code through the background', async () => {
     background.reset(unlockedHandlers(world()))
-    const root = await openPopup()
+    const root = await openCodes()
     await click(button(root, 'Copy the MFA code of Orbit Cloud'))
     expect(background.of('copy')[0]?.args).toEqual({ what: 'code', id: 'c1' })
     expect(text(root)).toContain(message('en', 'popup_copiedCode'))
@@ -175,7 +182,7 @@ describe('the Codes list', () => {
 
   it('filters by the vault’s tags', async () => {
     background.reset(unlockedHandlers(world()))
-    const root = await openPopup()
+    const root = await openCodes()
     await click(button(root, 'Work'))
     expect(names(root)).toEqual(['Orbit Cloud'])
     await click(button(root, 'Logins 3'))
@@ -403,8 +410,8 @@ describe('the lists strip', () => {
   ]
   // The five lists every vault has, and Files where the vault holds one or can keep them
   const lists = [
-    message('en', 'popup_codes'),
     message('en', 'popup_logins'),
+    message('en', 'popup_codes'),
     message('en', 'items_notes'),
     message('en', 'items_cards'),
     message('en', 'items_identities'),
@@ -510,6 +517,9 @@ describe('the lists strip', () => {
   it('selects a list by its tab, in either form', async () => {
     background.reset(unlockedHandlers(world()))
     const root = await openPopup()
+    // The popup opens on the passwords, as the app does
+    expect(button(root, 'Logins 3')?.getAttribute('aria-selected')).toBe('true')
+    await click(button(root, 'MFA codes 3'))
     expect(button(root, 'MFA codes 3')?.getAttribute('aria-selected')).toBe('true')
     await click(button(root, 'Logins 3'))
     expect(button(root, 'Logins 3')?.getAttribute('aria-selected')).toBe('true')
@@ -642,9 +652,10 @@ describe('the top bar’s New item menu', () => {
   it('moves with the arrow keys, Home and End, and wraps', async () => {
     background.reset(handlers())
     const root = await openPopup()
+    await click(button(root, message('en', 'popup_codes') + ' 3') ?? button(root, 'MFA codes 0'))
     await click(plus(root))
     const focused = () => (document.activeElement as HTMLElement).textContent
-    // It opened on the MFA code
+    // It opened on the MFA code, the kind of the list on show
     expect(focused()).toBe(message('en', 'extras_kind_otp'))
     await press(menu(root)!, 'ArrowDown')
     expect(focused()).toBe(message('en', 'extras_kind_backup_codes'))

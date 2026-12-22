@@ -34,11 +34,16 @@ describe('locales/app', () => {
 })
 
 describe('pickAppStrings', () => {
-  it('takes the sync problems only', () => {
-    const app = { 'sync.problem.auth': 'No', 'app.title': 'Kemlock', 'sync.sheet.title': 'Sync' }
+  it('takes the sync problems and the missing file’s choice only', () => {
+    const app = {
+      'sync.problem.auth': 'No',
+      'sync.missing.wait': 'Wait',
+      'app.title': 'Kemlock',
+      'sync.sheet.title': 'Sync',
+    }
     expect(pickAppStrings({ en: app, fr: { ...app, 'sync.problem.auth': 'Non' } })).toEqual({
-      en: { sync_problem_auth: 'No' },
-      fr: { sync_problem_auth: 'Non' },
+      en: { sync_problem_auth: 'No', sync_missing_wait: 'Wait' },
+      fr: { sync_problem_auth: 'Non', sync_missing_wait: 'Wait' },
     })
   })
 

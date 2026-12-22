@@ -91,8 +91,8 @@ import { fakeUsernameMethods, type StoredUsername } from './fake-username'
 import type {
   CreatedPasskey,
   PasskeyCreationOptions,
-  PasskeyCredentialJson,
   PasskeyView,
+  SignedPasskey,
 } from '../../shared/passkeys'
 import * as fakePasskeys from './fake-passkeys'
 import type { StoredPasskey } from './fake-passkeys'
@@ -535,6 +535,8 @@ export class FakeCore implements CoreApi {
   guardAnswer: 'remove' | 'keep' | undefined
   /** Sign-ins by SSO or passkey end as this when set (a step the fake would otherwise finish with `done`). */
   waysStep: SignInStep | undefined
+  /** The scopes `restartSyncFile` was asked for, the vault's own as `undefined`. */
+  readonly restarted: (string | undefined)[] = []
   /** Calls made, by name, for the tests. */
   readonly calls: string[] = []
   /** Sends (src/background/core/fake-sends.ts): its Sends, and what a test plants in it. */
@@ -1341,7 +1343,7 @@ export class FakeCore implements CoreApi {
     challenge: string,
     origin: string,
     topOrigin?: string,
-  ): Promise<PasskeyCredentialJson> {
+  ): Promise<SignedPasskey> {
     this.log('signPasskey')
     const passkey = this.passkeyList().find((candidate) => candidate.id === id)
     if (passkey === undefined) throw new FakeError('notFound')
@@ -1576,6 +1578,13 @@ export class FakeCore implements CoreApi {
     this.guard = undefined
     this.guardAnswer = 'keep'
     return this.syncNow()
+  }
+
+  async restartSyncFile(space?: string): Promise<void> {
+    this.log('restartSyncFile')
+    this.restarted.push(space)
+    if (this.syncProblem === 'missing') this.syncProblem = undefined
+    if (this.need().sync !== null) await this.syncNow()
   }
 
   async signOut(): Promise<void> {

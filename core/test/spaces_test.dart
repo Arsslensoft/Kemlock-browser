@@ -7,14 +7,17 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kemlock_core/features/spaces/space_bridge.dart';
+import 'package:kemlock_core/features/spaces/space_head_store.dart';
 import 'package:kemlock_core/features/sync/sync.dart';
 import 'package:kemlock_core/features/sync/sync_crypto.dart';
 import 'package:kemlock_core/features/sync/sync_merge.dart';
 import 'package:kemlock_core/models/item_history.dart';
 import 'package:kemlock_core/models/secure_note.dart';
+import 'package:kemlock_core/vault/vault_store.dart' show VaultSession;
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
 import 'package:kemlock_extension_core/src/platform.dart';
+import 'package:kemlock_extension_core/src/spaces_service.dart' show kmAnchorsOf;
 import 'package:kemlock_extension_core/src/storage_area.dart';
 import 'package:test/test.dart';
 
@@ -32,6 +35,19 @@ Future<Map<String, Object?>> object(CoreService core, String method, [List<Objec
 
 Future<List<Map<String, Object?>>> list(CoreService core, String method, [List<Object?> args = const []]) async =>
     ((await core.call(method, args))! as List<Object?>).cast<Map<String, Object?>>();
+
+/// An anchor store that holds [held] and nothing else.
+class HeldAnchors implements SpaceAnchorStorage {
+  HeldAnchors(this.held);
+
+  SpaceAnchors held;
+
+  @override
+  Future<SpaceAnchors> load(VaultSession session) async => held;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 /// A WebDAV folder in memory: the space's file, as the server holds it.
 class Folder {
@@ -123,6 +139,46 @@ void main() {
     );
   });
 
+  test('a run carries the tombstone of the last space forgotten, and nothing where there was never one', () async {
+    final session = VaultSession(publicKey: Uint8List(0), secretKey: Uint8List(0));
+    final store = HeldAnchors(SpaceAnchors());
+    expect(await kmAnchorsOf(store, session).load(), isNull);
+    store.held = SpaceAnchors().forgetting(serverSpace, 1);
+    expect(await kmAnchorsOf(store, session).load(), store.held.toJson());
+  });
+
+  test('"Keep" waits for the person over a folder’s file that lost its counter, as a run does', () async {
+    const passphrase = 'a long sync passphrase';
+    final file = Folder(syncFile);
+    final syncing = await CoreService.start(
+      fakePlatform(MemoryArea(), clientFor: (_) => file.client()),
+      CoreData(publicSuffixList: smallSuffixList),
+    );
+    await syncing.call('createVault', [password]);
+    await syncing.call('signInWebdav', [
+      {'folder': folder, 'username': '', 'password': ''},
+    ]);
+    await syncing.call('answerStep', [
+      {'step': 'passphrase', 'passphrase': passphrase},
+    ]);
+    await syncing.call('answerStep', [
+      {'step': 'firstSync', 'go': true},
+    ]);
+    await syncing.call('syncNow');
+    final kdf = readKdf(file.body!)!;
+    final stripped = await encryptSyncFile(const SyncDoc(), await deriveSyncKey(passphrase, kdf), kdf: kdf);
+    file.body = stripped;
+
+    final status = await object(syncing, 'keepRemovals');
+    expect(status['problem'], 'missing');
+    expect(file.body, stripped);
+
+    // The person's word lets the same "keep" run count on from it
+    await syncing.call('restartSyncFile');
+    expect((await object(syncing, 'syncStatus'))['problem'], isNull);
+    expect(file.body, isNot(stripped));
+  });
+
   group('a vault that syncs nowhere', () {
     test('has no spaces on a server, and says so', () async {
       final view = await object(core, 'spaces');
@@ -145,6 +201,23 @@ void main() {
   });
 
   group('a WebDAV space', () {
+    test('whose file is gone waits, and writes it again from this browser when told', () async {
+      dav.body = await encryptSyncFile(const SyncDoc(seq: 3), key);
+      await join();
+      await core.call('syncSpaces');
+      dav.body = null;
+
+      Map<String, Object?> row(Map<String, Object?> view) => (view['webdav']! as List<Object?>).single! as Map<String, Object?>;
+      final stopped = row(await object(core, 'syncSpaces'));
+      expect(stopped['problem'], 'missing');
+      expect(stopped['canRestartFile'], isTrue);
+      expect(dav.body, isNull);
+
+      await core.call('restartSyncFile', ['team']);
+      expect(dav.body, isNotNull);
+      expect(row(await object(core, 'spaces')).containsKey('problem'), isFalse);
+    });
+
     test('is joined with its invite and its code, from an https folder only', () async {
       await expectLater(
         core.call('joinDavSpace', [
