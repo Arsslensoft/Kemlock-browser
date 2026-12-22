@@ -24,12 +24,21 @@ class AccountContext {
   Uri get server => connection.server;
 
   /// One request under `/kem/v1` with the access token. A 204 answers an empty object, and a 404 null when [absentIsNull]. A body that
-  /// carries the password proved again (`loginState`, at the top or in `proof.password`) is not run again after a 401: its login state is
-  /// spent, and the answer is the server refusing the proof, not a token that ended.
+  /// carries the password proved again (`loginState`, at the top or in `proof.password`) or any fresh `proof` (a one-time code or a
+  /// WebAuthn assertion) is not run again after a 401: its proof is spent, and the answer is the server refusing the proof, not a token
+  /// that ended.
   Future<Map<String, Object?>?> call(String method, String route, {Object? body, bool absentIsNull = false}) => connection.call(
     (token) => api.call(method, server, route, token: token, body: body, absentIsNull: absentIsNull),
-    replay: !kmCarriesLoginState(body),
+    replay: !kmCarriesLoginState(body) && !_carriesProof(body),
   );
+}
+
+bool _carriesProof(Object? body) {
+  if (body is! Map<String, Object?>) return false;
+  final proof = body['proof'];
+  if (proof is String) return proof.trim().isNotEmpty;
+  if (proof is Map<String, Object?>) return proof.isNotEmpty;
+  return false;
 }
 
 /// A time as the pages take it: epoch milliseconds, or null.
@@ -42,9 +51,28 @@ String? textOf(Object? value) => value is String ? value : null;
 Map<String, Object?> objectOf(Object? value, String what) =>
     value is Map<String, Object?> ? value : throw CoreFailure(CoreFailure.failed, 'an answer without $what');
 
-/// The code a 400 stands for. Most are just `badRequest`; the refusals of a fresh proof (`crates/kemlock-api-kem/src/routes/two_step.rs`)
-/// have words of their own, so the page says what to do instead of a generic refusal.
-String _refusal(String? detail) {
+const _problemPrefix = 'urn:kemlock:problem:';
+
+/// The refusal code a server problem `type` slug (`urn:kemlock:problem:<slug>`) stands for, or null when the slug has no dedicated
+/// page message (so [accountFailure] falls back to the status code and message).
+String? _slugRefusal(String? slug) {
+  if (slug == null || slug.isEmpty) return null;
+  final name = slug.startsWith(_problemPrefix) ? slug.substring(_problemPrefix.length) : slug;
+  return switch (name) {
+    'add-passkey-first' => 'addPasskeyFirst',
+    'sign-in-again' => 'signInAgain',
+    'last-way-in' => 'lastWayIn',
+    'email-change-stale' => 'emailChangeStale',
+    _ => null,
+  };
+}
+
+/// The code a 400 or 422 stands for. Matches a known problem `type` [slug] first; otherwise most are `badRequest`, and the refusals of
+/// a fresh proof (`crates/kemlock-api-kem/src/routes/two_step.rs`) have words of their own, so the page says what to do instead of a
+/// generic refusal.
+String _refusal(String? detail, {String? slug}) {
+  final bySlug = _slugRefusal(slug);
+  if (bySlug != null) return bySlug;
   final text = (detail ?? '').toLowerCase();
   if (text.contains('fresh proof is needed')) return 'proofNeeded';
   if (text.contains('not the password')) return 'proofNotPassword';
@@ -59,17 +87,19 @@ Object accountFailure(Object error) {
   switch (error) {
     case CoreFailure():
       return error;
-    case KmError(:final problem, :final status, :final message):
-      final code = switch (problem) {
-        KmProblem.server => switch (status) {
-          400 || 422 => _refusal(message),
-          403 => 'forbidden',
-          404 => 'notFound',
-          409 => 'conflict',
-          _ => 'server',
-        },
-        _ => problem.name,
-      };
+    case KmError(:final problem, :final status, :final message, :final slug):
+      final code =
+          _slugRefusal(slug) ??
+          switch (problem) {
+            KmProblem.server => switch (status) {
+              400 || 422 => _refusal(message, slug: slug),
+              403 => 'forbidden',
+              404 => 'notFound',
+              409 => 'conflict',
+              _ => 'server',
+            },
+            _ => problem.name,
+          };
       return CoreFailure(code, 'the server answered $status${message == null ? '' : ': $message'}');
     case KmApprovalError(:final issue):
       return CoreFailure(issue.name);

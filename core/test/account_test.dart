@@ -627,6 +627,45 @@ void main() {
       expect(code('the body isn\'t the JSON expected: missing field `proof`'), 'badRequest');
       expect(code(null), 'badRequest');
     });
+
+    test('matches the server problem type slug before falling back to status code or message', () {
+      String code(KmError error) => (accountFailure(error) as CoreFailure).code;
+      expect(code(const KmError(KmProblem.server, status: 400, slug: 'add-passkey-first')), 'addPasskeyFirst');
+      expect(code(const KmError(KmProblem.stale, status: 409, slug: 'add-passkey-first')), 'addPasskeyFirst');
+      expect(code(const KmError(KmProblem.auth, status: 403, slug: 'sign-in-again')), 'signInAgain');
+      expect(code(const KmError(KmProblem.stale, status: 409, slug: 'last-way-in')), 'lastWayIn');
+      expect(code(const KmError(KmProblem.stale, status: 409, slug: 'email-change-stale')), 'emailChangeStale');
+      expect(code(const KmError(KmProblem.server, status: 422, slug: 'urn:kemlock:problem:add-passkey-first')), 'addPasskeyFirst');
+      // Unknown slugs fall back to the status code and detail matching as before
+      expect(code(const KmError(KmProblem.server, status: 400, slug: 'other', message: 'a fresh proof is needed')), 'proofNeeded');
+      expect(code(const KmError(KmProblem.server, status: 409, slug: 'other')), 'conflict');
+    });
+
+    test('does not replay a request carrying a fresh proof after a 401', () async {
+      final account = await _account();
+      final server = _Server();
+      var calls = 0;
+      server.routes['DELETE /kem/v1/account/two-factor/totp'] = (_) {
+        calls += 1;
+        return _json({'title': 'no'}, 401);
+      };
+      final c = _context(account, server.client);
+      await expectLater(c.call('DELETE', '/account/two-factor/totp', body: {'proof': '123456'}), throwsA(isA<KmError>()));
+      expect(calls, 1);
+      await expectLater(
+        c.call(
+          'DELETE',
+          '/account/two-factor/totp',
+          body: {
+            'proof': {
+              'webauthn': {'id': 'cred'},
+            },
+          },
+        ),
+        throwsA(isA<KmError>()),
+      );
+      expect(calls, 2);
+    });
   });
 
   group('the core\'s account call', () {
