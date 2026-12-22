@@ -60,34 +60,27 @@ function node(doc: Document, name: string, attributes: Record<string, string>): 
   return element
 }
 
-/** The Kemlock mark the mockups put in a field: the gunmetal tile and the azure keyhole K (the favicon, src/shared/brand). */
+/** The Kemlock mark the mockups put in a field: the white K on the blue tile (the favicon, src/shared/brand). */
 function glyph(doc: Document): SVGElement {
   const svg = node(doc, 'svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' })
-  // The favicon's steel tile in flat bands: a gradient in the page's own layers makes the browser report the
-  // menu frame visible about 200ms late, and the click gate counts from that report
-  const tile = node(doc, 'rect', { width: '100', height: '100', rx: '22.5', fill: '#1e2126' })
-  const sheen = node(doc, 'path', {
-    d: 'M0 50V22.5A22.5 22.5 0 0 1 22.5 0h55A22.5 22.5 0 0 1 100 22.5V50z',
-    fill: '#3b4048',
-  })
-  const seam = node(doc, 'rect', { y: '47', width: '100', height: '6', fill: '#15181c' })
+  const tile = node(doc, 'rect', { width: '100', height: '100', rx: '30', fill: '#1F6FEB' })
   const mark = node(doc, 'g', { transform: 'translate(-2 0)' })
   mark.append(
     node(doc, 'path', {
-      fill: '#5AA9FF',
+      fill: '#FFFFFF',
       'fill-rule': 'evenodd',
       d: 'M28 20h9a4 4 0 0 1 4 4v52a4 4 0 0 1-4 4h-9a4 4 0 0 1-4-4V24a4 4 0 0 1 4-4z',
     }),
     node(doc, 'path', {
       d: 'M72 26L48 50l24 24',
       fill: 'none',
-      stroke: '#5AA9FF',
+      stroke: '#FFFFFF',
       'stroke-width': '16',
       'stroke-linecap': 'round',
       'stroke-linejoin': 'round',
     }),
   )
-  svg.append(tile, sheen, seam, mark)
+  svg.append(tile, mark)
   return svg
 }
 
