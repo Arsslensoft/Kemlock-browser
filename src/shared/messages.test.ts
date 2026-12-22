@@ -405,4 +405,11 @@ describe('parsePageMessage openUnlock', () => {
     expect(parsePageMessage({ kind: 'openUnlock', tabId: 7, frameId: 0, fieldId: 'f1' })).toBeNull()
     expect(parsePageMessage({ ...message, token: '' })).toBeNull()
   })
+
+  it('also accepts a passkey card openUnlock without frameId or fieldId (B-2)', () => {
+    const message = { kind: 'openUnlock', tabId: 7, token: 't' }
+    expect(parsePageMessage({ ...message, extra: 1 })).toEqual(message)
+    expect(parsePageMessage({ kind: 'openUnlock', tabId: 7 })).toBeNull()
+    expect(parsePageMessage({ kind: 'openUnlock', tabId: 7, token: '' })).toBeNull()
+  })
 })

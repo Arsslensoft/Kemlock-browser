@@ -723,8 +723,8 @@ const pageSpecs: PageSpecs = {
   },
   openUnlock: {
     tabId: req(browserId),
-    frameId: req(browserId),
-    fieldId: req(fieldId),
+    frameId: opt(browserId),
+    fieldId: opt(fieldId),
     token: req(menuToken),
   },
   pendingSave: { tabId: req(browserId), token: opt(menuToken) },

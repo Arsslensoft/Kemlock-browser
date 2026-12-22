@@ -862,7 +862,12 @@ export class Background {
       },
       openUnlock: async ({ tabId, frameId, fieldId, token }, sender) => {
         this.check(sender, menuOnly)
-        await this.authorizeMenu(sender, tabId, frameId, fieldId, token)
+        if (frameId === undefined && fieldId === undefined) {
+          if (sender.tabId !== tabId || !(await this.passkeys.hasToken(tabId, token)))
+            throw new BackgroundError('refused')
+        } else {
+          await this.authorizeMenu(sender, tabId, frameId, fieldId, token)
+        }
         await openPopup(tabId, true)
       },
       pendingSave: async ({ tabId, token }, sender): Promise<PendingSave | null> => {

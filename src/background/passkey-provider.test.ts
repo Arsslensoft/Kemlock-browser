@@ -614,6 +614,32 @@ describe('a sign-in', () => {
     expect(await card()).toBeNull()
     expect(endOf(other)!.message.result).toEqual({ outcome: 'fallback' })
   })
+
+  it('opens Kemlock’s own window to unlock for a locked passkey card, only with its secret (B-2)', async () => {
+    await made()
+    await h.ok({ kind: 'lock' })
+    expect(await begin({ type: 'get', options: assertion() })).toEqual({ outcome: 'pending' })
+    const token = tokenOf()
+    const bad = await h.send({ kind: 'openUnlock', tabId: 7, token: '0'.repeat(32) }, menuFrame)
+    expect(bad).toEqual({ ok: false, error: 'refused' })
+    expect(await h.send({ kind: 'openUnlock', tabId: 9, token }, menuFrame)).toEqual({
+      ok: false,
+      error: 'refused',
+    })
+    expect(await h.send({ kind: 'openUnlock', tabId: 7, token }, popup)).toEqual({
+      ok: false,
+      error: 'refused',
+    })
+    expect(await h.send({ kind: 'openUnlock', tabId: 7, token }, content(site))).toEqual({
+      ok: false,
+      error: 'refused',
+    })
+    expect(h.mock.createdTabs).toEqual([])
+    await h.ok({ kind: 'openUnlock', tabId: 7, token }, menuFrame)
+    expect(h.mock.createdTabs).toEqual([
+      'chrome-extension://kemlockid/src/popup/index.html?tabId=7&back=1',
+    ])
+  })
 })
 
 describe('a sign-in with passkeys of a space', () => {
