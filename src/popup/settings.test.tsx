@@ -367,6 +367,23 @@ describe('the sync card', () => {
     expect(background.of('keepRemovals')).toHaveLength(0)
   })
 
+  it('offers to start a missing sync file again, after a question', async () => {
+    setUp()
+    status = syncStatus({ problem: 'missing' })
+    background.set({
+      restartSyncFile: (() => {
+        status = syncStatus({ lastSync: Date.now() })
+      }) as never,
+    })
+    const root = await openSettings()
+    await click(button(root, message('en', 'sync_missing_restart')))
+    expect(background.of('restartSyncFile')).toHaveLength(0)
+    expect(text(root)).toContain(message('en', 'sync_missing_confirmBody'))
+    await click(button(root, message('en', 'sync_missing_confirm')))
+    expect(background.of('restartSyncFile')).toHaveLength(1)
+    expect(text(root)).not.toContain(message('en', 'sync_missing_body'))
+  })
+
   it('keeps everything with Keep, at once', async () => {
     setUp()
     status = syncStatus({ problem: 'removals', pendingRemovals: 7 })

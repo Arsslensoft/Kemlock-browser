@@ -711,6 +711,7 @@ const pageSpecs: PageSpecs = {
   syncNow: {},
   confirmRemovals: {},
   keepRemovals: {},
+  restartSyncFile: { space: opt(text(128, 1)) },
   signOut: {},
   settings: {},
   saveSettings: { settings: req(settingsPatch), password: opt(text(4096, 1)) },

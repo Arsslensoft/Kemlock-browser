@@ -11,7 +11,7 @@ const dueKey = 'kemlock_sync_due'
 const everyMinutes = 5
 const afterChangeMs = 10_000
 /** Problems that may pass by themselves, so the five-minute run tries again; the others wait for the person. */
-const passing = new Set(['network', 'server'])
+const passing = new Set(['network', 'server', 'missing'])
 
 /** The live socket (live.ts), which the scheduler starts and stops with the open vault. */
 export interface LiveSocketControl {

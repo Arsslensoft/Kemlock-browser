@@ -1031,6 +1031,11 @@ export interface CoreApi
   confirmRemovals(): Promise<SyncStatus>
   /** The removal guard's other answer: run once more with no deletion either way (the app's "Keep"). */
   keepRemovals(): Promise<SyncStatus>
+  /**
+   * The missing sync file's answer "start it again" (the app's): the next run of the vault's own WebDAV file, or of the
+   * WebDAV space [space], writes it anew from what this browser holds, or merges one put back without its count.
+   */
+  restartSyncFile(space?: string): Promise<void>
   signOut(): Promise<void>
   // Added by setup
   /** Checks that the address answers as a supported server, before any password is asked. */
@@ -1105,7 +1110,10 @@ export interface CoreApi
     origin: string,
     topOrigin?: string,
   ): Promise<CreatedPasskey>
-  /** Signs the challenge (base64url) with a passkey for the origin. */
+  /**
+   * Signs the challenge (base64url) with a passkey for the origin. `counterSaved` says the vault kept a new signature
+   * counter; it is not part of what the page gets.
+   */
   signPasskey(
     id: string,
     challenge: string,
@@ -1363,6 +1371,8 @@ export interface PageApi
   confirmRemovals(): Promise<SyncStatus>
   /** The removal guard's "Keep": runs once with no deletion either way. */
   keepRemovals(): Promise<SyncStatus>
+  /** The missing sync file's "start it again": see `CoreApi.restartSyncFile`. */
+  restartSyncFile(args: { space?: string }): Promise<void>
   signOut(): Promise<void>
   // Added by unlock (begin): the credentials that open the vault. The unlock page is the one that makes and asks them.
   passkeyUnlockInfo(): Promise<PasskeyUnlockInfo>

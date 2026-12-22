@@ -823,6 +823,12 @@ export class Background {
         await this.d.sync.showIcon()
         return status
       },
+      restartSyncFile: async ({ space }, sender) => {
+        this.check(sender, pages)
+        await this.needOpen()
+        await core.restartSyncFile(space)
+        await this.d.sync.showIcon()
+      },
       signOut: async (_message, sender) => {
         this.check(sender, pages)
         await this.needOpen()

@@ -147,7 +147,7 @@ void main() {
     expect(await kmAnchorsOf(store, session).load(), store.held.toJson());
   });
 
-  test('"Keep" refuses a folder’s file that lost its counter, as a run does', () async {
+  test('"Keep" waits for the person over a folder’s file that lost its counter, as a run does', () async {
     const passphrase = 'a long sync passphrase';
     final file = Folder(syncFile);
     final syncing = await CoreService.start(
@@ -170,8 +170,13 @@ void main() {
     file.body = stripped;
 
     final status = await object(syncing, 'keepRemovals');
-    expect(status['problem'], isNotNull);
+    expect(status['problem'], 'missing');
     expect(file.body, stripped);
+
+    // The person's word lets the same "keep" run count on from it
+    await syncing.call('restartSyncFile');
+    expect((await object(syncing, 'syncStatus'))['problem'], isNull);
+    expect(file.body, isNot(stripped));
   });
 
   group('a vault that syncs nowhere', () {
@@ -196,6 +201,23 @@ void main() {
   });
 
   group('a WebDAV space', () {
+    test('whose file is gone waits, and writes it again from this browser when told', () async {
+      dav.body = await encryptSyncFile(const SyncDoc(seq: 3), key);
+      await join();
+      await core.call('syncSpaces');
+      dav.body = null;
+
+      Map<String, Object?> row(Map<String, Object?> view) => (view['webdav']! as List<Object?>).single! as Map<String, Object?>;
+      final stopped = row(await object(core, 'syncSpaces'));
+      expect(stopped['problem'], 'missing');
+      expect(stopped['canRestartFile'], isTrue);
+      expect(dav.body, isNull);
+
+      await core.call('restartSyncFile', ['team']);
+      expect(dav.body, isNotNull);
+      expect(row(await object(core, 'spaces')).containsKey('problem'), isFalse);
+    });
+
     test('is joined with its invite and its code, from an https folder only', () async {
       await expectLater(
         core.call('joinDavSpace', [

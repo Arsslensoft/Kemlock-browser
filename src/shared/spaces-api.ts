@@ -87,6 +87,8 @@ export interface SpaceRow {
   lastSync?: number
   /** The sync problem of its last run (`sync_problem_*`). */
   problem?: string
+  /** A WebDAV space whose missing file `restartSyncFile` can start again. */
+  canRestartFile?: boolean
   /** A WebDAV space that has, or may have, a copy on Kemlock Server. */
   copy?: SpaceCopyView
 }

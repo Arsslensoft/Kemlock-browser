@@ -30,7 +30,8 @@ import type { Vault } from './data'
 import type { Route } from './route'
 import { ask } from './send'
 import { Digits } from './space-contact'
-import { kindOrder, kindText, memberText, roleText, spaceError } from './spaces-ui'
+import { MissingFileChoice } from './missing-file'
+import { kindOrder, kindText, memberText, problemText, roleText, spaceError } from './spaces-ui'
 
 const permissions: CollectionPermission[] = [
   'view',
@@ -218,6 +219,15 @@ export function SpacePage(props: {
       )}
       <div class="body tight space-page">
         {loaded.error !== undefined && <Notice kind="error">{loaded.error}</Notice>}
+        {davRow.value?.row?.canRestartFile === true && (
+          <>
+            <Notice kind="warn">{problemText('missing')}</Notice>
+            <MissingFileChoice
+              busy={busy}
+              onRestart={() => void act(() => ask('restartSyncFile', { space: props.id }))}
+            />
+          </>
+        )}
         {loaded.loading && !props.dav && view === undefined && loaded.error === undefined && (
           <p class="muted" role="status">
             {t('popup_loading')}

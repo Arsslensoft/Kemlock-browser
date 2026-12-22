@@ -248,6 +248,9 @@ class SyncService implements SpacesHost {
   Future<void>? _current;
   var _again = false;
   RemovalChoice? _removalChoice;
+
+  /// The scopes whose WebDAV file the person said to start again from this browser, each until one run of it has used that.
+  final _restartFiles = <String>{};
   _Pending? _pending;
 
   final Map<String, KmDpop> _dpops = {};
@@ -364,6 +367,7 @@ class SyncService implements SpacesHost {
     _states = {};
     _status.clear();
     _removalChoice = null;
+    _restartFiles.clear();
     kemlockHints = null;
     _dropPending();
     _accountState.reset();
@@ -393,6 +397,7 @@ class SyncService implements SpacesHost {
   }
 
   Future<void> _forgetScope(String scope) async {
+    _restartFiles.remove(scope);
     _states.remove(scope);
     _status.remove(scope);
     await _saveStates();
@@ -974,7 +979,7 @@ class SyncService implements SpacesHost {
         final deletedAt = _vault.pendingDeletions.dates;
         final carried = await _runOnce(deletedAt);
         // The spaces go after the vault's own scope; one the person changed under is run again with the rest
-        if (!_again && await spaces.runAll(deletedAt: deletedAt)) _again = true;
+        if (!_again && await spaces.runAll(deletedAt: deletedAt, restartFiles: _restartFiles)) _again = true;
         if (carried && !_again && spaces.lastRunClean) _vault.pendingDeletions.settle(deletedAt.keys);
       } while (_again);
       if (_merged) {
@@ -1004,17 +1009,27 @@ class SyncService implements SpacesHost {
     final String key;
     final Future<({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped})> Function(Lists, ScopeState, int) run;
     http.Client? client;
+    var restart = false;
     if (settings.kemlock case final target?) {
       key = kemlockScope;
       run = (local, state, now) => _kmHost().sync(target, local, state, now: now, choice: _removalChoice);
     } else if (settings.personal case final target?) {
       key = personalScope;
+      restart = _restartFiles.contains(personalScope);
       final dav = WebDav(client = _vault.platform.clientFor(null));
       run = (local, state, now) async {
         // The core's run of a folder has no removal guard of its own: look before it writes, and stop when it would remove much
-        if (_removalChoice == RemovalChoice.keep) return _keepFolder(dav, target, local, state, now);
+        if (_removalChoice == RemovalChoice.keep) return _keepFolder(dav, target, local, state, now, allowMissingFile: restart);
         final lost = await _guardFolder(dav, target, local, state, now);
-        final result = await runWebDavScope(webDav: dav, target: target, local: local, state: state, now: now, files: filesOn(dav));
+        final result = await runWebDavScope(
+          webDav: dav,
+          target: target,
+          local: local,
+          state: state,
+          now: now,
+          files: filesOn(dav),
+          allowMissingFile: restart,
+        );
         return (doc: result.doc, known: result.known, state: {...result.state, lostKey: lost}, skipped: 0);
       };
     } else {
@@ -1033,6 +1048,8 @@ class SyncService implements SpacesHost {
       try {
         result = await run(scopeLists(lists, null), held, _clock().millisecondsSinceEpoch);
       } catch (error) {
+        // A stop at the removal guard is a question about the same run, which keeps what was said of the file
+        if (restart && error is! _FolderRemovals) _restartFiles.remove(key);
         final problem = problemOf(error);
         final count = _countOf(error);
         _status[key] = ScopeStatus(
@@ -1064,6 +1081,7 @@ class SyncService implements SpacesHost {
       await _saveStates();
       _status[key] = ScopeStatus(lastSyncAt: at);
       _removalChoice = null;
+      if (restart) _restartFiles.remove(key);
       _merged = true;
       return !keeping;
     } finally {
@@ -1108,22 +1126,30 @@ class SyncService implements SpacesHost {
     SyncTarget target,
     Lists local,
     ScopeState state,
-    int now,
-  ) async {
+    int now, {
+    bool allowMissingFile = false,
+  }) async {
     final key = unb64(target.key);
     final seen = seenSeq(state.extra);
     for (var attempt = 1; ; attempt++) {
       final file = await dav.readFile(target.dav, target.file);
+      // As the core's run: a file that is gone, or back without its count, waits for the person ([restartFile])
+      if (file == null && seen != null && !allowMissingFile) {
+        if (attempt < 3) continue;
+        throw const SyncFileError(SyncFileProblem.missing);
+      }
       final read = file == null ? null : await decryptSyncFile(file.text, key);
       final count = read?.seq;
-      if (read != null && seen != null && (count == null || count < seen)) {
+      final uncounted = seen != null && read != null && count == null;
+      if ((uncounted && !allowMissingFile) || (seen != null && count != null && count < seen)) {
         if (attempt < 3) continue;
-        throw const SyncFileError(SyncFileProblem.older);
+        throw uncounted ? const SyncFileError(SyncFileProblem.missing, uncounted: true) : const SyncFileError(SyncFileProblem.older);
       }
       final remote = read == null ? null : _withoutDeletions(read, read.seq);
       final merged = mergeScope(await combineKeyCopies(local, remote), const [], remote, now: now);
       final next = max(count ?? 0, seen ?? 0) + 1;
-      final written = remote != null && sameDoc(merged.doc, remote) && read != null && read.deleted.isEmpty;
+      // An uncounted file the person let in is written even unchanged, or the next run would stop on it again
+      final written = !uncounted && remote != null && sameDoc(merged.doc, remote) && read != null && read.deleted.isEmpty;
       if (!written) {
         try {
           await dav.writeFile(
@@ -1183,6 +1209,14 @@ class SyncService implements SpacesHost {
   Future<Map<String, Object?>> keepRemovals() {
     _removalChoice = RemovalChoice.keep;
     return syncNow();
+  }
+
+  /// The missing sync file's question answered "start it again" (the app's `decideMissingFile`): the next run of the vault's own
+  /// file, or of the WebDAV space [space], writes it anew from what this browser holds, or counts on from an uncounted one there.
+  Future<void> restartFile([String? space]) {
+    _vault.requireSession();
+    _restartFiles.add(space ?? personalScope);
+    return syncSpacesNow();
   }
 
   // ─── Signing out ────────────────────────────────────────────────────

@@ -1721,6 +1721,19 @@ describe('sync from the pages', () => {
     expect(h.core.guardAnswer).toBe('remove')
   })
 
+  it('starts a missing sync file again when an extension page asks', async () => {
+    await signIn()
+    h.core.syncProblem = 'missing'
+    expect(await h.ok<SyncStatus>({ kind: 'syncNow' })).toMatchObject({ problem: 'missing' })
+    expect(await h.send({ kind: 'restartSyncFile' }, content('https://x.example'))).toEqual({
+      ok: false,
+      error: 'refused',
+    })
+    await h.ok({ kind: 'restartSyncFile' })
+    expect(h.core.restarted).toEqual([undefined])
+    expect((await h.ok<SyncStatus>({ kind: 'syncStatus' })).problem).toBeUndefined()
+  })
+
   it('keeps the removal answers for the extension pages', async () => {
     await signIn()
     expect(await h.send({ kind: 'keepRemovals' }, content('https://x.example'))).toEqual({

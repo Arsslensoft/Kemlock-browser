@@ -46,7 +46,8 @@ import 'package:kemlock_core/features/sync/kemlock/km_sync.dart' show KmAnchors;
 import 'package:kemlock_core/features/sync/removal_guard.dart' show RemovalChoice;
 import 'package:kemlock_core/features/sync/space_bridge_run.dart';
 import 'package:kemlock_core/features/sync/sync.dart';
-import 'package:kemlock_core/features/sync/sync_crypto.dart' show InviteError, SpaceInvite, decryptSyncFile, isSpaceId, openInvite;
+import 'package:kemlock_core/features/sync/sync_crypto.dart'
+    show InviteError, SpaceInvite, SyncFileError, SyncFileProblem, decryptSyncFile, isSpaceId, openInvite;
 import 'package:kemlock_core/features/sync/sync_merge.dart';
 import 'package:kemlock_core/features/sync/sync_personal.dart';
 import 'package:kemlock_core/features/sync/webdav.dart';
@@ -170,6 +171,9 @@ class SpacesService {
   final Map<String, String> _names = {};
   final Map<String, String> _problems = {};
 
+  /// The WebDAV spaces whose missing file their last run can start again: not one that runs beside a Kemlock Server copy.
+  final Set<String> _restartable = {};
+
   /// The names the chains' commitments opened for each space's collections and groups, by space id, then by collection or group id.
   /// Memory only, like [_names]: a collection without one is shown by the start of its id.
   final Map<String, Map<String, String>> _collectionNames = {};
@@ -193,6 +197,7 @@ class SpacesService {
     _holds.clear();
     _names.clear();
     _problems.clear();
+    _restartable.clear();
     _collectionNames.clear();
     _groupNames.clear();
     _requests.clear();
@@ -377,6 +382,7 @@ class SpacesService {
           'items': _itemCount(space.id),
           'lastSync': ?states[space.id]?.lastSyncAt,
           'problem': ?_problems[space.id],
+          if (_problems[space.id] == SyncProblem.missing.name && _restartable.contains(space.id)) 'canRestartFile': true,
           if (space.onServer != null) 'copy': _copyOf(space.onServer!),
         },
     ];
@@ -1527,7 +1533,8 @@ class SpacesService {
   /// while its copy is open. A space that fails shows its problem on its row and leaves the others going. Answers true when the person
   /// changed something meanwhile, so the run is made again. [deletedAt] dates the deletions from the Trash in every scope
   /// (`mergeScope`'s `deletedAt`); [lastRunClean] then says whether every scope of the run went through and was applied.
-  Future<bool> runAll({RemovalChoice? choice, Map<String, int> deletedAt = const {}}) async {
+  /// [restartFiles] names the WebDAV spaces whose missing file the person said to start again; a run of one takes its name out.
+  Future<bool> runAll({RemovalChoice? choice, Map<String, int> deletedAt = const {}, Set<String>? restartFiles}) async {
     lastRunClean = false;
     final settings = _host.syncSettings;
     final target = settings.kemlock;
@@ -1548,6 +1555,7 @@ class SpacesService {
     final learned = <String>{};
     final now = _millis;
     final problems = <String, String?>{};
+    final restartable = <String>{};
     // The change-password requests each space's run read: kept only once the run is known to be current, like the scope states
     final fetchedRequests = <String, List<KmChangePasswordRequest>>{};
     // The note of each moved space that the run changed, applied to the settings last, and only to the note the run started from
@@ -1653,14 +1661,22 @@ class SpacesService {
               final read = await readWebDavOnce(dav, space.target, local, state, now);
               return (doc: read.doc, known: read.known, state: read.state, skipped: 0, failure: null);
             }
-            final run = await runWebDavScope(
-              webDav: dav,
-              target: space.target,
-              local: local,
-              state: state,
-              now: now,
-              files: _host.filesOn(dav), // the sealed files of the space's items travel in the folder too
-            );
+            final restart = restartFiles?.remove(space.id) ?? false;
+            final PersonalRun run;
+            try {
+              run = await runWebDavScope(
+                webDav: dav,
+                target: space.target,
+                local: local,
+                state: state,
+                now: now,
+                files: _host.filesOn(dav), // the sealed files of the space's items travel in the folder too
+                allowMissingFile: restart,
+              );
+            } on SyncFileError catch (error) {
+              if (error.problem == SyncFileProblem.missing) restartable.add(space.id);
+              rethrow;
+            }
             return (doc: run.doc, known: run.known, state: run.state, skipped: 0, failure: null);
           }
 
@@ -1782,6 +1798,9 @@ class SpacesService {
     for (final MapEntry(:key, :value) in fetchedRequests.entries) {
       takePasswordRequests(key, value, session: session);
     }
+    _restartable
+      ..removeAll(problems.keys)
+      ..addAll(restartable);
     for (final MapEntry(:key, :value) in problems.entries) {
       if (value == null) {
         _problems.remove(key);

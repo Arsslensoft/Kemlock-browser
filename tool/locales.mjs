@@ -19,7 +19,7 @@ export const languages = ['en', 'fr']
  * them are built. The app has no save or update prompts, since Android and
  * iOS show their own, so the extension's are its own strings.
  */
-export const appKeys = [/^sync\.problem\./]
+export const appKeys = [/^sync\.problem\./, /^sync\.missing\./]
 
 /** The browser's name for an app key: letters, digits and underscores only. */
 export function messageName(key) {
