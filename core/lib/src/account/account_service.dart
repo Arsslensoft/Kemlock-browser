@@ -75,7 +75,16 @@ class AccountService {
     final words = CoreDataAccess(_vault).approvalWords;
     return host.withAccount(
       target,
-      (connection, account) => run(AccountContext(connection: connection, account: account, words: words, clock: _vault.platform.clock)),
+      (connection, account) => run(
+        AccountContext(
+          connection: connection,
+          account: account,
+          words: words,
+          passkeys: _vault.platform.passkeys,
+          suffixes: _vault.matcher.suffixes,
+          clock: _vault.platform.clock,
+        ),
+      ),
     );
   }
 
@@ -163,30 +172,50 @@ class AccountService {
       case 'totpBegin':
         return _withAccount(totpBegin);
       case 'totpConfirm':
-        return _withAccount((c) => totpConfirm(c, _text(a, 'code'), proofCode: _code(a), password: _pw(a)));
+        return _withAccount((c) => totpConfirm(c, _text(a, 'code'), proofCode: _code(a), password: _pw(a), webauthn: _webauthn(a)));
       case 'emailBegin':
         return _withAccount((c) => emailBegin(c, _text(a, 'address')));
       case 'emailConfirm':
-        return _withAccount((c) => emailConfirm(c, _text(a, 'address'), _text(a, 'code'), proofCode: _code(a), password: _pw(a)));
+        return _withAccount(
+          (c) => emailConfirm(c, _text(a, 'address'), _text(a, 'code'), proofCode: _code(a), password: _pw(a), webauthn: _webauthn(a)),
+        );
       case 'emailOff':
-        return _withAccount((c) => emailOff(c, _text(a, 'proof')));
+        return _withAccount((c) => emailOff(c, _code(a), password: _pw(a), webauthn: _webauthn(a)));
       case 'recoveryCode':
         return _withAccount((c) => recoveryCode(c, _optional(a, 'proof')));
       case 'totpOff':
-        return _withAccount((c) => totpOff(c, code: _code(a), password: _pw(a)));
+        return _withAccount((c) => totpOff(c, code: _code(a), password: _pw(a), webauthn: _webauthn(a)));
       // Security keys and passkeys
       case 'securityKeys':
         return _withAccount(securityKeyList);
       case 'securityKeyAdd':
-        return _withAccount((c) => securityKeyAdd(c, _vault.platform.passkeyCreator, _text(a, 'name'), code: _code(a), password: _pw(a)));
+        return _withAccount(
+          (c) => securityKeyAdd(
+            c,
+            _vault.platform.passkeyCreator,
+            _text(a, 'name'),
+            code: _code(a),
+            password: _pw(a),
+            webauthn: _webauthn(a),
+          ),
+        );
       case 'securityKeyRemove':
-        return _withAccount((c) => securityKeyRemove(c, _number(a, 'slot'), code: _code(a), password: _pw(a)));
+        return _withAccount((c) => securityKeyRemove(c, _number(a, 'slot'), code: _code(a), password: _pw(a), webauthn: _webauthn(a)));
       case 'passkeys':
         return _withAccount(passkeyList);
       case 'passkeyAdd':
-        return _withAccount((c) => passkeyAdd(c, _vault.platform.passkeyCreator, _text(a, 'name'), code: _code(a), password: _pw(a)));
+        return _withAccount(
+          (c) => passkeyAdd(
+            c,
+            _vault.platform.passkeyCreator,
+            _text(a, 'name'),
+            code: _code(a),
+            password: _pw(a),
+            webauthn: _webauthn(a),
+          ),
+        );
       case 'passkeyRemove':
-        return _withAccount((c) => passkeyRemove(c, _text(a, 'id'), code: _code(a), password: _pw(a)));
+        return _withAccount((c) => passkeyRemove(c, _text(a, 'id'), code: _code(a), password: _pw(a), webauthn: _webauthn(a)));
       // The master password, the sign-in address and erasing the account
       case 'profile':
         return _withAccount(profileView);
@@ -213,9 +242,10 @@ class AccountService {
     throw CoreFailure(CoreFailure.invalid, 'no such op: $op');
   }
 
-  /// The fresh proof's code and the master password, as a request that takes one carries them.
+  /// The fresh proof's code, master password, or WebAuthn flag, as a request that takes one carries them.
   String? _code(Map<String, Object?> a) => _optional(a, 'proof');
   String? _pw(Map<String, Object?> a) => _optional(a, 'password');
+  bool _webauthn(Map<String, Object?> a) => _flag(a, 'webauthn', fallback: false);
 
   Future<Object?> _changePassword(Map<String, Object?> a) {
     final current = _text(a, 'current');

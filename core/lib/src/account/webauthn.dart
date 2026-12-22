@@ -51,7 +51,14 @@ Map<String, Object?> _optionsOf(Map<String, Object?> answer) {
 /// Makes a security key and turns it on as a second step. The server always wants a fresh proof: [password] while no second step is on,
 /// else [code]. It is made after the key was touched, since a password proof holds a login state that is good for minutes only and the
 /// touch can take a while; a wrong password then shows after the touch, and the key is made again.
-Future<Object?> securityKeyAdd(AccountContext c, PasskeyCreator? creator, String name, {String? code, String? password}) async {
+Future<Object?> securityKeyAdd(
+  AccountContext c,
+  PasskeyCreator? creator,
+  String name, {
+  String? code,
+  String? password,
+  bool webauthn = false,
+}) async {
   final asker = _creator(creator);
   final options = _optionsOf(objectOf(await c.call('POST', _factor), 'options'));
   final made = await asker.create(options, c.server, prf: false);
@@ -59,7 +66,7 @@ Future<Object?> securityKeyAdd(AccountContext c, PasskeyCreator? creator, String
   final prf = made.prfOutput;
   if (prf != null) wipe(prf);
   final credential = _attestation(made.credential);
-  final proof = await freshProof(c, code: code, password: password);
+  final proof = await freshProof(c, code: code, password: password, webauthn: webauthn);
   final answer = await asFailure(
     () => c.call('POST', '$_factor/confirm', body: {'name': name.trim(), 'credential': credential, 'proof': ?proof}),
   );
@@ -67,9 +74,9 @@ Future<Object?> securityKeyAdd(AccountContext c, PasskeyCreator? creator, String
 }
 
 /// Removes the key in [slot]; with the last one gone the method is off. The server always asks for a fresh proof.
-Future<Object?> securityKeyRemove(AccountContext c, int slot, {String? code, String? password}) async {
+Future<Object?> securityKeyRemove(AccountContext c, int slot, {String? code, String? password, bool webauthn = false}) async {
   if (slot < 1 || slot > 5) throw const CoreFailure(CoreFailure.invalid, 'a slot is 1 to 5');
-  final proof = await freshProof(c, code: code, password: password);
+  final proof = await freshProof(c, code: code, password: password, webauthn: webauthn);
   if (proof == null) throw const CoreFailure('proofNeeded');
   final answer = await asFailure(() => c.call('DELETE', '$_factor/$slot', body: {'proof': proof}));
   return {'keys': _keys(objectOf(answer, 'a list'))};
@@ -98,7 +105,14 @@ Future<Object?> passkeyList(AccountContext c) async {
 /// Makes a passkey and stores it. An authenticator that gives a PRF output also stores a wrap of the open account's root key, which
 /// opens the vault at sign-in; one that doesn't stores a passkey that only proves who is asking. The server always wants a fresh proof,
 /// made after the credential, as for [securityKeyAdd].
-Future<Object?> passkeyAdd(AccountContext c, PasskeyCreator? creator, String name, {String? code, String? password}) async {
+Future<Object?> passkeyAdd(
+  AccountContext c,
+  PasskeyCreator? creator,
+  String name, {
+  String? code,
+  String? password,
+  bool webauthn = false,
+}) async {
   final asker = _creator(creator);
   final options = _optionsOf(objectOf(await c.call('POST', '$_passkeys/options'), 'options'));
   final made = await asker.create(options, c.server, prf: true);
@@ -118,7 +132,7 @@ Future<Object?> passkeyAdd(AccountContext c, PasskeyCreator? creator, String nam
       );
       prf = {'wrappedKey': b64urlEncode(wrapped), 'keyVersion': c.account.keyVersion};
     }
-    final proof = await freshProof(c, code: code, password: password);
+    final proof = await freshProof(c, code: code, password: password, webauthn: webauthn);
     final answer = await asFailure(
       () => c.call('POST', _passkeys, body: {'name': name.trim(), 'credential': credential, 'prf': ?prf, 'proof': ?proof}),
     );
@@ -128,19 +142,19 @@ Future<Object?> passkeyAdd(AccountContext c, PasskeyCreator? creator, String nam
   }
 }
 
-/// Deletes a passkey, on a fresh proof the server always asks for ([password] while no second step is on, else [code]); with none the
-/// call stops with `proofNeeded` before anything is sent. A passkey-only account, which proves with a key's answer, can't from here.
-Future<Object?> passkeyRemove(AccountContext c, String id, {String? code, String? password}) async {
+/// Deletes a passkey, on a fresh proof the server always asks for ([password] while no second step is on, [webauthn] with a key or
+/// passkey, else [code]); with none the call stops with `proofNeeded` before anything is sent.
+Future<Object?> passkeyRemove(AccountContext c, String id, {String? code, String? password, bool webauthn = false}) async {
   final path = kmPathSegment(id, label: 'passkeyId');
-  final proof = await freshProof(c, code: code, password: password);
+  final proof = await freshProof(c, code: code, password: password, webauthn: webauthn);
   if (proof == null) throw const CoreFailure('proofNeeded');
   await asFailure(() => c.call('DELETE', '$_passkeys/$path', body: {'proof': proof}));
   return const <String, Object?>{};
 }
 
 /// Turns the authenticator app off, on a fresh proof (`DELETE /account/two-factor/totp`).
-Future<Object?> totpOff(AccountContext c, {String? code, String? password}) async {
-  final proof = await freshProof(c, code: code, password: password);
+Future<Object?> totpOff(AccountContext c, {String? code, String? password, bool webauthn = false}) async {
+  final proof = await freshProof(c, code: code, password: password, webauthn: webauthn);
   if (proof == null) throw const CoreFailure('proofNeeded');
   await asFailure(() => c.call('DELETE', '/account/two-factor/totp', body: {'proof': proof}));
   return const <String, Object?>{};

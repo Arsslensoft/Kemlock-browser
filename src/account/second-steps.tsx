@@ -66,10 +66,12 @@ export function SecondStepsPanel() {
     hasPassword: profile.value?.hasPassword !== false,
     passwordProof: profile.value?.passwordProof !== false,
     holdsKey: holdsPasskey,
+    webauthnProof: profile.value?.webauthnProof !== false,
   })
 
-  // What the add flows show and send: a password the plan has since turned away from is a code again
-  const adding = settleProof(addProof, plan.password)
+  // What the add and turn-off flows show and send: a mode the plan has since turned away from falls back to a code
+  const adding = settleProof(addProof, plan.password, plan.webauthn)
+  const turningOff = settleProof(offProof, false, plan.webauthn)
 
   const open = (next: Flow) => {
     setFlow(next)
@@ -100,7 +102,7 @@ export function SecondStepsPanel() {
     })
   const totpOff = () =>
     void runner.run(async () => {
-      await account('totpOff', proofArgs(offProof))
+      await account('totpOff', proofArgs(turningOff))
       await done(t('account_steps_totpOff'))
     })
   const beginEmail = () =>
@@ -119,7 +121,7 @@ export function SecondStepsPanel() {
     })
   const emailOff = () =>
     void runner.run(async () => {
-      await account('emailOff', { proof: proof.trim() })
+      await account('emailOff', proofArgs(turningOff))
       await done(t('account_steps_emailOff'))
     })
   const showRecovery = () =>
@@ -214,12 +216,17 @@ export function SecondStepsPanel() {
       {flow === 'totpOff' ? (
         <Group pad>
           <p>{t('account_steps_totpOffBody')}</p>
-          <FreshProofField value={offProof} onChange={setOffProof} password={false} />
+          <FreshProofField
+            value={turningOff}
+            onChange={setOffProof}
+            password={false}
+            webauthn={plan.webauthn}
+          />
           <div class="actions start">
             <Button
               kind="danger"
               busy={runner.busy}
-              disabled={!proofGiven(offProof)}
+              disabled={!proofGiven(turningOff)}
               onClick={totpOff}
             >
               {t('account_steps_turnOff')}
@@ -254,7 +261,12 @@ export function SecondStepsPanel() {
               mono
             />
             {plan.needed ? (
-              <FreshProofField value={adding} onChange={setAddProof} password={plan.password} />
+              <FreshProofField
+                value={adding}
+                onChange={setAddProof}
+                password={plan.password}
+                webauthn={plan.webauthn}
+              />
             ) : null}
             <div class="actions start">
               <Button
@@ -278,12 +290,17 @@ export function SecondStepsPanel() {
           {methodOn('email') ? (
             <>
               <p>{t('account_steps_emailOffBody')}</p>
-              <ProofField value={proof} onInput={setProof} />
+              <FreshProofField
+                value={turningOff}
+                onChange={setOffProof}
+                password={false}
+                webauthn={plan.webauthn}
+              />
               <div class="actions start">
                 <Button
                   kind="danger"
                   busy={runner.busy}
-                  disabled={proof.trim() === ''}
+                  disabled={!proofGiven(turningOff)}
                   onClick={emailOff}
                 >
                   {t('account_steps_turnOff')}
@@ -327,6 +344,7 @@ export function SecondStepsPanel() {
                       value={adding}
                       onChange={setAddProof}
                       password={plan.password}
+                      webauthn={plan.webauthn}
                     />
                   ) : null}
                 </>

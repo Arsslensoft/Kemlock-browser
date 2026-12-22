@@ -50,9 +50,9 @@ export function SecurityKeysCard(props: {
   const [proof, setProof] = useState<ProofState>(emptyProof)
   const [removing, setRemoving] = useState<SecurityKeyView | null>(null)
   const { plan } = props
-  // What the add form shows and sends, and what the remove form does (a code alone)
-  const addProof = settleProof(proof, plan.password)
-  const removal = settleProof(proof, false)
+  // What the add form shows and sends, and what the remove form does (a code or key, never the password)
+  const addProof = settleProof(proof, plan.password, plan.webauthn)
+  const removal = settleProof(proof, false, plan.webauthn)
 
   const close = () => {
     setAdding(false)
@@ -149,7 +149,12 @@ export function SecurityKeysCard(props: {
               placeholder={t('account_keys_defaultName')}
             />
             {plan.needed ? (
-              <FreshProofField value={addProof} onChange={setProof} password={plan.password} />
+              <FreshProofField
+                value={addProof}
+                onChange={setProof}
+                password={plan.password}
+                webauthn={plan.webauthn}
+              />
             ) : null}
             <div class="actions start">
               <Button
@@ -170,7 +175,12 @@ export function SecurityKeysCard(props: {
       {removing !== null ? (
         <Group pad>
           <p>{t('account_keys_removeBody', removing.name)}</p>
-          <FreshProofField value={removal} onChange={setProof} password={false} />
+          <FreshProofField
+            value={removal}
+            onChange={setProof}
+            password={false}
+            webauthn={plan.webauthn}
+          />
           <div class="actions start">
             <Button
               kind="danger"
@@ -210,8 +220,8 @@ export function PasskeysCard(props: {
 
   const list = passkeys.value ?? []
   // The plan counts the passkeys the account holds: it has something to prove with
-  const { needed, password } = props.plan
-  const held = settleProof(proof, password)
+  const { needed, password, webauthn } = props.plan
+  const held = settleProof(proof, password, webauthn)
 
   const close = () => {
     setAdding(false)
@@ -307,7 +317,12 @@ export function PasskeysCard(props: {
               placeholder={t('account_passkeys_defaultName')}
             />
             {needed ? (
-              <FreshProofField value={held} onChange={setProof} password={password} />
+              <FreshProofField
+                value={held}
+                onChange={setProof}
+                password={password}
+                webauthn={webauthn}
+              />
             ) : null}
             <div class="actions start">
               <Button
@@ -331,7 +346,12 @@ export function PasskeysCard(props: {
             <span class="strong">{t('account_passkeys_removeTitle', removing.name)}</span>{' '}
             {t('account_passkeys_removeBody')}
           </p>
-          <FreshProofField value={held} onChange={setProof} password={password} />
+          <FreshProofField
+            value={held}
+            onChange={setProof}
+            password={password}
+            webauthn={webauthn}
+          />
           <div class="actions start">
             <Button
               kind="danger"

@@ -623,6 +623,34 @@ describe('the security keys and passkeys', () => {
     expect(text()).toContain("YubiKey codes and Duo aren't supported")
     expect(text()).not.toContain('set up in the web vault')
   })
+
+  it('prove two-step setup and key removal with a passkey or security key', async () => {
+    fake.state.hasPassword = false
+    fake.state.passkeys = [
+      {
+        id: 'p1',
+        name: 'Laptop',
+        prf: true,
+        createdAt: new Date().toISOString(),
+        lastUsedAt: null,
+      },
+    ]
+    await open('steps')
+    await click('Set up')
+    await type('Code', '123456')
+    await click('Use a passkey or security key instead')
+    expect(text()).toContain('asks for your passkey or security key')
+    await click('Confirm')
+    expect(asked).toContainEqual({ op: 'totpConfirm', code: '123456', webauthn: true })
+    expect(fake.state.methods).toEqual([{ method: 'totp', enabled: true }])
+
+    // Turning TOTP off can also use a WebAuthn proof when the account holds a passkey
+    await click('Turn off')
+    await click('Use a passkey or security key instead')
+    await clickLast('Turn off')
+    expect(asked).toContainEqual({ op: 'totpOff', webauthn: true })
+    expect(fake.state.methods).toEqual([])
+  })
 })
 
 describe('the sign-in panel', () => {

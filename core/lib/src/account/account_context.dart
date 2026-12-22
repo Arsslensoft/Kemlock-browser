@@ -1,15 +1,24 @@
 // What every call of the account's own routes has: a connection to the server with the session's tokens, the opened account, and the
 // words an approval is shown in. The connection renews the access token and seals each new session before it is used (KmConnection).
+import 'package:kemlock_core/core/public_suffix_list.dart';
 import 'package:kemlock_core/crypto/account/encoding.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_account.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_approvals.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_passkey.dart';
 
 import '../failure.dart';
 import 'kit_pieces.dart';
 
 class AccountContext {
-  AccountContext({required this.connection, required this.account, this.words, this.clock = DateTime.now});
+  AccountContext({
+    required this.connection,
+    required this.account,
+    this.words,
+    this.passkeys,
+    this.suffixes,
+    this.clock = DateTime.now,
+  });
 
   final KmConnection connection;
 
@@ -18,6 +27,12 @@ class AccountContext {
 
   /// EFF's large list, for the five words of an approval; null when the extension was given none.
   final List<String>? words;
+
+  /// The browser's passkey/security-key asserter (via the server's connector page), for WebAuthn fresh proofs; null where unavailable.
+  final KmPasskeyAsserter? passkeys;
+
+  /// The Public Suffix List, for checking a WebAuthn rpId against [server].
+  final PublicSuffixList? suffixes;
   final DateTime Function() clock;
 
   KmApi get api => connection.api;

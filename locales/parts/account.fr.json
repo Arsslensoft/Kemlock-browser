@@ -335,6 +335,8 @@
 
   "account_proof_usePassword": "Utiliser plutôt mon mot de passe principal",
   "account_proof_useCode": "Utiliser plutôt un code",
+  "account_proof_useKey": "Utiliser plutôt une clé d'accès ou de sécurité",
+  "account_proof_keyHint": "Une fenêtre de votre serveur s'ouvre à la confirmation et demande votre clé d'accès ou de sécurité.",
   "account_proof_password": "Mot de passe principal",
   "account_proof_passwordHint": "Utilisé une fois, maintenant, pour prouver que c'est vous. Il n'est jamais conservé.",
   "account_steps_totpOff": "L'application d'authentification est désactivée",

@@ -31,10 +31,11 @@ Future<Object?> totpBegin(AccountContext c) async {
 }
 
 /// Turns the authenticator app on with a code from it. The server always wants a fresh proof for this (crates/kemlock-api-kem/src/routes/
-/// two_step.rs): [password] while no second step is on (made into a fresh OPAQUE login right before the request), else [proofCode], a code
-/// of a step that is on. Only an account with nothing to prove with may send none; a refusal reaches the page as the server's own words.
-Future<Object?> totpConfirm(AccountContext c, String code, {String? proofCode, String? password}) async {
-  final proof = await freshProof(c, code: proofCode, password: password);
+/// two_step.rs): [password] while no second step is on (made into a fresh OPAQUE login right before the request), [webauthn] with a key
+/// or passkey, else [proofCode], a code of a step that is on. Only an account with nothing to prove with may send none; a refusal reaches
+/// the page as the server's own words.
+Future<Object?> totpConfirm(AccountContext c, String code, {String? proofCode, String? password, bool webauthn = false}) async {
+  final proof = await freshProof(c, code: proofCode, password: password, webauthn: webauthn);
   await asFailure(() => c.call('POST', '$_factor/totp/confirm', body: {'code': code.trim(), 'proof': ?proof}));
   return const <String, Object?>{};
 }
@@ -45,17 +46,25 @@ Future<Object?> emailBegin(AccountContext c, String address) async {
   return const <String, Object?>{};
 }
 
-/// Turns the email step on. [code] is the one mailed to [address] by [emailBegin] and is not the proof: [proofCode] or [password] is, as
-/// for [totpConfirm].
-Future<Object?> emailConfirm(AccountContext c, String address, String code, {String? proofCode, String? password}) async {
-  final proof = await freshProof(c, code: proofCode, password: password);
+/// Turns the email step on. [code] is the one mailed to [address] by [emailBegin] and is not the proof: [proofCode], [password], or
+/// [webauthn] is, as for [totpConfirm].
+Future<Object?> emailConfirm(
+  AccountContext c,
+  String address,
+  String code, {
+  String? proofCode,
+  String? password,
+  bool webauthn = false,
+}) async {
+  final proof = await freshProof(c, code: proofCode, password: password, webauthn: webauthn);
   await asFailure(() => c.call('POST', '$_factor/email/confirm', body: {'address': address.trim(), 'code': code.trim(), 'proof': ?proof}));
   return const <String, Object?>{};
 }
 
-Future<Object?> emailOff(AccountContext c, String proof) async {
-  if (proof.trim().isEmpty) throw const CoreFailure('proofNeeded');
-  await asFailure(() => c.call('DELETE', '$_factor/email', body: {'proof': proof.trim()}));
+Future<Object?> emailOff(AccountContext c, [String? proof, {String? password, bool webauthn = false}]) async {
+  final fresh = await freshProof(c, code: proof, password: password, webauthn: webauthn);
+  if (fresh == null) throw const CoreFailure('proofNeeded');
+  await asFailure(() => c.call('DELETE', '$_factor/email', body: {'proof': fresh}));
   return const <String, Object?>{};
 }
 

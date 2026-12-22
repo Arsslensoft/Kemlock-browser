@@ -199,16 +199,23 @@ export class FakeAccount {
   }
 
   /**
-   * A fresh proof as the server takes it: a code, or the master password, which counts only while no second step is on (with one on the
-   * server refuses it, `proofNotPassword`). Always asked when [required], else only beside a second step. Throws what the core would.
+   * A fresh proof as the server takes it: a code, a WebAuthn assertion (when the account holds a passkey or security key), or the
+   * master password (which counts only while no second step is on). Always asked when [required], else only beside a second step.
    */
-  private fresh(request: { proof?: string; password?: string }, required = false): void {
+  private fresh(
+    request: { proof?: string; password?: string; webauthn?: boolean },
+    required = false,
+  ): void {
     const stepOn = this.state.methods.some((m) => m.enabled)
     // As the server: an account with nothing to prove with (no password, no second step, no key or passkey) is let through
     const { state } = this
-    const nothing =
-      !state.hasPassword && !stepOn && state.securityKeys.length === 0 && state.passkeys.length === 0
-    if (required && nothing && !request.password && !request.proof) return
+    const holdsKey = state.securityKeys.length > 0 || state.passkeys.length > 0
+    const nothing = !state.hasPassword && !stepOn && !holdsKey
+    if (required && nothing && !request.password && !request.proof && !request.webauthn) return
+    if (request.webauthn === true) {
+      if (!holdsKey) throw new FakeAccountError('proofNeeded')
+      return
+    }
     if (request.password !== undefined && request.password !== '') {
       if (stepOn) throw new FakeAccountError('proofNotPassword')
       if (request.password !== this.state.password) throw new FakeAccountError('wrongPassword')
@@ -425,7 +432,7 @@ export class FakeAccount {
         state.recoveryCode ??= 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
         return {}
       case 'emailOff':
-        this.need(true, request.proof)
+        this.fresh(request, true)
         state.methods = state.methods.filter((m) => m.method !== 'email')
         state.email = null
         return {}
@@ -489,6 +496,7 @@ export class FakeAccount {
           sso: false,
           hasPassword: state.hasPassword,
           passwordProof: state.passwordProof,
+          webauthnProof: true,
           pendingEmail: state.pendingEmail,
           twoStep: state.methods.some((m) => m.enabled),
           mail: true,
