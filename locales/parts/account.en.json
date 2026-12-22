@@ -339,6 +339,7 @@
   "account_proof_passwordHint": "Used once, right now, to prove it is you. It is never stored.",
   "account_steps_totpOff": "Authenticator app is off",
   "account_steps_totpOffBody": "Turning it off asks for a fresh code first.",
+  "account_steps_passkeyFirst": "Add a passkey before setting up a second step on an account with no master password.",
   "account_steps_unsupported": "YubiKey codes and Duo aren't supported by Kemlock Server. A YubiKey works as a security key.",
   "account_keys_title": "Security keys",
   "account_keys_hint": "A key you touch after your password, such as a YubiKey. Up to 5.",

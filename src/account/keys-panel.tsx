@@ -38,6 +38,8 @@ export function SecurityKeysCard(props: {
   plan: ProofPlan
   /** The plan is known: the profile it reads has loaded. */
   ready: boolean
+  /** A passwordless account with no second step must add a passkey before turning on a second step. */
+  needsPasskeyFirst?: boolean
   onChanged: () => Promise<void>
 }) {
   const say = useToast()
@@ -92,7 +94,11 @@ export function SecurityKeysCard(props: {
         </div>
         <Button
           disabled={
-            runner.busy || !props.ready || keys.value === undefined || list.length >= keySlots
+            runner.busy ||
+            !props.ready ||
+            props.needsPasskeyFirst === true ||
+            keys.value === undefined ||
+            list.length >= keySlots
           }
           onClick={() => {
             close()

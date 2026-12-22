@@ -339,6 +339,7 @@
   "account_proof_passwordHint": "Utilisé une fois, maintenant, pour prouver que c'est vous. Il n'est jamais conservé.",
   "account_steps_totpOff": "L'application d'authentification est désactivée",
   "account_steps_totpOffBody": "La désactiver demande d'abord un code récent.",
+  "account_steps_passkeyFirst": "Ajoutez une clé d'accès avant de configurer une seconde étape sur un compte sans mot de passe principal.",
   "account_steps_unsupported": "Les codes YubiKey et Duo ne sont pas pris en charge par Kemlock Server. Une YubiKey fonctionne comme clé de sécurité.",
   "account_keys_title": "Clés de sécurité",
   "account_keys_hint": "Une clé que vous touchez après votre mot de passe, comme une YubiKey. 5 au plus.",
