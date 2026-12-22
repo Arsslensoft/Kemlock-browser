@@ -457,6 +457,17 @@ void main() {
       await expectLater(emergencyStep(c, 'g1', 'delete'), _failure(CoreFailure.invalid));
       await emergencyRevoke(c, 'g1');
     });
+
+    test('refuses path-traversal or invalid grant ids before sending any request', () async {
+      final server = _Server();
+      final c = _context(grantor, server.client);
+      for (final bad in const ['../other', 'a/b', 'g1?x=1', '']) {
+        await expectLater(emergencyRevoke(c, bad), throwsA(isA<KmError>()));
+        await expectLater(emergencyStep(c, bad, 'accept'), throwsA(isA<KmError>()));
+        await expectLater(emergencyConfirm(c, bad, '00000'), throwsA(isA<KmError>()));
+        await expectLater(emergencyKey(c, bad), throwsA(isA<KmError>()));
+      }
+    });
   });
 
   group('second steps', () {

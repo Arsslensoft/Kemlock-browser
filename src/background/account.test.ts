@@ -65,6 +65,15 @@ describe('the account request', () => {
 
   it('lets only the account page change how the account signs in or what protects it', async () => {
     const guarded: AccountRequest[] = [
+      { op: 'signOutDevice', deviceId: 'device-phone' },
+      { op: 'emergencyInvite', email: 'a@b.c', kind: 'view', waitDays: 7 },
+      { op: 'emergencyConfirm', id: 'g1', fingerprint: '00000' },
+      { op: 'kitKeep', piece: 'BMCKIT1-AAA' },
+      { op: 'kitRemove', proof: '123456' },
+      { op: 'totpConfirm', code: '123456' },
+      { op: 'emailConfirm', address: 'a@b.c', code: '123456' },
+      { op: 'emailOff', proof: '123456' },
+      { op: 'recoveryCode' },
       { op: 'totpOff', password: 'pw' },
       { op: 'securityKeyAdd', name: 'Key' },
       { op: 'securityKeyRemove', slot: 1, password: 'pw' },
@@ -84,7 +93,7 @@ describe('the account request', () => {
         })
     expect(h.core.accounts.asked).toEqual([])
     // The account page is let through (the fake may still refuse for its own reasons)
-    await h.send({ kind: 'account', request: guarded[7]! }, accountPage)
+    await h.send({ kind: 'account', request: { op: 'emailChangeCancel' } }, accountPage)
     expect(h.core.accounts.asked).toContain('emailChangeCancel')
   })
 
