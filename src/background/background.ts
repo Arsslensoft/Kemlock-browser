@@ -1414,9 +1414,10 @@ export class Background {
   }
 
   private async readAutoFilled(): Promise<string[]> {
-    const stored = (await chrome.storage.session.get(autoFilledKey).catch(() => ({})))[
-      autoFilledKey
-    ] as unknown
+    const kept: Record<string, unknown> = await chrome.storage.session
+      .get(autoFilledKey)
+      .catch(() => ({}))
+    const stored = kept[autoFilledKey]
     return Array.isArray(stored) ? stored.filter((v): v is string => typeof v === 'string') : []
   }
 
