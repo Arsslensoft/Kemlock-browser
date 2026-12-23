@@ -7,6 +7,7 @@
 // covers it, and so does a fixed element over the menu that lets clicks through when the menu is not
 // on the top layer, where only another top-layer element can paint over it (coverOver).
 
+import { shadowRootOf } from '../shared/capabilities'
 import { parentOf, type Geometry } from './dom'
 
 /** Why a menu is not in plain view. */
@@ -78,17 +79,44 @@ const matches = (element: Element, selector: string): boolean => {
   }
 }
 
-/** Whether the element is on the top layer as a popover that is open or a modal dialog (or fullscreen). */
+/** Whether the element is on the top layer as a popover that is open, a modal dialog or a fullscreen element. */
 export const onTopLayer = (element: Element): boolean =>
-  matches(element, ':popover-open') || matches(element, ':modal')
+  matches(element, ':popover-open') ||
+  matches(element, ':modal') ||
+  matches(element, ':fullscreen')
 
-/** Every element of [root], inside open shadow roots too. */
-function allElements(root: Document | ShadowRoot, out: Element[] = []): Element[] {
+/**
+ * Every element of [root], inside shadow roots too (closed ones where the browser shows them: a page draws its decoy in one as
+ * well as anywhere). Our own hosts are listed but not looked into.
+ */
+function allElements(
+  root: Document | ShadowRoot,
+  host: Element,
+  own: ReadonlySet<Element>,
+  out: Element[] = [],
+): Element[] {
   for (const element of Array.from(root.querySelectorAll('*'))) {
     out.push(element)
-    if (element.shadowRoot) allElements(element.shadowRoot, out)
+    if (element === host || own.has(element)) continue
+    const shadow = shadowRootOf(element)
+    if (shadow !== null) allElements(shadow, host, own, out)
   }
   return out
+}
+
+/**
+ * Whether a view transition runs in [doc]: its pictures are painted above the top layer, take no pointer and are no elements, so
+ * a page can draw anything over the menu with one and nothing else here would find it.
+ */
+function inViewTransition(doc: Document): boolean {
+  if (matches(doc.documentElement, ':active-view-transition')) return true
+  if ((doc as { activeViewTransition?: unknown }).activeViewTransition) return true
+  return (
+    doc.getAnimations?.().some((animation) => {
+      const effect = animation.effect as { pseudoElement?: string | null } | null
+      return effect?.pseudoElement?.startsWith('::view-transition') === true
+    }) ?? false
+  )
 }
 
 /** Whether [other] is part of the menu or a button, or around them: none of the page's doing. */
@@ -97,12 +125,12 @@ const isOurs = (other: Element, host: Element, own: ReadonlySet<Element>): boole
 
 /** The other popovers and modal dialogs the page has open on the top layer. */
 export function otherTopLayer(host: Element, own: ReadonlySet<Element> = noElements): Element[] {
-  return allElements(host.ownerDocument).filter(
+  return allElements(host.ownerDocument, host, own).filter(
     (other) =>
       !isOurs(other, host, own) &&
       (other.hasAttribute('popover') ||
         other.localName === 'dialog' ||
-        other === host.ownerDocument.fullscreenElement) &&
+        matches(other, ':fullscreen')) &&
       onTopLayer(other),
   )
 }
@@ -242,7 +270,7 @@ export function coverOver(
   const view = host.ownerDocument.defaultView
   if (view === null) return false
   const box = geometry.rect(host)
-  for (const other of allElements(host.ownerDocument)) {
+  for (const other of allElements(host.ownerDocument, host, own)) {
     if (isOurs(other, host, own)) continue
     const style = view.getComputedStyle(other)
     if (style.pointerEvents !== 'none') continue
@@ -280,7 +308,7 @@ const layerElements = 500
 type LayerNode = { element: Element; pointerNone: boolean }
 
 /**
- * Whether a click-through [layer], or what it holds (including inside open shadow roots) that lets presses through as well,
+ * Whether a click-through [layer], or what it holds (including inside shadow roots) that lets presses through as well,
  * draws something over [box]. What it holds that takes presses (a modal wrapper's dialog) is not counted as a hidden cover
  * itself, as elementsFromPoint sees it, though click-through descendants inside it are still checked. When the subtree holds
  * more than [layerElements] descendants, this fails closed so an attacker cannot bury a decoy past the cap.
@@ -310,7 +338,7 @@ function paintsOver(layer: Element, box: Box, geometry: Geometry, view: Window):
       return true
     for (let i = element.children.length - 1; i >= 0; i -= 1)
       stack.push({ element: element.children[i]!, pointerNone: isPointerNone })
-    const root = element.shadowRoot
+    const root = shadowRootOf(element)
     if (root !== null) {
       for (let i = root.children.length - 1; i >= 0; i -= 1)
         stack.push({ element: root.children[i]!, pointerNone: isPointerNone })
@@ -347,6 +375,7 @@ export function plainView(
     return { ok: false, why: 'clipped' }
   for (const [x, y] of samplePoints(rect))
     if (!onTopAt(host, x, y, geometry)) return { ok: false, why: 'covered' }
+  if (inViewTransition(host.ownerDocument)) return { ok: false, why: 'covered' }
   if (coverOver(host, geometry, own, paintedOnly)) return { ok: false, why: 'covered' }
   return { ok: true }
 }

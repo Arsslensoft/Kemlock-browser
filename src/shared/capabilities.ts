@@ -107,3 +107,48 @@ export async function limitSessionToTrusted(): Promise<boolean> {
     return false
   }
 }
+
+/** The elements, beside custom ones (their name has a `-`), that a page can give a shadow root. */
+const shadowHosts = new Set([
+  'article',
+  'aside',
+  'blockquote',
+  'body',
+  'div',
+  'footer',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'header',
+  'main',
+  'nav',
+  'p',
+  'section',
+  'span',
+])
+
+type ReadShadow = (element: HTMLElement) => ShadowRoot | null
+
+/**
+ * The shadow root of [element], closed ones included where the browser lets a content script read them: Firefox on the element
+ * itself (`openOrClosedShadowRoot`), Chrome through `chrome.dom`. Safari has neither, so there a closed root stays unseen: what
+ * rests on seeing into it is not trusted there (src/menu/gate.ts, `canTrackVisibility`).
+ */
+export function shadowRootOf(element: Element): ShadowRoot | null {
+  if (element.shadowRoot) return element.shadowRoot
+  const name = element.localName
+  if (!name.includes('-') && !shadowHosts.has(name)) return null
+  const gecko = (element as { openOrClosedShadowRoot?: ShadowRoot | null }).openOrClosedShadowRoot
+  if (gecko !== undefined) return gecko
+  const dom = (globalThis as { chrome?: { dom?: { openOrClosedShadowRoot?: ReadShadow } } }).chrome
+    ?.dom
+  if (dom?.openOrClosedShadowRoot === undefined || !(element instanceof HTMLElement)) return null
+  try {
+    return dom.openOrClosedShadowRoot(element)
+  } catch {
+    return null
+  }
+}

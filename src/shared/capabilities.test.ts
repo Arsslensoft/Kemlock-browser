@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installChromeMock, type ChromeMock } from '../background/test/chrome-mock'
-import { detect, limitSessionToTrusted } from './capabilities'
+import { detect, limitSessionToTrusted, shadowRootOf } from './capabilities'
 
 const fn = () => undefined
 
@@ -161,5 +161,23 @@ describe('with the global chrome', () => {
     const session = mock.chrome.storage.session as unknown as Record<string, unknown>
     session.setAccessLevel = () => Promise.reject(new Error('refused'))
     await expect(limitSessionToTrusted()).resolves.toBe(false)
+  })
+})
+
+describe('shadowRootOf', () => {
+  /** An element as a content script sees it, without a DOM. */
+  const element = (localName: string, more: Record<string, unknown> = {}) =>
+    ({ localName, shadowRoot: null, ...more }) as unknown as Element
+
+  it('takes the open root, else the closed one the browser hands to extensions', () => {
+    const root = {} as ShadowRoot
+    expect(shadowRootOf(element('div', { shadowRoot: root }))).toBe(root)
+    expect(shadowRootOf(element('div', { openOrClosedShadowRoot: root }))).toBe(root)
+    expect(shadowRootOf(element('my-widget', { openOrClosedShadowRoot: root }))).toBe(root)
+  })
+
+  it('is null where the browser shows no closed root, and for elements that can have none', () => {
+    expect(shadowRootOf(element('div'))).toBeNull()
+    expect(shadowRootOf(element('input', { openOrClosedShadowRoot: {} }))).toBeNull()
   })
 })

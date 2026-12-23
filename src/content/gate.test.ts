@@ -500,3 +500,39 @@ describe('helpers', () => {
     expect(signatureOf({ left: 5, top: 2, width: 3, height: 4 })).not.toBe(a)
   })
 })
+
+describe('what a page draws where it hides it', () => {
+  /** A popover in a closed shadow root, as Firefox hands it to a content script. */
+  function closedDecoy(): void {
+    const root = other.attachShadow({ mode: 'closed' })
+    Object.defineProperty(other, 'openOrClosedShadowRoot', { configurable: true, value: root })
+    const decoy = document.createElement('div')
+    decoy.setAttribute('popover', 'manual')
+    const real = decoy.matches.bind(decoy)
+    decoy.matches = (selector: string) => selector === ':popover-open' || real(selector)
+    root.append(decoy)
+  }
+
+  it('finds a popover inside a closed shadow root', () => {
+    closedDecoy()
+    expect(otherTopLayer(host)).toHaveLength(1)
+    expect(plainView(host, layout())).toEqual({ ok: false, why: 'covered' })
+  })
+
+  it('does not look inside our own hosts', () => {
+    closedDecoy()
+    expect(otherTopLayer(host, new Set([other]))).toEqual([])
+  })
+
+  it('refuses while a view transition is painted over the page', () => {
+    const running = [{ effect: { pseudoElement: '::view-transition-new(root)' } }]
+    Object.defineProperty(document, 'getAnimations', { configurable: true, value: () => running })
+    try {
+      expect(plainView(host, layout())).toEqual({ ok: false, why: 'covered' })
+      running[0]!.effect.pseudoElement = '::after'
+      expect(plainView(host, layout())).toEqual({ ok: true })
+    } finally {
+      delete (document as { getAnimations?: unknown }).getAnimations
+    }
+  })
+})
