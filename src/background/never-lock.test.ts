@@ -183,6 +183,22 @@ describe('never lock', () => {
     expect(core.unlocked).toBe(false)
   })
 
+  it('takes the kept session away before it waits for the core to lock', async () => {
+    const core = stubCore(-1)
+    const { store } = memoryStore()
+    const session = sessionOver(core, store)
+    await session.restore()
+    await session.opened()
+    let kept: boolean | undefined
+    const lock = core.lock.bind(core)
+    core.lock = async () => {
+      kept = mock.local.has(neverKey) || mock.session.has(sessionKey)
+      await lock()
+    }
+    await session.lock()
+    expect(kept).toBe(false)
+  })
+
   it('drops a copy that opens nothing (another vault’s, or an old one) and stays locked', async () => {
     const core = stubCore(-1)
     core.unlocked = false

@@ -1,5 +1,6 @@
 // The core as the TypeScript side calls it: one method name and a list of JSON arguments in, a JSON value out (js/bridge.dart
 // carries them over the wire). Each method is a `CoreApi` method of src/shared/api.ts, with its arguments in order.
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:kemlock_core/core/storage/key_value_store.dart' show StorageWriteError;
@@ -514,7 +515,18 @@ class CoreService {
     }
   }
 
+  /// The lock under way. The person has locked from the moment they asked, though the keys stay a moment for a session
+  /// renewal to be stored.
+  Completer<void>? _locking;
+
+  static const _whileLocking = {'state', 'lock', 'removeVault'};
+  static const _afterLocking = {'createVault', 'unlock', 'unlockWithPasskey', 'unlockWithPin', 'restoreSession'};
+
   Future<Object?> _dispatch(String method, List<Object?> args) async {
+    if (_locking case final locking? when !_whileLocking.contains(method)) {
+      if (!_afterLocking.contains(method)) throw const CoreFailure(CoreFailure.locked, 'the vault is locked');
+      await locking.future;
+    }
     if (keys.handles(method)) return keys.call(method, args);
     if (usernameMethods.contains(method)) return usernames.call(method, args);
     if (ui.handles(method)) return ui.call(method, args);
@@ -526,11 +538,12 @@ class CoreService {
       case 'state':
         if (vault.storage.failed) await vault.storage.retry();
         final state = vault.state();
-        final status = vault.session == null ? null : sync.status();
+        final status = vault.session == null || _locking != null ? null : sync.status();
         // Files are kept with Kemlock Server, in the WebDAV folder, or in this browser alone
         return {
           ...state,
-          'fileSync': vault.session == null ? 'readOnly' : sync.fileSync,
+          if (_locking != null) 'unlocked': false,
+          'fileSync': vault.session == null || _locking != null ? 'readOnly' : sync.fileSync,
           'sync': ?status,
           'syncNotice': ?(status == null ? sync.notice : null),
           if (vault.storage.failed) 'storageFailed': true,
@@ -544,14 +557,22 @@ class CoreService {
         if (result.ok) await _opened();
         return {'ok': result.ok, 'wrongPasswords': result.wrongPasswords};
       case 'lock':
-        await sync.settle();
-        _forgetFiles();
-        sends.unload();
-        transfer.forget();
-        sync.unload();
-        keys.forget();
-        account.unload();
-        await vault.lock();
+        final locking = _locking ??= Completer<void>();
+        try {
+          await sync.settle();
+          _forgetFiles();
+          sends.unload();
+          transfer.forget();
+          sync.unload();
+          keys.forget();
+          account.unload();
+          await vault.lock();
+        } finally {
+          if (identical(_locking, locking)) {
+            _locking = null;
+            locking.complete();
+          }
+        }
         return null;
       case 'removeVault':
         _forgetFiles();

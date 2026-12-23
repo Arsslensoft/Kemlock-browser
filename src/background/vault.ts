@@ -220,6 +220,9 @@ export class VaultSession {
     const tabIds = await this.tabs.tabIds()
     for (const forget of this.forgetters) forget()
     try {
+      // The kept session goes before the core is waited for: a worker stopped meanwhile must not wake up open
+      await chrome.storage.session.remove([sessionKey, sessionSealKeyName, ...draftStorageKeys])
+      await this.dropNeverCopy()
       await this.core.lock()
       if (this.core.setSessionKey !== undefined) {
         await this.core.setSessionKey(newSessionSealKey()).catch(() => undefined)

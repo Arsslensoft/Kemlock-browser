@@ -170,6 +170,19 @@ void main() {
     });
   });
 
+  test('nothing is answered from the moment a lock is asked for', () async {
+    final core = await startCore(MemoryArea());
+    await core.call('createVault', [password]);
+    final locking = core.call('lock');
+    await expectLater(core.call('logins'), failure(CoreFailure.locked));
+    expect(await object(core, 'state'), containsPair('unlocked', false));
+    // An unlock asked for meanwhile waits for the lock rather than being undone by it
+    final unlocked = core.call('unlock', [password]);
+    await locking;
+    expect(await unlocked, containsPair('ok', true));
+    expect(await logins(core), isEmpty);
+  });
+
   test('a vault the browser could not store is not left half made', () async {
     final area = FullArea()..full.add('backmycodes_vault_config');
     final core = await startCore(area);
