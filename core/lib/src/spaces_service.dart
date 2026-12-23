@@ -2163,7 +2163,7 @@ class SpacesService {
         // What the document holds under the id of an entry kept in another scope stays out of this one, and out of what it held
         final keptOut = heldElsewhere(lists, key, result.doc);
         lists = applyScope(lists, key, result.doc);
-        final known = keptOut.isEmpty ? result.known : [...result.known.where((id) => !keptOut.contains(id))];
+        final known = knownOfScope(key, lists, result.known, held: held, keptOut: keptOut);
         final renamedNow = await withIdsTaken(key, lists, result.state, result.takenIds);
         lists = renamedNow.lists;
         taken.addAll(renamedNow.ids);
@@ -2556,6 +2556,18 @@ class SpacesService {
 /// What one scope's run gives back: the merged document, what the scope held, its state, how many items were left alone, and the
 /// failure of one side of a bridged run that the other side went on without.
 typedef _ScopeRun = ({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped, List<String> takenIds, Object? failure});
+
+/// What a run may keep as [scope]'s own (null: the vault's) of [learned], the ids it says the scope holds: none of [keptOut]
+/// (`heldElsewhere`), and none this browser holds only outside the scope, however old the copy that came under it: the scope
+/// never held it here, and the next run would read its absence as a deletion for everyone. One [held] knew already is an entry
+/// moved out on purpose, whose deletion is still to be sent. [lists] is the vault with the run's answer in it.
+List<String> knownOfScope(String? scope, Lists lists, List<String> learned, {required ScopeState held, required Set<String> keptOut}) {
+  final outside = {...lists.ids}.difference({...scopeLists(lists, scope).ids});
+  return [
+    for (final id in learned)
+      if (!keptOut.contains(id) && (!outside.contains(id) || held.known.contains(id))) id,
+  ];
+}
 
 /// [held] once the move of the WebDAV space [id] is done: [merged], what the server holds, in place of the space's entries.
 /// [start] is what the move read of them. An entry added, changed or deleted here since then isn't in [merged], so it is merged
