@@ -1,6 +1,7 @@
 // Import: choose a file or pictures of QR codes, open it (with its password when it has one), review what it holds against the vault,
 // and merge it in as the app's import does. A file's items stay in the core: this page gets names, counts and reasons.
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { useBackgroundHeld } from '../files/keepalive'
 import type {
   CsvMapping,
   CsvMappingField,
@@ -58,6 +59,8 @@ const isImage = (file: File) => file.type.startsWith('image/')
 
 export function ImportPanel(props: { onLocked: () => void; onApplied: () => void }) {
   const [step, setStep] = useState<Step>({ name: 'choose' })
+  // The opened file is held in the background's memory only: a worker stopped while the person reads would forget it
+  useBackgroundHeld(step.name === 'password' || step.name === 'columns' || step.name === 'review')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | undefined>()
   const [password, setPassword] = useState('')
