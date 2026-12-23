@@ -1115,9 +1115,11 @@ class SpacesService {
     final leftUnderOld = confirmed ? await sync.itemsUnderOldKey(state) : 0;
     // Members a restore brought back, for whom nothing is written until each is removed again or kept
     final returned = compared ? await sync.returnedMembers(state) : const <String>{};
+    // Those this browser can't say had been removed are worded as a doubt
+    final unchecked = returned.isEmpty ? const <String>{} : await sync.uncheckedMembers(state);
     return {
       'returned': [
-        for (final member in returned) {'id': member, 'name': named(member)},
+        for (final member in returned) {'id': member, 'name': named(member), if (unchecked.contains(member)) 'unchecked': true},
       ],
       'id': id,
       'name': name ?? _shortId(id),
@@ -1227,6 +1229,7 @@ class SpacesService {
       'head': b64urlEncode(preview.head),
       'complete': preview.complete,
       'returning': named(preview.returning),
+      'unchecked': named(preview.unchecked),
       'widened': named(preview.widened),
       'missing': named(preview.missing),
       'keysRolledBack': preview.keysRolledBack,

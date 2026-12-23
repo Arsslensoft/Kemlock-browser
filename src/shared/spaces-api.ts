@@ -192,7 +192,7 @@ export interface SpaceView {
   canLeave: boolean
   onlyOwner: boolean
   /** Members a restore of the server brought back: nothing is written until each is removed again or kept. */
-  returned?: { id: string; name: string }[]
+  returned?: { id: string; name: string; unchecked?: boolean }[]
 }
 
 /**
@@ -204,6 +204,8 @@ export interface SpaceRestoreView {
   /** False: the lists may not name everything, and the whole member list has to be checked. */
   complete: boolean
   returning: string[]
+  /** Members this browser can't say were removed or not: nothing is sent until each is confirmed. */
+  unchecked?: string[]
   widened: string[]
   missing: string[]
   keysRolledBack: boolean

@@ -950,6 +950,20 @@ describe('a space whose server was restored from a backup', () => {
     expect(keep).toHaveBeenCalledWith({ id: 's1', member: 'u2' })
   })
 
+  it('words a member it can’t say was removed as a doubt, before and after accepting', async () => {
+    let root = await open({
+      space: rolledBack,
+      spaceRestorePreview: () => ({ ...preview, returning: [], unchecked: ['Ana (u3)'] }),
+    })
+    expect(text(root)).toContain('May have been removed since the backup: Ana (u3)')
+    root = await open({
+      spaces: () => listing([row()]),
+      space: () => spaceView({ returned: [{ id: 'u3', name: 'Ana', unchecked: true }] }),
+    })
+    expect(text(root)).toContain('Ana may have been removed before')
+    expect(text(root)).not.toContain('had been removed and is back')
+  })
+
   it('sends a moved space, which has no server page here, to the app', async () => {
     const root = await open({
       spaces: () =>

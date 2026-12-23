@@ -318,7 +318,12 @@ export function SpacePage(props: {
             )}
             {(view.returned ?? []).map((member) => (
               <Notice key={member.id} kind="warn">
-                <p>{t('spaces_returned', member.name)}</p>
+                <p>
+                  {t(
+                    member.unchecked === true ? 'spaces_returnedUnchecked' : 'spaces_returned',
+                    member.name,
+                  )}
+                </p>
                 <div class="actions start">
                   <Button
                     busy={busy}

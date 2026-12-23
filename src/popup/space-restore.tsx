@@ -53,6 +53,9 @@ export function RestoreReview(props: { id: string; onAccepted: () => void }) {
           {view.returning.length > 0 && (
             <p>{t('spaces_restored_returning', view.returning.join(', '))}</p>
           )}
+          {view.unchecked !== undefined && view.unchecked.length > 0 && (
+            <p>{t('spaces_restored_unchecked', view.unchecked.join(', '))}</p>
+          )}
           {view.widened.length > 0 && (
             <p>{t('spaces_restored_widened', view.widened.join(', '))}</p>
           )}
