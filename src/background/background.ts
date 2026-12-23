@@ -859,6 +859,23 @@ export class Background {
         await this.d.sync.showIcon()
         return status
       },
+      heldItems: async (_message, sender) => {
+        this.check(sender, pages)
+        await this.needOpen()
+        return core.heldItems()
+      },
+      keepHeld: async ({ item }, sender) => {
+        this.check(sender, pages)
+        await this.needOpen()
+        await core.keepHeld(item)
+        await this.d.sync.showIcon()
+      },
+      deleteHeld: async ({ item }, sender) => {
+        this.check(sender, pages)
+        await this.needOpen()
+        await core.deleteHeld(item)
+        await this.d.sync.showIcon()
+      },
       confirmRemovals: async (_message, sender) => {
         this.check(sender, pages)
         await this.needOpen()

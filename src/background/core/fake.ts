@@ -62,6 +62,7 @@ import type {
   WebdavSignIn,
   WebsiteRuleView,
 } from '../../shared/api'
+import type { HeldItemView } from '../../shared/spaces-api'
 import { FakeSends } from './fake-sends'
 import { FakeTrash } from './fake-trash'
 import type { TrashCount, TrashEntry } from '../../shared/trash-api'
@@ -1572,6 +1573,23 @@ export class FakeCore implements CoreApi {
     this.log('acceptRestored')
     if (this.syncProblem === 'kemlockOlder') this.syncProblem = undefined
     return this.syncNow()
+  }
+
+  /** Items of the own vault held back, as a test plants them. */
+  held: HeldItemView[] = []
+
+  async heldItems(): Promise<HeldItemView[]> {
+    return this.held
+  }
+
+  async keepHeld(item: string): Promise<void> {
+    this.log('keepHeld')
+    this.held = this.held.filter((other) => other.id !== item)
+  }
+
+  async deleteHeld(item: string): Promise<void> {
+    this.log('deleteHeld')
+    this.held = this.held.filter((other) => other.id !== item)
   }
 
   async confirmRemovals(): Promise<SyncStatus> {

@@ -1377,6 +1377,36 @@ class SyncService implements SpacesHost {
     return syncSpacesNow();
   }
 
+  // ─── Held items of the own vault ────────────────────────────────────
+
+  /// The items of the own vault the last run held out of the merge: nothing signed vouches for them, and the person says
+  /// whether they stay.
+  Future<List<Map<String, Object?>>> heldItems() async {
+    _vault.requireSession();
+    if (_settings.kemlock == null) return const [];
+    return [
+      for (final item in await _kmHost().heldItems()) {'id': item.id, 'kind': item.kind, 'name': item.name ?? '', 'canKeep': item.canKeep},
+    ];
+  }
+
+  /// Keeps the held item [id], or deletes it on every device, then syncs so that this browser holds what was said.
+  Future<void> releaseHeld(String id, {required bool keep}) async {
+    _vault.requireSession();
+    final target = _settings.kemlock;
+    if (target == null) throw const CoreFailure(CoreFailure.invalid, 'the vault does not sync with Kemlock Server');
+    // Looked for before the server deletes it: the run that follows takes the entry away, and then nothing says what names it
+    final entry = spaces.heldEntry(null, id);
+    final now = _vault.nowMs;
+    final lastSyncAt = _states[kemlockScope]?.lastSyncAt;
+    if (keep) {
+      await _kmHost().keepHeld(target, id, now: now, lastSyncAt: lastSyncAt);
+    } else {
+      await _kmHost().deleteHeld(target, id, now: now, lastSyncAt: lastSyncAt);
+      await spaces.dropLinksToHeld(null, id, entry);
+    }
+    await syncNow();
+  }
+
   // ─── Signing out ────────────────────────────────────────────────────
 
   /// Signs out of sync. When shared spaces hold items their server was never sent, nothing is done and they are answered

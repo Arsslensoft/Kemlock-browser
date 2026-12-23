@@ -1244,16 +1244,16 @@ class SpacesService {
 
   Future<void> deleteHeld(String id, String item) async {
     // Looked for before the server deletes it: a space sync that follows takes the entry away, and then nothing says what names it
-    final entry = _heldEntry(id, item);
+    final entry = heldEntry(id, item);
     await _run((connection, account) async {
       _requireServerSpace(id);
       await _sync(id, connection, account).deleteHeld(item, now: _millis);
     });
-    await _dropLinksToHeld(id, item, entry);
+    await dropLinksToHeld(id, item, entry);
   }
 
   /// The entry of [space] this device holds for the held item [item], by its id or its item id; null when it holds none.
-  VaultEntry<Object?>? _heldEntry(String space, String item) {
+  VaultEntry<Object?>? heldEntry(String? space, String item) {
     final owner = _vault.accountOwner?.call();
     final wanted = item.toLowerCase();
     bool named(VaultEntry<Object?> entry) =>
@@ -1261,13 +1261,14 @@ class SpacesService {
     return entriesOf(_vault.lists).where(named).firstOrNull;
   }
 
-  /// Takes the links to the held item [item] of [space], which the server has just deleted, off the entries that named it. [entry] is the
+  /// Takes the links to the held item [item] of [space] (null: the own vault), which the server has just deleted, off the
+  /// entries that named it. [entry] is the
   /// copy this device held, which says every id that names it; without one the item's own id is all there is, and a stand-in with that id
   /// finds the `links` that name it (not a login's `accountId`, which needs the kind). The entries are saved apart from the delete, which
   /// is the server's: a link that can't be taken off (an end this account may not edit, or a write that fails, even one that leaves
   /// storage in part written) stays one-way, since the item is gone and nothing mends a link to it, and the delete must not fail for it:
   /// it is done on the server, and a retry would be refused as no longer held.
-  Future<void> _dropLinksToHeld(String space, String item, VaultEntry<Object?>? entry) async {
+  Future<void> dropLinksToHeld(String? space, String item, VaultEntry<Object?>? entry) async {
     final gone = entry ?? SecureNote(id: item.toLowerCase(), title: '', addedAt: _millis).inSpace(space);
     try {
       await _vault.saveChanged((lists) => _vault.withLinksDroppedTo(lists, gone));
@@ -1310,7 +1311,7 @@ class SpacesService {
         'left': 0,
         'reportStale': false,
         'unreadable': [
-          for (final item in error.items) {'id': item, 'name': names[_heldEntry(id, item)?.id]?.name ?? ''},
+          for (final item in error.items) {'id': item, 'name': names[heldEntry(id, item)?.id]?.name ?? ''},
         ],
       };
     }

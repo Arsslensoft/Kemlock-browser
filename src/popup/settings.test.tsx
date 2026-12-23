@@ -425,6 +425,26 @@ describe('the sync card', () => {
     expect(text(root)).not.toContain('would remove')
   })
 
+  it('says how many items of the vault are held back, and keeps or deletes each', async () => {
+    setUp()
+    status = syncStatus({ place: 'kemlock', account: 'sam@example.com' })
+    background.set({
+      heldItems: (() => [{ id: 'h1', kind: 'login', name: 'Bank', canKeep: true }]) as never,
+      keepHeld: (() => undefined) as never,
+      deleteHeld: (() => undefined) as never,
+    })
+    const root = await openSettings()
+    expect(text(root)).toContain('1 item is held back.')
+    await click(button(root, message('en', 'popup_heldShow')))
+    expect(text(root)).toContain('Bank')
+    await click(button(root, message('en', 'popup_heldKeep')))
+    expect(background.of('keepHeld')[0]?.args).toEqual({ item: 'h1' })
+    await click(button(root, message('en', 'popup_heldDelete')))
+    expect(background.of('deleteHeld')).toHaveLength(0)
+    await click(button(root.querySelector('.confirm')!, message('en', 'popup_heldDelete')))
+    expect(background.of('deleteHeld')[0]?.args).toEqual({ item: 'h1' })
+  })
+
   it('signs out only after confirming, and keeps nothing of the old sync on screen', async () => {
     setUp()
     status = syncStatus({ account: 'sam@example.com' })

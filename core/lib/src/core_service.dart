@@ -149,6 +149,9 @@ class CoreService {
     'syncNow',
     'confirmRemovals',
     'acceptRestored',
+    'heldItems',
+    'keepHeld',
+    'deleteHeld',
     'keepRemovals',
     'restartSyncFile',
     'signOut',
@@ -610,6 +613,14 @@ class CoreService {
         return sync.confirmRemovals();
       case 'keepRemovals':
         return sync.keepRemovals();
+      case 'heldItems':
+        return sync.heldItems();
+      case 'keepHeld':
+        await sync.releaseHeld(_string(args, 0), keep: true);
+        return null;
+      case 'deleteHeld':
+        await sync.releaseHeld(_string(args, 0), keep: false);
+        return null;
       case 'restartSyncFile':
         await sync.restartFile(_optionalString(args, 0));
         return null;

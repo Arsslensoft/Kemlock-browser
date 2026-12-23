@@ -10,6 +10,7 @@
 //
 // Every value here is JSON: messages cross `runtime.sendMessage`, and the core answers through
 // JS interop with plain objects. Times are milliseconds since the epoch.
+import type { HeldItemView } from './spaces-api'
 import type {
   NewSendInput,
   ReceivedSendView,
@@ -1062,6 +1063,12 @@ export interface CoreApi
   /** The removal guard: go on with the run that would remove many. */
   /** Takes what a restored Kemlock Server serves as the base, after a sync stopped on older data. */
   acceptRestored(): Promise<SyncStatus>
+  /** The items of the own vault the sync holds back, since nothing signed vouches for them. */
+  heldItems(): Promise<HeldItemView[]>
+  /** Keeps a held item: it is written again, signed by this browser. */
+  keepHeld(item: string): Promise<void>
+  /** Deletes a held item on every device. */
+  deleteHeld(item: string): Promise<void>
   confirmRemovals(): Promise<SyncStatus>
   /** The removal guard's other answer: run once more with no deletion either way (the app's "Keep"). */
   keepRemovals(): Promise<SyncStatus>
@@ -1418,6 +1425,9 @@ export interface PageApi
   answerStep(args: { answer: StepAnswer }): Promise<SignInStep>
   syncNow(): Promise<SyncStatus>
   acceptRestored(): Promise<SyncStatus>
+  heldItems(): Promise<HeldItemView[]>
+  keepHeld(args: { item: string }): Promise<void>
+  deleteHeld(args: { item: string }): Promise<void>
   confirmRemovals(): Promise<SyncStatus>
   /** The removal guard's "Keep": runs once with no deletion either way. */
   keepRemovals(): Promise<SyncStatus>

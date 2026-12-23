@@ -143,6 +143,38 @@ void main() {
     });
   });
 
+  group('held items of the own vault', () {
+    test('are listed with what may be done with them', () async {
+      await useKemlock(core);
+      await core.vault.vault.saveEncryptedValue(
+        keyKemlockCache,
+        KmCache(
+          items: {
+            f1: KmCachedItem(
+              revision: 1,
+              kind: 'login',
+              keyVersion: 1,
+              hash: 'hash',
+              entry: const {'id': f1, 'name': 'Bank'},
+              entryId: f1,
+              heldSince: 1,
+            ),
+          },
+        ).toJson(),
+        core.vault.session!,
+      );
+      expect(await list(core, 'heldItems'), [
+        {'id': f1, 'kind': 'login', 'name': 'Bank', 'canKeep': true},
+      ]);
+    });
+
+    test('are none without Kemlock Server, and can’t be kept or deleted', () async {
+      expect(await core.call('heldItems'), isEmpty);
+      await expectLater(core.call('keepHeld', [f1]), failure(CoreFailure.invalid));
+      await expectLater(core.call('deleteHeld', [f1]), failure(CoreFailure.invalid));
+    });
+  });
+
   group('a file written outside a sync', () {
     test('is told when this browser last synced, which dates what was deleted elsewhere since', () async {
       await core.vault.applySynced(Lists(notes: [SecureNote(id: 'n1', title: 'Passport', text: '', addedAt: 1)]));

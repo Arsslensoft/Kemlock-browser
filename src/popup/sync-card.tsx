@@ -2,6 +2,7 @@
 // app's words.
 import { useState } from 'preact/hooks'
 import type { SyncStatus, UnsentChoice, UnsentSpace } from '../shared/api'
+import type { HeldItemView } from '../shared/spaces-api'
 import { Button, Confirm, Group, Notice, Section, useLoad, useToast } from '../shared/ui/components'
 import { errorMessage, formatDateTime, problemMessage, t, tCount } from '../shared/ui/i18n'
 import { AccountActions } from './account-actions'
@@ -96,6 +97,69 @@ function UnsentItems(props: {
 const hidden = (spaces: UnsentSpace[]) =>
   spaces.reduce((sum, space) => sum + (space.cannotKeep ?? 0), 0)
 
+/** Items of the own vault the sync holds back: how many, and each one to keep or delete. */
+function OwnHeld(props: { lastSync: number | undefined }) {
+  const say = useToast()
+  const [shown, setShown] = useState(false)
+  // A deleted held item is gone from every device, so it is asked about first
+  const [deleting, setDeleting] = useState<HeldItemView>()
+  const held = useLoad<HeldItemView[]>(() => ask('heldItems'), [props.lastSync])
+  const items = held.value ?? []
+  if (items.length === 0) return null
+  const release = async (item: HeldItemView, keep: boolean) => {
+    try {
+      await ask(keep ? 'keepHeld' : 'deleteHeld', { item: item.id })
+    } catch {
+      say(t('popup_heldFailed'))
+    }
+    await held.reload()
+  }
+  const name = (item: HeldItemView) => (item.name === '' ? item.id.slice(0, 8) : item.name)
+  return (
+    <div class="removal-guard" role="group" aria-labelledby="held-title">
+      <p class="removal-title" id="held-title">
+        {tCount('popup_held', items.length)}
+      </p>
+      {!shown ? (
+        <div class="actions start">
+          <Button onClick={() => setShown(true)}>{t('popup_heldShow')}</Button>
+        </div>
+      ) : (
+        <>
+          <p class="removal-hint">{t('popup_heldBody')}</p>
+          {deleting !== undefined && (
+            <Confirm
+              title={t('popup_heldDeleteTitle', name(deleting))}
+              body={t('popup_heldDeleteBody')}
+              confirmLabel={t('popup_heldDelete')}
+              cancelLabel={t('popup_cancel')}
+              danger
+              onCancel={() => setDeleting(undefined)}
+              onConfirm={() => {
+                setDeleting(undefined)
+                void release(deleting, false)
+              }}
+            />
+          )}
+          {items.map((item) => (
+            <div key={item.id} class="grant-row">
+              <span class="grow ellipsis">{name(item)}</span>
+              {item.canKeep && (
+                <button type="button" class="link-btn hov" onClick={() => void release(item, true)}>
+                  {t('popup_heldKeep')}
+                </button>
+              )}
+              <button type="button" class="link-btn quiet" onClick={() => setDeleting(item)}>
+                {t('popup_heldDelete')}
+              </button>
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  )
+}
+
 function Row(props: { label: string; value: string; mono?: boolean }) {
   return (
     <>
@@ -187,6 +251,7 @@ export function SyncCard() {
 
         <div class="sync-body">
           <AccountActions place={shown.place} problem={shown.problem} />
+          {shown.place === 'kemlock' && <OwnHeld lastSync={shown.lastSync} />}
 
           {showProblem && (
             <Notice kind="warn">
