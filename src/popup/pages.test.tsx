@@ -309,6 +309,12 @@ describe('editing a login', () => {
     expect(background.of('generate')[0]?.args).toMatchObject({
       options: { mode: 'random', length: 20 },
     })
+    // Kept at once: the popup may close before the form is saved
+    expect(background.of('rememberGenerated')[0]?.args).toEqual({
+      value: 'Gen3rated-Pass',
+      what: 'password',
+      site: 'docs.example.org',
+    })
   })
 
   it('refuses a login with neither a username nor a password', async () => {

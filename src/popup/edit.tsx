@@ -113,8 +113,17 @@ export function EditLogin(props: {
 
   const generate = async () => {
     try {
-      setPassword(await ask('generate', { options: toOptions(await loadChoices()) }))
+      const made = await ask('generate', { options: toOptions(await loadChoices()) })
+      setPassword(made)
       setReveal(true)
+      // A form left before Save is gone with the popup: the password it made, and the person may have pasted, is kept
+      const first = siteRulesOf(sites).find((rule) => rule.match !== 'regex')
+      const site = first === undefined ? '' : hostOf(first.uri)
+      void ask('rememberGenerated', {
+        value: made,
+        what: 'password',
+        ...(site === '' ? {} : { site }),
+      }).catch(() => undefined)
     } catch (failure) {
       setError(errorMessage(failure))
     }
