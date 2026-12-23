@@ -258,6 +258,7 @@
   "popup_withCode": "+ code MFA",
   "popup_words": "Mots",
   "popup_wrongBefore": "Essais ratés avant ce déverrouillage : {count}.",
+  "popup_showMore": "Afficher plus ({count} restants)",
   "popup_wrongCount": "Essais ratés depuis la dernière ouverture du coffre : {count}.",
   "popup_wrongMany": "{count} essais ratés depuis la dernière ouverture du coffre. Le dernier : {time}.",
   "popup_wrongOne": "1 essai raté depuis la dernière ouverture du coffre. C’était : {time}.",

@@ -26,6 +26,7 @@ import { loginsOfPasskey } from './passkey-format'
 import { passkeyAccess } from './passkey-access'
 import { PasskeyEdit } from './passkey-edit'
 import type { Route } from './route'
+import { RowList } from './rows'
 import { ask } from './send'
 import { SpaceBadge, SpaceDetail } from './spaces'
 import { TagEditor } from './tools/tag-editor'
@@ -70,11 +71,10 @@ export function PasskeyRow(props: { passkey: PasskeyView; onOpen: (id: string) =
 
 export function PasskeysList(props: { passkeys: PasskeyView[]; onOpen: (id: string) => void }) {
   return (
-    <ul class="list">
-      {props.passkeys.map((passkey) => (
-        <PasskeyRow key={passkey.id} passkey={passkey} onOpen={props.onOpen} />
-      ))}
-    </ul>
+    <RowList
+      items={props.passkeys}
+      row={(passkey) => <PasskeyRow key={passkey.id} passkey={passkey} onOpen={props.onOpen} />}
+    />
   )
 }
 

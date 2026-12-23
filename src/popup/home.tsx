@@ -1,4 +1,5 @@
 // The popup's first screen: the site in front, then search, Logins and Codes.
+import { useMemo, useState } from 'preact/hooks'
 import type { CodeView, GeneratedPassword, LoginView, TabView } from '../shared/api'
 import { Wordmark } from '../shared/brand/brand'
 import {
@@ -23,6 +24,7 @@ import { kindName } from './item-extras'
 import { fileMatches } from './items-data'
 import { findItems, ItemPanels } from './items-rows'
 import { useLiveCodes, secondsLeft, warnSeconds } from './live'
+import { MoreRows, RowList, rowsShown } from './rows'
 import { LoginRow } from './logins'
 import { NewMenu, type NewEntry } from './new-menu'
 import { LeakBanner } from './report-settings'
@@ -158,12 +160,18 @@ export function Home(props: {
   const needle = query.trim()
   const searching = needle !== ''
   const inTag = (item: { tags: string[] }) => tag === null || item.tags.includes(tag)
-  const codes: CodeView[] = byOrder(vault.codes).filter(
-    (code) => codeMatches(code, needle) && inTag(code),
+  // Worked out again when the vault or the search changes, not each second while a code is on show
+  const codes: CodeView[] = useMemo(
+    () => byOrder(vault.codes).filter((code) => codeMatches(code, needle) && inTag(code)),
+    [vault.codes, needle, tag],
   )
-  const logins: LoginView[] = byOrder(vault.logins).filter(
-    (login) => loginMatches(login, needle) && inTag(login),
+  const logins: LoginView[] = useMemo(
+    () => byOrder(vault.logins).filter((login) => loginMatches(login, needle) && inTag(login)),
+    [vault.logins, needle, tag],
   )
+  // Only the codes drawn are asked for, a page at a time
+  const [codeLimit, setCodeLimit] = useState(rowsShown)
+  const codesShown = codes.slice(0, codeLimit)
   const passkeys = passkeysByOrder(allPasskeys).filter(
     (passkey) => passkeyMatches(passkey, needle) && inTag({ tags: passkey.tags ?? [] }),
   )
@@ -194,7 +202,7 @@ export function Home(props: {
   const openPasskey = (id: string) => props.onRoute({ name: 'passkey', id })
   const tickIds = [
     ...items.shownCodes.map((code) => code.id),
-    ...(showCodes ? computable(codes).map((code) => code.id) : []),
+    ...(showCodes ? computable(codesShown).map((code) => code.id) : []),
   ]
   const live = useLiveCodes(tickIds)
   const open = (id: string) => props.onRoute({ name: 'login', id })
@@ -526,16 +534,22 @@ export function Home(props: {
               <h2 class="label-caps list-title">{t('popup_codes')}</h2>
             )}
             {codes.length > 0 ? (
-              <ul class="list">
-                {codes.map((code) => (
-                  <CodeRow
-                    key={code.id}
-                    code={code}
-                    live={live}
-                    onEdit={(id) => props.onRoute({ name: 'codeEdit', id })}
-                  />
-                ))}
-              </ul>
+              <>
+                <ul class="list">
+                  {codesShown.map((code) => (
+                    <CodeRow
+                      key={code.id}
+                      code={code}
+                      live={live}
+                      onEdit={(id) => props.onRoute({ name: 'codeEdit', id })}
+                    />
+                  ))}
+                </ul>
+                <MoreRows
+                  left={codes.length - codeLimit}
+                  onMore={() => setCodeLimit((before) => before + rowsShown)}
+                />
+              </>
             ) : (
               !searching &&
               (vault.codes.length === 0 ? (
@@ -610,11 +624,10 @@ export function Home(props: {
               <DuplicatesCard onOpen={() => props.onRoute({ name: 'duplicates' })} />
             )}
             {logins.length > 0 ? (
-              <ul class="list">
-                {logins.map((login) => (
-                  <LoginRow key={login.id} login={login} onOpen={open} />
-                ))}
-              </ul>
+              <RowList
+                items={logins}
+                row={(login) => <LoginRow key={login.id} login={login} onOpen={open} />}
+              />
             ) : (
               !searching &&
               (vault.logins.length === 0 ? (

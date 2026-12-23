@@ -28,6 +28,7 @@ import {
 import { t } from '../shared/ui/i18n'
 import type { Vault } from './data'
 import type { Route } from './route'
+import { RowList } from './rows'
 import { ask } from './send'
 import { Digits } from './space-contact'
 import { MissingFileChoice } from './missing-file'
@@ -626,8 +627,9 @@ function AddExisting(props: {
       {own.length === 0 ? (
         <p class="muted">{t('spaces_nothingToAdd')}</p>
       ) : (
-        <ul class="list">
-          {own.map((item) => (
+        <RowList
+          items={own}
+          row={(item) => (
             <li key={`${item.kind}:${item.id}`} class="item">
               <span class="item-main">
                 <span class="grow lines">
@@ -648,8 +650,8 @@ function AddExisting(props: {
                 {t('spaces_moveIn')}
               </button>
             </li>
-          ))}
-        </ul>
+          )}
+        />
       )}
     </Group>
   )

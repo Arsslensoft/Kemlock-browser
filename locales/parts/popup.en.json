@@ -258,6 +258,7 @@
   "popup_withCode": "+ MFA code",
   "popup_words": "Words",
   "popup_wrongBefore": "Wrong tries before this unlock: {count}.",
+  "popup_showMore": "Show more ({count} left)",
   "popup_wrongCount": "Wrong tries since the vault last opened: {count}.",
   "popup_wrongMany": "{count} wrong tries since the vault last opened. The last was {time}.",
   "popup_wrongOne": "1 wrong try since the vault last opened. It was {time}.",
