@@ -70,7 +70,7 @@ import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_core/models/vault_entry.dart';
 import 'package:kemlock_core/models/vault_file.dart';
 import 'package:kemlock_core/models/vault_key.dart';
-import 'package:kemlock_core/vault/item_links.dart' show entriesOf, linkIdOf, needsNewIdToMove, relinkedAfterMove, renamesMade, withNewIds;
+import 'package:kemlock_core/vault/item_links.dart' show entriesOf, linkIdOf, needsNewIdToMove, relinkedAfterMove, renamesMade, renamesStillNamed, withNewIds;
 import 'package:kemlock_core/vault/vault_store.dart' show VaultSession;
 
 import 'entry_names.dart';
@@ -710,7 +710,10 @@ class SpacesService {
   /// forgotten, after what was stored before it and names the new id names the old one again.
   Future<void> finishRenames() async {
     final written = await _vault.pendingRenames();
-    if (written.isEmpty) return;
+    if (written.isEmpty) {
+      await _mendLinks();
+      return;
+    }
     final held = {for (final entry in entriesOf(_vault.lists)) entry.id};
     final ids = <String, String>{};
     final unstored = <String, String>{};
@@ -745,9 +748,26 @@ class SpacesService {
     await renamed?.call(ids);
   }
 
-  /// Rewrites what still names an id a stopped rename left behind ([VaultService.pendingLinks]), where this account may edit the
-  /// entry. What names one and may not be edited yet, or at all, keeps the link written down. Answers whether anything was
-  /// rewritten.
+  /// Writes down the renames of [renames], old to new, that an entry this account may yet edit still names: one of a space
+  /// that wasn't checked when they were made ([_mendLinks]).
+  Future<void> keepNamed(Map<String, String> renames) async {
+    final named = renamesStillNamed(_vault.lists, renames, mayWrite: _mayYetWrite);
+    await _vault.expectLinks({
+      for (final MapEntry(:key, :value) in renames.entries)
+        if (named.contains(key)) key: value,
+    });
+  }
+
+  /// Whether [entry] may be rewritten here now, or may be once its space has been checked and its fingerprint compared. False
+  /// for one this account only reads.
+  bool _mayYetWrite(VaultEntry<Object?> entry) {
+    if (_mayWrite(entry)) return true;
+    final hold = _holds[entry.spaceId];
+    return hold == null || !hold.compared;
+  }
+
+  /// Rewrites what still names an id a rename left behind ([VaultService.pendingLinks]), where this account may edit the entry,
+  /// and forgets those no entry names that it may yet edit. Answers whether anything was rewritten.
   Future<bool> _mendLinks() async {
     final written = await _vault.pendingLinks();
     if (written.isEmpty) return false;
@@ -767,7 +787,11 @@ class SpacesService {
       await _vault.store.flush();
     }
     final lists = _vault.lists;
-    if (sameLists(withNewIds(lists, wanted(lists), now: _millis), lists)) await _vault.linksMended(written.keys);
+    final named = renamesStillNamed(lists, wanted(lists), mayWrite: _mayYetWrite);
+    await _vault.linksMended([
+      for (final id in written.keys)
+        if (!named.contains(id)) id,
+    ]);
     return changed;
   }
 

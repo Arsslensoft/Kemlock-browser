@@ -4,6 +4,7 @@
 import 'package:kemlock_core/features/spaces/space_scope.dart' show spaceCollectionsOf, withSpaceCollections;
 import 'package:kemlock_core/features/spaces/space_state.dart';
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
+import 'package:kemlock_core/models/item_link.dart';
 import 'package:kemlock_core/models/login.dart';
 import 'package:kemlock_core/models/otp_account.dart';
 import 'package:kemlock_core/models/passkey.dart';
@@ -189,6 +190,28 @@ void main() {
 
   test('a space nobody checked this session is refused', () async {
     await expectLater(move('login', 'l1', team), failure('space_notChecked'));
+  });
+
+  test('a link a rename left behind waits for the space to be checked, and is not kept for an item only viewed', () async {
+    final old = uuid(0x751);
+    final next = uuid(0x752);
+    Login linking(String id) => Login(id: id, name: id, username: 'sam', password: 'pw', spaceId: space, addedAt: 1).withLinks([ItemLink(old)]);
+    await core.vault.applySynced(
+      Lists(logins: [Login(id: next, name: 'Bank', username: 'sam', password: 'pw', addedAt: 1), linking('l1'), linking('l2')]),
+    );
+    await core.vault.expectRenames({old: next});
+    List<String> linked(String id) => [for (final link in core.vault.lists.logins.firstWhere((login) => login.id == id).links) link.key];
+
+    await spaces.finishRenames();
+
+    expect((linked('l1'), linked('l2')), ([old], [old]));
+    expect(await core.vault.pendingLinks(), {old: next});
+
+    spaces.report(space, bob.id, chain, collections: {'l1': everyone, 'l2': archive});
+    await spaces.finishRenames();
+
+    expect((linked('l1'), linked('l2')), ([next], [old]));
+    expect(await core.vault.pendingLinks(), isEmpty);
   });
 
   group('a password that is hidden from the account', () {

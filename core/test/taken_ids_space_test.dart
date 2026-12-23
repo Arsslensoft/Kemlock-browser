@@ -96,6 +96,25 @@ void main() {
     expect(rig.server.items[linker]!.revision, 2);
   });
 
+  test('a rename made before a space is checked is written down for the entry of it that names the old id', () async {
+    final rig = await world.newRig();
+    final (:core, spaces: _, host: _) = await world.over(rig);
+    final old = uuid(0x731);
+    final next = uuid(0x732);
+    await core.vault.applySynced(
+      Lists(
+        logins: [
+          spaceLogin(old, name: 'Bank', password: 'pw'),
+          spaceLogin(uuid(0x733), name: 'Shop', password: 'pw').inSpace(SpaceWorld.space).withLinks([ItemLink(old)]),
+        ],
+      ),
+    );
+
+    await core.sync.spaces.renameVault({old: next});
+
+    expect(await core.vault.pendingLinks(), {old: next});
+  });
+
   test('without the account key a refused id waits for a later run', () async {
     final rig = await world.newRig();
     final (:core, :spaces, :host) = await world.over(rig);
