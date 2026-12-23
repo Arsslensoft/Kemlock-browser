@@ -1041,6 +1041,8 @@ export interface CoreApi
   answerStep(answer: StepAnswer): Promise<SignInStep>
   syncNow(): Promise<SyncStatus>
   /** The removal guard: go on with the run that would remove many. */
+  /** Takes what a restored Kemlock Server serves as the base, after a sync stopped on older data. */
+  acceptRestored(): Promise<SyncStatus>
   confirmRemovals(): Promise<SyncStatus>
   /** The removal guard's other answer: run once more with no deletion either way (the app's "Keep"). */
   keepRemovals(): Promise<SyncStatus>
@@ -1389,6 +1391,7 @@ export interface PageApi
   signInWebdav(args: WebdavSignIn): Promise<SignInStep>
   answerStep(args: { answer: StepAnswer }): Promise<SignInStep>
   syncNow(): Promise<SyncStatus>
+  acceptRestored(): Promise<SyncStatus>
   confirmRemovals(): Promise<SyncStatus>
   /** The removal guard's "Keep": runs once with no deletion either way. */
   keepRemovals(): Promise<SyncStatus>

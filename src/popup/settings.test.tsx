@@ -323,6 +323,19 @@ describe('the sync card', () => {
     )
   })
 
+  it('takes a restored server’s copy only after asking', async () => {
+    setUp()
+    status = syncStatus({ place: 'kemlock', problem: 'kemlockOlder' })
+    background.set({ acceptRestored: (() => ({ ...status!, problem: undefined })) as never })
+    const root = await openSettings()
+    await click(button(root, message('en', 'popup_restored')))
+    expect(background.of('acceptRestored')).toHaveLength(0)
+    expect(text(root)).toContain(message('en', 'popup_restoredTitle'))
+    const confirm = root.querySelector<HTMLElement>('.confirm')!
+    await click(button(confirm, message('en', 'popup_restored')))
+    expect(background.of('acceptRestored')).toHaveLength(1)
+  })
+
   it('opens setup to sign in again after a session the server ended', async () => {
     setUp()
     status = syncStatus({ place: 'kemlock', problem: 'sessionEnded' })

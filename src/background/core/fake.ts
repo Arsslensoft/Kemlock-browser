@@ -1566,6 +1566,12 @@ export class FakeCore implements CoreApi {
     return structuredClone(disk.sync)
   }
 
+  async acceptRestored(): Promise<SyncStatus> {
+    this.log('acceptRestored')
+    if (this.syncProblem === 'kemlockOlder') this.syncProblem = undefined
+    return this.syncNow()
+  }
+
   async confirmRemovals(): Promise<SyncStatus> {
     this.log('confirmRemovals')
     this.guard = undefined

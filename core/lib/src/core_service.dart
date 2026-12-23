@@ -148,6 +148,7 @@ class CoreService {
     'answerStep',
     'syncNow',
     'confirmRemovals',
+    'acceptRestored',
     'keepRemovals',
     'restartSyncFile',
     'signOut',
@@ -526,6 +527,8 @@ class CoreService {
         return sync.answer(_object(args, 0));
       case 'syncNow':
         return sync.syncNow();
+      case 'acceptRestored':
+        return sync.acceptRestored();
       case 'confirmRemovals':
         return sync.confirmRemovals();
       case 'keepRemovals':

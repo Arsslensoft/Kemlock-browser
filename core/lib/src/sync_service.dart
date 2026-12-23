@@ -259,6 +259,9 @@ class SyncService implements SpacesHost {
   var _again = false;
   RemovalChoice? _removalChoice;
 
+  /// The person said to take what a restored server serves ([acceptRestored]): the next run of the vault's own scope does it first.
+  var _acceptRestored = false;
+
   /// The scopes whose WebDAV file the person said to start again from this browser, each until one run of it has used that.
   final _restartFiles = <String>{};
   _Pending? _pending;
@@ -377,6 +380,7 @@ class SyncService implements SpacesHost {
     _states = {};
     _status.clear();
     _removalChoice = null;
+    _acceptRestored = false;
     _restartFiles.clear();
     kemlockHints = null;
     _dropPending();
@@ -1085,6 +1089,14 @@ class SyncService implements SpacesHost {
     final session = _vault.requireSession();
     // While a move is unfinished the vault's own entries don't sync: the move runs the old store's last run itself
     if (settings.kemlock != null && await _moveUnfinished(this, session)) return false;
+    if (_acceptRestored && settings.kemlock != null) {
+      // What this browser knew the server to hold goes with the cache of it: kept, an entry added since the backup the server was
+      // restored from would read as deleted there
+      _states[kemlockScope] = ScopeState(known: const [], extra: _states[kemlockScope]?.extra ?? const {});
+      await _saveStates();
+      await _kmHost().acceptRestored();
+      _acceptRestored = false;
+    }
     final String key;
     final Future<({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped})> Function(Lists, ScopeState, int) run;
     http.Client? client;
@@ -1277,6 +1289,14 @@ class SyncService implements SpacesHost {
     KmSyncError(:final count) => count,
     _ => 0,
   };
+
+  /// The person's answer to a Kemlock Server that hands back older data than this browser saw, as one restored from a backup does:
+  /// what it serves now is the base, and what is newer here is sent to it.
+  Future<Map<String, Object?>> acceptRestored() {
+    if (_settings.kemlock == null) throw const CoreFailure(CoreFailure.invalid, 'the vault does not sync with Kemlock Server');
+    _acceptRestored = true;
+    return syncNow();
+  }
 
   /// The removal guard's question answered "remove": the run goes on with the removals.
   Future<Map<String, Object?>> confirmRemovals() {

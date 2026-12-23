@@ -822,6 +822,13 @@ export class Background {
         if (status === null) throw new BackgroundError('failed')
         return status
       },
+      acceptRestored: async (_message, sender) => {
+        this.check(sender, pages)
+        await this.needOpen()
+        const status = await core.acceptRestored()
+        await this.d.sync.showIcon()
+        return status
+      },
       confirmRemovals: async (_message, sender) => {
         this.check(sender, pages)
         await this.needOpen()

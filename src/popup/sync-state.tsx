@@ -1,7 +1,7 @@
 // Where the vault syncs, as Home shows it: a banner when sync stopped, and the line at the foot.
 import { useEffect, useState } from 'preact/hooks'
 import type { Settings, SyncPlace, SyncStatus } from '../shared/api'
-import { Button, useToast } from '../shared/ui/components'
+import { Button, Confirm, useToast } from '../shared/ui/components'
 import { errorMessage, formatDateTime, hasMessage, problemMessage, t } from '../shared/ui/i18n'
 import { Icon } from '../shared/ui/icons'
 import { openSetup } from './links'
@@ -85,6 +85,7 @@ export function SyncBanner(props: {
   const { status } = props
   const say = useToast()
   const [busy, setBusy] = useState(false)
+  const [asking, setAsking] = useState(false)
   const removals = status.problem === 'removals' || (status.pendingRemovals ?? 0) > 0
   const problem = status.problem
   if (problem === undefined && !removals) return null
@@ -92,11 +93,13 @@ export function SyncBanner(props: {
   const unknown = problem !== undefined && !removals && !hasMessage(`sync_problem_${problem}`)
   const signIn = problem !== undefined && (signInProblems.includes(problem) || unknown)
   const retry = problem !== undefined && (retryProblems.includes(problem) || unknown)
+  // A server restored from a backup serves older data for good: only the person can say to take it
+  const restored = status.place === 'kemlock' && problem === 'kemlockOlder'
 
-  const syncNow = async () => {
+  const run = async (request: 'syncNow' | 'acceptRestored') => {
     setBusy(true)
     try {
-      props.onStatus(await ask('syncNow'))
+      props.onStatus(await ask(request))
     } catch (error) {
       say(errorMessage(error))
     } finally {
@@ -126,12 +129,32 @@ export function SyncBanner(props: {
             <Button onClick={props.onReview}>{t('popup_removalsReview')}</Button>
           )}
           {retry && (
-            <Button busy={busy} onClick={() => void syncNow()}>
+            <Button busy={busy} onClick={() => void run('syncNow')}>
               {busy ? t('popup_syncing') : t('popup_syncNow')}
+            </Button>
+          )}
+          {restored && (
+            <Button disabled={busy} onClick={() => setAsking(true)}>
+              {t('popup_restored')}
             </Button>
           )}
         </div>
       </div>
+      {asking && (
+        <Confirm
+          title={t('popup_restoredTitle')}
+          body={t('popup_restoredBody')}
+          confirmLabel={t('popup_restored')}
+          cancelLabel={t('popup_restoredCancel')}
+          danger
+          busy={busy}
+          onCancel={() => setAsking(false)}
+          onConfirm={() => {
+            setAsking(false)
+            void run('acceptRestored')
+          }}
+        />
+      )}
     </div>
   )
 }

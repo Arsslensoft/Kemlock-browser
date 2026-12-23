@@ -723,6 +723,7 @@ const pageSpecs: PageSpecs = {
   checkServer: { server: req(address) },
   syncNow: {},
   confirmRemovals: {},
+  acceptRestored: {},
   keepRemovals: {},
   restartSyncFile: { space: opt(text(128, 1)) },
   signOut: {},
