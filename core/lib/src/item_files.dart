@@ -574,6 +574,13 @@ class ItemFiles {
     return (cache.items[id] ?? cache.items[id.toLowerCase()])?.applied ?? false;
   }
 
+  /// Whether a write of the item of [entry] may have reached the server, which the cache records before it sends one.
+  Future<bool> _mayBeOnServer(VaultEntry<Object?> entry) async {
+    final cache = KmCache.fromJson(await _vault.vault.loadEncryptedValue(keyKemlockCache, _vault.requireSession()));
+    final id = _itemIdOf(entry);
+    return cache.sent.containsKey(id) || cache.items.containsKey(id);
+  }
+
   /// The id the server knows [entry] by, for its file routes.
   String _itemIdOf(VaultEntry<Object?> entry) => linkIdOf(entry, account: _vault.accountOwner?.call());
 
@@ -989,7 +996,8 @@ class ItemFiles {
   }
 
   /// A File item the server does not hold yet (a new one, or one no run has written): saved with its file unnamed, then written with
-  /// the file by `pushEntry`. A file that does not go up takes a new item out again, and puts a replaced file back.
+  /// the file by `pushEntry`. A file that does not go up takes a new item out again, and puts a replaced file back, unless the item
+  /// may be on the server by then: it stays, and this browser keeps the file for a later run to send.
   Future<void> _saveFileSaved(VaultFile saved, SealedAttachment sealed, {required bool fresh, VaultFile? prior}) async {
     final fileId = sealed.entry.id;
     pending.put(fileId, sealed.sealed);
@@ -1006,6 +1014,11 @@ class ItemFiles {
       );
       final missing = await _push('file', saved.id, [fileId]);
       if (missing.isNotEmpty) {
+        if (await _mayBeOnServer(saved)) {
+          // Taken out here only, the next sync would bring the item back with a file nobody holds
+          await _store.writeSealed(_vaultId, fileId, sealed.sealed);
+          return;
+        }
         // Nothing the item names that nobody holds: the new item goes, the old file comes back
         await _vault.saveChanged(
           (held) => listsWithFiles(held, [
