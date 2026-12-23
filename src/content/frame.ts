@@ -7,7 +7,15 @@
 // (src/content/gate.ts), and answers its `check` before it acts on a click or a key.
 
 import type { Geometry } from './dom'
-import { otherTopLayer, plainAt, plainView, signatureOf, type NotPlain } from './gate'
+import {
+  listedOnce,
+  otherTopLayer,
+  plainAt,
+  plainView,
+  signatureOf,
+  type Listing,
+  type NotPlain,
+} from './gate'
 import { placeMenu, placeMenuAt, placePrompt, type Box } from './place'
 import { stayAbove } from './top-layer'
 
@@ -331,8 +339,17 @@ export class MenuFrame {
       return
     }
     this.reposition()
-    this.keepLast()
-    const plain = plainView(this.host, this.env.geometry, undefined, this.env.ownHosts)
+    // The page cannot run between the two looks: one listing of its elements serves both
+    const listing = listedOnce(this.host, this.env.ownHosts)
+    this.keepLast(listing)
+    const plain = plainView(
+      this.host,
+      this.env.geometry,
+      undefined,
+      this.env.ownHosts,
+      false,
+      listing,
+    )
     const signature = signatureOf(this.env.geometry.rect(this.host))
     const arrived = this.arrival() ? { arrived: true } : {}
     this.send(
@@ -359,10 +376,10 @@ export class MenuFrame {
    * Keeps the menu last on the top layer: when the page opens a popover after it, the menu is shown
    * again, so what the page draws is behind it. (A page's popover still counts as covering it.)
    */
-  private keepLast(): void {
+  private keepLast(listing: Listing): void {
     const host = this.host
     if (typeof host.showPopover !== 'function' || typeof host.hidePopover !== 'function') return
-    const open = new Set(otherTopLayer(host, this.env.ownHosts))
+    const open = new Set(otherTopLayer(host, this.env.ownHosts, listing))
     const later = [...open].some((other) => !this.seen.has(other))
     this.seen = open
     if (!later) return

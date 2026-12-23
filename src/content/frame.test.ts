@@ -102,6 +102,19 @@ describe('keeping the menu last on the top layer', () => {
   })
 })
 
+describe('looking at a long page', () => {
+  it('lists its elements once a beat, and still sees a popover over the menu', () => {
+    const opened = openFrame()
+    frame = opened
+    // On top at its own points, so that the look for what covers it goes all the way
+    vi.spyOn(geometry, 'elementsAt').mockImplementation(() => [opened.host])
+    vi.advanceTimersByTime(300)
+    const listed = vi.spyOn(Document.prototype, 'querySelectorAll')
+    vi.advanceTimersByTime(150)
+    expect(listed.mock.calls.filter(([selector]) => (selector as string) === '*')).toHaveLength(1)
+  })
+})
+
 describe('a field in a dialog', () => {
   it('puts the menu in the dialog, and closes it for another when that is no longer where it belongs', () => {
     const dialog = document.createElement('dialog')

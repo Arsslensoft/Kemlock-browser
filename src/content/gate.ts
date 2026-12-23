@@ -105,6 +105,17 @@ function allElements(
 }
 
 /**
+ * The page's elements as allElements gives them, listed at the first call and kept: for a caller that reads them more than once
+ * with no chance for the page to run between, so that one look at a long page lists it once.
+ */
+export function listedOnce(host: Element, own: ReadonlySet<Element> = noElements): Listing {
+  let listed: Element[] | undefined
+  return () => (listed ??= allElements(host.ownerDocument, host, own))
+}
+
+export type Listing = () => Element[]
+
+/**
  * Whether a view transition runs in [doc]: its pictures are painted above the top layer, take no pointer and are no elements, so
  * a page can draw anything over the menu with one and nothing else here would find it.
  */
@@ -171,8 +182,12 @@ export function pageModal(doc: Document): Element | null {
 }
 
 /** The other popovers and modal dialogs the page has open on the top layer. */
-export function otherTopLayer(host: Element, own: ReadonlySet<Element> = noElements): Element[] {
-  return allElements(host.ownerDocument, host, own).filter(
+export function otherTopLayer(
+  host: Element,
+  own: ReadonlySet<Element> = noElements,
+  listing: Listing = listedOnce(host, own),
+): Element[] {
+  return listing().filter(
     (other) =>
       !isOurs(other, host, own) &&
       (other.hasAttribute('popover') ||
@@ -311,14 +326,19 @@ export function coverOver(
   geometry: Geometry,
   own: ReadonlySet<Element> = noElements,
   paintedOnly = false,
+  listing: Listing = listedOnce(host, own),
 ): boolean {
   const view = host.ownerDocument.defaultView
   if (view === null) return false
   const box = geometry.rect(host)
-  if (otherTopLayer(host, own).some((other) => mayPaintOver(other, host, own, box, geometry, view)))
+  if (
+    otherTopLayer(host, own, listing).some((other) =>
+      mayPaintOver(other, host, own, box, geometry, view),
+    )
+  )
     return true
   if (matches(host, ':popover-open')) return drawnBehind(host, own, box, geometry, view)
-  for (const other of allElements(host.ownerDocument, host, own)) {
+  for (const other of listing()) {
     if (isOurs(other, host, own)) continue
     const style = view.getComputedStyle(other)
     if (style.pointerEvents !== 'none') continue
@@ -541,6 +561,7 @@ export function plainView(
   needSize: { width: number; height: number } = leastSize,
   own: ReadonlySet<Element> = noElements,
   paintedOnly = false,
+  listing?: Listing,
 ): Plain {
   if (!host.isConnected) return { ok: false, why: 'detached' }
   const style = styleVerdict(host)
@@ -559,7 +580,8 @@ export function plainView(
   for (const [x, y] of samplePoints(rect))
     if (!onTopAt(host, x, y, geometry)) return { ok: false, why: 'covered' }
   if (inViewTransition(host.ownerDocument)) return { ok: false, why: 'covered' }
-  if (coverOver(host, geometry, own, paintedOnly)) return { ok: false, why: 'covered' }
+  if (coverOver(host, geometry, own, paintedOnly, listing))
+    return { ok: false, why: 'covered' }
   return { ok: true }
 }
 
