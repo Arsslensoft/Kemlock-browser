@@ -663,12 +663,15 @@ class SpaceWorld {
     // The fingerprint this device compared, as the person did it
     await core.sync.anchors.remember(space, rig.anchor!, core.vault.session!, compared: true);
     final host = FakeSpaceHost(core.sync.anchors, connection, account);
-    final spaces = SpacesService(core.vault, host)
-      ..testCrypto = (
+    final spaces = SpacesService(
+      core.vault,
+      host,
+      testCrypto: (
         chain: const FakeChainCrypto(),
         manifest: FakeSpaceManifestCrypto({b64urlEncode(_aliceSig1Private): alice.bundle.sig1PublicKey}),
         signRecord: (entry, _) async => SignedChainEntry(entry, fakeSignature(alice.bundle.sig1PublicKey, 'space-chain', entry.bytes)),
-      );
+      ),
+    );
     return (core: core, spaces: spaces, host: host);
   }
 }

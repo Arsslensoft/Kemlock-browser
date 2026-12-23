@@ -154,6 +154,14 @@ class SpaceHold {
   final bool compared;
 }
 
+/// Stands in for the checks of a space chain's and manifest's signatures, which a test gives a [SpacesService]; the real ones
+/// otherwise.
+typedef SpaceChecks = ({
+  ChainCrypto chain,
+  SpaceManifestCrypto manifest,
+  Future<SignedChainEntry> Function(SpaceChainEntry entry, Uint8List key) signRecord,
+});
+
 /// What a space holds here that its server doesn't (`SpacesService._unsent`).
 typedef _Unsent = ({List<VaultEntry<Object?>> keep, Set<String> sent, Set<String> held});
 
@@ -161,10 +169,11 @@ typedef _Unsent = ({List<VaultEntry<Object?>> keep, Set<String> sent, Set<String
 typedef _Item = ({String id, String kind, String name});
 
 class SpacesService {
-  SpacesService(this._vault, this._host);
+  SpacesService(this._vault, this._host, {SpaceChecks? testCrypto}) : _testCrypto = testCrypto;
 
   final VaultService _vault;
   final SpacesHost _host;
+  final SpaceChecks? _testCrypto;
 
   /// Brings the sealed [files] of an entry of [space] (null: the vault's own) into this browser's store, from where they are kept
   /// (item_files.dart `bringHere`). A WebDAV space's run uploads files from the store and never fetches them, so a note that moves into
@@ -247,10 +256,6 @@ class SpacesService {
     return _wrap(() => _host.withAccount(action));
   }
 
-  /// Stands in for the checks of a space chain's and manifest's signatures, in tests only; null for the real ones.
-  ({ChainCrypto chain, SpaceManifestCrypto manifest, Future<SignedChainEntry> Function(SpaceChainEntry entry, Uint8List key) signRecord})?
-  testCrypto;
-
   /// The engine for [space]. [asSpace] is the id the device keeps the space's entries under when it isn't the server's (a WebDAV space
   /// that moved keeps its WebDAV id): the chains the run verifies are reported under it. [joining] and [bridged] are the moved
   /// space's flags (`KmSpaceSync.joining`, `KmSpaceSync.carriesClosure`).
@@ -291,9 +296,9 @@ class SpacesService {
         await anchors.remember(id, anchor, session, afterFence: afterFence, compared: compared);
         await _vault.store.flush();
       },
-      chainCrypto: testCrypto?.chain ?? const RealChainCrypto(),
-      manifestCrypto: testCrypto?.manifest,
-      signRecord: testCrypto?.signRecord,
+      chainCrypto: _testCrypto?.chain ?? const RealChainCrypto(),
+      manifestCrypto: _testCrypto?.manifest,
+      signRecord: _testCrypto?.signRecord,
       clock: () => DateTime.fromMillisecondsSinceEpoch(_millis),
       onChain: asSpace == null ? report : (_, who, chain, {collections}) => report(asSpace, who, chain, collections: collections),
       onComparedChain: asSpace == null
