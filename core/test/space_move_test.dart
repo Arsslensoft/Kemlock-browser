@@ -34,4 +34,10 @@ void main() {
     final after = takeMovedSpace(held, 'team', start, merged, now: 100);
     expect(titles(after), {'own': 'Mine', 'kept': 'Kept', 'changed': 'New', 'added': 'Added'});
   });
+
+  test('keeps what an earlier round sent deleted, though the last round read the space without it', () {
+    final read = Lists(notes: [note('kept', 'Kept'), note('changed', 'Old')]);
+    final after = takeMovedSpace(read, 'team', read, merged, now: 100, known: ['kept', 'changed', 'deleted']);
+    expect(titles(after), {'kept': 'Kept', 'changed': 'Old'});
+  });
 }

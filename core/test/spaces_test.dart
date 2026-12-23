@@ -525,6 +525,19 @@ void main() {
       expect((await list(core, 'logins')).single.containsKey('space'), isFalse);
     });
 
+    test('gives an item a new id between the vault and the space when the vault syncs to a server', () async {
+      await join();
+      final id = await addLogin('orbit');
+      await useKemlock();
+      final into = (await core.call('moveItem', ['login', id, 'team', null]))! as String;
+      expect(into, isNot(id));
+      expect(await ids(), [into]);
+      final out = (await core.call('moveItem', ['login', into, null, null]))! as String;
+      expect(out, isNot(into));
+      expect(await ids(), [out]);
+      expect(await core.call('takeRenamedIds'), containsPair(into, out));
+    });
+
     test('leaves an item’s history behind when it goes into a space, and keeps it when it comes out (TH-H3)', () async {
       await join();
       final id = await addLogin('orbit');

@@ -1692,8 +1692,12 @@ class SpacesService {
       return id;
     }
     // Between the vault and a server space, or two of them, the item changes owner on the server, which keeps a UUID id for the
-    // owner that first wrote it: it goes under a new one, and the old one is deleted where it was
-    final changesOwner = (from != null && !_plainDav(from)) || (target != null && !_plainDav(target));
+    // owner that first wrote it: it goes under a new one, and the old one is deleted where it was. So does one between a vault
+    // that syncs to a server and a WebDAV space, which moves to the server under an owner of its own
+    final changesOwner =
+        (from != null && !_plainDav(from)) ||
+        (target != null && !_plainDav(target)) ||
+        (_host.kemlockTarget != null && (from == null || target == null));
     final newId = changesOwner && needsNewIdToMove(id) ? newUuid() : id;
     // The server keeps a file under one item's id, and the browser holds no file's bytes to send again under the new owner's: a note
     // with files on the server stays where it is (the app moves such a note, which sends them again)
@@ -2012,23 +2016,35 @@ class SpacesService {
       throw const CoreFailure('space_move_exists', 'the space is on Kemlock Server already');
     }
     _moving.add(id);
-    // What the move reads and sends: what is added, changed or deleted here while it runs is not in it
-    final lists = _vault.lists;
-    final start = scopeLists(lists, id);
+    // The space's entries as the move last read them, and the ids it read in any round: what is added, changed or deleted here
+    // since is not in what it sent
+    var read = const Lists();
+    final sent = <String>{};
     var edited = false;
     try {
       await _wrap(
         () => moveWebDavSpace(
           space: space,
           mover: _mover(),
-          lists: lists,
+          currentLists: () {
+            final lists = _vault.lists;
+            read = scopeLists(lists, id);
+            sent.addAll(read.ids);
+            return lists;
+          },
+          // An id the server refused: the entry has its new one here before the move sends it
+          applyNewIds: (ids) async {
+            await renameVault(ids);
+            sent.removeAll(ids.keys);
+          },
           save: _saveDavSpace,
           now: () => _millis,
           // What the server holds after the move's run, which the read-back checked: this browser takes it, keeping what was
           // done here meanwhile
           applyMerged: (merged) => _vault.applyReshaped((held) {
-            edited = !sameLists(scopeLists(held, id), start);
-            return takeMovedSpace(held, id, start, merged, now: _millis);
+            final here = scopeLists(held, id);
+            edited = !sameLists(here, read) || !here.ids.toSet().containsAll(sent);
+            return takeMovedSpace(held, id, read, merged, now: _millis, known: sent);
           }),
         ),
       );
@@ -2036,7 +2052,7 @@ class SpacesService {
         // What the move sent counts as known, so the next run deletes on the server what was deleted here
         final state = _host.scopeStates[id] ?? const ScopeState(known: []);
         _host.scopeStates[id] = ScopeState(
-          known: {...state.known, ...start.ids}.toList(),
+          known: {...state.known, ...sent}.toList(),
           lastSyncAt: state.lastSyncAt,
           extra: state.extra,
         );
@@ -2570,11 +2586,13 @@ List<String> knownOfScope(String? scope, Lists lists, List<String> learned, {req
 }
 
 /// [held] once the move of the WebDAV space [id] is done: [merged], what the server holds, in place of the space's entries.
-/// [start] is what the move read of them. An entry added, changed or deleted here since then isn't in [merged], so it is merged
-/// back in, and the run after the move takes it to the server.
-Lists takeMovedSpace(Lists held, String id, Lists start, Lists merged, {required int now}) {
+/// [start] is what the move read of them, and [known] the ids it sent, when they are more than [start]'s: one an earlier round
+/// sent may be gone since. An entry added, changed or deleted here since then isn't in [merged], so it is merged back in, and the
+/// run after the move takes it to the server.
+Lists takeMovedSpace(Lists held, String id, Lists start, Lists merged, {required int now, Iterable<String>? known}) {
   final here = scopeLists(held, id);
-  if (sameLists(here, start)) return applyScope(held, id, merged);
+  final learned = [...known ?? start.ids];
+  if (sameLists(here, start) && here.ids.toSet().containsAll(learned)) return applyScope(held, id, merged);
   final server = SyncDoc(
     accounts: merged.accounts,
     backupServices: merged.backupServices,
@@ -2586,7 +2604,7 @@ Lists takeMovedSpace(Lists held, String id, Lists start, Lists merged, {required
     identities: merged.identities,
     files: merged.files,
   );
-  return applyScope(held, id, mergeScope(here, [...start.ids], server, now: now).doc);
+  return applyScope(held, id, mergeScope(here, learned, server, now: now).doc);
 }
 
 /// What [account] compares after a restore, where first contact gave [first]. A comparison is made even where first contact
