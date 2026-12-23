@@ -399,6 +399,20 @@ void main() {
       expect((server.sent('POST /kem/v1/emergency/grants/g1/confirm')! as Map<String, Object?>)['keyVersion'], grantor.keyVersion);
     });
 
+    test('approves early only with a fresh proof, and invites a contact to view only', () async {
+      final contact = await view(grantee, state: 'recovery-initiated');
+      final server = serverWith(contact);
+      server.routes['POST /kem/v1/emergency/grants/g1/approve'] = (_) => _json(contact['grant']);
+      final c = _context(grantor, server.client);
+
+      await expectLater(emergencyStep(c, 'g1', 'approve'), _failure('proofNeeded'));
+      expect(server.requests, isNot(contains('POST /kem/v1/emergency/grants/g1/approve')));
+      await emergencyStep(c, 'g1', 'approve', code: '123456');
+      expect((server.sent('POST /kem/v1/emergency/grants/g1/approve')! as Map<String, Object?>)['proof'], '123456');
+
+      await expectLater(emergencyInvite(c, 'ada@example.com', 'takeover', 7), _failure(CoreFailure.invalid));
+    });
+
     test('seals nothing when the fingerprint is not the one that was shown, or the keys are not the contact\'s', () async {
       final server = serverWith(await view(grantee));
       final c = _context(grantor, server.client);

@@ -246,7 +246,7 @@ describe('emergency access', () => {
     expect(fake.state.trusted[0]!.grant.state).toBe('confirmed')
   })
 
-  it('lets the grantor approve or refuse a request before the wait ends', async () => {
+  it('approves before the wait ends only after saying what it gives, with a fresh proof', async () => {
     const view = {
       grant: {
         id: 'g1',
@@ -268,7 +268,17 @@ describe('emergency access', () => {
     expect(text()).toContain('Asked for access')
     expect(text()).toContain('3 d left')
     await click('Approve')
-    expect(asked).toContainEqual({ op: 'emergencyStep', id: 'g1', step: 'approve' })
+    expect(text()).toContain('gets your account key at once')
+    expect(sentOps()).not.toContain('emergencyStep')
+    await type('Master password', fakePassword)
+    await click('Approve now')
+    expect(asked).toContainEqual({
+      op: 'emergencyStep',
+      id: 'g1',
+      step: 'approve',
+      password: fakePassword,
+    })
+    expect(fake.state.trusted[0]!.grant.state).toBe('approved')
   })
 
   it('lets a contact accept, ask, and fetch the key, and says whether it opens', async () => {
@@ -298,6 +308,7 @@ describe('emergency access', () => {
     await click('Get the key')
     expect(asked).toContainEqual({ op: 'emergencyKey', id: 'g2' })
     expect(text()).toContain("ben@example.com's key was released")
+    expect(text()).toContain('Open the web vault')
   })
 })
 

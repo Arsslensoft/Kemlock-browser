@@ -141,7 +141,9 @@ class AccountService {
       case 'emergencyRevoke':
         return _withAccount((c) => emergencyRevoke(c, _text(a, 'id')));
       case 'emergencyStep':
-        return _withAccount((c) => emergencyStep(c, _text(a, 'id'), _text(a, 'step')));
+        return _withAccount(
+          (c) => emergencyStep(c, _text(a, 'id'), _text(a, 'step'), code: _code(a), password: _pw(a), webauthn: _webauthn(a)),
+        );
       case 'emergencyContact':
         return _withAccount((c) => emergencyContact(c, _text(a, 'id')));
       case 'emergencyConfirm':

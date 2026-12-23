@@ -332,6 +332,7 @@ export class FakeAccount {
         }
         const [from, to] = next[request.step]
         if (view.grant.state !== from) throw new FakeAccountError('badRequest')
+        if (request.step === 'approve') this.fresh(request, true)
         view.grant.state = to
         if (to === 'recovery-initiated') {
           view.grant.recoveryInitiatedAt = iso(this.now())
@@ -361,7 +362,12 @@ export class FakeAccount {
       case 'emergencyKey': {
         const { grant } = this.find(request.id)
         if (grant.state !== 'approved') throw new FakeAccountError('forbidden')
-        return { grantorId: grant.grantorId, kind: grant.kind, opens: true }
+        return {
+          grantorId: grant.grantorId,
+          kind: grant.kind,
+          opens: true,
+          server: 'https://kem.example.com',
+        }
       }
 
       case 'recoveryKit':

@@ -232,13 +232,16 @@ export interface AccountOps {
 
   emergency: { args: None; result: { trusted: GrantView[]; grantors: GrantView[] } }
   emergencyInvite: {
-    args: { email: string; kind: EmergencyKind; waitDays: number }
+    args: { email: string; kind: 'view'; waitDays: number }
     result: EmergencyGrant
   }
   emergencyRevoke: { args: { id: string }; result: None }
-  /** A step that takes no body: the contact accepts or asks, the grantor approves or refuses. */
+  /**
+   * The contact accepts or asks, the grantor approves or refuses. Approving skips the rest of the wait, so it alone takes a fresh
+   * proof.
+   */
   emergencyStep: {
-    args: { id: string; step: 'accept' | 'initiate' | 'approve' | 'reject' }
+    args: { id: string; step: 'accept' | 'initiate' | 'approve' | 'reject' } & FreshProof
     result: EmergencyGrant
   }
   /** What the grantor compares before confirming: the contact's fingerprint, 12 groups of 5 digits. */
@@ -251,7 +254,7 @@ export interface AccountOps {
   /** The contact's side once approved: fetches the sealed key and says whether it opens. */
   emergencyKey: {
     args: { id: string }
-    result: { grantorId: string; kind: EmergencyKind; opens: boolean }
+    result: { grantorId: string; kind: EmergencyKind; opens: boolean; server: string }
   }
 
   recoveryKit: { args: None; result: { kit: KitRecord | null } }
@@ -379,11 +382,15 @@ const specs: { [K in AccountOp]: Record<string, Field> } = {
   emergency: {},
   emergencyInvite: {
     email: req(text(320, 3)),
-    kind: req(oneOf('view', 'takeover')),
+    kind: req(oneOf('view')),
     waitDays: req(int(1, 90)),
   },
   emergencyRevoke: { id: req(id) },
-  emergencyStep: { id: req(id), step: req(oneOf('accept', 'initiate', 'approve', 'reject')) },
+  emergencyStep: {
+    id: req(id),
+    step: req(oneOf('accept', 'initiate', 'approve', 'reject')),
+    ...freshProof,
+  },
   emergencyContact: { id: req(id) },
   emergencyConfirm: { id: req(id), fingerprint: req(text(100, 1)) },
   emergencyKey: { id: req(id) },
