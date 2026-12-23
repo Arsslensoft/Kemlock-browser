@@ -4,7 +4,7 @@
 
 import type { FormPart } from '../shared/api'
 import type { FieldReport } from '../shared/messages'
-import { readFields, type FieldElement, type Geometry } from './dom'
+import { readFields, type Controls, type FieldElement, type Geometry } from './dom'
 import {
   findCodeFields,
   findLoginFields,
@@ -51,6 +51,7 @@ export function scanFrame(
   doc: Document,
   nameOf: (input: HTMLInputElement) => string,
   geometry?: Geometry,
+  controls?: Controls,
 ): Scan {
   const elements = new Map<string, HTMLInputElement>()
   const describe = (input: HTMLInputElement) => {
@@ -58,7 +59,13 @@ export function scanFrame(
     elements.set(id, input)
     return id
   }
-  const descriptions: FieldDescription[] = readFields(doc, describe, geometry, signInVisible)
+  const descriptions: FieldDescription[] = readFields(
+    doc,
+    describe,
+    geometry,
+    signInVisible,
+    controls,
+  )
   const codes = findCodeFields(descriptions)
   const login = findLoginFields(descriptions)
   const registry: Registry = new Map()

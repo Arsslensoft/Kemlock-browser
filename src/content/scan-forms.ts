@@ -3,7 +3,7 @@
 // field the sign-in rules took stays a sign-in's, except a username in a frame with no password, which an address form's email may
 // be, and a field the code or sign-in rules took as a code or a password becomes a card's security code when it plainly is one
 // (a checkout's CVC in a password input is not a login's password).
-import type { FieldElement, Geometry } from './dom'
+import type { Controls, FieldElement, Geometry } from './dom'
 import { readFormFields } from './formdom'
 import { findFormFields } from './forms'
 import type { Registered, Registry, Reported, Scan } from './scan'
@@ -61,6 +61,7 @@ export function scanForms(
   nameOf: (element: FieldElement) => string,
   geometry: Geometry | undefined,
   claims: Claims,
+  controls?: Controls,
 ): FormScan {
   const { taken, codes, loose, passwords, guessed } = claims
   const elements = new Map<string, FieldElement>()
@@ -69,7 +70,7 @@ export function scanForms(
     elements.set(id, element)
     return id
   }
-  const descriptions = readFormFields(doc, describe, geometry)
+  const descriptions = readFormFields(doc, describe, geometry, controls)
   const found = findFormFields(descriptions, taken, guessed).filter(
     (field) => !(codes.has(field.id) || passwords.has(field.id)) || field.part === 'cardCsc',
   )
@@ -117,9 +118,10 @@ export function withForms(
   doc: Document,
   nameOf: (element: FieldElement) => string,
   geometry: Geometry | undefined,
+  controls?: Controls,
 ): Scan {
   const kept: Registry = new Map(found.registry)
-  let forms = scanForms(doc, nameOf, geometry, claimsOf(kept, nameOf))
+  let forms = scanForms(doc, nameOf, geometry, claimsOf(kept, nameOf), controls)
   const isPassword = (id: string) => {
     const kind = kept.get(id)?.kind
     return kind === 'password' || kind === 'newPassword'
@@ -129,7 +131,7 @@ export function withForms(
     for (const id of forms.replaced) kept.delete(id)
     const signIn = [...kept.keys()].some(isPassword)
     if (!signIn) for (const [id, entry] of kept) if (entry.kind === 'username') kept.delete(id)
-    forms = scanForms(doc, nameOf, geometry, claimsOf(kept, nameOf))
+    forms = scanForms(doc, nameOf, geometry, claimsOf(kept, nameOf), controls)
   }
   const registry: Registry = new Map(kept)
   for (const id of forms.replaced) registry.delete(id)

@@ -100,6 +100,23 @@ describe('finding fields', () => {
     expect(document.body.children.length).toBe(page)
   })
 
+  it('waits longer between scans of a page slow to read, but not for a field gone to', async () => {
+    vi.useFakeTimers()
+    document.body.innerHTML = signIn
+    const c = make()
+    const now = vi.spyOn(performance, 'now').mockReturnValueOnce(0).mockReturnValueOnce(200)
+    await c.scan()
+    now.mockRestore()
+    expect(c.quiet).toBe(false)
+    const scan = vi.spyOn(c, 'scan')
+    c.schedule()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(scan).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(scan).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+
   it('says nothing of a page with no fields, and nothing again when nothing changed', async () => {
     document.body.innerHTML = '<p>Hello</p>'
     const c = make()

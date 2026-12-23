@@ -8,7 +8,15 @@ import { shadowRootOf } from '../shared/capabilities'
 import type { FieldKind } from '../shared/messages'
 import { Badge } from './badge'
 import { readSent, sameSent, sendsForm, formOf, within, type Sent } from './capture'
-import { fieldNames, isVisible, pageGeometry, type FieldElement, type Geometry } from './dom'
+import {
+  controlsIn,
+  fieldNames,
+  isVisible,
+  mayChangeFields,
+  pageGeometry,
+  type FieldElement,
+  type Geometry,
+} from './dom'
 import { fillCustom, type CustomEntry } from './custom-fill'
 import { fillEntry, longestValue } from './fill'
 import { CardCapture, IdentityCapture } from './form-capture'
@@ -88,6 +96,11 @@ export const armedForMs = 10_000
 /** How often one prompt or card is opened again because the page's dialog came or went. */
 const mostMoves = 3
 const scanDelayMs = 150
+/** A scan longer than this is one of a page too large to read after every change: the next waits ten times as long as it took. */
+const slowScanMs = 50
+const slowestScanMs = 10_000
+/** As long as a slow page waits while a send has to be seen: well inside the time it stays armed. */
+const armedScanMs = 2_000
 const sameSendMs = 3_000
 /** After a fill, or after the menu hands the focus back to its field, the focus and input events that follow are ours: they open nothing. */
 const quietMs = 500
@@ -169,6 +182,10 @@ export class Controller {
   /** The document's one list that opens with no press or key of the person's, for a field that had the focus as the page loaded. */
   private loadUsed = false
   private scanTimer: ReturnType<typeof setTimeout> | undefined
+  private scanDue = 0
+  /** How long the last scan took to read the page. */
+  private readMs = 0
+  private bare = false
   private placeQueued = false
   private frame: MenuFrame | null = null
   private prompt: MenuFrame | null = null
@@ -211,12 +228,17 @@ export class Controller {
   /** Reads the frame, reports what changed, and keeps the buttons where the fields are. */
   async scan(asked = false): Promise<void> {
     if (this.stopped) return
+    const started = performance.now()
+    const controls = controlsIn(this.doc)
     const scan = withForms(
-      scanFrame(this.doc, this.nameOf, this.geometry),
+      scanFrame(this.doc, this.nameOf, this.geometry, controls),
       this.doc,
       this.nameOf,
       this.geometry,
+      controls,
     )
+    this.bare = controls.fields.length === 0 && !controls.shadowed
+    this.readMs = performance.now() - started
     this.registry = scan.registry
     this.newPasswords = scan.newPasswords
     const seenAt = Date.now()
@@ -280,10 +302,43 @@ export class Controller {
   /** A rescan soon: forms that appear later, a field that changes, a page that moves. */
   schedule(): void {
     if (this.stopped || this.scanTimer !== undefined) return
+    const slowest = this.waiting ? armedScanMs : slowestScanMs
+    this.scanIn(this.readMs > slowScanMs ? Math.min(this.readMs * 10, slowest) : scanDelayMs)
+  }
+
+  /** A scan without the wait of a slow page, for a field the person went to. */
+  private scheduleSoon(): void {
+    // Only a longer wait is cut short, so that focus moving over and over never puts the scan off
+    if (this.stopped || (this.scanTimer !== undefined && this.scanDue - Date.now() <= scanDelayMs))
+      return
+    clearTimeout(this.scanTimer)
+    this.scanIn(scanDelayMs)
+  }
+
+  private scanIn(wait: number): void {
+    this.scanDue = Date.now() + wait
     this.scanTimer = setTimeout(() => {
       this.scanTimer = undefined
       void this.scan()
-    }, scanDelayMs)
+    }, wait)
+  }
+
+  /** Whether a send waits for a scan to see its form go. */
+  get waiting(): boolean {
+    return this.armed !== null || this.cardCapture.waiting || this.identityCapture.waiting
+  }
+
+  /** Whether the last scan found no field, and no shadow root one could appear in unseen. */
+  get quiet(): boolean {
+    return this.bare
+  }
+
+  /** Whether what the page changed can change its fields. */
+  concerns(records: readonly MutationRecord[]): boolean {
+    return mayChangeFields(
+      records,
+      [...this.registry.values()].flatMap((entry) => entry.elements),
+    )
   }
 
   /** The box of a field in the viewport (a code in boxes: from its first box to its last). */
@@ -701,6 +756,7 @@ export class Controller {
     if (entry === null) {
       // Not known yet: the rescan that finds it decides (offerActive)
       this.late = { element: target, at: Date.now(), after: this.interactedAt }
+      if (target.matches('input, select, textarea')) this.scheduleSoon()
       return
     }
     this.handled = target
@@ -787,6 +843,8 @@ export class Controller {
   /** The tab was hidden. */
   visibilityChanged(): void {
     if (this.doc.visibilityState === 'hidden') this.closeMenu(false)
+    // What changed while the tab was hidden was not read
+    else this.schedule()
   }
 
   /** What the person types in a field takes its list away; emptying it brings the list back. */

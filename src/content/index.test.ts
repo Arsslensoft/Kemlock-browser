@@ -158,3 +158,17 @@ describe('the events the list on focus is built on', () => {
     expect(made.heard).toEqual([])
   })
 })
+
+describe('the timed reading of a page', () => {
+  it('reads a page with no field a quarter as often', async () => {
+    await inject()
+    const controller = made.current as { quiet: boolean; schedule: ReturnType<typeof vi.fn> }
+    controller.schedule.mockClear()
+    vi.advanceTimersByTime(6_000)
+    expect(controller.schedule).toHaveBeenCalledTimes(4)
+    controller.quiet = true
+    controller.schedule.mockClear()
+    vi.advanceTimersByTime(6_000)
+    expect(controller.schedule).toHaveBeenCalledTimes(1)
+  })
+})

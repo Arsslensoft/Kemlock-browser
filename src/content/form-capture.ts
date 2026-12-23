@@ -218,6 +218,11 @@ export class Capture<T> {
   }
 
   /** After a rescan: an armed press whose form is gone or hidden was a send. */
+  /** Whether a send waits for the next scan to see its form go. */
+  get waiting(): boolean {
+    return this.armed !== null
+  }
+
   afterScan(): void {
     const armed = this.armed
     if (armed === null) return
