@@ -469,7 +469,12 @@ class ItemFiles {
   final _renamedTo = <String, String>{};
 
   /// The id the item [id] has now.
-  String _current(String id) => _renamedTo[id] ?? id;
+  String _current(String id) {
+    // An id an entry holds (again) is that entry's own: a space's item may arrive under the id this vault's was renamed from
+    final lists = _vault.lists;
+    final held = lists.notes.any((note) => note.id == id) || lists.files.any((file) => file.id == id);
+    return held ? id : _renamedTo[id] ?? id;
+  }
 
   /// The files waiting to go up follow their items to new ids, or [settle] would not find them.
   Future<void> renameItems(Map<String, String> ids) => _onRecords(() async {
@@ -1083,7 +1088,7 @@ class ItemFiles {
       );
       final missing = await _push('file', saved.id, [fileId]);
       if (missing.isNotEmpty) {
-        if (_current(saved.id) != saved.id || await _mayBeOnServer(saved)) {
+        if (_renamedTo.containsKey(saved.id) || await _mayBeOnServer(saved)) {
           // Taken out here only, the next sync would bring the item back with a file nobody holds
           await _store.writeSealed(_vaultId, fileId, sealed.sealed);
           return;

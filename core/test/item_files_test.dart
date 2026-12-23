@@ -269,6 +269,44 @@ void main() {
     }
   });
 
+  group('an upload to an entry that holds an id another was renamed from', () {
+    test('is that entry’s own', () async {
+      // The vault's own n1 is n2 now, and a space's n1 has arrived
+      await core.vault.applySynced(
+        Lists(
+          notes: [
+            SecureNote(id: 'n2', title: 'Mine', text: '', addedAt: 1),
+            SecureNote(id: 'n1', title: 'Passport', text: '', addedAt: 1),
+          ],
+        ),
+      );
+      final sync = _Sync(core.vault)..host.refusal = const KmError(KmProblem.server, status: 409, slug: 'already-exists');
+      final files = ItemFiles(core.vault, sync);
+      await files.renameItems({'n1': 'n2'});
+      sync.onSync = () async {
+        final notes = core.vault.lists.notes;
+        final note = notes.firstWhere((note) => note.id == 'n1');
+        final sent = [
+          for (final file in note.files) NoteAttachment.fromJson({...file.toJson(), 'kemlockFile': 'server-1'}),
+        ];
+        await core.vault.applySynced(Lists(notes: [for (final held in notes) held.id == 'n1' ? held.copyWith(attachments: sent) : held]));
+      };
+      final staged = (await files.call('stageItemFile', [piece(10), null]))! as Map<String, Object?>;
+
+      final answer =
+          (await files.call('addAttachments', [
+                'n1',
+                [
+                  {'handle': staged['handle'], 'name': 'a.pdf', 'type': 'application/pdf'},
+                ],
+              ]))!
+              as Map<String, Object?>;
+
+      expect(answer['id'], 'n1');
+      expect(answer['failed'], isNull);
+    });
+  });
+
   group('the files waiting to go up', () {
     test('are held in memory, handed to a run by id, and let go of when dropped', () async {
       final store = PendingFiles();
