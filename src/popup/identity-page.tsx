@@ -30,7 +30,15 @@ import { useCopy } from './copy'
 import type { Vault } from './data'
 import { allTags } from './format'
 import { addressLines, dateOk, dateText } from './items-data'
-import { FieldsEditor, FieldsSection, LinkPicker, LinksSection, useItemExtras } from './item-extras'
+import {
+  FieldsEditor,
+  FieldsSection,
+  LinkPicker,
+  LinksSection,
+  useItemExtras,
+  type ExtrasDraft,
+} from './item-extras'
+import { changedFrom, useDraft } from './use-draft'
 import { HistorySection } from './item-history'
 import { DeleteQuestion, DetailRow, ItemBar, SecretRow, uiLanguage, useFillForm } from './items-ui'
 import type { Route } from './route'
@@ -260,6 +268,8 @@ export function EditIdentity(props: {
   vault: Vault
   onBack: () => void
   onSaved: (id: string) => void
+  /** What was typed before the popup closed on this form. */
+  restore?: Record<string, unknown>
 }) {
   const full = useLoad<IdentityFull | undefined>(
     () =>
@@ -293,6 +303,7 @@ export function EditIdentity(props: {
       vault={props.vault}
       onBack={props.onBack}
       onSaved={props.onSaved}
+      {...(props.restore === undefined ? {} : { restore: props.restore })}
     />
   )
 }
@@ -473,16 +484,24 @@ function IdentityForm(props: {
   vault: Vault
   onBack: () => void
   onSaved: (id: string) => void
+  restore?: Record<string, unknown>
 }) {
+  const [kept] = useState(() => (props.restore ?? {}) as Partial<IdentityDraft> & ExtrasDraft)
   const language = uiLanguage()
-  const [draft, setDraft] = useState<IdentityDraft>(() => draftOf(props.initial, language))
+  const [start] = useState(() => draftOf(props.initial, language))
+  const [draft, setDraft] = useState<IdentityDraft>(() => {
+    const { fields: _fields, links: _links, ...typed } = kept
+    return { ...start, ...typed }
+  })
   // What the form would send as it opened, so a save writes only what was changed here
   const [opened] = useState(() => {
     if (props.initial === undefined) return undefined
     const made = inputOf(draftOf(props.initial, language))
     return 'input' in made ? made.input : undefined
   })
-  const [next, setNext] = useState(() => (props.initial?.documents.length ?? 0) + 1)
+  const [next, setNext] = useState(
+    () => Math.max(0, ...draft.documents.map((document) => document.key)) + 1,
+  )
   const [shown, setShown] = useState<Record<number, boolean>>({})
   const [error, setError] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
@@ -492,7 +511,16 @@ function IdentityForm(props: {
     'identity',
     props.id === null ? null : { kind: 'identity', id: props.id },
     props.initial?.fields,
+    kept,
   )
+  const endDraft = useDraft('identity', props.id, {
+    ...changedFrom(draft, start),
+    ...extras.changes,
+  })
+  const cancel = () => {
+    endDraft()
+    props.onBack()
+  }
   const change = (key: number, patch: Partial<DocumentDraft>) =>
     setDraft((before) => ({
       ...before,
@@ -520,9 +548,11 @@ function IdentityForm(props: {
           ...extras.members(),
         },
       })
+      endDraft()
       await props.vault.reload()
       props.onSaved(saved.id)
     } catch (failure) {
+      if (failure instanceof Error && failure.message === 'notStored') endDraft()
       setError(errorMessage(failure))
       setBusy(false)
     }
@@ -547,7 +577,7 @@ function IdentityForm(props: {
     <div class="screen">
       <PageHeader
         title={props.id === null ? t('items_newIdentity') : t('items_editIdentity')}
-        onBack={props.onBack}
+        onBack={cancel}
         backLabel={t('popup_back')}
       />
       <form
@@ -712,7 +742,7 @@ function IdentityForm(props: {
           <LinkPicker {...extras.linkProps} />
         </div>
         <div class="foot-bar">
-          <Button tall onClick={props.onBack}>
+          <Button tall onClick={cancel}>
             {t('popup_cancel')}
           </Button>
           <Button kind="primary" tall type="submit" busy={busy} disabled={extras.loading}>

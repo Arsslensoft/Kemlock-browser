@@ -26,6 +26,7 @@ import { LoginPage } from './login-page'
 import { EditNote, NotePage } from './note-page'
 import { PasskeyPage } from './passkeys'
 import { Recent } from './recent'
+import { dropDraft, readDraft, type DraftForm, type FormDraft } from '../shared/drafts'
 import type { Route } from './route'
 import { ask, lockedEvent, notStoredEvent } from './send'
 import { SendPage } from './send-page'
@@ -75,6 +76,18 @@ function Unlocked(props: {
     )
   }, [])
 
+  // A form the popup closed on, offered again while Home shows
+  const atHome = route.name === 'home'
+  const [kept, setKept] = useState<FormDraft | null>(null)
+  useEffect(() => {
+    if (!atHome) return
+    let alive = true
+    void readDraft().then((draft) => alive && setKept(draft))
+    return () => {
+      alive = false
+    }
+  }, [atHome])
+
   // The disk is full: the change is in the vault but not stored. What made it closes, so that a second press can't make the item
   // again, and Home shows it with what happened
   useEffect(() => {
@@ -107,6 +120,40 @@ function Unlocked(props: {
       props.onLocked()
     })
 
+  /** What Home offers of a form left half filled; nothing for an entry that is gone or may no longer be edited. */
+  const draftOffer = (onRoute: (next: Route) => void) => {
+    if (kept === null || !atHome) return {}
+    const { form, id, values: restore } = kept
+    const lists: Record<DraftForm, readonly { id: string; space?: object }[]> = {
+      login: vault.logins,
+      note: vault.notes,
+      card: vault.cards,
+      identity: vault.identities,
+    }
+    const editable = (entry: { space?: object }) =>
+      (entry.space as { canEdit?: boolean } | undefined)?.canEdit !== false
+    if (id !== null && !lists[form].some((entry) => entry.id === id && editable(entry))) return {}
+    const names = {
+      login: 'edit',
+      note: 'noteEdit',
+      card: 'cardEdit',
+      identity: 'identityEdit',
+    } as const
+    return {
+      draft: {
+        form,
+        onContinue: () => {
+          setKept(null)
+          onRoute({ name: names[form], id, restore })
+        },
+        onDiscard: () => {
+          setKept(null)
+          void dropDraft()
+        },
+      },
+    }
+  }
+
   // The list: Home, over which `onRoute` opens a page
   const home = (onRoute: (next: Route) => void) => (
     <Home
@@ -122,6 +169,7 @@ function Unlocked(props: {
       }
       onRoute={onRoute}
       onLock={lock}
+      {...draftOffer(onRoute)}
     />
   )
 
@@ -140,6 +188,7 @@ function Unlocked(props: {
         return (
           <EditLogin
             id={route.id}
+            {...(route.restore === undefined ? {} : { restore: route.restore })}
             prefill={route.prefill}
             vault={vault}
             onBack={back}
@@ -200,6 +249,7 @@ function Unlocked(props: {
         return (
           <EditNote
             id={route.id}
+            {...(route.restore === undefined ? {} : { restore: route.restore })}
             vault={vault}
             onBack={back}
             onSaved={(id) => setStack([{ name: 'home' }, { name: 'note', id }])}
@@ -211,6 +261,7 @@ function Unlocked(props: {
         return (
           <EditCard
             id={route.id}
+            {...(route.restore === undefined ? {} : { restore: route.restore })}
             vault={vault}
             onBack={back}
             onSaved={(id) => setStack([{ name: 'home' }, { name: 'card', id }])}
@@ -222,6 +273,7 @@ function Unlocked(props: {
         return (
           <EditIdentity
             id={route.id}
+            {...(route.restore === undefined ? {} : { restore: route.restore })}
             vault={vault}
             onBack={back}
             onSaved={(id) => setStack([{ name: 'home' }, { name: 'identity', id }])}

@@ -1,6 +1,7 @@
 // The popup's first screen: the site in front, then search, Logins and Codes.
 import { useMemo, useState } from 'preact/hooks'
 import type { CodeView, GeneratedPassword, LoginView, TabView } from '../shared/api'
+import type { DraftForm } from '../shared/drafts'
 import { Wordmark } from '../shared/brand/brand'
 import {
   Button,
@@ -134,6 +135,8 @@ export function Home(props: {
   onUi: (ui: HomeUi) => void
   /** Said once after unlocking when wrong passwords came before. */
   notice?: string
+  /** A form the popup closed on, to go on with or throw away. */
+  draft?: { form: DraftForm; onContinue: () => void; onDiscard: () => void }
   onRoute: (route: Route) => void
   onLock: () => void
 }) {
@@ -355,6 +358,19 @@ export function Home(props: {
         <IconButton icon="lock" label={t('popup_lockNow')} onClick={props.onLock} />
       </header>
 
+      {props.draft !== undefined && (
+        <div class="home-notice">
+          <Notice>
+            <p>{t(`popup_draft_${props.draft.form}`)}</p>
+            <div class="actions start">
+              <Button kind="primary" onClick={props.draft.onContinue}>
+                {t('popup_draftContinue')}
+              </Button>
+              <Button onClick={props.draft.onDiscard}>{t('popup_draftDiscard')}</Button>
+            </div>
+          </Notice>
+        </div>
+      )}
       {props.notice !== undefined && (
         <div class="home-notice">
           <Notice>{props.notice}</Notice>

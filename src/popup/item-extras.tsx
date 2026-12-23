@@ -729,6 +729,12 @@ function inputsOf(views: FieldView[] | undefined): FieldInput[] {
     })
 }
 
+/** The custom fields and links a form's draft holds. */
+export interface ExtrasDraft {
+  fields?: FieldInput[]
+  links?: ItemRef[]
+}
+
 export interface ItemExtras {
   fieldsProps: {
     kind: ItemKind
@@ -742,6 +748,8 @@ export interface ItemExtras {
   loading: boolean
   /** What is wrong with the fields, if anything; the page shows it and does not save. */
   problem: string | undefined
+  /** The fields and links changed here, for the form's draft. */
+  changes: ExtrasDraft
   /**
    * The members a save sends: only what the person changed, so what they left alone is never rewritten, each with what the form
    * opened with, so a field or a link another device added meanwhile stays.
@@ -767,17 +775,19 @@ export function useItemExtras(
   kind: ItemKind,
   item: ItemRef | null,
   views: FieldView[] | undefined,
+  /** What was changed in a form the popup closed on (shared/drafts.ts). */
+  restore?: ExtrasDraft,
 ): ItemExtras {
-  const [fields, setFields] = useState<FieldInput[]>(() => inputsOf(views))
+  const [fields, setFields] = useState<FieldInput[]>(() => restore?.fields ?? inputsOf(views))
   const [fieldsBase, setFieldsBase] = useState<FieldInput[]>(() => inputsOf(views))
   const linksBase = useRef<ItemRef[]>([])
-  const [fieldsChanged, setFieldsChanged] = useState(false)
-  const [links, setLinks] = useState<ItemRef[]>([])
+  const [fieldsChanged, setFieldsChanged] = useState(restore?.fields !== undefined)
+  const [links, setLinks] = useState<ItemRef[]>(restore?.links ?? [])
   const [linksRead, setLinksRead] = useState(item === null)
   const [linksFailed, setLinksFailed] = useState(false)
   // The links the person changed are never replaced by a read that finishes later
-  const linksChanged = useRef(false)
-  const [linksTouched, setLinksTouched] = useState(false)
+  const linksChanged = useRef(restore?.links !== undefined)
+  const [linksTouched, setLinksTouched] = useState(restore?.links !== undefined)
   // Counts the starts over: each reads the links again
   const [round, setRound] = useState(0)
   const itemKey = item === null ? '' : refKey(item)
@@ -829,6 +839,10 @@ export function useItemExtras(
     },
     loading: !linksRead,
     problem: fieldsProblem(fields),
+    changes: {
+      ...(fieldsChanged ? { fields } : {}),
+      ...(linksTouched ? { links } : {}),
+    },
     members: () => ({
       ...(fieldsChanged ? { fields, fieldsBase } : {}),
       ...(linksTouched ? { links, linksBase: linksBase.current } : {}),

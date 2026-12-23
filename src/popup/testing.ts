@@ -407,6 +407,8 @@ export interface FakeChrome {
   /** What `permissions.request` answers. */
   grant: boolean
   storage: Record<string, unknown>
+  /** `chrome.storage.session`. */
+  session: Record<string, unknown>
   /** The background tells every open page that the vault locked (`useVaultLock` hears it). */
   lock: () => void
   /** How many pages are listening for that message now. */
@@ -423,6 +425,7 @@ export function installChrome(lang: 'en' | 'fr' = 'en'): FakeChrome {
     held: false,
     grant: true,
     storage: {},
+    session: {},
     lock: channel.lock,
     listening: channel.listening,
   }
@@ -457,7 +460,22 @@ export function installChrome(lang: 'en' | 'fr' = 'en'): FakeChrome {
         },
       },
       // A browser that can keep the session to the extension's pages, so "never" is offered
-      session: { setAccessLevel: async () => undefined },
+      session: {
+        setAccessLevel: async () => undefined,
+        get: async (keys: string | string[]) =>
+          Object.fromEntries(
+            [keys]
+              .flat()
+              .filter((key) => key in fake.session)
+              .map((key) => [key, fake.session[key]]),
+          ),
+        set: async (items: Record<string, unknown>) => {
+          Object.assign(fake.session, items)
+        },
+        remove: async (keys: string | string[]) => {
+          for (const key of [keys].flat()) delete fake.session[key]
+        },
+      },
     },
   }
   Object.assign(globalThis, { chrome: chromeLike })

@@ -1,6 +1,7 @@
 // The vault's life in the browser (design decision 5): unlocked, its keys sealed by the core are kept
 // in storage.session (memory only, trusted contexts only) so a stopped and restarted worker opens it
 // again; locking clears them. Idle, screen lock and sleep end in `lock` too.
+import { draftStorageKeys } from '../shared/drafts'
 import type { CoreApi } from '../shared/api'
 import type { ToContent } from '../shared/messages'
 import { broadcastLocked, broadcastUnlocked, lockWatchPort } from '../shared/vault-lock'
@@ -236,7 +237,8 @@ export class VaultSession {
     if (tabIds === undefined) {
       for (const forget of this.forgetters) forget()
     }
-    await chrome.storage.session.remove([sessionKey, sessionSealKeyName])
+    // With the keys goes what a form was keeping of an entry (shared/drafts.ts)
+    await chrome.storage.session.remove([sessionKey, sessionSealKeyName, ...draftStorageKeys])
     await this.dropNeverCopy()
     await this.autoLock?.locked()
     await this.sync.closed()

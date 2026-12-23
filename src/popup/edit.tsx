@@ -15,7 +15,7 @@ import { loadChoices, toOptions } from './choices'
 import { codeName } from './codes'
 import type { Vault } from './data'
 import { hostOf } from './format'
-import { FieldsEditor, LinkPicker, useItemExtras } from './item-extras'
+import { FieldsEditor, LinkPicker, useItemExtras, type ExtrasDraft } from './item-extras'
 import type { Prefill } from './route'
 import { ask } from './send'
 import {
@@ -28,6 +28,7 @@ import {
 } from './site-rules'
 import { SpaceField } from './spaces'
 import type { UsernameSettings } from '../shared/username-api'
+import { changedFrom, useDraft } from './use-draft'
 import { aliasServiceName, generateForLogin } from './username'
 
 export function EditLogin(props: {
@@ -38,6 +39,8 @@ export function EditLogin(props: {
   onBack: () => void
   /** After saving: the saved login's id. */
   onSaved: (id: string) => void
+  /** What was typed before the popup closed on this form. */
+  restore?: Record<string, unknown>
 }) {
   const { vault } = props
   const login = props.id === null ? undefined : vault.logins.find((item) => item.id === props.id)
@@ -47,20 +50,33 @@ export function EditLogin(props: {
   // A new login once a save made it, and the space it was put in
   const created = useRef<string | null>(null)
   const placed = useRef('')
-  const [name, setName] = useState(login?.name ?? props.prefill?.name ?? '')
-  const [username, setUsername] = useState(login?.username ?? '')
-  const [password, setPassword] = useState(props.prefill?.password ?? '')
-  // A login whose websites are all regular expressions or "never" has rules and no hosts: the rules are what the form starts from
-  const [sites, setSites] = useState<SiteRow[]>(() =>
-    login !== undefined ? siteRowsOf(login) : siteRowsOf(undefined, props.prefill?.websites ?? []),
-  )
+  // The form as it starts, and over it what was typed before the popup closed
+  const [start] = useState(() => ({
+    name: login?.name ?? props.prefill?.name ?? '',
+    username: login?.username ?? '',
+    password: props.prefill?.password ?? '',
+    // A login whose websites are all regular expressions or "never" has rules and no hosts: the rules are what the form starts from
+    sites:
+      login !== undefined
+        ? siteRowsOf(login)
+        : siteRowsOf(undefined, props.prefill?.websites ?? []),
+    note: login?.note ?? '',
+    codeId: login?.codeId ?? '',
+    space: props.prefill?.space ?? '',
+  }))
+  const [kept] = useState(() => (props.restore ?? {}) as Partial<typeof start> & ExtrasDraft)
+  const [name, setName] = useState(kept.name ?? start.name)
+  const [username, setUsername] = useState(kept.username ?? start.username)
+  const [password, setPassword] = useState(kept.password ?? start.password)
+  const [sites, setSites] = useState<SiteRow[]>(kept.sites ?? start.sites)
   const extras = useItemExtras(
     'login',
     login === undefined ? null : { kind: 'login', id: login.id },
     login?.fields,
+    kept,
   )
-  const [note, setNote] = useState(login?.note ?? '')
-  const [codeId, setCodeId] = useState(login?.codeId ?? '')
+  const [note, setNote] = useState(kept.note ?? start.note)
+  const [codeId, setCodeId] = useState(kept.codeId ?? start.codeId)
   const [reveal, setReveal] = useState(false)
   // The username settings are loaded when the form opens, so that an alias service's permission can be asked in the click's own turn
   const [usernameSettings, setUsernameSettings] = useState<UsernameSettings>()
@@ -74,7 +90,7 @@ export function EditLogin(props: {
   // Saving an unread password would erase it, so an existing login saves only once it is read.
   // A password a grant hides is never read here: the form keeps it as it is (docs/plans/add-spaces.md)
   const hidden = login?.space?.passwordHidden === true
-  const [space, setSpace] = useState(props.prefill?.space ?? '')
+  const [space, setSpace] = useState(kept.space ?? start.space)
   const [loaded, setLoaded] = useState(login === undefined || hidden)
   const [error, setError] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
@@ -86,7 +102,7 @@ export function EditLogin(props: {
       (current) => {
         if (!alive) return
         openedPassword.current = current
-        setPassword(current)
+        if (kept.password === undefined) setPassword(current)
         setLoaded(true)
       },
       (failure) => alive && setError(errorMessage(failure)),
@@ -95,6 +111,18 @@ export function EditLogin(props: {
       alive = false
     }
   }, [login?.id])
+
+  const typed = changedFrom(
+    { name, username, password, sites, note, codeId, space },
+    // A saved login's password is compared with the one read; before it is read, only what was typed differs
+    { ...start, password: login === undefined ? start.password : openedPassword.current },
+  )
+  if (!loaded && kept.password === undefined) delete typed.password
+  const endDraft = useDraft('login', props.id ?? created.current, { ...typed, ...extras.changes })
+  const cancel = () => {
+    endDraft()
+    props.onBack()
+  }
 
   if (props.id !== null && login === undefined) {
     return (
@@ -218,9 +246,12 @@ export function EditLogin(props: {
         if (before !== '') await ask('linkCode', { codeId: before, loginId: null })
         if (codeId !== '') await ask('linkCode', { codeId, loginId: saved.id })
       }
+      endDraft()
       await vault.reload()
       props.onSaved(saved.id)
     } catch (failure) {
+      // Held in the vault until the browser takes it: typing it again would make it twice
+      if (failure instanceof Error && failure.message === 'notStored') endDraft()
       setError(errorMessage(failure))
       setBusy(false)
     }
@@ -234,7 +265,7 @@ export function EditLogin(props: {
     <div class="screen">
       <PageHeader
         title={props.id === null ? t('popup_newLogin') : t('popup_editLogin')}
-        onBack={props.onBack}
+        onBack={cancel}
         backLabel={t('popup_back')}
       />
       <form
@@ -311,7 +342,7 @@ export function EditLogin(props: {
           <LinkPicker {...extras.linkProps} />
         </div>
         <div class="foot-bar">
-          <Button tall onClick={props.onBack}>
+          <Button tall onClick={cancel}>
             {t('popup_cancel')}
           </Button>
           <Button
