@@ -85,8 +85,9 @@ const keySyncState = 'backmycodes_sync_state';
 const _removedPlaceSession = 'backmycodes_vaultwarden';
 const _removedPlaceCache = 'backmycodes_vaultwarden_cache';
 
-/// The tag of the vault's device key. Keys are tagged by vault, as the phone does.
-String deviceKeyTag(String vaultId) => 'dpop.$vaultId';
+/// The two tags of the vault's device key. Keys are tagged by vault, as the phone does; there are two so that a new sign-in makes
+/// its key beside the one the current session is bound to, which stays good until the new one is done.
+List<String> deviceKeyTags(String vaultId) => ['dpop.$vaultId', 'dpop.$vaultId.next'];
 
 /// How one scope's last run went.
 class ScopeStatus {
@@ -515,7 +516,7 @@ class SyncService implements SpacesHost {
   Future<_PendingKemlock> _startKemlock(String address, String email) async {
     _dropPending();
     final server = kmServerUrl(address);
-    final tag = deviceKeyTag(_vault.registry.active);
+    final tag = await _spareDeviceKeyTag();
     final key = await _vault.platform.deviceKeys.create(tag);
     final proofs = _dpops[tag] = KmDpop(key, clock: _clock);
     final client = _vault.platform.clientFor(null);
@@ -536,6 +537,24 @@ class SyncService implements SpacesHost {
       rethrow;
     }
     return pending;
+  }
+
+  /// The tag a new sign-in makes its device key under: the one the stored session isn't bound to. A sign-in that is abandoned, or
+  /// refused, then leaves the working session and its key as they were.
+  Future<String> _spareDeviceKeyTag() async {
+    final held = await SealedValues(_store, _vault.requireSession()).load(keyKemlockSession);
+    final key = held is Map<String, Object?> ? held['deviceKey'] : null;
+    final inUse = key is Map<String, Object?> ? key['tag'] : null;
+    return deviceKeyTags(_vault.registry.active).firstWhere((tag) => tag != inUse);
+  }
+
+  /// Deletes the vault's device keys, but for [keep].
+  Future<void> _deleteDeviceKeys({String? keep}) async {
+    for (final tag in deviceKeyTags(_vault.registry.active)) {
+      if (tag == keep) continue;
+      _dpops.remove(tag);
+      await _vault.platform.deviceKeys.delete(tag);
+    }
   }
 
   Future<Map<String, Object?>> signInKemlock(Map<String, Object?> input) async {
@@ -735,6 +754,8 @@ class SyncService implements SpacesHost {
   Future<Map<String, Object?>> _finishKemlock(_PendingKemlock pending, KmSession session, KmAccount account) async {
     final values = SealedValues(_store, _vault.requireSession());
     await kmKeepSignIn(values, KmSignedIn(session: session, account: account));
+    // The session before this one is replaced: its key goes
+    await _deleteDeviceKeys(keep: pending.tag);
     final target = KemlockTarget(
       accountId: session.userId,
       email: pending.email,
@@ -1237,9 +1258,7 @@ class SyncService implements SpacesHost {
       for (final key in [keyKemlockSession, keyKemlockAccount, keyKemlockCache, keyKemlockMove]) {
         values.remove(key);
       }
-      final tag = deviceKeyTag(_vault.registry.active);
-      _dpops.remove(tag);
-      await _vault.platform.deviceKeys.delete(tag);
+      await _deleteDeviceKeys();
       await _forgetScope(kemlockScope);
     }
     if (settings.personal != null) await _forgetScope(personalScope);
