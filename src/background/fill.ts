@@ -291,7 +291,10 @@ export class Filler {
       )
       if (wanted.length === 0) return []
       const values = new Map(
-        (await core.revealFields({ kind: 'login', id: loginId })).map((v) => [v.index, v.value]),
+        (await core.revealFields({ kind: 'login', id: loginId }, true)).map((v) => [
+          v.index,
+          v.value,
+        ]),
       )
       return wanted.flatMap((field) => {
         const value = values.get(field.index)

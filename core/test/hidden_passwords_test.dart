@@ -58,6 +58,36 @@ void main() {
     });
   });
 
+  group('the hidden fields of a login whose password is hidden', () {
+    test('are not shown or copied, and are still filled by the worker', () async {
+      final saved = await object(core, 'saveLogin', [
+        null,
+        {
+          'name': 'Orbit',
+          'username': 'sam',
+          'password': secretOne,
+          'websites': <String>[],
+          'fields': [
+            {'name': 'Member', 'kind': 'text', 'value': 'M-1'},
+            {'name': 'PIN', 'kind': 'hidden', 'value': '9876'},
+          ],
+        },
+      ]);
+      final id = saved['id']! as String;
+      final ref = {'kind': 'login', 'id': id};
+      core.vault.spaceNote = (space, entry, {login = false}) => <String, Object?>{'passwordHidden': true};
+      await expectLater(core.call('revealField', [ref, 1]), throwsA(anything));
+      expect(await core.call('revealField', [ref, 0]), 'M-1');
+      expect(await core.call('revealFields', [ref]), [
+        {'index': 0, 'value': 'M-1'},
+      ]);
+      expect(await core.call('revealFields', [ref, true]), [
+        {'index': 0, 'value': 'M-1'},
+        {'index': 1, 'value': '9876'},
+      ]);
+    });
+  });
+
   group('the duplicate cleaner and a hidden password', () {
     Future<List<Map<String, Object?>>> groups() async =>
         ((await object(core, 'duplicates'))['groups']! as List<Object?>).cast<Map<String, Object?>>();

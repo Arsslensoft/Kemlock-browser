@@ -641,7 +641,8 @@ class CoreService {
       case 'revealField':
         return vault.revealField(_ref(args, 0), _index(args, 1));
       case 'revealFields':
-        return vault.revealFields(_ref(args, 0));
+        // Only the worker's own fill asks with the second argument: a page's message carries the item alone
+        return vault.revealFields(_ref(args, 0), forFill: args.length > 1 && args[1] == true);
       case 'linkedItems':
         return vault.linkedItemViews(_ref(args, 0));
       case 'linkCandidates':

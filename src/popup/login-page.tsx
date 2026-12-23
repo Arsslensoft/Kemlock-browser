@@ -481,7 +481,11 @@ export function LoginPage(props: {
           </Group>
         </Section>
 
-        <FieldsSection item={{ kind: 'login', id: login.id }} fields={login.fields} />
+        <FieldsSection
+          item={{ kind: 'login', id: login.id }}
+          fields={login.fields}
+          secretsHidden={login.space?.passwordHidden}
+        />
         <LinksSection
           item={{ kind: 'login', id: login.id }}
           onRoute={props.onRoute}

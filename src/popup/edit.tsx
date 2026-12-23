@@ -285,7 +285,7 @@ export function EditLogin(props: {
           )}
           {hidden && <p class="muted">{t('spaces_passwordHiddenEdit')}</p>}
           <TextField label={t('popup_fieldNote')} value={note} multiline onInput={setNote} />
-          <FieldsEditor {...extras.fieldsProps} />
+          <FieldsEditor {...extras.fieldsProps} secretsHidden={hidden} />
           {props.id === null && <SpaceField value={space} onChange={setSpace} />}
           <SelectField
             stacked

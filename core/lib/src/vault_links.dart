@@ -29,18 +29,30 @@ extension VaultLinks on VaultService {
   VaultEntry<Object?> _entryOf(ItemRef ref) =>
       findEntry(live, ref.kind, ref.id) ?? (throw const CoreFailure(CoreFailure.notFound, 'no such item'));
 
-  /// The value of one custom field of the item [ref], hidden or not: the page asks for one at a time.
+  /// Whether [field] of [entry] is one the space keeps from this account: a grant that hides a login's password hides its hidden
+  /// fields with it.
+  bool _fieldHidden(VaultEntry<Object?> entry, CustomField field) =>
+      entry is Login && field.kind == CustomFieldKind.hidden && _secretsHidden(entry);
+
+  /// The value of one custom field of the item [ref]: the page asks for one at a time. A field the space hides is refused.
   String revealField(ItemRef ref, int index) {
     requireSession();
-    return fieldValueAt(_fieldsOf(_entryOf(ref)), index);
+    final entry = _entryOf(ref);
+    final fields = _fieldsOf(entry);
+    if (index >= 0 && index < fields.length && _fieldHidden(entry, fields[index])) {
+      throw const CoreFailure(CoreFailure.failed, 'the space hides this value');
+    }
+    return fieldValueAt(fields, index);
   }
 
-  /// The value of every field of the item [ref] the browser can edit, for its edit page.
-  List<Map<String, Object?>> revealFields(ItemRef ref) {
+  /// The value of every field of the item [ref] the browser can edit. Those the space hides are left out unless [forFill]: the
+  /// worker fills them into the login's own site, as it fills the hidden password, and shows them to nobody.
+  List<Map<String, Object?>> revealFields(ItemRef ref, {bool forFill = false}) {
     requireSession();
+    final entry = _entryOf(ref);
     return [
-      for (final (index, field) in _fieldsOf(_entryOf(ref)).indexed)
-        if (field.isEditable) {'index': index, 'value': field.value},
+      for (final (index, field) in _fieldsOf(entry).indexed)
+        if (field.isEditable && (forFill || !_fieldHidden(entry, field))) {'index': index, 'value': field.value},
     ];
   }
 

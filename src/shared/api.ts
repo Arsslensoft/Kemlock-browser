@@ -984,8 +984,11 @@ export interface CoreApi
   customFieldDefs(refresh?: boolean): Promise<CustomFieldDefs>
   /** One field's value, a hidden field's too. */
   revealField(ref: ItemRef, index: number): Promise<string>
-  /** Every field's value, for an edit page. */
-  revealFields(ref: ItemRef): Promise<{ index: number; value: string }[]>
+  /**
+   * Every field's value. A login whose password a grant hides keeps its hidden fields' values back, unless `forFill`: the
+   * worker's own fill of the login's site.
+   */
+  revealFields(ref: ItemRef, forFill?: boolean): Promise<{ index: number; value: string }[]>
   linkedItems(ref: ItemRef): Promise<LinkedItemView[]>
   /** What may be linked: at most 50 items that can be read and written, are not in the trash and are not the item itself. */
   linkCandidates(ref: ItemRef | null, query: string): Promise<LinkedItemView[]>
