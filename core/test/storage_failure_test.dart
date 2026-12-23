@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
 import 'package:kemlock_extension_core/src/storage_area.dart';
@@ -112,6 +114,25 @@ void main() {
       expect(area.values['backmycodes_unlock_failures'], contains('"count":1'));
       expect(await object(core, 'unlock', [password]), {'ok': true, 'wrongPasswords': 1});
       expect(await logins(core), hasLength(1));
+    });
+
+    test('a file kept here keeps its bytes, as the item that names it is in the vault', () async {
+      final staged = await object(core, 'stageItemFile', [
+        base64Encode([1, 2, 3]),
+        null,
+      ]);
+      await expectLater(
+        core.call('saveFile', [
+          null,
+          {
+            'name': 'Kit',
+            'staged': {'handle': staged['handle'], 'name': 'kit.txt'},
+          },
+        ]),
+        failure(CoreFailure.notStored),
+      );
+      final file = core.vault.lists.files.single.file;
+      expect(await core.sync.fileBlobs.exists(core.vault.registry.active, file.id), isTrue);
     });
 
     test('the vault can still be removed', () async {
