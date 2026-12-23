@@ -29,6 +29,7 @@ import 'package:kemlock_core/features/sync/kemlock/km_cache.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_files.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_kinds.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_move.dart' show kmCopyKey;
 import 'package:kemlock_core/features/sync/kemlock/km_session.dart';
 import 'package:kemlock_core/features/sync/sync.dart';
 import 'package:kemlock_core/features/sync/sync_merge.dart';
@@ -382,7 +383,7 @@ class SpaceRig {
     final account = KmAccount(
       accountId: alice.id,
       keyVersion: alice.keyVersion,
-      rootKey: Uint8List(32),
+      rootKey: Uint8List(64),
       kx1PrivateKey: Uint8List.fromList(aliceKx1Private),
       sig1PrivateKey: Uint8List.fromList(aliceSig1Private),
       kx1PublicKey: alice.bundle.kx1PublicKey,
@@ -564,6 +565,12 @@ class FakeSpaceHost implements SpacesHost {
   @override
   Future<T> withAccount<T>(Future<T> Function(KmConnection connection, KmAccount account) action) => action(connection, account);
 
+  /// This browser holds no open account to make a copy's id with.
+  bool keyless = false;
+
+  @override
+  Future<Uint8List?> copyKey() async => keyless ? null : kmCopyKey(account.rootKey);
+
   @override
   String? homeAway() => null;
 
@@ -645,7 +652,7 @@ class SpaceWorld {
     final account = KmAccount(
       accountId: alice.id,
       keyVersion: alice.keyVersion,
-      rootKey: Uint8List(32),
+      rootKey: Uint8List(64),
       kx1PrivateKey: Uint8List.fromList(_aliceKx1Private),
       sig1PrivateKey: Uint8List.fromList(_aliceSig1Private),
       kx1PublicKey: alice.bundle.kx1PublicKey,

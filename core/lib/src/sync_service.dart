@@ -1131,6 +1131,9 @@ class SyncService implements SpacesHost {
   }
 
   @override
+  Future<Uint8List?> copyKey() => _kmHost().copyKey();
+
+  @override
   String? homeAway() {
     final target = _settings.kemlock;
     if (target == null) return null;

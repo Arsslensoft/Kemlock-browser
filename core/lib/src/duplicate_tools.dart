@@ -432,7 +432,8 @@ class DuplicateTools {
 
   /// Puts back what the merge with [recordId] took, as `planUndo` plans it, and drops the record: the items that went, the item that
   /// stayed as it was, and each relinked login's link only. Answers `undone`; `unavailable` when there is no such record, it is past
-  /// its 30 days, it can't be read, or an item under one of its ids is in another space by now; and `edited` when the item that stayed was changed after the merge, which putting it back would
+  /// its 30 days, or it can't be read; `moved` when an item under one of its ids is in another space by now (moved back, Undo
+  /// works again); and `edited` when the item that stayed was changed after the merge, which putting it back would
   /// lose: nothing is changed until the person says [overwrite].
   Future<String> undo(String recordId, {bool overwrite = false}) async {
     final session = vault.requireSession();
@@ -455,7 +456,7 @@ class DuplicateTools {
         return now is VaultEntry<Object?> && (now.spaceId ?? '') != (json['spaceId'] ?? '');
       });
       if (elsewhere) {
-        outcome = 'unavailable';
+        outcome = 'moved';
         return lists;
       }
       final plan = planUndo(merged, find: (id) => held[id]);

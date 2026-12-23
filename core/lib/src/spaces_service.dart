@@ -70,7 +70,8 @@ import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_core/models/vault_entry.dart';
 import 'package:kemlock_core/models/vault_file.dart';
 import 'package:kemlock_core/models/vault_key.dart';
-import 'package:kemlock_core/vault/item_links.dart' show entriesOf, linkIdOf, needsNewIdToMove, relinkedAfterMove, renamesMade, withNewIds;
+import 'package:kemlock_core/vault/item_links.dart'
+    show entriesOf, linkIdOf, needsNewIdToMove, relinkedAfterMove, renamesMade, renamesStillNamed, withNewIds;
 import 'package:kemlock_core/vault/vault_store.dart' show VaultSession;
 
 import 'entry_names.dart';
@@ -118,6 +119,10 @@ abstract interface class SpacesHost {
 
   /// Runs [action] with a connection to the server in use and the open account, whose keys are wiped when it returns.
   Future<T> withAccount<T>(Future<T> Function(KmConnection connection, KmAccount account) action);
+
+  /// The key `kmRefusedIds` makes ids with (`kmCopyKey`), from the account this browser holds, for the caller to wipe; null
+  /// when it holds no open account. No request is made.
+  Future<Uint8List?> copyKey();
 
   /// The name of the home server while it can't be reached, or null.
   String? homeAway();
@@ -270,6 +275,7 @@ class SpacesService {
     final session = _vault.requireSession();
     final key = spaceCacheKey(space);
     final anchors = _host.anchors;
+    final signOuts = _signOuts;
     return KmSpaceSync(
       connection: connection,
       server: connection.server,
@@ -277,6 +283,8 @@ class SpacesService {
       space: space,
       loadCache: () async => KmCache.fromJson(await _vault.vault.loadEncryptedValue(key, session)),
       saveCache: (cache) async {
+        // A run still under way at a sign-out must not put back a cache, or a space key kept in it, that the sign-out removed
+        if (signOuts != _signOuts) throw const CoreFailure(CoreFailure.stale, 'signed out since the run began');
         await _vault.vault.saveEncryptedValue(key, cache.toJson(), session);
         await _vault.store.flush();
       },
@@ -583,6 +591,9 @@ class SpacesService {
     }
   }
 
+  /// How many times the account's spaces were forgotten: a run begun before the last one writes no cache.
+  var _signOuts = 0;
+
   /// Takes the space keys kept to seal report settings again (core's `reportKeys`, in a space's cache) out of every cache on this
   /// browser: a moved WebDAV space keeps its cache, and so does a space whose keys were replaced before its first run here.
   Future<void> _forgetKeptKeys() async {
@@ -605,6 +616,7 @@ class SpacesService {
   /// compared. A WebDAV space is left as it is, moved or not. With [keepUnsent] what the server was never sent goes into the
   /// person's own vault instead of away: the caller has asked ([unsentServerItems]).
   Future<void> forgetServerSpaces({bool keepUnsent = false}) async {
+    _signOuts++;
     await _forgetKeptKeys();
     final ids = _accountSpaces();
     if (ids.isEmpty) return;
@@ -699,7 +711,10 @@ class SpacesService {
   /// forgotten, after what was stored before it and names the new id names the old one again.
   Future<void> finishRenames() async {
     final written = await _vault.pendingRenames();
-    if (written.isEmpty) return;
+    if (written.isEmpty) {
+      await _mendLinks();
+      return;
+    }
     final held = {for (final entry in entriesOf(_vault.lists)) entry.id};
     final ids = <String, String>{};
     final unstored = <String, String>{};
@@ -717,13 +732,10 @@ class SpacesService {
         }
       }
     }
-    // The lists are stored one kind after another: what a stop left naming the other id. Before the names are forgotten, so that a
-    // stop here is mended at the next unlock. No space is checked yet, so an entry of a Kemlock Server space is left as it is: this
-    // account may only read it, and no run would send what was written here
-    if (ids.isNotEmpty || unstored.isNotEmpty) {
-      await _vault.applyReshaped((lists) => withNewIds(lists, {...ids, ...unstored}, now: _millis, mayWrite: _mayWrite));
-      await _vault.store.flush();
-    }
+    // The lists are stored one kind after another: what a stop left naming the other id. Written down before the names are
+    // forgotten, until nothing names it: no space is checked yet, so an entry of a Kemlock Server space waits for a run
+    await _vault.expectLinks({...ids, ...unstored});
+    await _mendLinks();
     await _vault.renamesDone([
       for (final from in written.keys)
         if (!ids.containsKey(from)) from,
@@ -735,6 +747,53 @@ class SpacesService {
     }
     await _host.saveScopeStates();
     await renamed?.call(ids);
+  }
+
+  /// Writes down the renames of [renames], old to new, that an entry this account may yet edit still names: one of a space
+  /// that wasn't checked when they were made ([_mendLinks]).
+  Future<void> keepNamed(Map<String, String> renames) async {
+    final named = renamesStillNamed(_vault.lists, renames, mayWrite: _mayYetWrite);
+    await _vault.expectLinks({
+      for (final MapEntry(:key, :value) in renames.entries)
+        if (named.contains(key)) key: value,
+    });
+  }
+
+  /// Whether [entry] may be rewritten here now, or may be once its space has been checked and its fingerprint compared. False
+  /// for one this account only reads.
+  bool _mayYetWrite(VaultEntry<Object?> entry) {
+    if (_mayWrite(entry)) return true;
+    final hold = _holds[entry.spaceId];
+    return hold == null || !hold.compared;
+  }
+
+  /// Rewrites what still names an id a rename left behind ([VaultService.pendingLinks]), where this account may edit the entry,
+  /// and forgets those no entry names that it may yet edit. Answers whether anything was rewritten.
+  Future<bool> _mendLinks() async {
+    final written = await _vault.pendingLinks();
+    if (written.isEmpty) return false;
+    // An id an entry holds is that entry's (again): what names it is right
+    Map<String, String> wanted(Lists lists) {
+      final held = {for (final entry in entriesOf(lists)) entry.id};
+      return {
+        for (final MapEntry(:key, :value) in written.entries)
+          if (!held.contains(key)) key: value,
+      };
+    }
+
+    Lists mended(Lists lists) => withNewIds(lists, wanted(lists), now: _millis, mayWrite: _mayWrite);
+    final changed = !sameLists(mended(_vault.lists), _vault.lists);
+    if (changed) {
+      await _vault.applyReshaped(mended);
+      await _vault.store.flush();
+    }
+    final lists = _vault.lists;
+    final named = renamesStillNamed(lists, wanted(lists), mayWrite: _mayYetWrite);
+    await _vault.linksMended([
+      for (final id in written.keys)
+        if (!named.contains(id)) id,
+    ]);
+    return changed;
   }
 
   /// The ids [newIdsFor] made since [startSync].
@@ -797,7 +856,15 @@ class SpacesService {
     final account = scope == null ? _host.kemlockTarget?.accountId : null;
     final owner = scope != null ? Owner.space(serverSpaceUuidOrNull(scope) ?? scope) : (account == null ? null : Owner.user(account));
     // A vault with no account has no server to refuse an id
-    return owner == null ? {for (final id in movable) id: newUuid()} : kmRefusedIds(lists, movable, owner);
+    if (owner == null) return {for (final id in movable) id: newUuid()};
+    // The id of a copy kept apart is made under the account's key: without it the rename waits for a later run
+    final copyKey = await _host.copyKey();
+    if (copyKey == null) return const {};
+    try {
+      return kmRefusedIds(lists, movable, owner, copyKey: copyKey);
+    } finally {
+      copyKey.fillRange(0, copyKey.length, 0);
+    }
   }
 
   /// [lists] with each entry of [ids] under its new id, its files held here to go up again, and what names it following, but for
@@ -2618,8 +2685,10 @@ class SpacesService {
     // A request whose login's password changed since is taken back (a `DELETE` an edit missed), now that the logins are the run's
     await clearRequestsByDate();
     if (taken.isNotEmpty) await renamed?.call(taken);
-    // The entries under new ids are still to be sent
-    return taken.isNotEmpty;
+    // The spaces this run checked may be written to now
+    final mended = await _mendLinks();
+    // The entries under new ids, and those whose links were mended, are still to be sent
+    return taken.isNotEmpty || mended;
   }
 
   /// The Owner of the server space [uuid], as the person is shown it, when it may be offered to merge a WebDAV space into; null when it

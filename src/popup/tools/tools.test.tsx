@@ -593,6 +593,22 @@ describe('duplicates', () => {
     expect(background.of('duplicateUndo')[0]?.args).toEqual({ recordId: 'm1' })
   })
 
+  it('say why a merge whose item moved to a space is not undone, and how to undo it', async () => {
+    background.reset(
+      handlers({
+        duplicates: (() =>
+          view({
+            records: [{ id: 'm1', at: 1_700_000_000_000, label: 'Orbit', count: 1 }],
+          })) as never,
+        duplicateUndo: (() => 'moved') as never,
+      }),
+    )
+    const root = await openPopup()
+    await openPage(root)
+    await click(button(root, t('tools_undoMergeOf', 'Orbit')))
+    expect(text(root)).toContain(t('tools_mergeUndoMoved'))
+  })
+
   it('ask before an Undo that would lose what was changed since the merge, and say so', async () => {
     let answers: string[] = ['edited', 'undone']
     background.reset(
