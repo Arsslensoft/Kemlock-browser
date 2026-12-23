@@ -175,7 +175,8 @@ void main() {
         {'mode': 'replace'},
       ]);
 
-      expect(applied['skipped'], 1);
+      // Replace keeps a shared space's codes, so there is no change to them to skip
+      expect(applied['skipped'], 0);
       expect({for (final account in core.vault.lists.accounts) account.issuer}, {'Held', 'Orbit'});
       expect(core.vault.lists.accounts.firstWhere((account) => account.id == added['id']).spaceId, readOnly);
     });
