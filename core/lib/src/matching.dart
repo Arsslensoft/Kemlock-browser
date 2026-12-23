@@ -3,11 +3,13 @@
 // when nothing matches. The lists and rules are Kemlock-core's; this only asks them for an address.
 import 'package:kemlock_core/core/public_suffix_list.dart';
 import 'package:kemlock_core/core/website_rules.dart';
+import 'package:kemlock_core/crypto/account/encoding.dart' show Owner;
 import 'package:kemlock_core/features/duplicates/duplicate_sites.dart' show fillingDomain;
 import 'package:kemlock_core/models/login.dart';
 import 'package:kemlock_core/models/otp_account.dart';
 import 'package:kemlock_core/models/passkey.dart';
 import 'package:kemlock_core/models/website_rule.dart';
+import 'package:kemlock_core/vault/item_links.dart' show codeOfLogin;
 
 import 'directory.dart';
 
@@ -171,9 +173,16 @@ class SiteMatcher {
     return _index = _Index(this, logins, accounts);
   }
 
-  /// What [page] gets from the vault. Logins and codes in the vault's order; a code linked to a login that matches is
-  /// offered too, as the code that follows its password.
-  SiteMatches match(Page page, {required List<Login> logins, required List<OtpAccount> accounts, List<Passkey> passkeys = const []}) {
+  /// What [page] gets from the vault. Logins and codes in the vault's order; the code of a login that matches is offered too,
+  /// as the code that follows its password. [account] is the Kemlock Server account's user owner, which a link may name a
+  /// legacy entry by.
+  SiteMatches match(
+    Page page, {
+    required List<Login> logins,
+    required List<OtpAccount> accounts,
+    List<Passkey> passkeys = const [],
+    Owner? account,
+  }) {
     final index = _indexOf(logins, accounts);
     final site = registrable(page.host);
     final matched = [
@@ -181,7 +190,7 @@ class SiteMatcher {
         if (loginMatches(logins[i], page)) logins[i],
     ];
     final loginIds = [for (final login in matched) login.id];
-    final linked = {for (final login in matched) ?login.accountId};
+    final linked = {for (final login in matched) ?codeOfLogin(login, accounts, account: account)?.id};
     final candidates = index.codesFor(page.host).toSet();
     final codeIds = [
       for (final (i, code) in accounts.indexed)

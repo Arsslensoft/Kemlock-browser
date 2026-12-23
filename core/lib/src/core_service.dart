@@ -533,7 +533,10 @@ class CoreService {
         vault.requireSession();
         final page = Page.parse(_string(args, 0));
         if (page == null) return const SiteMatches(site: '').toJson();
-        return vault.matcher.match(page, logins: vault.live.logins, accounts: vault.live.accounts, passkeys: vault.live.passkeys).toJson();
+        final live = vault.live;
+        return vault.matcher
+            .match(page, logins: live.logins, accounts: live.accounts, passkeys: live.passkeys, account: vault.accountOwner?.call())
+            .toJson();
       case 'generate':
         return generate(_object(args, 0), words: CoreDataAccess(vault).wordList);
       case 'syncStatus':

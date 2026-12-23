@@ -87,6 +87,9 @@ Map<String, Object?> loginView(
   bool hidden = false,
   List<Map<String, Object?>> fields = const [],
   int links = 0,
+
+  /// The id of the login's code, however the two are tied (`codeOfLogin`).
+  String? codeId,
 }) {
   final warnings = health.of(login.id);
   final password = login.password ?? '';
@@ -106,7 +109,7 @@ Map<String, Object?> loginView(
     'strength': ?(hidden ? null : (password.isEmpty ? 0 : strength)),
     'passwordChangedAt': ?login.passwordChangedAt,
     'previousPasswords': login.previousPasswords?.length ?? 0,
-    'codeId': ?login.accountId,
+    'codeId': ?(codeId ?? login.accountId),
     'space': ?space,
     'health': {
       'reused': warnings.contains(FindingKind.reused),

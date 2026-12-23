@@ -1077,13 +1077,7 @@ class VaultService {
   }
 
   Map<String, Object?> _codeView(OtpAccount account, int order) {
-    String? loginId;
-    for (final login in live.logins) {
-      if (login.accountId == account.id) {
-        loginId = login.id;
-        break;
-      }
-    }
+    final loginId = _codeLinks().loginOf[account.id];
     final backup = backupFor(account);
     final links = linkCount(account.id);
     return codeView(
@@ -1165,26 +1159,82 @@ class VaultService {
     return _codeView(_account(account.id), live.accounts.length - 1);
   }
 
+  /// Which code each login has (`codeOfLogin`: by the login's `accountId`, the code's `linkedLoginId` or a two-way link),
+  /// and the first login of each code, worked out once for the lists as they are.
+  ({Map<String, String> codeOf, Map<String, String> loginOf}) _codeLinks() {
+    final lists = live;
+    final owner = accountOwner?.call();
+    final held = _codeLinksHeld;
+    if (held != null && identical(held.lists, lists) && held.owner == owner) return held.links;
+    final ids = {for (final code in lists.accounts) code.id};
+    final tying = [
+      for (final code in lists.accounts)
+        if (code.linkedLoginId != null || code.links.isNotEmpty) code,
+    ];
+    final codeOf = <String, String>{};
+    final loginOf = <String, String>{};
+    for (final login in lists.logins) {
+      final named = login.accountId;
+      final code = named != null && ids.contains(named)
+          ? named
+          : (tying.isEmpty ? null : codeOfLogin(login, tying, account: owner)?.id);
+      if (code == null) continue;
+      codeOf[login.id] = code;
+      loginOf.putIfAbsent(code, () => login.id);
+    }
+    final links = (codeOf: codeOf, loginOf: loginOf);
+    _codeLinksHeld = (lists: lists, owner: owner, links: links);
+    return links;
+  }
+
+  ({Lists lists, Owner? owner, ({Map<String, String> codeOf, Map<String, String> loginOf}) links})? _codeLinksHeld;
+
   /// Links the code to a login, or unlinks it; a login holds one code, and a code is linked from one login.
   Future<void> linkCode(String codeId, String? loginId) async {
     requireSession();
     editGuard?.call(_account(codeId).spaceId, codeId);
     if (loginId != null) editGuard?.call(_login(loginId).spaceId, loginId);
+    final owner = accountOwner?.call();
+    // The logins that have this code now, whichever client tied them, lose it
+    final losing = {
+      for (final login in _lists.logins)
+        if (login.id != loginId &&
+            (login.accountId == codeId || codeOfLogin(login, _lists.accounts, account: owner)?.id == codeId))
+          login.id,
+    };
     // Every login the change touches, the ones it unlinks too, is one the person must be allowed to edit
     for (final login in _lists.logins) {
-      if (login.id != loginId && login.accountId == codeId) editGuard?.call(login.spaceId, login.id);
+      if (losing.contains(login.id)) editGuard?.call(login.spaceId, login.id);
     }
-    await _saveLogins(
-      (held) => [
-        for (final login in held)
-          if (login.id == loginId)
-            login.copyWith(accountId: codeId)
-          else if (login.accountId == codeId)
-            login.copyWith(accountId: unset)
-          else
-            login,
-      ],
-    );
+    await saveChanged((held) {
+      var code = held.accounts.firstWhere((account) => account.id == codeId);
+      final logins = <Login>[];
+      for (final login in held.logins) {
+        if (login.id == loginId) {
+          logins.add(login.copyWith(accountId: codeId));
+        } else if (losing.contains(login.id)) {
+          // `accountId` alone doesn't undo a tie the web vault made, on the code or in both items' links
+          final cut = unlinkEntries(code, login, now: nowMs, account: owner);
+          code = cut.a as OtpAccount;
+          logins.add(cut.b as Login);
+        } else {
+          logins.add(login);
+        }
+      }
+      return Lists(
+        accounts: [for (final account in held.accounts) account.id == codeId ? code : account],
+        backupServices: held.backupServices,
+        keys: held.keys,
+        notes: held.notes,
+        passkeys: held.passkeys,
+        keyAccounts: held.keyAccounts,
+        contacts: held.contacts,
+        logins: logins,
+        cards: held.cards,
+        identities: held.identities,
+        files: held.files,
+      );
+    });
   }
 
   /// The text of the QR code in an image (a data URL, e.g. a screenshot of the tab), or null when there is none.
@@ -1266,6 +1316,7 @@ class VaultService {
           hidden: _hidden(login),
           fields: fieldViews(login.fields),
           links: linkCount(login.id),
+          codeId: _codeLinks().codeOf[login.id],
         ),
     ];
   }
@@ -1392,6 +1443,7 @@ class VaultService {
         hidden: _hidden(stored),
         fields: fieldViews(stored.fields),
         links: linkCount(stored.id),
+        codeId: _codeLinks().codeOf[stored.id],
       ),
       if (failures.isNotEmpty) 'linkFailures': failures,
     };

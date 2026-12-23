@@ -3,6 +3,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
 import 'package:kemlock_extension_core/src/storage_area.dart';
@@ -275,6 +276,33 @@ void main() {
       ])).single;
       expect(live['code'], matches(RegExp(r'^\d{6}$')));
       expect(live['expiresAt'], greaterThan(1700000000000));
+    });
+
+    test('a code tied to a login by the web vault is the login’s code, until it is unlinked', () async {
+      final login = await object(core, 'saveLogin', [
+        null,
+        {
+          'name': 'Orbit',
+          'username': 'sam',
+          'password': 'p4ss',
+          'websites': ['orbit-cloud.com'],
+        },
+      ]);
+      final code = await object(core, 'addCode', [link, null, null]);
+      // As the web vault's import ties them: on the code, with nothing on the login
+      await core.vault.saveChanged(
+        (held) => Lists(
+          accounts: [for (final account in held.accounts) account.copyWith(linkedLoginId: login['id'])],
+          logins: held.logins,
+        ),
+      );
+      expect((await list(core, 'logins')).single['codeId'], code['id']);
+      expect((await list(core, 'codes')).single['loginId'], login['id']);
+      expect((await object(core, 'match', ['https://orbit-cloud.com/']))['codes'], [code['id']]);
+
+      await core.call('linkCode', [code['id'], null]);
+      expect((await list(core, 'logins')).single.containsKey('codeId'), isFalse);
+      expect((await object(core, 'match', ['https://orbit-cloud.com/']))['codes'], isEmpty);
     });
 
     test('a link that is none, and one saved already, are refused', () async {

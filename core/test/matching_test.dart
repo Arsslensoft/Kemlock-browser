@@ -37,6 +37,35 @@ void main() {
     });
   });
 
+  group('the index of the vault', () {
+    test('is built again for lists that changed', () {
+      final first = [login('one', ['orbit-cloud.com'])];
+      expect(at('https://orbit-cloud.com/', logins: first).logins, ['one']);
+      final second = [...first, login('two', ['app.orbit-cloud.com'])];
+      expect(at('https://orbit-cloud.com/', logins: second).logins, ['one', 'two']);
+      expect(at('https://orbit-cloud.com/', logins: [second.last]).logins, ['two']);
+    });
+
+    test('leaves out no rule that could fill', () {
+      final items = [
+        login('tenant', ['orbit.github.io']),
+        login('pattern', const [], uris: [WebsiteRule(r'^https://deep\.', match: WebsiteMatch.regularExpression)]),
+        login('under', ['shop.example.co.uk']),
+        login('short', const [], uris: [WebsiteRule('nas', match: WebsiteMatch.host)]),
+      ];
+      expect(at('https://deep.example.co.uk/', logins: items).logins, ['pattern', 'under']);
+      expect(at('https://www.orbit.github.io/', logins: items).logins, isEmpty);
+      expect(at('https://orbit.github.io/', logins: items).logins, ['tenant']);
+      expect(at('http://nas/', logins: items).logins, ['short']);
+    });
+
+    test('a code is its login’s by the code’s own tie', () {
+      final tied = OtpAccount(id: 'c', issuer: '', label: 'sam', secret: 'JBSWY3DPEHPK3PXP', linkedLoginId: 'l', addedAt: 1);
+      final found = at('https://orbit-cloud.com/', logins: [login('l', ['orbit-cloud.com'])], codes: [tied]);
+      expect(found.codes, ['c']);
+    });
+  });
+
   group('Page', () {
     test('is a web address with a host', () {
       expect(Page.parse('https://Accounts.Orbit-Cloud.com/sign-in?x=1')!.host, 'accounts.orbit-cloud.com');
