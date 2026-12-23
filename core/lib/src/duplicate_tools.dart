@@ -49,6 +49,9 @@ class DuplicateTools {
   final VaultService vault;
   final SyncService sync;
 
+  /// Puts in this browser's store each of the files an entry names that it lacks (`ItemFiles.holdHere`).
+  Future<void> Function(VaultEntry<Object?> entry, List<NoteAttachment> files)? holdFiles;
+
   SiteResolver get _sites => SiteResolver(registrable: vault.matcher.registrable, isShared: isSharedHost);
 
   /// The items of [held], the vault's lists: those outside the Trash only, so that an item in it is never matched, and one trashed
@@ -279,6 +282,17 @@ class DuplicateTools {
       relinked: [for (final login in relink) mergeJsonOf(login)],
       relinkUndo: relinking.undo,
     );
+    // What the removed copies give the item that stays is made sure of before anything is written: a copy's server files go with
+    // it, so their bytes must be here to go up again under the item that stays. One that can't be had stops the merge
+    await _holdTaken(choices, relinking.kept);
+    // A PGP key also takes the subkeys and secrets only a removed copy holds
+    final kept = switch (relinking.kept) {
+      final VaultKey key => await keepingKeyHalves(key, [
+        for (final entry in gone)
+          if (entry.item case final VaultKey other) other,
+      ]),
+      final other => other,
+    };
     final store = DedupStore(vault.vault);
     final answers = await store.loadAnswers(session);
     await store.saveAnswers(answers.pruned(now).withMerge(record), session);
@@ -310,7 +324,7 @@ class DuplicateTools {
         if (_stale(group, lists) || !sameLinks || !sameRelink) {
           throw const CoreFailure(CoreFailure.stale, 'an item changed since the check: check again');
         }
-        final next = _replacing(_without(lists, goneIds), [relinkedNow.kept]);
+        final next = _replacing(_without(lists, goneIds), [kept]);
         // The other entries are written in the same change; one in a space this account may not edit keeps what it holds, which Undo
         // (it puts a member back only where the entry still holds what the merge wrote) then leaves alone
         return _putting(next, relinkedNow.others);
@@ -322,6 +336,26 @@ class DuplicateTools {
       rethrow;
     }
     return {'removed': gone.length, 'recordId': record.id, 'skipped': mergeable.skipped};
+  }
+
+  /// Holds here each attachment [merged] takes from a removed note: one the item that stays did not hold before the merge.
+  Future<void> _holdTaken(MergeChoices choices, Object merged) async {
+    if (merged is! SecureNote) return;
+    final before = choices.kept.item;
+    final own = {if (before is SecureNote) for (final file in before.files) file.id};
+    final taken = {
+      for (final file in merged.files)
+        if (!own.contains(file.id)) file.id,
+    };
+    for (final entry in choices.removed) {
+      if (entry.item case final SecureNote note) {
+        final files = [
+          for (final file in note.files)
+            if (taken.contains(file.id)) file,
+        ];
+        if (files.isNotEmpty) await holdFiles?.call(note, files);
+      }
+    }
   }
 
   /// Every item of [lists] by id, whatever its kind.

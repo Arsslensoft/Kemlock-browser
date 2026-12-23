@@ -64,6 +64,7 @@ class CoreService {
       ..sweepFiles = itemFiles.sweep
       ..keepFiles = itemFiles.keepFiles
       ..releaseFiles = itemFiles.releaseFiles;
+    tools.duplicates.holdFiles = itemFiles.holdHere;
     sync.spaces
       ..bringFiles = itemFiles.bringHere
       ..dropFiles = itemFiles.dropHere;
