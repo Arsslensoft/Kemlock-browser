@@ -1448,18 +1448,32 @@ class SpacesService {
       throw const CoreFailure('space_move_exists', 'the space is on Kemlock Server already');
     }
     _moving.add(id);
+    // What the move reads and sends: what is added, changed or deleted here while it runs is not in it
+    final lists = _vault.lists;
+    final start = scopeLists(lists, id);
+    var edited = false;
     try {
       await _wrap(
         () => moveWebDavSpace(
           space: space,
           mover: _mover(),
-          lists: _vault.lists,
+          lists: lists,
           save: _saveDavSpace,
           now: () => _millis,
-          // What the server holds after the move's run, which the read-back checked: this browser takes it
-          applyMerged: (merged) => _vault.applyReshaped((held) => applyScope(held, id, merged)),
+          // What the server holds after the move's run, which the read-back checked: this browser takes it, keeping what was
+          // done here meanwhile
+          applyMerged: (merged) => _vault.applyReshaped((held) {
+            edited = !sameLists(scopeLists(held, id), start);
+            return takeMovedSpace(held, id, start, merged, now: _millis);
+          }),
         ),
       );
+      if (edited) {
+        // What the move sent counts as known, so the next run deletes on the server what was deleted here
+        final state = _host.scopeStates[id] ?? const ScopeState(known: []);
+        _host.scopeStates[id] = ScopeState(known: {...state.known, ...start.ids}.toList(), lastSyncAt: state.lastSyncAt, extra: state.extra);
+        await _host.saveScopeStates();
+      }
     } finally {
       _moving.remove(id);
     }
@@ -1867,3 +1881,23 @@ class SpacesService {
 /// What one scope's run gives back: the merged document, what the scope held, its state, how many items were left alone, and the
 /// failure of one side of a bridged run that the other side went on without.
 typedef _ScopeRun = ({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped, Object? failure});
+
+/// [held] once the move of the WebDAV space [id] is done: [merged], what the server holds, in place of the space's entries.
+/// [start] is what the move read of them. An entry added, changed or deleted here since then isn't in [merged], so it is merged
+/// back in, and the run after the move takes it to the server.
+Lists takeMovedSpace(Lists held, String id, Lists start, Lists merged, {required int now}) {
+  final here = scopeLists(held, id);
+  if (sameLists(here, start)) return applyScope(held, id, merged);
+  final server = SyncDoc(
+    accounts: merged.accounts,
+    backupServices: merged.backupServices,
+    keys: merged.keys,
+    notes: merged.notes,
+    passkeys: merged.passkeys,
+    logins: merged.logins,
+    cards: merged.cards,
+    identities: merged.identities,
+    files: merged.files,
+  );
+  return applyScope(held, id, mergeScope(here, [...start.ids], server, now: now).doc);
+}
