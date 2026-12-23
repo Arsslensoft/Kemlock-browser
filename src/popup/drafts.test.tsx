@@ -215,6 +215,15 @@ describe('a draft of an item that takes a new id', () => {
       values: { name: 'Orbit', accountId: 'l9' },
     })
   })
+
+  it('gives way to the form of the entry it is joined with', async () => {
+    await keepDraft({ form: 'login', id: 'l9', values: { name: 'Held' } })
+    await keepDraft({ form: 'login', id: 'l1', values: { name: 'Orbit' } })
+
+    await renameDraft('l1', 'l9')
+
+    expect(await readDraft()).toEqual({ form: 'login', id: 'l9', values: { name: 'Held' } })
+  })
 })
 
 describe('a list from a draft, over the entry as it is by now', () => {

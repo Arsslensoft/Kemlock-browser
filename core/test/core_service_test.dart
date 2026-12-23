@@ -31,6 +31,25 @@ void main() {
     expect(CoreService.methods, names);
   });
 
+  test('two entries joined under one id keep the pick of the one that had it, in its place', () async {
+    final core = await startCore(MemoryArea());
+    await core.call('createVault', [password]);
+    const old = '11111111-1111-4111-8111-111111111111';
+    const other = '22222222-2222-4222-8222-222222222222';
+    const next = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+    for (final id in [old, other, next]) {
+      await core.call('rememberPick', ['mail.example', id]);
+    }
+    final before = (await core.call('picks', ['mail.example']))! as List<String>;
+
+    await core.vault.renameKept({old: next});
+
+    expect(await core.call('picks', ['mail.example']), [
+      for (final id in before)
+        if (id != old) id,
+    ]);
+  });
+
   test('a move that meets a taken id renames the entry and what is kept by it, stored, and tells of it once', () async {
     final area = MemoryArea();
     final core = await startCore(area);

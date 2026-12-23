@@ -1549,20 +1549,28 @@ class VaultService {
   Future<void> renameKept(Map<String, String> ids) => _locked(() async {
     final session = requireSession();
     String to(String id) => ids[id] ?? id;
+    // Two entries joined under one id keep what was kept of the one that had it
+    List<String> renamed(List<String> held) => [
+      for (final id in held)
+        if (!held.contains(ids[id])) to(id),
+    ];
     if (_picks.values.any((picked) => picked.any(ids.containsKey))) {
       final next = {
-        for (final MapEntry(:key, :value) in _picks.entries) key: {for (final id in value) to(id)}.toList(),
+        for (final MapEntry(:key, :value) in _picks.entries) key: renamed(value),
       };
       await vault.saveEncryptedValue(keyExtensionPicks, next, session);
       _picks = next;
     }
     if (_loginOrder.any(ids.containsKey)) {
-      final next = {for (final id in _loginOrder) to(id)}.toList();
+      final next = renamed(_loginOrder);
       await vault.saveEncryptedValue(keyExtensionLoginOrder, next, session);
       _loginOrder = next;
     }
     if (_deviceIgnores.keys.any(ids.containsKey)) {
-      _deviceIgnores = {for (final MapEntry(:key, :value) in _deviceIgnores.entries) to(key): value};
+      _deviceIgnores = {
+        for (final MapEntry(:key, :value) in _deviceIgnores.entries)
+          if (!_deviceIgnores.containsKey(ids[key])) to(key): value,
+      };
       await VaultReports(this)._storeDeviceIgnores(session);
     }
     _revision++;
