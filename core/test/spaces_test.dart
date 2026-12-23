@@ -344,6 +344,55 @@ void main() {
     expect(await ids(), unorderedEquals([at.shared, at.own]));
   });
 
+  test('an item kept that the server holds gets another id, so the space’s own stays apart from it', () async {
+    final at = await threePlaces();
+    final login = core.vault.lists.logins.singleWhere((login) => login.id == at.server);
+    await core.vault.vault.saveEncryptedValue(
+      spaceCacheKey(serverSpace),
+      KmCache(
+        items: {
+          // What the server holds is older than what is here: the change was never sent
+          at.server: KmCachedItem(
+            revision: 1,
+            kind: 'login',
+            keyVersion: 1,
+            hash: 'hash',
+            entry: {...login.toJson(), 'addedAt': 1, 'updatedAt': 1},
+            entryId: at.server,
+          ),
+        },
+      ).toJson(),
+      core.vault.session!,
+    );
+    expect(await core.call('signOut', ['keep']), isNull);
+    final kept = core.vault.lists.logins.singleWhere((login) => login.name == 'docs');
+    expect(kept.id, isNot(at.server));
+    expect(kept.spaceId, isNull);
+    expect(kept.password, login.password);
+  });
+
+  test('a shared note whose file never went up is not sent, though its text was', () async {
+    await useKemlock();
+    const id = '5c3e4d1a-7b9c-4e2f-8a1d-6f0e9c8b7a65';
+    final note = SecureNote(
+      id: id,
+      title: 'plans',
+      addedAt: 1,
+      spaceId: serverSpace,
+      attachments: const [NoteAttachment(id: 'ZmlsZS1vbmUtMDAwMDAwMA', name: 'a.pdf', size: 3, key: 'a2V5', addedAt: 1)],
+    );
+    await core.vault.saveChanged((lists) => Lists(notes: [note]));
+    await core.vault.vault.saveEncryptedValue(
+      spaceCacheKey(serverSpace),
+      KmCache(
+        items: {id: KmCachedItem(revision: 1, kind: 'note', keyVersion: 1, hash: 'hash', entry: note.toJson(), entryId: id)},
+      ).toJson(),
+      core.vault.session!,
+    );
+    final asked = await list(core, 'signOut');
+    expect(asked.single, containsPair('count', 1));
+  });
+
   test('leaving Kemlock Server for a WebDAV folder says so, and takes the server spaces’ items off', () async {
     final file = Folder(syncFile);
     final leaving = await CoreService.start(

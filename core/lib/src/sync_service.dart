@@ -880,6 +880,10 @@ class SyncService implements SpacesHost {
       }
     }
     // The session this one replaces is ended on the server, while its key and tokens are still here
+    // The files of the items kept from the account that is left are fetched while its session still is one
+    if (_settings.kemlock case final old? when old.accountId != session.userId && spaceItems == 'keep') {
+      await spaces.holdKeptFiles();
+    }
     if (_settings.kemlock case final old? when old.deviceId != session.deviceId) {
       try {
         await _kmHost().signOut(old);
@@ -1488,6 +1492,8 @@ class SyncService implements SpacesHost {
   /// keys, the device key, and the items of server spaces, which could be neither opened nor removed without the account.
   Future<void> _leaveKemlock(KemlockTarget target, {bool keepUnsent = false}) async {
     final session = _vault.requireSession();
+    // While the session still is one: the files of the items that stay are on the server under the space's item
+    if (keepUnsent) await spaces.holdKeptFiles();
     try {
       // Ends this device's session on the server; one that can't be reached throws, and the session is forgotten here anyway
       await _kmHost().signOut(target);

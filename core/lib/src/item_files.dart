@@ -340,6 +340,20 @@ class ItemFiles {
     }
   }
 
+  /// [holdHere] for each of [files] that can be had, and the ids of those this browser's store then holds.
+  Future<Set<String>> holdWhatCanBe(VaultEntry<Object?> entry, List<NoteAttachment> files) async {
+    final held = <String>{};
+    for (final file in files) {
+      try {
+        await holdHere(entry, [file]);
+        held.add(file.id);
+      } catch (_) {
+        // The entry goes on naming the server's file
+      }
+    }
+    return held;
+  }
+
   /// Deletes this browser's copy of each file no note and no File item names. An entry that is only in a trash is still an entry, so
   /// its files stay; a file goes when its item is gone for good. A file being kept is left alone. Never throws: a file left is only
   /// bytes the vault holds the key to.

@@ -42,7 +42,8 @@ import 'package:kemlock_core/features/sync/kemlock/km_account.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_cache.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_failover.dart' show KmHomeAway;
-import 'package:kemlock_core/features/sync/kemlock/km_files.dart' show KmFileStore, KmFiles, kmServerFileId;
+import 'package:kemlock_core/features/sync/kemlock/km_files.dart'
+    show KmFileStore, KmFiles, kmServerFileId, kmUnnamedFile, kmUnsentFilesOf;
 import 'package:kemlock_core/features/sync/kemlock/km_kinds.dart' show kmDocOf;
 import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_space_reports_api.dart';
@@ -64,6 +65,7 @@ import 'package:kemlock_core/models/passkey.dart';
 import 'package:kemlock_core/models/payment_card.dart';
 import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_core/models/vault_entry.dart';
+import 'package:kemlock_core/models/vault_file.dart';
 import 'package:kemlock_core/models/vault_key.dart';
 import 'package:kemlock_core/vault/item_links.dart' show entriesOf, linkIdOf, relinkedAfterMove;
 import 'package:kemlock_core/vault/vault_store.dart' show VaultSession;
@@ -149,6 +151,9 @@ class SpaceHold {
   final bool compared;
 }
 
+/// What a space holds here that its server doesn't (`SpacesService._unsent`).
+typedef _Unsent = ({List<VaultEntry<Object?>> keep, Set<String> sent, Set<String> held});
+
 /// A space's own item as the space page lists it.
 typedef _Item = ({String id, String kind, String name});
 
@@ -167,6 +172,13 @@ class SpacesService {
   /// Server once the space moved there are fetched from it on demand, so the copies kept here are no longer needed. Set by the core
   /// service.
   Future<void> Function(List<NoteAttachment> files)? dropFiles;
+
+  /// Brings the bytes of each of [files], which [entry] names, into this browser's store, and answers the ids of those it
+  /// now holds (item_files.dart `holdWhatCanBe`). Set by the core service.
+  Future<Set<String>> Function(VaultEntry<Object?> entry, List<NoteAttachment> files)? holdFiles;
+
+  /// The files [holdKeptFiles] brought here, until the items that name them are taken into the person's own vault.
+  final Set<String> _heldFiles = {};
 
   /// The chains this session verified, by the id the entries carry as their `spaceId`. Memory only: a locked core has none, so
   /// the logins of a space stay hidden until its chain is read again (fail closed).
@@ -213,6 +225,7 @@ class SpacesService {
     _rows = const [];
     _gone.clear();
     _restoreReviews.clear();
+    _heldFiles.clear();
     _listProblem = null;
   }
 
@@ -481,11 +494,12 @@ class SpacesService {
   }
 
   /// The entries of the server spaces that their server does not hold as this browser does, by space: new since the
-  /// space's last run accepted anything, or changed since. `keep` may go into the person's own vault; `held` counts
-  /// those the server has an older copy of whose password or passkey this account may not take.
-  Future<Map<String, ({List<VaultEntry<Object?>> keep, int held})>> _unsent() async {
+  /// space's last run accepted anything, changed since, or naming a file that has not gone up. `keep` may go into the
+  /// person's own vault; `held` are those the server has an older copy of whose password or passkey this account may not
+  /// take. `sent` are the ids in `keep` the server may hold already.
+  Future<Map<String, _Unsent>> _unsent() async {
     final session = _vault.requireSession();
-    final found = <String, ({List<VaultEntry<Object?>> keep, int held})>{};
+    final found = <String, _Unsent>{};
     final live = entriesOf(_vault.live).toList();
     for (final id in _accountSpaces()) {
       final here = [
@@ -498,21 +512,28 @@ class SpacesService {
         for (final item in cache.items.values)
           if (item.applied && !item.deleted) (kind: item.kind, json: item.entry!),
       ]);
-      final sent = {for (final entry in entriesOf(applyScope(const Lists(), id, accepted))) entry.id: entry.changedAt};
+      final onServer = {for (final entry in entriesOf(applyScope(const Lists(), id, accepted))) entry.id: entry.changedAt};
+      final state = _host.scopeStates[id];
+      final refused = kmUnsentFilesOf(state?.extra ?? const {});
       final keep = <VaultEntry<Object?>>[];
-      var held = 0;
+      final sent = <String>{};
+      final held = <String>{};
       for (final entry in here) {
-        final at = sent[entry.id];
-        if (at != null && entry.changedAt <= at) continue;
+        final at = onServer[entry.id];
+        final waits = _filesOf(entry).any((file) => kmServerFileId(file) == null || refused.contains(file.id));
+        if (at != null && entry.changedAt <= at && !waits) continue;
+        // With no record of what the server holds (a restore took it), an item a run knew may well be there
+        final maybeThere = at != null || (cache.items.isEmpty && (state?.known.contains(entry.id) ?? false));
         // What was never sent is the person's own, and the only copy: it may always be kept
-        final hidden = at != null && ((entry is Login && hides(id, entry.id)) || (entry is Passkey && !mayExportPasskey(id, entry.id)));
+        final hidden = maybeThere && ((entry is Login && hides(id, entry.id)) || (entry is Passkey && !mayExportPasskey(id, entry.id)));
         if (hidden) {
-          held++;
+          held.add(entry.id);
         } else {
           keep.add(entry);
+          if (maybeThere) sent.add(entry.id);
         }
       }
-      if (keep.isNotEmpty || held > 0) found[id] = (keep: keep, held: held);
+      if (keep.isNotEmpty || held.isNotEmpty) found[id] = (keep: keep, sent: sent, held: held);
     }
     return found;
   }
@@ -524,10 +545,24 @@ class SpacesService {
       {
         'id': id,
         'name': _knownName(id) ?? _shortId(id),
-        'count': value.keep.length + value.held,
-        if (value.held > 0) 'cannotKeep': value.held,
+        'count': value.keep.length + value.held.length,
+        if (value.held.isNotEmpty) 'cannotKeep': value.held.length,
       },
   ];
+
+  /// Brings the files of the items [forgetServerSpaces] would keep into this browser's store, as far as they can be had.
+  /// Asked while the account is still signed in: its server keeps them under the space's item, which the kept copy leaves.
+  Future<void> holdKeptFiles() async {
+    for (final found in (await _unsent()).values) {
+      for (final entry in found.keep) {
+        final named = [
+          for (final file in _filesOf(entry))
+            if (kmServerFileId(file) != null) file,
+        ];
+        if (named.isNotEmpty) _heldFiles.addAll(await holdFiles?.call(entry, named) ?? const <String>{});
+      }
+    }
+  }
 
   /// Takes the server's spaces off this browser, as signing out does: their items stay in the space, and here they could be
   /// neither opened nor removed without the account. The anchors stay, so a later sign-in checks each chain against what was
@@ -536,30 +571,110 @@ class SpacesService {
   Future<void> forgetServerSpaces({bool keepUnsent = false}) async {
     final ids = _accountSpaces();
     if (ids.isEmpty) return;
+    // What the server may hold gets a new id: under its own it is the space's item still, which the next account's server
+    // refuses, and with it everything sent in the same request
     final kept = [
       if (keepUnsent)
-        for (final found in (await _unsent()).values) ...found.keep,
+        for (final found in (await _unsent()).values)
+          for (final entry in found.keep) (entry: entry, newId: found.sent.contains(entry.id) ? newUuid() : null),
     ];
     // What a run knew of each space goes first: items taken off while it is kept would read as deleted for everyone
     for (final id in ids) {
       _dropSpace(id);
     }
     await _host.saveScopeStates();
+    await _vault.store.flush();
+    final owner = _vault.accountOwner?.call();
     await _vault.applyReshaped((held) {
       var next = held;
-      for (final entry in kept) {
+      for (final (:entry, :newId) in kept) {
         final from = entry.spaceId;
         final now = entriesOf(next).where((e) => e.id == entry.id && e.spaceId == from).firstOrNull;
         if (now == null) continue;
-        next = _relinkedAfterMove(next, listsWithEntry(next, now.inSpace(null) as VaultEntry<Object?>), now.id, from, null);
+        if (newId == null) {
+          next = _relinkedAfterMove(next, listsWithEntry(next, now.inSpace(null) as VaultEntry<Object?>), now.id, from, null);
+          continue;
+        }
+        final copy = _copyOf(now.inSpace(null) as VaultEntry<Object?>, newId);
+        next = _replaced(next, now.id, copy);
+        // What named it by its old ids names it by the new one: links, a code's login, a login's code
+        for (final other in relinkedAfterMove(
+          next,
+          oldLinkId: linkIdOf(now, account: owner),
+          newLinkId: linkIdOf(copy, account: owner),
+          now: _millis,
+        )) {
+          next = listsWithEntry(next, other);
+        }
+        if (copy is OtpAccount) {
+          for (final login in next.logins.where((login) => login.accountId == now.id).toList()) {
+            next = listsWithEntry(next, login.copyWith(accountId: copy.id));
+          }
+        }
       }
       for (final id in ids) {
         next = applyScope(next, id, const Lists());
       }
       return next;
     });
+    _heldFiles.clear();
     _rows = const [];
     await _vault.store.flush();
+  }
+
+  List<NoteAttachment> _filesOf(VaultEntry<Object?> entry) => switch (entry) {
+    final SecureNote note => note.files,
+    final VaultFile item => [item.file],
+    _ => const [],
+  };
+
+  /// [entry] as another item, under [id]. A file whose bytes are held here ([holdKeptFiles]) no longer names the server's
+  /// copy, which is the old item's: it goes up again under the new one.
+  VaultEntry<Object?> _copyOf(VaultEntry<Object?> entry, String id) {
+    final json = {...entry.toJson(), 'id': id};
+    NoteAttachment moved(NoteAttachment file) => _heldFiles.contains(file.id) ? kmUnnamedFile(file) : file;
+    switch (entry) {
+      case Login():
+        return Login.fromJson(json);
+      case OtpAccount():
+        return OtpAccount.fromJson(json);
+      case BackupService():
+        return BackupService.fromJson(json);
+      case VaultKey():
+        return VaultKey.fromJson(json);
+      case Passkey():
+        return Passkey.fromJson(json);
+      case PaymentCard():
+        return PaymentCard.fromJson(json);
+      case Identity():
+        return Identity.fromJson(json);
+      case SecureNote():
+        final note = SecureNote.fromJson(json);
+        return note.files.isEmpty ? note : note.copyWith(attachments: [for (final file in note.files) moved(file)]);
+      case VaultFile():
+        final item = VaultFile.fromJson(json);
+        return item.copyWith(file: moved(item.file));
+      default:
+        return entry;
+    }
+  }
+
+  /// [lists] with [next] in the place of the entry of its kind that has the id [id].
+  Lists _replaced(Lists lists, String id, VaultEntry<Object?> next) {
+    List<T> put<T extends VaultEntry<T>>(List<T> list, T item) => [for (final held in list) held.id == id ? item : held];
+    return Lists(
+      accounts: next is OtpAccount ? put(lists.accounts, next) : lists.accounts,
+      backupServices: next is BackupService ? put(lists.backupServices, next) : lists.backupServices,
+      keys: next is VaultKey ? put(lists.keys, next) : lists.keys,
+      notes: next is SecureNote ? put(lists.notes, next) : lists.notes,
+      passkeys: next is Passkey ? put(lists.passkeys, next) : lists.passkeys,
+      keyAccounts: lists.keyAccounts,
+      contacts: lists.contacts,
+      logins: next is Login ? put(lists.logins, next) : lists.logins,
+      cards: next is PaymentCard ? put(lists.cards, next) : lists.cards,
+      identities: next is Identity ? put(lists.identities, next) : lists.identities,
+      files: next is VaultFile ? put(lists.files, next) : lists.files,
+    );
   }
 
   /// What the last run of each space stopped on, by space id.
