@@ -237,7 +237,12 @@ void main() {
     // Saved again from a form, which sends back what the view lists
     await core.call('saveLogin', [
       logins.first.id,
-      {'name': 'Media', 'username': 'sam', 'password': 'pw-2', 'websites': ['http://media']},
+      {
+        'name': 'Media',
+        'username': 'sam',
+        'password': 'pw-2',
+        'websites': ['http://media'],
+      },
     ]);
     expect(core.vault.lists.logins.first.uris?.map((rule) => rule.uri), ['http://media']);
   });

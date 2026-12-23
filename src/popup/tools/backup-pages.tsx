@@ -106,11 +106,7 @@ export function AddBackupPage(props: {
 
   return (
     <div class="screen">
-      <PageHeader
-        title={t('tools_addBackupTitle')}
-        onBack={cancel}
-        backLabel={t('popup_back')}
-      />
+      <PageHeader title={t('tools_addBackupTitle')} onBack={cancel} backLabel={t('popup_back')} />
       <form
         class="form"
         onSubmit={(event) => {

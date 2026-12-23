@@ -169,7 +169,7 @@ typedef _Unsent = ({List<VaultEntry<Object?>> keep, Set<String> sent, Set<String
 typedef _Item = ({String id, String kind, String name});
 
 class SpacesService {
-  SpacesService(this._vault, this._host, {SpaceChecks? testCrypto}) : _testCrypto = testCrypto;
+  SpacesService(this._vault, this._host, {this._testCrypto});
 
   final VaultService _vault;
   final SpacesHost _host;
