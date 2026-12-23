@@ -63,16 +63,20 @@ export async function isExcludedAnywhere(host: string): Promise<boolean> {
 export function normalizeHost(input: string): string | null {
   const typed = input.trim()
   if (typed === '' || typed.length > 2048 || /\s/.test(typed)) return null
+  // An IPv6 address without its brackets, as the list once kept one
+  const bare = /^[0-9a-f.]*:[0-9a-f.]*:[0-9a-f:.]*$/i.test(typed)
+  const address = bare ? `[${typed}]` : typed
   let host: string
   try {
-    host = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(typed) ? typed : `https://${typed}`).hostname
+    const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(address) ? address : `https://${address}`
+    host = new URL(url).hostname
   } catch {
     return null
   }
-  const name = siteKey(host.replace(/^\[|\]$/g, ''))
+  // An IPv6 address keeps its brackets: it is what a page's address gives, which the list is asked with
+  const name = siteKey(host)
   if (name === '' || name.length > 253) return null
-  // A name of letters, digits, dots and dashes (an IPv6 address also has colons)
-  return /^[\p{L}\p{N}.:-]+$/u.test(name) ? name : null
+  return /^(?:\[[0-9a-f:.]+\]|[\p{L}\p{N}.-]+)$/u.test(name) ? name : null
 }
 
 /** Turns one kind of exclusion on or off for a host, in the clear digests first (they work while locked) and then in the vault. */
@@ -89,8 +93,12 @@ export async function setExclusion(
     else await forgetNever(name)
   } else if (kind === 'passkeys') await setOffHere(name, on)
   else await setButtonHidden(name, on)
+  // An entry kept before without its brackets goes with it
+  const old = !on && name.startsWith('[') ? name.slice(1, -1) : undefined
+  if (old !== undefined && kind === 'save') await forgetNever(old)
   try {
     await core.setSiteExclusion(name, kind, on)
+    if (old !== undefined) await core.setSiteExclusion(old, kind, false)
   } catch (error) {
     // The digest does the work while the vault is locked; the name is kept only when it is open
     if ((error as Error | undefined)?.message !== 'locked') throw error

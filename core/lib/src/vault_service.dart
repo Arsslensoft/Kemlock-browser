@@ -1183,8 +1183,13 @@ class VaultService {
         throw const CoreFailure(CoreFailure.duplicate, 'this code is saved already');
       }
     }
-    final host = website == null ? null : normaliseWebsite(website);
-    final account = parsed.copyWith(id: newUuid(), addedAt: nowMs, websites: host == null ? keep : [host]);
+    final sites = website == null ? null : readSites([website], const [], isSuffix: _readSuffixes()?.isListed);
+    final account = parsed.copyWith(
+      id: newUuid(),
+      addedAt: nowMs,
+      websites: sites?.websites ?? keep,
+      uris: sites?.uris ?? keep,
+    );
     await _saveAccounts((held) => [...held, account]);
     if (linkTo != null) await linkCode(account.id, linkTo);
     return _codeView(_account(account.id), live.accounts.length - 1);
@@ -1362,9 +1367,9 @@ class VaultService {
     final username = asString(input['username']);
     // A password a grant hides is kept as it is (docs/plans/add-spaces.md): the form never held it
     final password = id != null && input['keepPassword'] == true ? (_login(id).password ?? '') : asString(input['password']);
-    final websites = <String>[
-      for (final site in (input['websites'] as List<Object?>? ?? const []).whereType<String>()) ?normaliseWebsite(site),
-    ];
+    final isSuffix = _readSuffixes()?.isListed;
+    final typed = (input['websites'] as List<Object?>? ?? const []).whereType<String>().toList();
+    final websites = <String>[for (final site in typed) ?normaliseWebsite(site, isSuffix: isSuffix)];
     final note = asOptionalString(input['note']);
     final tags = asStrings(input['tags']);
     final fromAutofill = input['fromAutofill'] == true;
@@ -1373,7 +1378,11 @@ class VaultService {
     }
     // Websites with a rule each win over the plain hosts when the input has them; the rest of what the login holds there is kept
     final existing = id == null ? null : _login(id);
-    final rules = input['websiteRules'] == null ? null : readRules(input['websiteRules'], existing?.rules ?? const []);
+    // A name of one label and an IPv6 address are held by `uris` alone, so websites that have one are written as rules
+    final ruleInput =
+        input['websiteRules'] ??
+        (typed.any(isOwnAddress) ? rowsOfSites(typed, existing?.rules ?? const []) : null);
+    final rules = ruleInput == null ? null : readRules(ruleInput, existing?.rules ?? const [], isSuffix: isSuffix);
     final fields = editFields(existing?.fields ?? const [], input);
     final changed = changedMembers(input);
     final refs = input.containsKey('links') ? parseRefs(input['links']) : null;
@@ -1414,7 +1423,7 @@ class VaultService {
         Object? uris = keep;
         if (websitesChanged) {
           if (rules != null) {
-            final sites = websitesOf(readRules(input['websiteRules'], held.rules));
+            final sites = websitesOf(readRules(ruleInput, held.rules, isSuffix: isSuffix));
             hosts = sites.websites ?? unset;
             uris = sites.uris ?? unset;
           } else {

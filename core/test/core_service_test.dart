@@ -61,6 +61,31 @@ void main() {
     expect(await core.call('picks', ['mail.example']), [next]);
   });
 
+  test('a login saved on a one-label or IPv6 page is held in `uris` and offered on exactly that host', () async {
+    final core = await startCore(MemoryArea());
+    await core.call('createVault', [password]);
+    for (final site in ['http://nas:5000', 'http://[fd00::1]']) {
+      await core.call('saveLogin', [
+        null,
+        {
+          'name': site,
+          'username': 'sam',
+          'password': 'pw-1',
+          'websites': [site],
+        },
+      ]);
+    }
+    final logins = core.vault.lists.logins;
+    expect([for (final login in logins) ...?login.websites], isEmpty);
+    expect([for (final login in logins) ...?login.uris?.map((rule) => rule.uri)], ['http://nas:5000', 'http://[fd00::1]']);
+    Future<Object?> offered(String address) async => ((await core.call('match', [address]))! as Map<String, Object?>)['logins'];
+
+    expect(await offered('http://nas:5000/admin'), [logins.first.id]);
+    expect(await offered('http://[fd00::1]/'), [logins.last.id]);
+    expect(await offered('http://nas2:5000/'), isEmpty);
+    expect(await offered('http://[fd00::2]/'), isEmpty);
+  });
+
   group('the vault', () {
     late MemoryArea area;
     late CoreService core;
