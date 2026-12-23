@@ -382,18 +382,17 @@ Future<Object?> changePassword(
   final proof = await passwordProof(c, profile.email, current, argon2: argon2, allowProtocol2: false);
   final second = code == null || code.trim().isEmpty ? null : code.trim();
   final credential = await _newCredential(c, next, argon2: argon2);
+  final body = {...proof, ...credential, 'signOutOthers': signOutOthers, 'proof': ?second};
   final answer = await _asWrongPassword(
-    () async => objectOf(
-      await c.call('PUT', '/account/password', body: {...proof, ...credential, 'signOutOthers': signOutOthers, 'proof': ?second}),
-      'an answer',
+    () => c.connection.callReplacing(
+      (token) async => objectOf(await c.api.call('PUT', c.server, '/account/password', token: token, body: body), 'an answer'),
+      tokensOf: (answer) => switch (answer['tokens']) {
+        final Map<String, Object?> tokens => KmTokens.fromResponse(tokens, c.clock().millisecondsSinceEpoch),
+        _ => null,
+      },
     ),
   );
-  final tokens = answer['tokens'];
-  if (tokens is Map<String, Object?>) {
-    final fresh = KmTokens.fromResponse(tokens, c.clock().millisecondsSinceEpoch);
-    await c.connection.replaceTokens(fresh);
-  }
-  return {'signedOutOthers': tokens is Map<String, Object?>};
+  return {'signedOutOthers': answer['tokens'] is Map<String, Object?>};
 }
 
 /// Asks to change the sign-in address. The server mails a link to the new one and changes nothing until it is opened; the password is
