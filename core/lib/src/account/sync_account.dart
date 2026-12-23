@@ -375,7 +375,7 @@ extension SyncAccount on SyncService {
       }
     }
     final values = SealedValues(_store, session);
-    for (final key in [keyKemlockSession, keyKemlockAccount, keyKemlockCache]) {
+    for (final key in [keyKemlockSession, keyKemlockAccount, keyKemlockCache, kmSentKey(keyKemlockCache)]) {
       values.remove(key);
     }
     store.remove();

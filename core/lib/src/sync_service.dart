@@ -21,6 +21,7 @@ import 'package:kemlock_core/features/sync/kemlock/km_account.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_approvals.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_auth_api.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_cache.dart' show kmSentKey;
 import 'package:kemlock_core/features/sync/kemlock/km_dedup_api.dart' show KmHints;
 import 'package:kemlock_core/features/sync/kemlock/km_device_key.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_dpop.dart';
@@ -1573,7 +1574,7 @@ class SyncService implements SpacesHost {
       // Forgotten here all the same
     }
     final values = SealedValues(_store, session);
-    for (final key in [keyKemlockSession, keyKemlockAccount, keyKemlockCache, keyKemlockMove]) {
+    for (final key in [keyKemlockSession, keyKemlockAccount, keyKemlockCache, kmSentKey(keyKemlockCache), keyKemlockMove]) {
       values.remove(key);
     }
     await _deleteDeviceKeys();

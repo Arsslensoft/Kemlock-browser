@@ -276,18 +276,24 @@ class SpacesService {
     final key = spaceCacheKey(space);
     final anchors = _host.anchors;
     final signOuts = _signOuts;
+    final cache = KmCacheStore(
+      key,
+      load: (key) => _vault.vault.loadEncryptedValue(key, session),
+      save: (key, value) async {
+        // A run still under way at a sign-out must not put back a cache, or a space key kept in it, that the sign-out removed
+        if (signOuts != _signOuts) throw const CoreFailure(CoreFailure.stale, 'signed out since the run began');
+        await _vault.vault.saveEncryptedValue(key, value, session);
+        await _vault.store.flush();
+      },
+    );
     return KmSpaceSync(
       connection: connection,
       server: connection.server,
       account: account,
       space: space,
-      loadCache: () async => KmCache.fromJson(await _vault.vault.loadEncryptedValue(key, session)),
-      saveCache: (cache) async {
-        // A run still under way at a sign-out must not put back a cache, or a space key kept in it, that the sign-out removed
-        if (signOuts != _signOuts) throw const CoreFailure(CoreFailure.stale, 'signed out since the run began');
-        await _vault.vault.saveEncryptedValue(key, cache.toJson(), session);
-        await _vault.store.flush();
-      },
+      loadCache: cache.read,
+      saveCache: cache.write,
+      saveSent: cache.writeSent,
       // A file waiting to go up is sent once its item is in the space; the browser keeps no other, so none is fetched
       files: _host.fileStore == null
           ? null
@@ -926,7 +932,9 @@ class SpacesService {
   /// What this browser keeps of the space [id] beside its items and its anchor.
   void _dropSpace(String id) {
     _host.scopeStates.remove(id);
-    _vault.vault.removeEncryptedValue(spaceCacheKey(id));
+    _vault.vault
+      ..removeEncryptedValue(spaceCacheKey(id))
+      ..removeEncryptedValue(kmSentKey(spaceCacheKey(id)));
     _holds.remove(id);
     _problems.remove(id);
     _gone.remove(id);
@@ -1614,7 +1622,9 @@ class SpacesService {
     // here, and for everyone, should the space come back
     _host.scopeStates.remove(id);
     await _host.saveScopeStates();
-    _vault.vault.removeEncryptedValue(spaceCacheKey(id));
+    _vault.vault
+      ..removeEncryptedValue(spaceCacheKey(id))
+      ..removeEncryptedValue(kmSentKey(spaceCacheKey(id)));
     await _vault.store.flush();
     await _vault.applyReshaped((held) => applyScope(held, id, const Lists()));
     final held = await _host.anchors.load(session);
