@@ -920,7 +920,11 @@ class SpacesService {
       final key = spaceCacheKey(moved?.uuid ?? id);
       final cache = await _vault.vault.loadEncryptedValue(key, session);
       if (cache != null) {
-        await _vault.vault.saveEncryptedValue(key, spaceCacheForRestored(KmCache.fromJson(cache), now: _millis).toJson(), session);
+        await KmCacheStore(
+          key,
+          load: (key) => _vault.vault.loadEncryptedValue(key, session),
+          save: (key, value) => _vault.vault.saveEncryptedValue(key, value, session),
+        ).write(spaceCacheForRestored(KmCache.fromJson(cache), now: _millis));
       }
       _problems.remove(id);
     }

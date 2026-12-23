@@ -520,7 +520,7 @@ extension SyncAccount on SyncService {
           final outcome = await runner.run(choice: _removalChoice);
           // The first Kemlock sync starts from what the check read back, instead of reading everything again
           final cache = outcome.cache;
-          if (cache != null) await values.save(keyKemlockCache, cache.toJson());
+          if (cache != null) await KmCacheStore(keyKemlockCache, load: values.load, save: values.save).write(cache);
         } finally {
           copyKey.fillRange(0, copyKey.length, 0);
           accountSession.dispose();
