@@ -1188,6 +1188,12 @@ class VaultService {
             login,
       ],
     );
+    // A code tied by the older member too is untied there, or it would go on showing with the login it left
+    if (_account(codeId).linkedLoginId case final tied? when tied != loginId) {
+      await _saveAccounts(
+        (held) => [for (final account in held) account.id == codeId ? account.copyWith(linkedLoginId: unset) : account],
+      );
+    }
   }
 
   /// The text of the QR code in an image (a data URL, e.g. a screenshot of the tab), or null when there is none.
@@ -1264,6 +1270,7 @@ class VaultService {
         loginView(
           login,
           order: _loginPlace(login.id, i),
+          codeId: _codeOf(login),
           health: health,
           strength: VaultReports(this).strengthOf(login),
           space: spaceNote?.call(login.spaceId, login.id, login: true),
@@ -1273,6 +1280,9 @@ class VaultService {
         ),
     ];
   }
+
+  /// The id of [login]'s code, however the two are tied.
+  String? _codeOf(Login login) => codeOfLogin(login, live.accounts, account: accountOwner?.call())?.id;
 
   Map<String, Object?> revealLogin(String id) {
     requireSession();
@@ -1393,6 +1403,7 @@ class VaultService {
       ...loginView(
         stored,
         order: _loginPlace(saved.id, index),
+        codeId: _codeOf(stored),
         health: await VaultReports(this).health(),
         strength: VaultReports(this).strengthOf(stored),
         space: spaceNote?.call(stored.spaceId, stored.id, login: true),

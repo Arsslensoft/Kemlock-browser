@@ -3,6 +3,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
 import 'package:kemlock_extension_core/src/storage_area.dart';
@@ -320,6 +321,23 @@ void main() {
       expect((await list(core, 'logins')).single['codeId'], added['id']);
       await core.call('linkCode', [added['id'], null]);
       expect((await list(core, 'codes')).single.containsKey('loginId'), isFalse);
+    });
+
+    test('are shown with a login the older member ties them to, and untied from it', () async {
+      final added = await object(core, 'addCode', [link, null, null]);
+      final login = await object(core, 'saveLogin', [
+        null,
+        {'name': 'Orbit', 'username': 'sam', 'password': 'p', 'websites': <String>[]},
+      ]);
+      await core.vault.saveChanged(
+        (lists) => Lists(
+          logins: lists.logins,
+          accounts: [for (final code in lists.accounts) code.copyWith(linkedLoginId: login['id']! as String)],
+        ),
+      );
+      expect((await list(core, 'logins')).single['codeId'], added['id']);
+      await core.call('linkCode', [added['id'], null]);
+      expect((await list(core, 'logins')).single.containsKey('codeId'), isFalse);
     });
   });
 
