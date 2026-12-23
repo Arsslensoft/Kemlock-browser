@@ -100,10 +100,11 @@ void main() {
         expect(view['canUse'], isTrue);
         expect(view['space'], containsPair('id', space));
         expect(await found(), hasLength(1));
+        final before = core.vault.lists.passkeys.single.changedAt;
         final signed = (await core.call('signPasskey', [id, challenge, 'https://app.orbit.test']))! as Map<String, Object?>;
         expect(signed['id'], view['credentialId']);
         // Signing in changes nothing: this passkey's counter is 0, so the item is not written
-        expect(core.vault.lists.passkeys.single.changedAt, 1700000000000);
+        expect(core.vault.lists.passkeys.single.changedAt, before);
       });
     }
 
