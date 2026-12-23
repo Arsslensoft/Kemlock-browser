@@ -135,6 +135,20 @@ void main() {
       expect(await core.sync.fileBlobs.exists(core.vault.registry.active, file.id), isTrue);
     });
 
+    test('a merge made and not yet stored keeps the record Undo needs', () async {
+      area.full = false;
+      await core.call('saveLogin', [null, login]);
+      await core.call('saveLogin', [null, login]);
+      final groups = (await object(core, 'duplicates'))['groups']! as List<Object?>;
+      final key = (groups.single! as Map<String, Object?>)['key']! as String;
+      final kept = core.vault.lists.logins.first.id;
+      // The disk fills once the record is stored, as the items are written
+      core.vault.beforeWrite = (_) async => area.full = true;
+      await expectLater(core.call('duplicateMerge', [key, kept, <String, Object?>{}]), failure(CoreFailure.notStored));
+      expect(core.vault.lists.logins.where((held) => !held.isTrashed), hasLength(1));
+      expect((await object(core, 'duplicates'))['records'], hasLength(1));
+    });
+
     test('the vault can still be removed', () async {
       await expectLater(core.call('saveLogin', [null, login]), failure(CoreFailure.notStored));
       await core.call('removeVault');
