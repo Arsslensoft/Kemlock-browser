@@ -594,6 +594,24 @@ void main() {
       expect(finish['inviteToken'], 'tok');
       // An empty name is not sent
       expect(finish.containsKey('name'), isFalse);
+      // This server named no key epoch, so none is sent back
+      expect(finish.containsKey('opaqueEpoch'), isFalse);
+    });
+
+    test('sends back the key epoch the server started the registration with', () async {
+      final server = _Server();
+      server.routes['POST /kem/v1/accounts/register/start'] = (_) => _json({'response': b64urlEncode(Uint8List(8)), 'opaqueEpoch': 2});
+      server.routes['POST /kem/v1/accounts/register/finish'] = (_) => _json({'userId': newUuid(), 'admin': false}, 201);
+      await registerAccount(
+        api: KmApi(server.client),
+        server: _server,
+        email: 'sam@example.com',
+        name: '',
+        password: 'pw',
+        opaque: _FakeOpaque(),
+        argon2: (password, salt, settings) async => Uint8List(32),
+      );
+      expect((server.sent('POST /kem/v1/accounts/register/finish')! as Map<String, Object?>)['opaqueEpoch'], 2);
     });
 
     test('lets the server\'s refusal through as its own error', () async {
