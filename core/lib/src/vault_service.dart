@@ -123,6 +123,13 @@ const keyExtensionPendingFiles = 'backmycodes_extension_pending_files';
 /// (it sorts them by name), and a key of its own on a login would be a format change, so the order stays in the extension.
 const keyExtensionLoginOrder = 'backmycodes_extension_login_order';
 
+/// [held] followed by [next], old id to new: an id renamed twice goes from the first to the last, and one that got its old id back
+/// is not renamed. Nothing in the answer needs following further.
+Map<String, String> composedRenames(Map<String, String> held, Map<String, String> next) => {
+  for (final MapEntry(:key, :value) in held.entries) key: next[value] ?? value,
+  ...next,
+}..removeWhere((from, to) => from == to);
+
 /// The extension's settings, as `Settings` in src/shared/api.ts, with their defaults (browser-vault and browser-popup specs).
 Map<String, Object?> defaultSettings() => {
   'autoLockMinutes': 5,

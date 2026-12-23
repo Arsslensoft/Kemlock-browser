@@ -71,7 +71,10 @@ class CoreService {
       ..bringFiles = itemFiles.bringHere
       ..holdFiles = itemFiles.holdWhatCanBe
       ..renamed = (ids) async {
-        _renamedIds.addAll(ids);
+        final composed = composedRenames(_renamedIds, ids);
+        _renamedIds
+          ..clear()
+          ..addAll(composed);
         await vault.renameKept(ids);
         await itemFiles.renameItems(ids);
       }

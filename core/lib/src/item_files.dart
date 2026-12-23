@@ -473,7 +473,10 @@ class ItemFiles {
 
   /// The files waiting to go up follow their items to new ids, or [settle] would not find them.
   Future<void> renameItems(Map<String, String> ids) => _onRecords(() async {
-    _renamedTo.addAll(ids);
+    final composed = composedRenames(_renamedTo, ids);
+    _renamedTo
+      ..clear()
+      ..addAll(composed);
     final records = await _loadRecords();
     if (!records.any((record) => ids.containsKey(record['item']))) return;
     await _saveRecords([

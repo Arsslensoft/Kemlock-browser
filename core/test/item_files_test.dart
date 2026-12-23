@@ -217,44 +217,56 @@ void main() {
       expect(sync.host.asked, [1234]);
     });
 
-    test('of an item whose id another owner holds runs a sync, and follows the item to the id it takes there', () async {
-      await core.vault.applySynced(
-        Lists(
-          notes: [SecureNote(id: 'n1', title: 'Passport', text: '', addedAt: 1)],
-        ),
-      );
-      final sync = _Sync(core.vault)..host.refusal = const KmError(KmProblem.server, status: 409, slug: 'already-exists');
-      final files = ItemFiles(core.vault, sync);
-      // What the run does with such an item: a new id, under which it writes it and sends its file
-      sync.onSync = () async {
-        final note = core.vault.lists.notes.single;
-        final sent = [
-          for (final file in note.files) NoteAttachment.fromJson({...file.toJson(), 'kemlockFile': 'server-1'}),
-        ];
+    // Each step of a chain of renames is followed, one back to where it began among them
+    for (final chain in [
+      ['n2'],
+      ['n2', 'n3'],
+      ['n2', 'n1'],
+      ['n2', 'n1', 'n3'],
+    ]) {
+      test('of an item whose id another owner holds runs a sync, and follows the item through ${chain.join(', ')}', () async {
         await core.vault.applySynced(
           Lists(
-            notes: [
-              SecureNote.fromJson({...note.copyWith(attachments: sent).toJson(), 'id': 'n2'}),
-            ],
+            notes: [SecureNote(id: 'n1', title: 'Passport', text: '', addedAt: 1)],
           ),
         );
-        await files.renameItems({'n1': 'n2'});
-      };
-      final staged = (await files.call('stageItemFile', [piece(10), null]))! as Map<String, Object?>;
+        final sync = _Sync(core.vault)..host.refusal = const KmError(KmProblem.server, status: 409, slug: 'already-exists');
+        final files = ItemFiles(core.vault, sync);
+        // What the run does with such an item: a new id, under which it writes it and sends its file
+        sync.onSync = () async {
+          final note = core.vault.lists.notes.single;
+          final sent = [
+            for (final file in note.files) NoteAttachment.fromJson({...file.toJson(), 'kemlockFile': 'server-1'}),
+          ];
+          await core.vault.applySynced(
+            Lists(
+              notes: [
+                SecureNote.fromJson({...note.copyWith(attachments: sent).toJson(), 'id': chain.last}),
+              ],
+            ),
+          );
+          var from = 'n1';
+          for (final to in chain) {
+            await files.renameItems({from: to});
+            from = to;
+          }
+        };
+        final staged = (await files.call('stageItemFile', [piece(10), null]))! as Map<String, Object?>;
 
-      final answer =
-          (await files.call('addAttachments', [
-                'n1',
-                [
-                  {'handle': staged['handle'], 'name': 'a.pdf', 'type': 'application/pdf'},
-                ],
-              ]))!
-              as Map<String, Object?>;
+        final answer =
+            (await files.call('addAttachments', [
+                  'n1',
+                  [
+                    {'handle': staged['handle'], 'name': 'a.pdf', 'type': 'application/pdf'},
+                  ],
+                ]))!
+                as Map<String, Object?>;
 
-      expect(answer['id'], 'n2');
-      expect(answer['failed'], isNull);
-      expect(core.vault.lists.notes.single.files, hasLength(1));
-    });
+        expect(answer['id'], chain.last);
+        expect(answer['failed'], isNull);
+        expect(core.vault.lists.notes.single.files, hasLength(1));
+      });
+    }
   });
 
   group('the files waiting to go up', () {
