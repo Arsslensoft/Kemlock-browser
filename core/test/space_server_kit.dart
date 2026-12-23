@@ -543,6 +543,12 @@ class FakeSpaceHost implements SpacesHost {
   final Map<String, ScopeState> scopeStates = {};
 
   @override
+  KemlockTarget? get kemlockTarget => syncSettings.kemlock;
+
+  @override
+  Future<void> saveSyncSettings(SyncSettings next) async => syncSettings = next;
+
+  @override
   SyncSettings syncSettings = SyncSettings().copyWith(
     kemlock: const KemlockTarget(
       accountId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',

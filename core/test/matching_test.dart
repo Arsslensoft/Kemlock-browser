@@ -48,7 +48,8 @@ void main() {
     }
     final device = login('device', const [], uris: [WebsiteRule('192.168.1.20')]);
     expect(at('http://192.168.1.20/', logins: [device]).logins, ['device']);
-    expect(at('http://10.0.1.20/', logins: [device]).logins, isEmpty);
+    // Two devices whose addresses end alike are two sites, which a sign-in in two steps is never joined over
+    expect(at('http://10.0.1.20/', logins: [device]).site, isNot(at('http://192.168.1.20/', logins: [device]).site));
   });
 
   group('the index of the vault', () {

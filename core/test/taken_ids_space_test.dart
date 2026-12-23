@@ -3,8 +3,12 @@
 library;
 
 import 'package:kemlock_core/crypto/account/encoding.dart' show Owner;
+import 'package:kemlock_core/features/spaces/space_bridge.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_move.dart' show kmMovedId;
+import 'package:kemlock_core/features/sync/sync.dart';
 import 'package:kemlock_core/features/sync/sync_merge.dart';
+import 'package:kemlock_core/features/sync/webdav.dart';
+import 'package:kemlock_core/models/item_link.dart';
 import 'package:test/test.dart';
 
 import 'space_chain_kit.dart';
@@ -82,5 +86,48 @@ void main() {
     expect([for (final login in core.vault.lists.logins) login.id], [next]);
     expect(rig.server.items.keys, [next]);
     expect(spaces.problems, isEmpty);
+  });
+
+  test('a whole WebDAV space move gets past an id the server holds, under a new one that what named it follows', () async {
+    final rig = await world.newRig();
+    final old = uuid(0x701);
+    final other = uuid(0x702);
+    final next = kmMovedId(old, Owner.space(SpaceWorld.space));
+    rig.server.heldElsewhere = (id) => id == old;
+    final (:core, :spaces, :host) = await world.over(rig);
+    host.syncSettings = host.syncSettings.copyWith(
+      spaces: [
+        Space(
+          id: SpaceWorld.space,
+          name: 'Family',
+          target: SyncTarget(
+            dav: const DavAccount(url: 'https://dav.example.com/', username: 'u', password: 'p'),
+            file: 'backmycodes-space-${SpaceWorld.space}.json',
+            key: 'key',
+          ),
+          joinedAt: 0,
+        ),
+      ],
+    );
+    await core.vault.saveChanged(
+      (lists) => Lists(
+        logins: [
+          spaceLogin(old, name: 'Bank', password: 'pw').inSpace(SpaceWorld.space),
+          spaceLogin(other, name: 'Mail', password: 'pw').withLinks([ItemLink(old)]).inSpace(SpaceWorld.space),
+        ],
+      ),
+    );
+    final renamed = <String, String>{};
+    spaces.renamed = (ids) async => renamed.addAll(ids);
+
+    await spaces.moveDav(SpaceWorld.space);
+
+    expect(renamed, {old: next});
+    final logins = core.vault.lists.logins;
+    expect([for (final login in logins) login.id], unorderedEquals([next, other]));
+    expect([for (final link in logins.firstWhere((login) => login.id == other).links) link.key], [next]);
+    expect(rig.server.items.keys, containsAll([next, other]));
+    expect(rig.server.items.keys, isNot(contains(old)));
+    expect(host.syncSettings.spaces.single.onServer?.state, SpaceCopy.bridged);
   });
 }
