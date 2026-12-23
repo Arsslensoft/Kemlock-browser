@@ -93,7 +93,7 @@ describe('what the popup asks before it fills', () => {
     })
     expect(fills()).toEqual([])
     await h.ok(
-      { kind: 'fill', tabId: 7, loginId: id, frameId: 0, confirmed: true, origin: originOf(plain) },
+      { kind: 'fill', tabId: 7, loginId: id, frameId: 0, confirmed: true, shownOrigin: originOf(plain) },
       popup,
     )
     expect(fills().find((fill) => fill.fieldId === 'p')?.value).toBe('Orbit-Cloud-7731!')
@@ -114,7 +114,7 @@ describe('what the popup asks before it fills', () => {
         codeId: code,
         frameId: 0,
         confirmed: true,
-        origin: originOf(plain),
+        shownOrigin: originOf(plain),
       },
       popup,
     )
@@ -159,7 +159,7 @@ describe('what the popup asks before it fills', () => {
         loginId: id,
         frameId: 3,
         confirmed: true,
-        origin: originOf(lookAlike),
+        shownOrigin: originOf(lookAlike),
       },
       popup,
     )
@@ -206,7 +206,7 @@ describe('what the popup asks before it fills', () => {
         loginId: id,
         frameId: 3,
         confirmed: true,
-        origin: originOf(lookAlike),
+        shownOrigin: originOf(lookAlike),
       },
       popup,
     )
@@ -237,7 +237,7 @@ describe('what the popup asks before it fills', () => {
       return kind === 'frameIndex' ? { at: 0 } : kind === 'frameVisible' ? { ok: true } : undefined
     }
     await h.ok(
-      { kind: 'fill', tabId: 7, cardId: card, frameId: 3, confirmed: true, origin: originOf(shop) },
+      { kind: 'fill', tabId: 7, cardId: card, frameId: 3, confirmed: true, shownOrigin: originOf(shop) },
       popup,
     )
     expect(
@@ -266,7 +266,7 @@ describe('what the popup asks before it fills', () => {
           cardId: card,
           frameId: 3,
           confirmed: true,
-          origin: originOf(shop),
+          shownOrigin: originOf(shop),
         },
         popup,
       ),
@@ -279,7 +279,7 @@ describe('what the popup asks before it fills', () => {
     const id = await loginId()
     const yes = { kind: 'fill', tabId: 7, loginId: id, frameId: 0, confirmed: true }
     await report(elsewhere, loginFields)
-    expect(await h.send({ ...yes, origin: originOf(plain) }, popup)).toEqual({
+    expect(await h.send({ ...yes, shownOrigin: originOf(plain) }, popup)).toEqual({
       ok: false,
       error: 'moved',
     })
@@ -297,7 +297,7 @@ describe('what the popup asks before it fills', () => {
       loginId: id,
       frameId: 0,
       confirmed: true,
-      origin: originOf(plain),
+      shownOrigin: originOf(plain),
     }
     expect(await h.send(args, content(plain))).toMatchObject({ ok: false })
     expect(await h.send(args, menuFrame)).toMatchObject({ ok: false })
@@ -389,7 +389,7 @@ describe('a login’s custom fields', () => {
         loginId: id,
         frameId: 0,
         confirmed: true,
-        origin: originOf(elsewhere),
+        shownOrigin: originOf(elsewhere),
       },
       popup,
     )

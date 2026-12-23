@@ -318,7 +318,7 @@ describe('On this site', () => {
       loginId: 'l1',
       frameId: 2,
       confirmed: true,
-      origin: 'http://orbit-cloud.com',
+      shownOrigin: 'http://orbit-cloud.com',
     })
     expect(root.querySelector('.fill-confirm')).toBeNull()
   })

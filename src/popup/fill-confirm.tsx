@@ -61,7 +61,7 @@ export async function fillChecked(tabId: number, item: FillItem): Promise<boolea
     ...item,
     frameId: wait.frameId,
     confirmed: true,
-    origin: wait.origin,
+    shownOrigin: wait.origin,
   })
   return true
 }

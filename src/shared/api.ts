@@ -1314,7 +1314,7 @@ export interface PageApi
     // site than the login's), so the fill goes there
     confirmed?: boolean
     /** With `confirmed`: the origin the popup showed. The fill goes nowhere else, and without it confirms nothing. */
-    origin?: string
+    shownOrigin?: string
     // Added by items: fills the card's or the identity's fields the frame reported (docs/plans/add-items.md, decision 1)
     cardId?: string
     identityId?: string

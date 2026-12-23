@@ -166,7 +166,10 @@ export class Filler {
       }
     }
     // A confirmation was for the address the popup showed: a frame that went elsewhere since is not filled
-    if (args.origin !== undefined && entries.some((e) => originOf(e.frame.address) !== args.origin))
+    if (
+      args.shownOrigin !== undefined &&
+      entries.some((e) => originOf(e.frame.address) !== args.shownOrigin)
+    )
       throw new BackgroundError('moved')
     return entries
   }
