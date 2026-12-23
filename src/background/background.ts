@@ -629,8 +629,9 @@ export class Background {
       ),
 
       copy: async ({ what, id, value, documentId, ref, index, key }, sender) => {
-        // A custom field of a contact, and a secret of a contact's earlier version, are copied from the keys tab too
-        this.check(sender, what === 'field' || what === 'history' ? [...pages, 'keys'] : pages)
+        // A custom field of a contact, a secret of a contact's earlier version and a decrypted message are copied from the keys tab too
+        const fromKeys = what === 'field' || what === 'history' || what === 'decrypted'
+        this.check(sender, fromKeys ? [...pages, 'keys'] : pages)
         await this.needOpen()
         await this.touch()
         let text: string | undefined

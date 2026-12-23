@@ -26,6 +26,7 @@ const said: Record<What, string> = {
   noteText: 'items_copiedNote',
   field: 'extras_copiedField',
   history: 'itemhist_copied',
+  decrypted: 'keys_copied',
 }
 
 /** The seconds the clipboard keeps what was copied (the setting), for the toast's second line. */

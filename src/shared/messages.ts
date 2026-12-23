@@ -633,10 +633,12 @@ const pageSpecs: PageSpecs = {
         'noteText',
         'field',
         'history',
+        'decrypted',
       ),
     ),
     id: req(text(128)),
-    value: opt(text(4096)),
+    // A decrypted message is far longer than any password
+    value: opt(text(1_048_576)),
     documentId: opt(id),
     ref: opt(itemRef),
     index: opt(int(0, 9999)),

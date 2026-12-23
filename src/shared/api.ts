@@ -1261,6 +1261,8 @@ export interface PageApi
       | 'code'
       | 'backupCode'
       | 'generated'
+      // What the keys tools decrypted (`value`), so that it leaves the clipboard again
+      | 'decrypted'
       // Added by the username generator: a generated username or alias
       | 'generatedUsername'
       // Added by items: a card's or an identity's field, or a note's text

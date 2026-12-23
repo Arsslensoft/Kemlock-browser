@@ -5,6 +5,7 @@ import type { KeyView, PgpDecrypted, PgpEncrypted, SignerView, Source } from '..
 import { Button, Notice, PageHeader, SelectField, Switch, Tabs } from '../../shared/ui/components'
 import { t } from '../../shared/ui/i18n'
 import type { IconName } from '../../shared/ui/icons'
+import { useCopy } from '../copy'
 import { ask } from '../send'
 import type { KeysData } from './data'
 import { keysError, wantsPassphrase, wordOf } from './data'
@@ -18,9 +19,25 @@ import { Sign, Verify } from './tools-sign'
 export const ownPgpKeys = (keys: KeyView[]): KeyView[] =>
   keys.filter((key) => key.kind === 'pgp' && !key.onCard)
 
-function Output(props: { text?: string; base64?: string; fileName: string; label: string }) {
-  if (props.text !== undefined)
-    return <CopyBox label={props.label} text={props.text} fileName={props.fileName} />
+function Output(props: {
+  text?: string
+  base64?: string
+  fileName: string
+  label: string
+  /** The text is what was decrypted: it is copied through the background, which clears the clipboard after. */
+  secret?: boolean
+}) {
+  const copy = useCopy()
+  const value = props.text
+  if (value !== undefined)
+    return (
+      <CopyBox
+        label={props.label}
+        text={value}
+        fileName={props.fileName}
+        {...(props.secret === true ? { onCopy: () => void copy('decrypted', '', value) } : {})}
+      />
+    )
   return (
     <Button icon="copy" onClick={() => download(props.fileName, base64ToBytes(props.base64 ?? ''))}>
       {t('keys_downloadFile', props.fileName)}
@@ -322,6 +339,7 @@ function Decrypt(props: { data: KeysData }) {
           {!out.encrypted && <Notice>{t('keys_decryptNotEncrypted')}</Notice>}
           <Output
             label={t('keys_decryptResult')}
+            secret
             {...(out.isText ? { text: out.text ?? '' } : { base64: out.base64 ?? '' })}
             fileName={out.fileName === '' ? 'message.txt' : out.fileName}
           />
