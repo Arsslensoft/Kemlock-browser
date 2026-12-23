@@ -75,11 +75,13 @@ function filterOpacity(value: string): number | null {
 const masksAll = (value: string): boolean => {
   if (value.includes('url(')) return false
   const colors = value.match(/transparent|(?:rgba?|hsla?)\([^)]*\)|#[0-9a-f]+/gi) ?? []
-  return (
-    colors.length > 0 &&
-    colors.every((color) => color === 'transparent' || /[,/]\s*0(\.0+)?%?\s*\)$/.test(color))
-  )
+  return colors.length > 0 && colors.every(isClear)
 }
+
+/** Whether a colour's alpha is nothing. It is the fourth value or follows a slash: the `0` of `rgb(0, 0, 0)` is its blue. */
+const isClear = (color: string): boolean =>
+  color === 'transparent' ||
+  /^(?:rgba?|hsla?)\((?:(?:[^,/]+,){3}|[^/]+\/)\s*0(\.0+)?%?\s*\)$/i.test(color)
 
 /** `inset(0)`, with or without rounded corners: it clips nothing away but the corners. */
 const wholeBox = (value: string): boolean => /^inset\((0(px|%)?\s*)+(round\s[^)]*)?\)$/.test(value)
