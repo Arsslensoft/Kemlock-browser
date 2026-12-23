@@ -1590,6 +1590,7 @@ class SpacesService {
     // What the run learns is kept on a copy, and written to the host only once the run is known to be current: an edit made meanwhile
     // would otherwise leave a `known` that lists items never applied, and the next run would delete them for everyone
     final states = {..._host.scopeStates};
+    final started = {...states};
     final learned = <String>{};
     final now = _millis;
     final problems = <String, String?>{};
@@ -1849,7 +1850,7 @@ class SpacesService {
       }
     }
     for (final key in learned) {
-      _host.scopeStates[key] = states[key]!;
+      _host.scopeStates[key] = keepingMoves(states[key]!, started: started[key], held: _host.scopeStates[key]);
     }
     await _host.saveScopeStates();
     await _keepNotes(noted, startNotes);
@@ -1924,4 +1925,20 @@ Lists takeMovedSpace(Lists held, String id, Lists start, Lists merged, {required
     files: merged.files,
   );
   return applyScope(held, id, mergeScope(here, [...start.ids], server, now: now).doc);
+}
+
+/// [learned], the scope state a run worked out from [started], with the entries moved to another collection while it ran ([held]
+/// is the state as it is by now): a move names the collection there before any run sees it, and is not to be written over.
+ScopeState keepingMoves(ScopeState learned, {ScopeState? started, ScopeState? held}) {
+  final before = spaceCollectionsOf(started?.extra ?? const {});
+  final moved = {
+    for (final MapEntry(:key, :value) in spaceCollectionsOf(held?.extra ?? const {}).entries)
+      if (before[key] != value) key: value,
+  };
+  if (moved.isEmpty) return learned;
+  return ScopeState(
+    known: learned.known,
+    lastSyncAt: learned.lastSyncAt,
+    extra: withSpaceCollections(learned.extra, {...spaceCollectionsOf(learned.extra), ...moved}),
+  );
 }
