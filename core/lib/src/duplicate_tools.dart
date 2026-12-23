@@ -423,10 +423,7 @@ class DuplicateTools {
     // A dismissal is the ids of its group, sorted and joined
     final dismissed = [
       for (final key in answers.dismissed)
-        if (key is String && key.split('|').any(newIds.containsKey))
-          dismissalKey(key.split('|').map((id) => newIds[id] ?? id))
-        else
-          key,
+        if (key is String && key.split('|').any(newIds.containsKey)) dismissalKey(key.split('|').map((id) => newIds[id] ?? id)) else key,
     ];
     final merges = followed(answers.merges)! as List<Object?>;
     if (jsonEncode(dismissed) == jsonEncode(answers.dismissed) && jsonEncode(merges) == jsonEncode(answers.merges)) return;
