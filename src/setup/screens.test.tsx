@@ -15,6 +15,8 @@ const root = join(import.meta.dirname, '..', '..')
 const read = (file: string): Record<string, string> =>
   JSON.parse(readFileSync(join(root, file), 'utf8')) as Record<string, string>
 const messages = {
+  // The account's own screens are the setup tab's too
+  ...read('locales/parts/account.en.json'),
   ...read('locales/parts/setup.en.json'),
   ...read('locales/parts/safari.en.json'),
   ...read('locales/app/en.json'),
@@ -50,7 +52,12 @@ beforeEach(() => {
   vi.mocked(ask).mockImplementation(((kind: string, args?: Record<string, unknown>) => {
     const handler = handlers[kind]
     if (handler === undefined) throw new Error(`unexpected ask ${kind}`)
-    return Promise.resolve(handler(args ?? {}))
+    // As `ask` is: a refusal is a rejected promise, never a throw of the call
+    try {
+      return Promise.resolve(handler(args ?? {}))
+    } catch (error) {
+      return Promise.reject(error)
+    }
   }) as never)
   request = vi.fn(() => Promise.resolve(true))
   createTab = vi.fn()

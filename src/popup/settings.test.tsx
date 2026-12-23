@@ -339,7 +339,8 @@ describe('the sync card', () => {
     setUp()
     status = syncStatus({ place: 'kemlock', problem: 'kemlockOlder' })
     background.set({ acceptRestored: (() => ({ ...status!, problem: undefined })) as never })
-    const root = await openSettings()
+    // The banner above the lists offers it, not the settings card
+    const root = await openPopup()
     await click(button(root, message('en', 'popup_restored')))
     expect(background.of('acceptRestored')).toHaveLength(0)
     expect(text(root)).toContain(message('en', 'popup_restoredTitle'))
