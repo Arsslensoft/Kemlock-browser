@@ -44,6 +44,9 @@ export function EditLogin(props: {
   // The login as the form started from it: a sync may change `login` while the form is open
   const [opened] = useState(() => login)
   const openedPassword = useRef('')
+  // A new login once a save made it, and the space it was put in
+  const created = useRef<string | null>(null)
+  const placed = useRef('')
   const [name, setName] = useState(login?.name ?? props.prefill?.name ?? '')
   const [username, setUsername] = useState(login?.username ?? '')
   const [password, setPassword] = useState(props.prefill?.password ?? '')
@@ -191,9 +194,16 @@ export function EditLogin(props: {
     setBusy(true)
     setError(undefined)
     try {
-      const saved = await ask('saveLogin', { id: props.id, input })
-      if (props.id === null && space !== '')
-        await ask('moveItem', { itemKind: 'login', id: saved.id, space })
+      // A new login that was saved but not placed is the one a second try changes, not another copy
+      const saved = await ask('saveLogin', { id: props.id ?? created.current, input })
+      if (props.id === null) {
+        created.current = saved.id
+        if (space !== placed.current) {
+          const target = space === '' ? null : space
+          await ask('moveItem', { itemKind: 'login', id: saved.id, space: target })
+          placed.current = space
+        }
+      }
       // A code link nobody changed here is left as it is now
       const before = login?.codeId ?? ''
       if ((opened?.codeId ?? '') !== codeId && before !== codeId) {

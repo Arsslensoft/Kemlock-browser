@@ -10,11 +10,14 @@ import { App } from './app'
 import {
   background,
   button,
+  change,
   click,
+  input,
   installChrome,
   login,
   message,
   mount,
+  submit,
   text,
   unlockedHandlers,
   unmountAll,
@@ -287,6 +290,33 @@ describe('a space’s page', () => {
     expect(button(root, 'Confirm')).toBeNull()
     expect(button(root, 'Remove')).toBeNull()
     expect(button(root, 'Revoke')).toBeNull()
+  })
+
+  it('puts a new login in the space on a second try, without saving another copy', async () => {
+    const save = vi.fn((args: { id: string | null }) => login({ id: args.id ?? 'new' }))
+    let refused = true
+    const move = vi.fn(() => {
+      if (!refused) return undefined
+      refused = false
+      throw new Error('space_notChecked')
+    })
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([row()]),
+      space: () => spaceView(),
+      saveLogin: save as never,
+      moveItem: move as never,
+    })
+    const root = await openPopup()
+    await openList(root)
+    await click([...root.querySelectorAll<HTMLElement>('.item-main')][0] ?? null)
+    await click(button(root, 'New login'))
+    await change(input(root, 'Username or email'), 'sam')
+    await submit(root.querySelector('form'))
+    await submit(root.querySelector('form'))
+    expect(save.mock.calls.map(([args]) => args.id)).toEqual([null, 'new'])
+    expect(move).toHaveBeenCalledTimes(2)
+    expect(move).toHaveBeenLastCalledWith({ itemKind: 'login', id: 'new', space: 's1' })
   })
 
   it('shows what the chain’s check found instead of the space', async () => {

@@ -381,8 +381,8 @@ function JoinSpace(props: { onBack: () => void; onJoined: () => void }) {
 }
 
 /**
- * The places an item may go: the vault's own and each space the person confirmed in. A WebDAV space that moved to Kemlock Server is
- * not one: its entries are written there by the space's chain, which this page doesn't reach.
+ * The places an item may go: the vault's own and each space the person confirmed in and may edit something of. A WebDAV space that
+ * moved to Kemlock Server is not one: its entries are written there by the space's chain, which this page doesn't reach.
  */
 export function useSpaceChoices() {
   return useLoad(async () => {
@@ -392,7 +392,8 @@ export function useSpaceChoices() {
         !row.problem &&
         (row.kind === 'webdav'
           ? row.status !== 'moved'
-          : ['owner', 'admin', 'custom', 'member', 'keysNeedReplacing'].includes(row.status)),
+          : row.canAdd !== false &&
+            ['owner', 'admin', 'custom', 'member', 'keysNeedReplacing'].includes(row.status)),
     )
   })
 }

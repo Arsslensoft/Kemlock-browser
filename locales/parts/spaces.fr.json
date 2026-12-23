@@ -98,7 +98,7 @@
   "spaces_err_sync_keysPending": "Cet espace attend le remplacement de ses clés.",
   "spaces_err_sync_older": "Le serveur a rendu une copie de cet espace plus ancienne que celle que vous aviez vue. Rien n’a été enregistré.",
   "spaces_err_sync_removals": "Cela retirerait beaucoup d’éléments.",
-  "spaces_firstCollection": "Tout le monde (la première collection)",
+  "spaces_firstCollection": "La première collection que vous pouvez modifier",
   "spaces_folder": "Dossier WebDAV",
   "spaces_give": "Donner accès à…",
   "spaces_group": "Un groupe",

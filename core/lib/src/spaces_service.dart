@@ -432,6 +432,7 @@ class SpacesService {
           }
           if (name != null) _names[listed.id] = name;
           final me = state?.member(account.accountId);
+          final chain = state;
           rows.add({
             'id': listed.id,
             'kind': 'server',
@@ -440,6 +441,12 @@ class SpacesService {
             'compared': compared,
             if (me != null && me.inSpace) 'role': me.role.wire,
             if (state != null) 'members': state.members.values.where((member) => member.inSpace).length,
+            // Whether a new item can be put in it: some collection this account may edit
+            if (chain != null)
+              'canAdd':
+                  compared &&
+                  (me?.isConfirmed ?? false) &&
+                  chain.collections.keys.any((c) => chain.accessOf(account.accountId, c)?.edit ?? false),
             'items': _itemCount(listed.id),
             'lastSync': ?states[listed.id]?.lastSyncAt,
             'problem': ?_problems[listed.id],
@@ -1184,7 +1191,9 @@ class SpacesService {
         }
         final hold = _holds[target];
         if (hold == null) throw const CoreFailure('space_notChecked', 'the space has not been checked yet');
-        final chosen = collection ?? hold.chain.collections.keys.firstOrNull;
+        // With none named, the first one this account may edit: the space's first may be one it only views
+        final ids = hold.chain.collections.keys;
+        final chosen = collection ?? ids.where((c) => hold.chain.accessOf(hold.account, c)?.edit ?? false).firstOrNull ?? ids.firstOrNull;
         final info = chosen == null ? null : hold.chain.collections[chosen];
         if (chosen == null || info == null) throw const CoreFailure(CoreFailure.invalid, 'no such collection');
         // The account must be confirmed in a space it compared: an invited or uncompared one holds nothing here, and wipes what is put in

@@ -98,7 +98,7 @@
   "spaces_err_sync_keysPending": "This space waits for its keys to be replaced.",
   "spaces_err_sync_older": "The server handed back an older copy of this space than you saw. Nothing was stored.",
   "spaces_err_sync_removals": "That would remove many items.",
-  "spaces_firstCollection": "Everyone (the first collection)",
+  "spaces_firstCollection": "The first collection you may edit",
   "spaces_folder": "WebDAV folder",
   "spaces_give": "Give access to…",
   "spaces_group": "A group",
