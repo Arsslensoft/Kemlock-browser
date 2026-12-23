@@ -1,6 +1,7 @@
 // What becomes of a server space the server stops naming: removed from it, or it was deleted. And what a sync keeps of a move
 // made while it ran.
 import 'package:kemlock_core/features/spaces/space_scope.dart';
+import 'package:kemlock_core/features/sync/sync.dart';
 import 'package:kemlock_core/features/sync/sync_merge.dart';
 import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_extension_core/src/spaces_service.dart' show goneSpaces, keepingMoves;
