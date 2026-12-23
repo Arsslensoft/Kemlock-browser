@@ -11,7 +11,7 @@ import 'package:kemlock_core/features/sync/kemlock/km_cache.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_files.dart' show kmServerFileId;
 import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_session.dart' show keyKemlockCache;
-import 'package:kemlock_core/features/sync/sync.dart' show SyncTarget;
+import 'package:kemlock_core/features/sync/sync.dart' show ScopeState, SyncTarget, kemlockScope;
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
 import 'package:kemlock_core/features/sync/webdav.dart' show DavAccount;
 import 'package:kemlock_core/models/secure_note.dart';
@@ -87,6 +87,15 @@ void main() {
     area = MemoryArea();
     core = await startCore(area);
     await core.call('createVault', [password]);
+  });
+
+  group('a restored server', () {
+    test('taking its copy keeps what this browser knew it to hold, so a deletion not sent yet is not undone', () async {
+      await useKemlock(core);
+      core.sync.scopeStates[kemlockScope] = const ScopeState(known: ['deleted-here'], lastSyncAt: 4);
+      await core.sync.acceptRestored();
+      expect(core.sync.scopeStates[kemlockScope]!.known, ['deleted-here']);
+    });
   });
 
   group('the files waiting to go up', () {

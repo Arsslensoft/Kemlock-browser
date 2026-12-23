@@ -1093,10 +1093,8 @@ class SyncService implements SpacesHost {
     // While a move is unfinished the vault's own entries don't sync: the move runs the old store's last run itself
     if (settings.kemlock != null && await _moveUnfinished(this, session)) return false;
     if (_acceptRestored && settings.kemlock != null) {
-      // What this browser knew the server to hold goes with the cache of it: kept, an entry added since the backup the server was
-      // restored from would read as deleted there
-      _states[kemlockScope] = ScopeState(known: const [], extra: _states[kemlockScope]?.extra ?? const {});
-      await _saveStates();
+      // The scope's state stays as it is: what was deleted here and not sent yet, and what the backup brought back, are
+      // deleted again from it
       await _kmHost().acceptRestored();
       _acceptRestored = false;
     }
