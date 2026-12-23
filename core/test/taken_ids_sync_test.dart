@@ -2,11 +2,13 @@
 library;
 
 import 'package:kemlock_core/core/ids.dart';
+import 'package:kemlock_core/crypto/account/encoding.dart' show Owner;
 import 'package:kemlock_core/crypto/account/keys.dart' show newRootKey;
 import 'package:kemlock_core/crypto/account/kx1.dart';
 import 'package:kemlock_core/crypto/account/sig1.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_account.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_move.dart' show kmMovedId;
 import 'package:kemlock_core/features/sync/kemlock/km_session.dart';
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/platform.dart' show CoreData;
@@ -94,6 +96,7 @@ void main() {
       final renamed = (await core.call('takeRenamedIds'))! as Map<String, String>;
       expect(renamed.keys, [taken]);
       final next = renamed[taken]!;
+      expect(next, kmMovedId(taken, Owner.user(account.accountId)));
       expect(held(), unorderedEquals([next, ids[1], ids[2]]));
       expect(server.items.keys, containsAll(held()));
       expect(server.items.keys, isNot(contains(taken)));

@@ -2,6 +2,8 @@
 @TestOn('vm')
 library;
 
+import 'package:kemlock_core/crypto/account/encoding.dart' show Owner;
+import 'package:kemlock_core/features/sync/kemlock/km_move.dart' show kmMovedId;
 import 'package:kemlock_core/features/sync/sync_merge.dart';
 import 'package:test/test.dart';
 
@@ -39,6 +41,8 @@ void main() {
       expect(await spaces.runAll(), isTrue);
       expect(renamed.keys, [taken]);
       final next = renamed[taken]!;
+      // The id every device that sees the refusal makes, so none sends a second copy
+      expect(next, kmMovedId(taken, Owner.space(SpaceWorld.space)));
       expect(held(), unorderedEquals([next, beside]));
       expect(rig.server.items.keys, [beside]);
 
@@ -52,4 +56,28 @@ void main() {
       expect(renamed.keys, [taken]);
     });
   }
+
+  test('a refused id whose new id another device made already is joined with it, not sent twice', () async {
+    final rig = await world.newRig();
+    final taken = uuid(0x701);
+    final next = kmMovedId(taken, Owner.space(SpaceWorld.space));
+    rig.server.heldElsewhere = (id) => id == taken;
+    final (:core, :spaces, host: _) = await world.over(rig);
+    await core.vault.saveChanged(
+      (lists) => Lists(
+        logins: [
+          spaceLogin(taken, name: 'Bank', password: 'pw').inSpace(SpaceWorld.space),
+          spaceLogin(next, name: 'Bank', password: 'pw').inSpace(SpaceWorld.space),
+        ],
+      ),
+    );
+    spaces.startSync();
+
+    await spaces.runAll();
+    await spaces.runAll();
+
+    expect([for (final login in core.vault.lists.logins) login.id], [next]);
+    expect(rig.server.items.keys, [next]);
+    expect(spaces.problems, isEmpty);
+  });
 }

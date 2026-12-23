@@ -13,7 +13,7 @@
 import 'package:http/http.dart' as http;
 import 'package:kemlock_core/core/ids.dart';
 import 'package:kemlock_core/crypto/account/bundle.dart';
-import 'package:kemlock_core/crypto/account/encoding.dart' show CorruptedException, MalformedException, b64urlEncode, uuidBytes;
+import 'package:kemlock_core/crypto/account/encoding.dart' show CorruptedException, MalformedException, Owner, b64urlEncode, uuidBytes;
 import 'package:kemlock_core/crypto/account/sig2.dart' show SigSuite;
 import 'package:kemlock_core/crypto/bytes.dart' show b64;
 import 'package:kemlock_core/features/reports/change_password_requests.dart';
@@ -45,6 +45,7 @@ import 'package:kemlock_core/features/sync/kemlock/km_failover.dart' show KmHome
 import 'package:kemlock_core/features/sync/kemlock/km_files.dart' show KmFileStore, KmFiles, kmServerFileId, kmUnnamedFile, kmUnsentFilesOf;
 import 'package:kemlock_core/features/sync/kemlock/km_kinds.dart' show kmDocOf;
 import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_move.dart' show kmRefusedIds;
 import 'package:kemlock_core/features/sync/kemlock/km_space_reports_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_sync.dart' show KmAnchors;
 import 'package:kemlock_core/features/sync/removal_guard.dart' show RemovalChoice;
@@ -667,7 +668,7 @@ class SpacesService {
     Map<String, Object?> extra,
     Iterable<String> taken,
   ) async {
-    final ids = await newIdsFor(lists, taken);
+    final ids = await newIdsFor(scope, lists, taken);
     if (ids.isEmpty) return (lists: lists, extra: extra, ids: ids);
     if (scope == null) return (lists: renamedIn(lists, ids), extra: extra, ids: ids);
     // The hold says which collection each entry is in, which decides what of it is hidden. The old ids stay in it: the write
@@ -676,19 +677,21 @@ class SpacesService {
       _holds[scope] = SpaceHold(
         chain: hold.chain,
         account: hold.account,
-        collections: {...hold.collections, for (final MapEntry(:key, :value) in ids.entries) value: ?hold.collections[key]},
+        // An entry held under its new id already keeps the collection it is in
+        collections: {for (final MapEntry(:key, :value) in ids.entries) value: ?hold.collections[key], ...hold.collections},
         compared: hold.compared,
       );
     }
     return (lists: renamedIn(lists, ids), extra: spaceExtraWithNewIds(extra, ids), ids: ids);
   }
 
-  /// A new id for each of [taken], the entries of [lists] a run left off because another owner holds their id on the server.
+  /// A new id for each of [taken], the entries of [lists] (the whole vault) a run of [scope] left off because another owner
+  /// holds their id on the server: `kmRefusedIds`, the one every device that sees the refusal makes, so none makes a second copy.
   /// The new item can't name the old one's server files, so their bytes are held here first, to go up again: an entry with a
   /// file that can't be had keeps its id, and its names, for a later run. One that got its id this sync is left as it is: a
   /// server that refuses every id would otherwise have it renamed without end.
-  Future<Map<String, String>> newIdsFor(Lists lists, Iterable<String> taken) async {
-    final ids = <String, String>{};
+  Future<Map<String, String>> newIdsFor(String? scope, Lists lists, Iterable<String> taken) async {
+    final movable = <String>[];
     for (final id in taken) {
       if (_madeIds.contains(id)) continue;
       final entry = entriesOf(lists).where((entry) => entry.id == id).firstOrNull;
@@ -702,8 +705,15 @@ class SpacesService {
         if (held.length < named.length) continue;
         _heldFiles.addAll(held);
       }
-      ids[id] = newUuid();
+      movable.add(id);
     }
+    if (movable.isEmpty) return const {};
+    final account = _host.kemlockTarget?.accountId;
+    final owner = scope != null
+        ? Owner.space(serverSpaceUuidOrNull(scope) ?? scope)
+        : (account == null ? null : Owner.user(account));
+    // A vault with no account has no server to refuse an id
+    final ids = owner == null ? {for (final id in movable) id: newUuid()} : kmRefusedIds(lists, movable, owner);
     _madeIds.addAll(ids.values);
     return ids;
   }

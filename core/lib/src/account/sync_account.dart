@@ -471,6 +471,7 @@ extension SyncAccount on SyncService {
             files: const _NoFiles(),
             oldStore: oldStore,
             applyNewIds: spaces.renameVault,
+            wholeVault: () => _vault.lists,
             lists: () {
               readAt = _vault.revision;
               return scopeLists(_vault.lists, null);
