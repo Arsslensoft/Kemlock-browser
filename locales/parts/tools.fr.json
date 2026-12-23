@@ -125,6 +125,7 @@
   "tools_mergeItems": "Fusionner {count} éléments",
   "tools_mergeUndoFailed": "Cette fusion ne peut pas être annulée",
   "tools_mergeFileMissing": "Un fichier d’une des copies n’est pas sur cet appareil et n’a pas pu être récupéré : rien n’a été fusionné ni supprimé. Connectez-vous au serveur ou au dossier qui le contient, puis réessayez.",
+  "tools_mergeNotStored": "Votre disque est plein, donc rien n’a été fusionné. Libérez de l’espace disque, puis réessayez.",
   "tools_mergeUndone": "Fusion annulée",
   "tools_merged": "Fusionné : {count} retirés",
   "tools_mergedSkipped": "Fusionné : {count} retirés. {skipped} laissés de côté : ils sont dans un espace que vous pouvez seulement lire.",

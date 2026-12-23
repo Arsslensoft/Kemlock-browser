@@ -13,7 +13,9 @@ export const toolsError = (error: unknown): string =>
     ? t('tools_stale')
     : error instanceof Error && error.message === 'mergeFileMissing'
       ? t('tools_mergeFileMissing')
-      : errorMessage(error)
+      : error instanceof Error && error.message === 'mergeNotStored'
+        ? t('tools_mergeNotStored')
+        : errorMessage(error)
 
 /** The same for the text a `useLoad` kept of an error. */
 export const toolsLoadError = (text: string): string =>

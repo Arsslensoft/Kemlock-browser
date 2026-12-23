@@ -125,6 +125,7 @@
   "tools_mergeItems": "Merge {count} items",
   "tools_mergeUndoFailed": "That merge can’t be undone",
   "tools_mergeFileMissing": "A file of one of the copies isn’t on this device and couldn’t be fetched, so nothing was merged or removed. Connect to the server or folder that holds it, then try again.",
+  "tools_mergeNotStored": "Your disk is full, so nothing was merged. Free some disk space, then try again.",
   "tools_mergeUndone": "Merge undone",
   "tools_merged": "Merged: {count} removed",
   "tools_mergedSkipped": "Merged: {count} removed. {skipped} left out: they are in a space you can only read.",

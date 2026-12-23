@@ -358,8 +358,10 @@ class DuplicateTools {
       rethrow;
     } on StorageWriteError {
       // Once the change is under way this says only that it isn't stored yet: the items are merged, and Undo needs the record
-      if (!merging) await dropRecord();
-      rethrow;
+      if (merging) rethrow;
+      // Nothing was merged, so this is not told as a change that is made and not yet stored
+      await dropRecord();
+      throw const CoreFailure('mergeNotStored', 'the browser did not store the undo record');
     } catch (_) {
       await dropRecord();
       rethrow;

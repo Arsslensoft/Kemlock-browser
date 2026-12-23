@@ -136,6 +136,18 @@ void main() {
       expect(await core.sync.fileBlobs.exists(core.vault.registry.active, file.id), isTrue);
     });
 
+    test('a merge whose record can’t be stored is told as not made', () async {
+      area.full = false;
+      await core.call('saveLogin', [null, login]);
+      await core.call('saveLogin', [null, login]);
+      final groups = (await object(core, 'duplicates'))['groups']! as List<Object?>;
+      final key = (groups.single! as Map<String, Object?>)['key']! as String;
+      final kept = core.vault.lists.logins.first.id;
+      area.full = true;
+      await expectLater(core.call('duplicateMerge', [key, kept, <String, Object?>{}]), failure('mergeNotStored'));
+      expect(core.vault.lists.logins.where((held) => !held.isTrashed), hasLength(2));
+    });
+
     test('a merge made and not yet stored keeps the record Undo needs', () async {
       area.full = false;
       await core.call('saveLogin', [null, login]);
