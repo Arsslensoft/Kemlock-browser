@@ -150,6 +150,37 @@ void main() {
     expect(await offered('http://[fd00::2]/'), isEmpty);
   });
 
+  test('a login saved on a home host whose name is a suffix or a country code is kept, and offered there alone', () async {
+    // The list as it ships, which has `media`, `cloud` and `box` among its suffixes
+    final core = await startCore(MemoryArea(), publicSuffixList: File('data/public_suffix_list.dat').readAsStringSync());
+    await core.call('createVault', [password]);
+    const sites = ['http://media', 'http://cloud:8080', 'https://box', 'http://pi'];
+    for (final site in sites) {
+      await core.call('saveLogin', [
+        null,
+        {
+          'name': site,
+          'username': 'sam',
+          'password': 'pw-1',
+          'websites': [site],
+          'fromAutofill': true,
+        },
+      ]);
+    }
+    final logins = core.vault.lists.logins;
+    expect([for (final login in logins) ...?login.uris?.map((rule) => rule.uri)], sites);
+    for (final (i, site) in sites.indexed) {
+      final match = (await core.call('match', ['$site/sign-in']))! as Map<String, Object?>;
+      expect(match['logins'], [logins[i].id], reason: site);
+    }
+    // Saved again from a form, which sends back what the view lists
+    await core.call('saveLogin', [
+      logins.first.id,
+      {'name': 'Media', 'username': 'sam', 'password': 'pw-2', 'websites': ['http://media']},
+    ]);
+    expect(core.vault.lists.logins.first.uris?.map((rule) => rule.uri), ['http://media']);
+  });
+
   group('the vault', () {
     late MemoryArea area;
     late CoreService core;
