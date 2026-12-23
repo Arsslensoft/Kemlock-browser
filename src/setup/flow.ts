@@ -30,7 +30,7 @@ export type Screen =
       resumed: boolean
     }
   | { name: 'passphrase' }
-  | { name: 'firstSync'; adds: number; removes: number }
+  | { name: 'firstSync'; adds: number; removes: number; leaves?: boolean | undefined }
   | { name: 'done'; status: SyncStatus | null }
   | { name: 'remove' }
   | { name: 'removed' }
@@ -159,7 +159,12 @@ function stepped(state: FlowState, step: SignInStep): FlowState {
     case 'passphrase':
       return withScreen(state, { name: 'passphrase' })
     case 'firstSync':
-      return withScreen(state, { name: 'firstSync', adds: step.adds, removes: step.removes })
+      return withScreen(state, {
+        name: 'firstSync',
+        adds: step.adds,
+        removes: step.removes,
+        leaves: step.leaves,
+      })
     case 'error':
       return failed(state, step.problem, step.message)
   }

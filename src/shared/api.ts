@@ -778,7 +778,7 @@ export type SignInStep =
   /** A WebDAV folder asks for the sync passphrase. */
   | { step: 'passphrase' }
   /** The first sync is shown before it runs (spec). */
-  | { step: 'firstSync'; adds: number; removes: number }
+  | { step: 'firstSync'; adds: number; removes: number; leaves?: boolean }
   /**
    * Kemlock Server: the vault syncs with WebDAV, so it moves into Kemlock Server before the old
    * store is let go (docs/plans/add-browser-account.md). The sign-in is held, sealed, until the person says; the move runs through

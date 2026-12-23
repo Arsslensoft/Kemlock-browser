@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:kemlock_core/features/spaces/space_bridge.dart';
 import 'package:kemlock_core/features/spaces/space_head_store.dart';
 import 'package:kemlock_core/features/sync/sync.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
 import 'package:kemlock_core/features/sync/sync_crypto.dart';
 import 'package:kemlock_core/features/sync/sync_merge.dart';
 import 'package:kemlock_core/models/item_history.dart';
@@ -177,6 +178,55 @@ void main() {
     await syncing.call('restartSyncFile');
     expect((await object(syncing, 'syncStatus'))['problem'], isNull);
     expect(file.body, isNot(stripped));
+  });
+
+  test('signing out takes the items of server spaces off, and leaves a WebDAV space’s', () async {
+    await join();
+    final shared = await addLogin('orbit');
+    await core.call('moveItem', ['login', shared, 'team', null]);
+    final gone = await addLogin('docs');
+    final own = await addLogin('mail');
+    await core.vault.saveChanged(
+      (lists) => Lists(logins: [for (final login in lists.logins) login.id == gone ? login.inSpace(serverSpace) : login]),
+    );
+    await core.sync.spaces.forgetServerSpaces();
+    expect((await list(core, 'logins')).map((login) => login['id']), unorderedEquals([shared, own]));
+  });
+
+  test('leaving Kemlock Server for a WebDAV folder says so, and takes the server spaces’ items off', () async {
+    final file = Folder(syncFile);
+    final leaving = await CoreService.start(
+      fakePlatform(MemoryArea(), clientFor: (_) => file.client()),
+      CoreData(publicSuffixList: smallSuffixList),
+    );
+    await leaving.call('createVault', [password]);
+    final saved = await object(leaving, 'saveLogin', [
+      null,
+      {'name': 'docs', 'username': 'sam', 'password': 'p4ss', 'websites': <String>[]},
+    ]);
+    await leaving.vault.saveChanged((lists) => Lists(logins: [for (final login in lists.logins) login.inSpace(serverSpace)]));
+    await leaving.sync.saveSyncSettings(
+      leaving.sync.syncSettings.copyWith(
+        kemlock: const KemlockTarget(
+          accountId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+          email: 'sam@example.co',
+          servers: [KemlockServer(url: 'https://kem.example.co', role: KemlockServer.home)],
+          deviceId: 'device',
+        ),
+      ),
+    );
+    await leaving.call('signInWebdav', [
+      {'folder': folder, 'username': '', 'password': ''},
+    ]);
+    final step = await object(leaving, 'answerStep', [
+      {'step': 'passphrase', 'passphrase': 'a long sync passphrase'},
+    ]);
+    expect(step, containsPair('leaves', true));
+    await leaving.call('answerStep', [
+      {'step': 'firstSync', 'go': true},
+    ]);
+    expect(leaving.sync.syncSettings.kemlock, isNull);
+    expect((await list(leaving, 'logins')).map((login) => login['id']), isNot(contains(saved['id'])));
   });
 
   group('a vault that syncs nowhere', () {

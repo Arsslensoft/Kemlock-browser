@@ -256,5 +256,8 @@
   "spaces_roleDownBody": "They lose what only an Owner can do.",
   "spaces_roleChange": "Change the role",
   "spaces_heldDeleteTitle": "Delete “{name}” for good?",
-  "spaces_heldDeleteBody": "A deleted held item can’t be brought back."
+  "spaces_heldDeleteBody": "A deleted held item can’t be brought back.",
+  "spaces_forget": "Remove from this browser",
+  "spaces_forgetTitle": "Remove the items of {name}?",
+  "spaces_forgetBody": "You were removed from this space, or it was deleted. Its items are taken off this browser, with any change to them that was never synced."
 }

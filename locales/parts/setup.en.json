@@ -186,5 +186,6 @@
   "setup_remove_busy": "Removing...",
   "setup_removed_title": "Kemlock was removed from this browser",
   "setup_removed_lead": "Nothing was deleted on your phone or in your sync place.",
-  "setup_removed_again": "Set up again"
+  "setup_removed_again": "Set up again",
+  "setup_first_leaves": "This browser also signs out of Kemlock Server. Items of shared spaces are removed from it, and a file it never downloaded can no longer be opened here."
 }

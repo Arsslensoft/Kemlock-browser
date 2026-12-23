@@ -186,5 +186,6 @@
   "setup_remove_busy": "Suppression...",
   "setup_removed_title": "Kemlock a été retiré de ce navigateur",
   "setup_removed_lead": "Rien n'a été supprimé sur votre téléphone ni dans votre lieu de synchronisation.",
-  "setup_removed_again": "Configurer de nouveau"
+  "setup_removed_again": "Configurer de nouveau",
+  "setup_first_leaves": "Ce navigateur se déconnecte aussi de Kemlock Server. Les éléments des espaces partagés en sont retirés, et un fichier qu’il n’a jamais téléchargé ne pourra plus être ouvert ici."
 }

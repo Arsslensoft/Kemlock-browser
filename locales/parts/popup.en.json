@@ -214,7 +214,7 @@
   "popup_showPasswordOf": "Show the password of {name}",
   "popup_signInAgain": "Sign in again",
   "popup_signOut": "Sign out",
-  "popup_signOutBody": "This browser keeps its items and stops syncing. Nothing is deleted on the server.",
+  "popup_signOutBody": "This browser keeps your own items and stops syncing. Items of shared spaces are removed from it: they stay in the space, and changes to them that haven’t synced are lost. Nothing is deleted on the server.",
   "popup_signOutTitle": "Sign out of sync?",
   "popup_siteAccess": "Site access",
   "popup_stopAllSites": "Stop allowing all sites",

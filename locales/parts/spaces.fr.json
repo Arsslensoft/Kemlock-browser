@@ -256,5 +256,8 @@
   "spaces_roleDownBody": "Cette personne perd ce que seul un propriétaire peut faire.",
   "spaces_roleChange": "Changer le rôle",
   "spaces_heldDeleteTitle": "Supprimer « {name} » définitivement ?",
-  "spaces_heldDeleteBody": "Un élément retenu supprimé ne peut pas être récupéré."
+  "spaces_heldDeleteBody": "Un élément retenu supprimé ne peut pas être récupéré.",
+  "spaces_forget": "Retirer de ce navigateur",
+  "spaces_forgetTitle": "Retirer les éléments de {name} ?",
+  "spaces_forgetBody": "Vous avez été retiré de cet espace, ou il a été supprimé. Ses éléments sont retirés de ce navigateur, avec toute modification qui n’a jamais été synchronisée."
 }

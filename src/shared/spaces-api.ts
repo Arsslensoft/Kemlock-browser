@@ -82,6 +82,8 @@ export interface SpaceRow {
   role?: 'owner' | 'admin' | 'custom' | 'member'
   /** Members and invited, as the verified chain has them. */
   members?: number
+  /** A server space the server no longer names for this account, whose items this browser still holds. */
+  gone?: boolean
   /** A server space: whether this account may edit one of its collections, so an item can be put there. */
   canAdd?: boolean
   /** The items of it this browser holds. */

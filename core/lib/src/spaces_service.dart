@@ -193,6 +193,10 @@ class SpacesService {
   List<Object?> _rows = const [];
   String? _listProblem;
 
+  /// The server spaces this browser still holds items of that the last listing no longer named: the account was removed from
+  /// them, or they were deleted.
+  final Set<String> _gone = {};
+
   /// Forgets what the session knew.
   void unload() {
     _holds.clear();
@@ -203,6 +207,7 @@ class SpacesService {
     _groupNames.clear();
     _requests.clear();
     _rows = const [];
+    _gone.clear();
     _listProblem = null;
   }
 
@@ -397,19 +402,96 @@ class SpacesService {
     'fileDeleted': note.fileDeleted,
   };
 
+  /// The ids WebDAV spaces go by here and on a server: none of them is a server space's own.
+  Set<String> _webdavIds() => {
+    for (final space in _host.syncSettings.spaces) ...[space.id, ?serverSpaceUuidOrNull(space.id)],
+  };
+
+  /// [goneSpaces] for what this browser holds now.
+  ({List<String> gone, List<String> dropped}) _goneFrom(Map<String, ScopeState> states, List<ListedSpace> listed) {
+    // A replica answering for the home may not have every space yet: nothing is called gone on its word
+    if (_host.homeAway() != null) return (gone: const [], dropped: const []);
+    return goneSpaces(states, listed: {for (final space in listed) space.id}, webdav: _webdavIds(), held: _vault.live);
+  }
+
+  List<Object?> _goneRows() => [
+    for (final id in _gone)
+      {
+        'id': id,
+        'kind': 'server',
+        'name': _knownName(id) ?? _shortId(id),
+        'status': 'removed',
+        'compared': false,
+        'items': _itemCount(id),
+        'gone': true,
+      },
+  ];
+
+  /// Takes the server's spaces off this browser, as signing out does: their items stay in the space, and here they could be
+  /// neither opened nor removed without the account. The anchors stay, so a later sign-in checks each chain against what was
+  /// compared. A WebDAV space is left as it is, moved or not.
+  Future<void> forgetServerSpaces() async {
+    final webdav = _webdavIds();
+    final ids = <String>{
+      for (final entry in entriesOf(_vault.lists))
+        if (entry.spaceId case final String id) id,
+      ..._host.scopeStates.keys,
+    }.where((id) => isServerSpaceId(id) && !webdav.contains(id)).toList();
+    if (ids.isEmpty) return;
+    // What a run knew of each space goes first: items taken off while it is kept would read as deleted for everyone
+    for (final id in ids) {
+      _dropSpace(id);
+    }
+    await _host.saveScopeStates();
+    await _vault.applyReshaped((held) {
+      var next = held;
+      for (final id in ids) {
+        next = applyScope(next, id, const Lists());
+      }
+      return next;
+    });
+    _rows = const [];
+    await _vault.store.flush();
+  }
+
+  /// What this browser keeps of the space [id] beside its items and its anchor.
+  void _dropSpace(String id) {
+    _host.scopeStates.remove(id);
+    _vault.vault.removeEncryptedValue(spaceCacheKey(id));
+    _holds.remove(id);
+    _problems.remove(id);
+    _gone.remove(id);
+  }
+
   /// The spaces of the account on its server, each with its chain verified, and the WebDAV ones. A server that can't be reached
   /// leaves the rows of the last listing, with the problem.
   Future<Map<String, Object?>> list({bool refresh = true}) async {
     final dav = _davRows();
     if (_host.kemlockTarget == null) return {'available': false, 'server': const <Object?>[], 'webdav': dav};
     try {
-      if (!refresh) return {'available': true, 'server': _rows, 'webdav': dav, 'problem': ?_listProblem, 'homeAway': ?_host.homeAway()};
+      if (!refresh) {
+        return {
+          'available': true,
+          'server': [..._rows, ..._goneRows()],
+          'webdav': dav,
+          'problem': ?_listProblem,
+          'homeAway': ?_host.homeAway(),
+        };
+      }
       final rows = await _run((connection, account) async {
         final rows = <Object?>[];
         final states = _host.scopeStates;
         // A space that moved is listed once, as the WebDAV space it was, which opens its server space
         final movedIds = _movedServerIds();
-        for (final listed in await _listed(connection)) {
+        final listing = await _listed(connection);
+        final gone = _goneFrom(states, listing).gone;
+        for (final id in gone) {
+          _holds.remove(id);
+        }
+        _gone
+          ..clear()
+          ..addAll(gone.where((id) => _itemCount(id) > 0));
+        for (final listed in listing) {
           if (movedIds.contains(listed.id)) continue;
           final sync = _sync(listed.id, connection, account);
           SpaceState? state;
@@ -462,7 +544,13 @@ class SpacesService {
     } catch (error) {
       _listProblem = problemOf(error).name;
     }
-    return {'available': true, 'server': _rows, 'webdav': dav, 'problem': ?_listProblem, 'homeAway': ?_host.homeAway()};
+    return {
+      'available': true,
+      'server': [..._rows, ..._goneRows()],
+      'webdav': dav,
+      'problem': ?_listProblem,
+      'homeAway': ?_host.homeAway(),
+    };
   }
 
   // ─── One space ──────────────────────────────────────────────────────
@@ -963,6 +1051,8 @@ class SpacesService {
 
   /// Leaves the space, and takes its items, state and anchor off this browser.
   Future<void> leave(String id) async {
+    // A space the server no longer names has no chain to ask: the person's word takes what is left of it off
+    if (_gone.contains(id)) return _forget(id);
     await _act(id, (actions, account, connection) async {
       final state = await actions.readChain();
       final me = state.member(account.accountId);
@@ -986,6 +1076,7 @@ class SpacesService {
     await _vault.store.flush();
     _holds.remove(id);
     _problems.remove(id);
+    _gone.remove(id);
     _rows = [
       for (final row in _rows)
         if (row is Map<String, Object?> && row['id'] != id) row,
@@ -1831,6 +1922,17 @@ class SpacesService {
         });
       }
     }
+    // A server space the listing no longer names is not run: its chain is closed to this account, so its hold goes at once. On
+    // the server's word alone only a few entries are taken off; more waits for the person, on the space's row
+    final (:gone, :dropped) = target == null || listed == null
+        ? (gone: const <String>[], dropped: const <String>[])
+        : _goneFrom(states, listed);
+    for (final id in gone) {
+      _holds.remove(id);
+    }
+    for (final id in dropped) {
+      lists = applyScope(lists, id, const Lists());
+    }
     if (!identical(session, _vault.session)) return false;
     // The person changed something meanwhile: what the run read is out of date, and a new run merges that in
     if (_vault.revision != revision) return true;
@@ -1852,7 +1954,14 @@ class SpacesService {
     for (final key in learned) {
       _host.scopeStates[key] = keepingMoves(states[key]!, started: started[key], held: _host.scopeStates[key]);
     }
+    if (target != null && listed != null) {
+      dropped.forEach(_dropSpace);
+      _gone
+        ..clear()
+        ..addAll(gone.where((id) => !dropped.contains(id)));
+    }
     await _host.saveScopeStates();
+    if (dropped.isNotEmpty) await _vault.store.flush();
     await _keepNotes(noted, startNotes);
     lastRunClean = problems.values.every((problem) => problem == null);
     // A request whose login's password changed since is taken back (a `DELETE` an edit missed), now that the logins are the run's
@@ -1940,5 +2049,38 @@ ScopeState keepingMoves(ScopeState learned, {ScopeState? started, ScopeState? he
     known: learned.known,
     lastSyncAt: learned.lastSyncAt,
     extra: withSpaceCollections(learned.extra, {...spaceCollectionsOf(learned.extra), ...moved}),
+  );
+}
+
+/// The most entries of spaces the server no longer names that are taken off on its word alone, as the removal guard counts.
+const _goneUnasked = 3;
+
+/// The server spaces of [states] that the server no longer names ([gone]), and those of them to take off this browser without
+/// asking ([dropped]). All of them go when they hold only a few entries between them, each one the server had; else only the
+/// empty ones, and the rest wait for the person. [webdav] is the ids WebDAV spaces go by, which are never a server's to drop.
+({List<String> gone, List<String> dropped}) goneSpaces(
+  Map<String, ScopeState> states, {
+  required Set<String> listed,
+  required Set<String> webdav,
+  required Lists held,
+}) {
+  final gone = [
+    for (final id in states.keys)
+      if (isServerSpaceId(id) && !listed.contains(id) && !webdav.contains(id)) id,
+  ];
+  if (gone.isEmpty) return (gone: gone, dropped: const []);
+  final items = [
+    for (final entry in entriesOf(held))
+      if (gone.contains(entry.spaceId)) entry,
+  ];
+  // One that was never sent is the only copy there is: it isn't taken off unasked
+  final unasked = items.length <= _goneUnasked && items.every((entry) => states[entry.spaceId]!.known.contains(entry.id));
+  final full = {for (final entry in items) entry.spaceId};
+  return (
+    gone: gone,
+    dropped: [
+      for (final id in gone)
+        if (unasked || !full.contains(id)) id,
+    ],
   );
 }

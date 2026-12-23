@@ -814,6 +814,8 @@ class SyncService implements SpacesHost {
     );
     pending.close();
     _pending = null;
+    // Another account takes this one's place: the server spaces' items of the one before go with it
+    if (_settings.kemlock case final old? when old.accountId != session.userId) await spaces.forgetServerSpaces();
     // A vault that syncs with WebDAV moves into Kemlock Server before the old store is let go
     final move = await _holdForMove(this, target);
     if (move != null) return move;
@@ -868,7 +870,13 @@ class SyncService implements SpacesHost {
     // What the first sync does, before it runs (spec): the entries it brings, and the ones it takes off
     final here = _vault.lists.ids.toSet();
     final gone = {for (final tombstone in doc.deleted) tombstone.id};
-    return {'step': 'firstSync', 'adds': doc.ids.where((id) => !here.contains(id)).length, 'removes': here.where(gone.contains).length};
+    return {
+      'step': 'firstSync',
+      'adds': doc.ids.where((id) => !here.contains(id)).length,
+      'removes': here.where(gone.contains).length,
+      // The switch signs this browser out of Kemlock Server, which the page says before it is agreed to
+      if (_settings.kemlock != null) 'leaves': true,
+    };
   }
 
   Future<Map<String, Object?>> _firstSyncDav(_PendingDav pending, {required bool go}) async {
@@ -880,6 +888,8 @@ class SyncService implements SpacesHost {
     }
     pending.close();
     _pending = null;
+    // A browser that leaves Kemlock Server signs out of it: a session kept there would be one nothing here can end
+    if (_settings.kemlock case final old?) await _leaveKemlock(old);
     await _forgetScope(personalScope);
     await _replacePlaces(_settings.copyWith(personal: target, kemlock: null));
     return _done();
@@ -1293,26 +1303,32 @@ class SyncService implements SpacesHost {
   // ─── Signing out ────────────────────────────────────────────────────
 
   Future<void> signOut() async {
-    final session = _vault.requireSession();
+    _vault.requireSession();
     final settings = _settings;
     _dropPending();
     _accountState.reset();
-    if (settings.kemlock case final target?) {
-      try {
-        // Ends this device's session on the server; one that can't be reached throws, and the session is forgotten here anyway
-        await _kmHost().signOut(target);
-      } catch (_) {
-        // Forgotten here all the same
-      }
-      final values = SealedValues(_store, session);
-      for (final key in [keyKemlockSession, keyKemlockAccount, keyKemlockCache, keyKemlockMove]) {
-        values.remove(key);
-      }
-      await _deleteDeviceKeys();
-      await _forgetScope(kemlockScope);
-    }
+    if (settings.kemlock case final target?) await _leaveKemlock(target);
     if (settings.personal != null) await _forgetScope(personalScope);
     await _replacePlaces(settings.copyWith(personal: null, kemlock: null));
+  }
+
+  /// Ends this browser's session on [target]'s server and forgets what it kept of the account: the session and the account's
+  /// keys, the device key, and the items of server spaces, which could be neither opened nor removed without the account.
+  Future<void> _leaveKemlock(KemlockTarget target) async {
+    final session = _vault.requireSession();
+    try {
+      // Ends this device's session on the server; one that can't be reached throws, and the session is forgotten here anyway
+      await _kmHost().signOut(target);
+    } catch (_) {
+      // Forgotten here all the same
+    }
+    final values = SealedValues(_store, session);
+    for (final key in [keyKemlockSession, keyKemlockAccount, keyKemlockCache, keyKemlockMove]) {
+      values.remove(key);
+    }
+    await _deleteDeviceKeys();
+    await spaces.forgetServerSpaces();
+    await _forgetScope(kemlockScope);
   }
 
   /// Takes the words of the word list, for the five words of an approval.

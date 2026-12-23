@@ -433,6 +433,7 @@ export function FirstSyncScreen({ state, dispatch }: Props) {
   const screen = state.screen
   const adds = screen.name === 'firstSync' ? screen.adds : 0
   const removes = screen.name === 'firstSync' ? screen.removes : 0
+  const leaves = screen.name === 'firstSync' && screen.leaves === true
   const [busy, run] = useBusy(dispatch)
 
   const go = (yes: boolean) =>
@@ -469,6 +470,7 @@ export function FirstSyncScreen({ state, dispatch }: Props) {
       </ul>
       {removes > 0 ? <Alert tone="warn">{t('setup_first_removes_warning')}</Alert> : null}
       {removes === 0 ? <p class="hint">{t('setup_first_nothing')}</p> : null}
+      {leaves ? <Alert tone="warn">{t('setup_first_leaves')}</Alert> : null}
       {busy ? <Status>{t('setup_first_busy')}</Status> : null}
       <Actions>
         <button type="button" class="primary" disabled={busy} onClick={() => go(true)}>

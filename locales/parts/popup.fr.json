@@ -214,7 +214,7 @@
   "popup_showPasswordOf": "Afficher le mot de passe de {name}",
   "popup_signInAgain": "Se reconnecter",
   "popup_signOut": "Se déconnecter",
-  "popup_signOutBody": "Ce navigateur garde ses éléments et cesse de synchroniser. Rien n’est supprimé sur le serveur.",
+  "popup_signOutBody": "Ce navigateur garde vos propres éléments et cesse de synchroniser. Les éléments des espaces partagés en sont retirés : ils restent dans l’espace, et les modifications non synchronisées sont perdues. Rien n’est supprimé sur le serveur.",
   "popup_signOutTitle": "Se déconnecter de la synchronisation ?",
   "popup_siteAccess": "Accès aux sites",
   "popup_stopAllSites": "Ne plus autoriser tous les sites",

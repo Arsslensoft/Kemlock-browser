@@ -4,6 +4,7 @@ import { useState } from 'preact/hooks'
 import type { SpaceNote, SpaceRow, SpacesView } from '../shared/spaces-api'
 import {
   Button,
+  Confirm,
   Notice,
   PageHeader,
   SelectField,
@@ -48,7 +49,9 @@ export function SpacesCard(props: { onOpen: () => void }) {
   if (!view.available && rows.length === 0) return null
   const waiting = view.server.filter(
     (row) =>
-      ['invited', 'compare', 'cantBeChecked'].includes(row.status) || row.problem !== undefined,
+      ['invited', 'compare', 'cantBeChecked'].includes(row.status) ||
+      row.gone === true ||
+      row.problem !== undefined,
   ).length
   const sub =
     rows.length === 0
@@ -156,12 +159,23 @@ export function SpacesPage(props: {
   }
 }
 
-function SpaceRows(props: { rows: SpaceRow[]; onOpen: (row: SpaceRow) => void }) {
+function SpaceRows(props: {
+  rows: SpaceRow[]
+  onOpen: (row: SpaceRow) => void
+  /** Takes off what is left of a space the server no longer names. */
+  onForget?: (row: SpaceRow) => void
+}) {
   return (
     <ul class="list">
       {props.rows.map((row) => (
         <li key={row.id} class="item">
-          <button type="button" class="item-main hov" onClick={() => props.onOpen(row)}>
+          {/* A space that is gone has no page: only its items can be taken off */}
+          <button
+            type="button"
+            class="item-main hov"
+            disabled={row.gone === true}
+            onClick={() => props.onOpen(row)}
+          >
             <Tile name={row.name} />
             <span class="grow lines">
               <span class="name ellipsis">{row.name}</span>
@@ -184,8 +198,13 @@ function SpaceRows(props: { rows: SpaceRow[]; onOpen: (row: SpaceRow) => void })
                 <span class="label warn-text">{problemText(row.problem)}</span>
               )}
             </span>
-            <Icon name="chevron" size={16} weight={2} />
+            {row.gone !== true && <Icon name="chevron" size={16} weight={2} />}
           </button>
+          {row.gone === true && (
+            <button type="button" class="link-btn hov" onClick={() => props.onForget?.(row)}>
+              {t('spaces_forget')}
+            </button>
+          )}
         </li>
       ))}
     </ul>
@@ -203,6 +222,20 @@ function SpaceList(props: {
   const loaded = useLoad<SpacesView>(() => ask('spaces'))
   const [busy, setBusy] = useState(false)
   const view = loaded.value
+  const [forgetting, setForgetting] = useState<SpaceRow | undefined>()
+  const forget = async (row: SpaceRow) => {
+    setForgetting(undefined)
+    setBusy(true)
+    try {
+      await ask('spaceLeave', { id: row.id })
+      await props.vault.reload()
+      await loaded.reload()
+    } catch (error) {
+      say(spaceError(error))
+    } finally {
+      setBusy(false)
+    }
+  }
   const refresh = async () => {
     setBusy(true)
     try {
@@ -237,8 +270,20 @@ function SpaceList(props: {
           <Notice kind="warn">{t('spaces_homeAway', view.homeAway)}</Notice>
         )}
         {view !== undefined && !view.available && <Notice>{t('spaces_noAccount')}</Notice>}
+        {forgetting !== undefined && (
+          <Confirm
+            title={t('spaces_forgetTitle', forgetting.name)}
+            body={t('spaces_forgetBody')}
+            confirmLabel={t('spaces_forget')}
+            cancelLabel={t('popup_cancel')}
+            danger
+            busy={busy}
+            onCancel={() => setForgetting(undefined)}
+            onConfirm={() => void forget(forgetting)}
+          />
+        )}
         {view !== undefined && view.server.length > 0 && (
-          <SpaceRows rows={view.server} onOpen={props.onOpen} />
+          <SpaceRows rows={view.server} onOpen={props.onOpen} onForget={setForgetting} />
         )}
         {view !== undefined && view.webdav.length > 0 && (
           <>
