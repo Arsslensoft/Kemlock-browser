@@ -12,6 +12,7 @@ import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
 import 'package:kemlock_core/models/backup_service.dart';
 import 'package:kemlock_core/models/login.dart';
 import 'package:kemlock_core/models/secure_note.dart';
+import 'package:kemlock_core/models/passkey.dart';
 import 'package:kemlock_core/models/trash.dart' show TrashableItem;
 import 'package:kemlock_core/models/vault_file.dart';
 import 'package:kemlock_core/vault/export_archive.dart' show buildExportArchive, isExportArchive, readExportArchive;
@@ -171,6 +172,43 @@ void main() {
       expect(into.vault.lists.logins.single.isTrashed, isFalse);
       expect(await list(into, 'logins'), hasLength(1));
       expect(await list(into, 'trash'), isEmpty);
+    });
+
+    test('brings back a passkey the Trash holds, as it does a login', () async {
+      await from.vault.saveChanged(
+        (lists) => Lists(
+          logins: lists.logins,
+          accounts: lists.accounts,
+          passkeys: [
+            Passkey(
+              id: 'p1',
+              credentialId: 'Y3JlZGVudGlhbC0x',
+              rpId: 'orbit-cloud.com',
+              userHandle: 'dXNlcg',
+              userName: 'sam',
+              privateKey: 'a2V5',
+              addedAt: 1,
+            ),
+          ],
+        ),
+      );
+      final text =
+          (await object(from, 'transferExport', [
+                {'format': 'plain', 'password': password},
+              ]))['text']!
+              as String;
+      Future<Map<String, Object?>> importIt() async {
+        final token = (await object(into, 'transferOpen', [file(text)]))['token']! as String;
+        await object(into, 'transferPreview', [token]);
+        return object(into, 'transferApply', [token, {}]);
+      }
+
+      await importIt();
+      await into.call('deletePasskey', [into.vault.lists.passkeys.single.id]);
+
+      await importIt();
+
+      expect(into.vault.lists.passkeys.where((passkey) => !passkey.isTrashed), hasLength(1));
     });
 
     test('a second import of the same file finds everything held, and has nothing to add', () async {
