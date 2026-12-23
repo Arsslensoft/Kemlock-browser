@@ -367,6 +367,34 @@ describe('the look-alike guard', () => {
 })
 
 describe('a locked vault', () => {
+  it('does not call a password wrong that the background never looked at', async () => {
+    handlers.menu = () =>
+      view({ state: { exists: true, unlocked: false, wrongPasswords: 0, fileSync: 'readOnly' } })
+    const answer = sendMessage.getMockImplementation() as (request: {
+      kind: string
+    }) => Promise<unknown>
+    sendMessage.mockImplementation(async (request: { kind: string }) =>
+      request.kind === 'unlock' ? { ok: false, error: 'refused' } : answer(request),
+    )
+    mount()
+    await vi.waitFor(() => expect(shown()).toContain(en.menu_locked_title))
+    const field = document.querySelector<HTMLInputElement>('input[type=password]')!
+    field.value = 'correct horse'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await vi.waitFor(() => expect(button(en.menu_unlock).disabled).toBe(false))
+    document
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await vi.waitFor(() => expect(shown()).toContain(en.menu_reopen))
+    expect(shown()).not.toContain(en.menu_wrong)
+  })
+
+  it('closes a save prompt once its offer is no longer kept', async () => {
+    handlers.pendingSave = (): PendingSave => ({ site: 'a.example', username: 'sam', expiresInMs: 20 })
+    mount(init({ mode: 'save', fieldId: '' }))
+    await vi.waitFor(() => expect(channel.close).toHaveBeenCalledWith(false))
+  })
+
   it('asks for the password in the menu, then lists', async () => {
     let unlocked = false
     handlers.menu = () =>

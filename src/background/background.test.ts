@@ -769,6 +769,16 @@ describe('the in-page menu', () => {
     expect(await ask()).toEqual({ ok: false, error: 'refused' })
   })
 
+  it('keeps the grant of a menu that is being used', async () => {
+    await open(orbit, loginFields)
+    await vi.advanceTimersByTimeAsync(45_000)
+    expect(await ask()).toMatchObject({ ok: true })
+    await vi.advanceTimersByTimeAsync(45_000)
+    expect(await ask()).toMatchObject({ ok: true })
+    await vi.advanceTimersByTimeAsync(61_000)
+    expect(await ask()).toEqual({ ok: false, error: 'refused' })
+  })
+
   it('refuses a field the frame did not report', async () => {
     await report(h, orbit, loginFields)
     expect(await h.send({ kind: 'openMenu', fieldId: 'ghost' }, content(orbit))).toEqual({
@@ -1388,7 +1398,7 @@ describe('saving logins', () => {
       expect(await h.send({ kind: 'pendingSave', tabId: 7, token: tokenOf(1) }, menuFrame)).toEqual(
         {
           ok: true,
-          value: { site: 'harbornotes.app', username: 'sam' },
+          value: { site: 'harbornotes.app', username: 'sam', expiresInMs: expect.any(Number) },
         },
       )
       await h.ok({ kind: 'answerSave', tabId: 7, save: true, token: tokenOf(1) }, menuFrame)
@@ -1419,16 +1429,17 @@ describe('saving logins', () => {
       expect(kinds.filter((kind) => kind === 'savePrompt')).toHaveLength(1)
     })
 
-    it('lets a prompt be answered for as long as its offer comes back, and no longer', async () => {
+    it('lets a prompt be answered for as long as its offer is kept, and no longer', async () => {
       await next('https://harbornotes.app/signing-in')
-      await vi.advanceTimersByTimeAsync(90_000)
+      // Read the welcome page for a while: the prompt is still there, and Save still works
+      await vi.advanceTimersByTimeAsync(4 * 60_000)
       expect(await h.send({ kind: 'pendingSave', tabId: 7, token: tokenOf(0) }, menuFrame)).toEqual(
         {
           ok: true,
-          value: { site: 'harbornotes.app', username: 'sam' },
+          value: { site: 'harbornotes.app', username: 'sam', expiresInMs: expect.any(Number) },
         },
       )
-      await vi.advanceTimersByTimeAsync(40_000)
+      await vi.advanceTimersByTimeAsync(2 * 60_000)
       expect(await h.send({ kind: 'pendingSave', tabId: 7, token: tokenOf(0) }, menuFrame)).toEqual(
         {
           ok: false,
@@ -1649,7 +1660,7 @@ describe('saving logins', () => {
       await h.send({ kind: 'pendingSave', tabId: 7, token: promptMsg.token }, menuFrame),
     ).toEqual({
       ok: true,
-      value: { site: 'harbornotes.app', username: 'sam' },
+      value: { site: 'harbornotes.app', username: 'sam', expiresInMs: expect.any(Number) },
     })
     expect(
       await h.send({ kind: 'answerSave', tabId: 7, save: false, token: 'wrong' }, menuFrame),
@@ -2179,6 +2190,7 @@ describe('audit security regressions (KB-1, KB-2, KB-5, KB-8, KB-10)', () => {
     expect(await h.ok({ kind: 'pendingSave', tabId: 7, token: saveToken }, menuFrame)).toEqual({
       site: 'harbornotes.app',
       username: 'sam',
+      expiresInMs: expect.any(Number),
     })
     await h.ok({ kind: 'answerSave', tabId: 7, save: false, token: saveToken }, menuFrame)
     expect(await h.send({ kind: 'pendingSave', tabId: 7, token: saveToken }, menuFrame)).toEqual({

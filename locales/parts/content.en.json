@@ -38,6 +38,7 @@
   "menu_suggest_phrase": "Use a passphrase",
   "menu_suggest_again": "Suggest others",
   "menu_fill_failed": "Kemlock couldn't fill this field.",
+  "menu_reopen": "This menu has expired. Close it and open it again.",
   "menu_not_stored": "The browser couldn’t store this. Free some disk space, then check it in Kemlock.",
   "menu_elsewhere": "This browser can’t check that nothing on the page covers this menu, so it isn’t filled from here. Open Kemlock from its toolbar button.",
   "menu_elsewhere_open": "Open Kemlock",

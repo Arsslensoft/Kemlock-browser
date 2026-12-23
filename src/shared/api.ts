@@ -1551,6 +1551,8 @@ export interface PendingSave {
   username: string
   /** An existing login whose password changed, when it is an update. */
   updateOf?: string
+  /** For how long the offer is still kept: the prompt closes then. */
+  expiresInMs?: number
   /** Added by items: a card to save, shown by its last digits (never its number or code). */
   card?: { brand?: string; lastFour: string; holder?: string; expiry?: string }
   /** Added by items: an identity to save, shown by its name, email and address. */

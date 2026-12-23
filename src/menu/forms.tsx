@@ -51,7 +51,9 @@ function useGuarded(channel: Channel) {
       } catch (error) {
         const word = error instanceof Error ? error.message : ''
         setNotice(
-          word === 'elsewhere'
+          word === 'refused'
+            ? t('menu_reopen')
+            : word === 'elsewhere'
             ? t('menu_elsewhere')
             : word === 'insecure'
             ? t('items_menu_insecure')

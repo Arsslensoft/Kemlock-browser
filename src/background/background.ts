@@ -366,7 +366,15 @@ export class Background {
       this.d.now() - grant.at > menuGraceMs
     )
       throw new BackgroundError('refused')
+    await this.renewMenu(tabId, token)
     return grant
+  }
+
+  /** A menu in use keeps its grant: each call it makes in time counts from then again. */
+  private async renewMenu(tabId: number, token: string): Promise<void> {
+    await this.d.tabs.update(tabId, (state) => {
+      if (state.menu?.token === token) state.menu.at = this.d.now()
+    })
   }
 
   /** The menu frame may list the vault or generate only while a menu was opened for its tab with its one-time secret. */
@@ -377,6 +385,7 @@ export class Background {
     const grant = (await this.d.tabs.get(sender.tabId)).menu
     if (grant === undefined || grant.token !== token || this.d.now() - grant.at > menuGraceMs)
       throw new BackgroundError('refused')
+    await this.renewMenu(sender.tabId, token)
   }
 
   /** The menu frame may unlock only with a live menu grant or a live passkey card's secret. */
@@ -386,7 +395,7 @@ export class Background {
       throw new BackgroundError('refused')
     const grant = (await this.d.tabs.get(sender.tabId)).menu
     if (grant !== undefined && grant.token === token && this.d.now() - grant.at <= menuGraceMs)
-      return
+      return this.renewMenu(sender.tabId, token)
     if (await this.passkeys.hasToken(sender.tabId, token)) return
     throw new BackgroundError('refused')
   }
@@ -401,8 +410,8 @@ export class Background {
     if (sender.tabId !== tabId || token === undefined || token === '')
       throw new BackgroundError('refused')
     const grant = (await this.d.tabs.get(tabId)).savePrompt
-    // A prompt may stay open as long as its offer is due to come back, not only for a menu's minute
-    if (grant === undefined || grant.token !== token || this.d.now() - grant.at > reshowMs)
+    // A prompt may stay open as long as its offer is kept, not only for a menu's minute
+    if (grant === undefined || grant.token !== token || this.d.now() - grant.at > keepMs)
       throw new BackgroundError('refused')
     return grant
   }
@@ -914,7 +923,11 @@ export class Background {
             grant.kind = served.kind
             grant.shown = { kind: served.kind, at: served.at }
           })
-        return served?.offer ?? null
+        // The prompt closes itself when the offer it shows is no longer kept, rather than stay with a Save that fails
+        if (served === undefined) return null
+        return sender.page === 'menu'
+          ? { ...served.offer, expiresInMs: Math.max(0, served.at + keepMs - now()) }
+          : served.offer
       },
       answerSave: async ({ tabId, save, never, card, identity, token }, sender) => {
         this.check(sender, menuAndPopup)

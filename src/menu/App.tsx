@@ -92,7 +92,9 @@ export function useGuarded(channel: Channel) {
         const word = error instanceof Error ? error.message : ''
         setNotice(
           t(
-            word === 'elsewhere'
+            word === 'refused'
+              ? 'menu_reopen'
+              : word === 'elsewhere'
               ? 'menu_elsewhere'
               : word === 'unverified'
                 ? 'items_errorUnverified'
@@ -842,6 +844,8 @@ function Unlock({
   const [tries, setTries] = useState(wrong)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  // A call the background did not take says nothing of the password
+  const [problem, setProblem] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (mayFocus()) input.current?.focus()
@@ -853,6 +857,7 @@ function Unlock({
         event.preventDefault()
         if (busy || password === '') return
         setBusy(true)
+        setProblem(null)
         ask('unlock', { password, ...(token !== undefined ? { token } : {}) }).then(
           (result) => {
             setBusy(false)
@@ -865,9 +870,11 @@ function Unlock({
               setPassword('')
             }
           },
-          () => {
+          (error: unknown) => {
             setBusy(false)
-            setFailed(true)
+            setFailed(false)
+            const refused = error instanceof Error && error.message === 'refused'
+            setProblem(t(refused ? 'menu_reopen' : 'menu_failed'))
           },
         )
       }}
@@ -885,9 +892,9 @@ function Unlock({
           onInput={(event) => setPassword((event.target as HTMLInputElement).value)}
         />
       </div>
-      {failed ? (
+      {failed || problem !== null ? (
         <p class="notice" role="alert">
-          {tries > 1 ? t('menu_wrong_count', tries) : t('menu_wrong')}
+          {problem ?? (tries > 1 ? t('menu_wrong_count', tries) : t('menu_wrong'))}
         </p>
       ) : null}
       <div class="buttons">
@@ -1008,6 +1015,11 @@ function SavePrompt({ channel, init }: AppProps) {
     )
   }, [channel, init.tabId, init.token])
   useFirstFocus(pending !== undefined && pending !== null)
+  useEffect(() => {
+    if (pending?.expiresInMs === undefined) return
+    const timer = setTimeout(() => channel.close(false), pending.expiresInMs)
+    return () => clearTimeout(timer)
+  }, [channel, pending])
 
   if (pending === undefined || pending === null) return <p class="muted">{t('menu_loading')}</p>
   const update = pending.updateOf !== undefined
