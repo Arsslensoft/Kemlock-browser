@@ -70,7 +70,8 @@ import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_core/models/vault_entry.dart';
 import 'package:kemlock_core/models/vault_file.dart';
 import 'package:kemlock_core/models/vault_key.dart';
-import 'package:kemlock_core/vault/item_links.dart' show entriesOf, linkIdOf, needsNewIdToMove, relinkedAfterMove, renamesMade, renamesStillNamed, withNewIds;
+import 'package:kemlock_core/vault/item_links.dart'
+    show entriesOf, linkIdOf, needsNewIdToMove, relinkedAfterMove, renamesMade, renamesStillNamed, withNewIds;
 import 'package:kemlock_core/vault/vault_store.dart' show VaultSession;
 
 import 'entry_names.dart';

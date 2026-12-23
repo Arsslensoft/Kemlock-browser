@@ -119,7 +119,11 @@ void main() {
     final rig = await world.newRig();
     final (:core, :spaces, :host) = await world.over(rig);
     final taken = uuid(0x741);
-    await core.vault.applySynced(Lists(logins: [spaceLogin(taken, name: 'Bank', password: 'pw').inSpace(SpaceWorld.space)]));
+    await core.vault.applySynced(
+      Lists(
+        logins: [spaceLogin(taken, name: 'Bank', password: 'pw').inSpace(SpaceWorld.space)],
+      ),
+    );
     host.keyless = true;
     spaces.startSync();
 
@@ -129,7 +133,11 @@ void main() {
   test('a run still under way at a sign-out writes no space cache back', () async {
     final rig = await world.newRig();
     final (:core, :spaces, host: _) = await world.over(rig);
-    await core.vault.applySynced(Lists(logins: [spaceLogin(uuid(0x721), name: 'Bank', password: 'pw').inSpace(SpaceWorld.space)]));
+    await core.vault.applySynced(
+      Lists(
+        logins: [spaceLogin(uuid(0x721), name: 'Bank', password: 'pw').inSpace(SpaceWorld.space)],
+      ),
+    );
     Future<Object?> cache() => core.vault.vault.loadEncryptedValue(spaceCacheKey(SpaceWorld.space), core.vault.session!);
     spaces.startSync();
     await spaces.runAll();

@@ -383,7 +383,7 @@ class SpaceRig {
     final account = KmAccount(
       accountId: alice.id,
       keyVersion: alice.keyVersion,
-      rootKey: Uint8List(32),
+      rootKey: Uint8List(64),
       kx1PrivateKey: Uint8List.fromList(aliceKx1Private),
       sig1PrivateKey: Uint8List.fromList(aliceSig1Private),
       kx1PublicKey: alice.bundle.kx1PublicKey,
@@ -652,7 +652,7 @@ class SpaceWorld {
     final account = KmAccount(
       accountId: alice.id,
       keyVersion: alice.keyVersion,
-      rootKey: Uint8List(32),
+      rootKey: Uint8List(64),
       kx1PrivateKey: Uint8List.fromList(_aliceKx1Private),
       sig1PrivateKey: Uint8List.fromList(_aliceSig1Private),
       kx1PublicKey: alice.bundle.kx1PublicKey,

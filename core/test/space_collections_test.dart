@@ -3,6 +3,7 @@
 // edit on both collections, and an item whose password or passkey key is hidden from the account stays hidden.
 import 'package:kemlock_core/features/spaces/space_scope.dart' show spaceCollectionsOf, withSpaceCollections;
 import 'package:kemlock_core/features/spaces/space_state.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_session.dart' show keyKemlockAccount;
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
 import 'package:kemlock_core/models/item_link.dart';
 import 'package:kemlock_core/models/login.dart';
@@ -16,6 +17,7 @@ import 'package:test/test.dart';
 
 import 'chain_kit.dart';
 import 'support.dart';
+import 'taken_ids_sync_test.dart';
 
 const password = 'correct horse battery staple';
 
@@ -151,6 +153,8 @@ void main() {
   test('an id another owner holds is changed once a sync, and the item stays in its collection', () async {
     verifiedFor(bob, login: team);
     final extra = withSpaceCollections(const {}, {'l1': team});
+    // The new id is made with a key of the account this browser holds
+    await core.vault.vault.saveEncryptedValue(keyKemlockAccount, (await newAccount()).toJson(), core.vault.session!);
     spaces.startSync();
 
     final taken = await spaces.withIdsTaken(space, core.vault.lists, extra, ['l1']);
@@ -195,22 +199,41 @@ void main() {
   test('a link a rename left behind waits for the space to be checked, and is not kept for an item only viewed', () async {
     final old = uuid(0x751);
     final next = uuid(0x752);
-    Login linking(String id) => Login(id: id, name: id, username: 'sam', password: 'pw', spaceId: space, addedAt: 1).withLinks([ItemLink(old)]);
+    Login linking(String id) =>
+        Login(id: id, name: id, username: 'sam', password: 'pw', spaceId: space, addedAt: 1).withLinks([ItemLink(old)]);
     await core.vault.applySynced(
-      Lists(logins: [Login(id: next, name: 'Bank', username: 'sam', password: 'pw', addedAt: 1), linking('l1'), linking('l2')]),
+      Lists(
+        logins: [
+          Login(id: next, name: 'Bank', username: 'sam', password: 'pw', addedAt: 1),
+          linking('l1'),
+          linking('l2'),
+        ],
+      ),
     );
     await core.vault.expectRenames({old: next});
     List<String> linked(String id) => [for (final link in core.vault.lists.logins.firstWhere((login) => login.id == id).links) link.key];
 
     await spaces.finishRenames();
 
-    expect((linked('l1'), linked('l2')), ([old], [old]));
+    expect(
+      [linked('l1'), linked('l2')],
+      [
+        [old],
+        [old],
+      ],
+    );
     expect(await core.vault.pendingLinks(), {old: next});
 
     spaces.report(space, bob.id, chain, collections: {'l1': everyone, 'l2': archive});
     await spaces.finishRenames();
 
-    expect((linked('l1'), linked('l2')), ([next], [old]));
+    expect(
+      [linked('l1'), linked('l2')],
+      [
+        [next],
+        [old],
+      ],
+    );
     expect(await core.vault.pendingLinks(), isEmpty);
   });
 

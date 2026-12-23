@@ -1584,7 +1584,7 @@ class VaultService {
 
   /// The links still to be mended follow the ids [renames] gives (old to new): one to an entry renamed since is meant for its new id.
   Future<void> followLinks(Map<String, String> renames) => _changeIdMap(keyExtensionPendingLinks, (held) {
-    for (final MapEntry(:key, :value) in [...held.entries]) {
+    for (final MapEntry(:key, :value) in held.entries.toList()) {
       held[key] = renames[value] ?? value;
     }
     held.removeWhere((named, meant) => named == meant);
