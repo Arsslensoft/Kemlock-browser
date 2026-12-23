@@ -103,7 +103,7 @@
   "spaces_give": "Give access to…",
   "spaces_group": "A group",
   "spaces_heldDelete": "Delete",
-  "spaces_heldHelp": "A held item was written under a key that was replaced. Keep writes the copy you accepted again; Delete removes it.",
+  "spaces_heldHelp": "A held item is one this browser won’t take: it was written under a replaced key, or the space’s signed list hasn’t named it for a day. Keep writes the copy you accepted again; Delete removes it for everyone.",
   "spaces_heldKeep": "Keep",
   "spaces_heldNone": "The server holds nothing back.",
   "spaces_heldShow": "Show held items",

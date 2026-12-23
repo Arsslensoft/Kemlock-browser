@@ -103,7 +103,7 @@
   "spaces_give": "Donner accès à…",
   "spaces_group": "Un groupe",
   "spaces_heldDelete": "Supprimer",
-  "spaces_heldHelp": "Un élément retenu a été écrit sous une clé remplacée. Garder réécrit la copie que vous aviez acceptée ; Supprimer le retire.",
+  "spaces_heldHelp": "Un élément retenu est un élément que ce navigateur refuse : il a été écrit avec une clé remplacée, ou la liste signée de l’espace ne le nomme pas depuis un jour. Garder écrit à nouveau la copie que vous aviez acceptée ; Supprimer le retire pour tout le monde.",
   "spaces_heldKeep": "Garder",
   "spaces_heldNone": "Le serveur ne retient rien.",
   "spaces_heldShow": "Afficher les éléments retenus",
