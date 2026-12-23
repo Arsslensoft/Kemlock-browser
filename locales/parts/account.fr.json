@@ -430,5 +430,5 @@
   "account_breach_found": "{email} figure dans des fuites connues : {count}.",
   "sync_problem_approvalMismatch": "Les empreintes ne correspondaient pas : rien n'a été enregistré et ce navigateur a été déconnecté. Si elles diffèrent vraiment, quelqu'un interfère peut-être avec votre serveur : ne réessayez pas avant de savoir pourquoi.",
   "account_fingerprint_title": "L'empreinte de votre compte",
-  "account_fingerprint_lead": "Un appareil que vous approuvez affiche ces chiffres. Vérifiez qu'ils correspondent, et saisissez-y le dernier groupe."
+  "account_fingerprint_lead": "Un appareil que vous approuvez affiche ces chiffres. Vérifiez qu'ils correspondent, et saisissez-y les groupes qu'il demande."
 }

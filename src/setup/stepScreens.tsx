@@ -276,10 +276,10 @@ export function ApprovalScreen({ state, dispatch }: Props) {
   )
 }
 
-/** How many digits the person types: the fingerprint's last group. */
+/** How many digits a group of the fingerprint has. */
 const groupDigits = 5
 
-/** After an approval: the person types the two groups of the fingerprint that are hidden here, from the other device. */
+/** After an approval: the person types the groups of the fingerprint that are hidden here, from the other device. */
 export function CompareScreen({ state, dispatch }: Props) {
   const screen = state.screen
   const groups = screen.name === 'compare' ? screen.fingerprint.split(' ') : []
@@ -313,7 +313,7 @@ export function CompareScreen({ state, dispatch }: Props) {
         </p>
       </div>
       <form onSubmit={submit} noValidate>
-        <p class="hint">{t('setup_compare_type', asked[0] ?? 0, asked[1] ?? 0)}</p>
+        <p class="hint">{t('setup_compare_type', asked.join(', '))}</p>
         {asked.map((number, index) => (
           <Field
             key={number}

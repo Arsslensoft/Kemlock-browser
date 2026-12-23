@@ -13,7 +13,14 @@ export function OwnFingerprint() {
       {own.error !== undefined ? <Notice kind="error">{own.error}</Notice> : null}
       {own.value === undefined ? null : (
         <Group pad>
-          <p class="mono fingerprint">{own.value}</p>
+          {/* Numbered from 1: the device being approved asks for groups by their number */}
+          <ol class="mono fingerprint numbered">
+            {own.value.split(' ').map((group, index) => (
+              <li key={index}>
+                <span class="group-number">{index + 1}</span> {group}
+              </li>
+            ))}
+          </ol>
         </Group>
       )}
     </Section>

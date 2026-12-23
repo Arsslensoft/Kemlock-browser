@@ -795,7 +795,7 @@ export type SignInStep =
   | { step: 'approval'; phrase: string[]; requestId: string }
   /**
    * Kemlock Server, after an approval: the account's fingerprint, to compare with the approving device's before anything is
-   * kept. The two groups [asked] names (from 1) are left out of it: the person types them.
+   * kept. The groups [asked] names (from 1) are left out of it: the person types them.
    */
   | { step: 'compare'; fingerprint: string; asked: number[] }
   /** Kemlock Server: the account key opens with the master password (no trusted device). */

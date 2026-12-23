@@ -430,5 +430,5 @@
   "account_breach_found": "{email} was found in known breaches: {count}.",
   "sync_problem_approvalMismatch": "The fingerprints didn't match, so nothing was saved and this browser was signed out. If they really differ, someone may be interfering with your server: don't try again until you know why.",
   "account_fingerprint_title": "Your account's fingerprint",
-  "account_fingerprint_lead": "A device you approve shows these numbers. Check that they match, and type the last group there."
+  "account_fingerprint_lead": "A device you approve shows these numbers. Check that they match, and type there the groups it asks for."
 }

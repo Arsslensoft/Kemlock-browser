@@ -131,9 +131,9 @@
   "setup_approval_cancel": "Cancel",
 
   "setup_compare_title": "Compare the fingerprint",
-  "setup_compare_lead": "On the device that approved this browser, open your account's fingerprint (with its devices). It must show the same twelve groups; the two hidden here you type from it. If anything differs, someone else gave this browser its keys.",
+  "setup_compare_lead": "On the device that approved this browser, open your account's fingerprint (with its devices). It must show the same twelve groups; type from it the ones hidden here. If anything differs, someone else gave this browser its keys.",
   "setup_compare_label": "The fingerprint of the keys this browser received",
-  "setup_compare_type": "Type groups {first} and {second} from your other device.",
+  "setup_compare_type": "Type these groups from your other device: {numbers}.",
   "setup_compare_group": "Group {number}",
   "setup_compare_match": "They match",
   "setup_compare_differ": "They don't match",

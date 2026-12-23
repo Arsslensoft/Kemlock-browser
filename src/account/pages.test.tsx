@@ -312,6 +312,15 @@ describe('emergency access', () => {
   })
 })
 
+describe('the account’s own fingerprint', () => {
+  it('numbers the twelve groups, which the device being approved asks for by number', async () => {
+    await open('approvals')
+    const groups = [...container.querySelectorAll('.fingerprint.numbered li')]
+    expect(groups).toHaveLength(12)
+    expect(groups[11]?.textContent).toMatch(/^12 \d{5}$/)
+  })
+})
+
 describe('emergency access without mail', () => {
   it('says where a contact is set up that only signed-in devices will tell of a request', async () => {
     await open('emergency')

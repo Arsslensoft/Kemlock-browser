@@ -783,7 +783,7 @@ class SyncService implements SpacesHost {
       case 'compare':
         final held = pending.compare;
         if (held == null) throw _noStep;
-        // The two groups core picked, as the approving device shows them: without them, the root key may be one a server
+        // The groups core picked, as the approving device shows them: without them, the root key may be one a server
         // made. One answer only
         final KmSignedIn signed;
         try {
@@ -810,7 +810,7 @@ class SyncService implements SpacesHost {
   }
 
   /// The account an approval opened, shown by its fingerprint for the person to compare with the approving device's. The
-  /// two groups to type are left out of it, so the page never holds the answer.
+  /// groups to type are left out of it, so the page never holds the answer.
   Map<String, Object?> _compareStep(KmApprovalCompare compare) => {
     'step': 'compare',
     'fingerprint': maskedFingerprint(compare.fingerprint, compare.asked),

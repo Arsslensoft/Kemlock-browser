@@ -228,6 +228,8 @@ describe('parsePageMessage', () => {
       { step: 'masterPassword', password: 'pw' },
       { step: 'passphrase', passphrase: 'pp' },
       { step: 'firstSync', go: true },
+      // However many groups of the fingerprint the core asks for
+      { step: 'compare', groups: ['22222', '44444', '99999', '12345'] },
     ]) {
       expect(parsePageMessage({ kind: 'answerStep', answer: { ...answer, extra: 1 } })).toEqual({
         kind: 'answerStep',
