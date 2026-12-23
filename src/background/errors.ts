@@ -23,6 +23,8 @@ export type ErrorCode =
   | 'unverified'
   /** The in-page menu can't be checked for cover in this browser: this is filled from Kemlock's own window. */
   | 'elsewhere'
+  /** The frame to fill is no longer at the address the person was shown. */
+  | 'moved'
   | 'noPermission'
   | 'cancelled'
   /** The connector page made no credential: the authenticator holds one of the account's already (`InvalidStateError`). */

@@ -55,7 +55,14 @@ export async function fillChecked(tabId: number, item: FillItem): Promise<boolea
     return true
   }
   if (!(await askToFill(wait))) return false
-  await ask('fill', { tabId, ...item, frameId: wait.frameId, confirmed: true })
+  // The address the person said yes to goes with it: the frame may have gone elsewhere while they read it
+  await ask('fill', {
+    tabId,
+    ...item,
+    frameId: wait.frameId,
+    confirmed: true,
+    origin: wait.origin,
+  })
   return true
 }
 

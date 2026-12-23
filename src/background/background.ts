@@ -681,12 +681,13 @@ export class Background {
             ...(message.newPassword === undefined ? {} : { newPassword: message.newPassword }),
             ...(message.newUsername === undefined ? {} : { newUsername: message.newUsername }),
             ...(message.remember === undefined ? {} : { remember: message.remember }),
+            ...(message.origin === undefined ? {} : { origin: message.origin }),
           },
           // Only the menu's Confirm screen, after the person saw the address, or the popup's, after it showed the
           // frame it would fill, may fill an item the frame's site doesn't offer; every other fill is checked against
           // the sender's frame
           (fromMenu && message.picked === true && !unchecked) ||
-            (sender.page === 'popup' && message.confirmed === true),
+            (sender.page === 'popup' && message.confirmed === true && message.origin !== undefined),
           // The popup's fill holds http pages to the confirmation too
           sender.page === 'popup',
         )

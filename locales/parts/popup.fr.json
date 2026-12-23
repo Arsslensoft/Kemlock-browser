@@ -59,6 +59,7 @@
   "popup_errorFailed": "Une erreur est survenue. Réessayez.",
   "popup_errorNotStored": "Le navigateur n’a pas pu enregistrer ce changement. Libérez de l’espace disque, puis vérifiez qu’il est bien là.",
   "popup_errorLocked": "Kemlock s’est verrouillé. Déverrouillez-le de nouveau.",
+  "popup_errorMoved": "La page a changé entre-temps : rien n’a été rempli.",
   "popup_errorRefused": "Kemlock n’a pas accepté cette demande.",
   "popup_fieldName": "Nom",
   "popup_fieldNote": "Note",

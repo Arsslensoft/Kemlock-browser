@@ -73,6 +73,7 @@ const knownErrors: Record<string, string> = {
   insecure: 'items_errorInsecure',
   unverified: 'items_errorUnverified',
   notStored: 'popup_errorNotStored',
+  moved: 'popup_errorMoved',
   // Files (the item format): only Kemlock Server holds them, and a file is staged in pieces
   unavailable: 'files_needSync',
   lost: 'files_error_lost',

@@ -59,6 +59,7 @@
   "popup_errorFailed": "Something went wrong. Try again.",
   "popup_errorNotStored": "The browser couldn’t store this change. Free some disk space, then check that it is there.",
   "popup_errorLocked": "Kemlock locked. Unlock it again.",
+  "popup_errorMoved": "The page changed while you were looking, so nothing was filled.",
   "popup_errorRefused": "Kemlock didn’t accept that request.",
   "popup_fieldName": "Name",
   "popup_fieldNote": "Note",

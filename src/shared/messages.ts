@@ -647,6 +647,7 @@ const pageSpecs: PageSpecs = {
     picked: opt(bool),
     tracked: opt(bool),
     confirmed: opt(bool),
+    origin: opt(text(2048, 1)),
     cardId: opt(id),
     identityId: opt(id),
     token: opt(menuToken),
