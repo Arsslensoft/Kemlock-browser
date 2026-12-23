@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Geometry } from './dom'
 import {
   coverOver,
+  coveredFrame,
   onTopAt,
   otherTopLayer,
   plainAt,
@@ -398,6 +399,22 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
     row.append(item)
     document.body.append(row)
     expect(coverOver(host, boxes(item))).toBe(true)
+  })
+
+  it('sees a click-through cover between the sample points of a frame, and not a small icon there', () => {
+    const overlay = document.createElement('div')
+    overlay.style.cssText = 'position: fixed; pointer-events: none; background-color: white'
+    document.body.append(overlay)
+    // Inside the frame, clear of its corners and its middle
+    let over = { left: 120, top: 120, width: 80, height: 160 }
+    const geometry: Geometry = {
+      ...layout(),
+      rect: (element) =>
+        element === overlay ? over : { left: 100, top: 100, width: 320, height: 200 },
+    }
+    expect(coveredFrame(host, geometry)).toBe(true)
+    over = { left: 140, top: 140, width: 24, height: 16 }
+    expect(coveredFrame(host, geometry)).toBe(false)
   })
 
   it('refuses a sticky or relative click-through overlay (B-3)', () => {

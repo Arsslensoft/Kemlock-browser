@@ -324,6 +324,7 @@ export function coverOver(
   own: ReadonlySet<Element> = noElements,
   paintedOnly = false,
   listing: Listing = listedOnce(host, own),
+  cover?: Cover,
 ): boolean {
   const view = host.ownerDocument.defaultView
   if (view === null) return false
@@ -349,13 +350,20 @@ export function coverOver(
     if (!(Number.parseFloat(style.opacity || '1') > 0)) continue
     // Before the layer's descendants are counted: a whole app under the host is no cover
     if (!canPaintOver(other, host, view)) continue
-    if (paintedOnly ? paintsOver(other, box, geometry, view) : overlaps(geometry.rect(other), box))
+    if (
+      paintedOnly
+        ? paintsOver(other, box, geometry, view, cover)
+        : overlaps(geometry.rect(other), box)
+    )
       return true
   }
   return false
 }
 
 type Box = { left: number; top: number; width: number; height: number }
+
+/** What painted click-through elements lie over a box, added up: more than [most] of it in pixels is a cover, wherever it is. */
+type Cover = { most: number; area: number; counted: Set<Element> }
 
 const grow = (rect: Box, by: number): Box => ({
   left: rect.left - by,
@@ -513,7 +521,13 @@ type LayerNode = { element: Element; pointerNone: boolean }
  * itself, as elementsFromPoint sees it, though click-through descendants inside it are still checked. When the subtree holds
  * more than [layerElements] descendants, this fails closed so an attacker cannot bury a decoy past the cap.
  */
-function paintsOver(layer: Element, box: Box, geometry: Geometry, view: Window): boolean {
+function paintsOver(
+  layer: Element,
+  box: Box,
+  geometry: Geometry,
+  view: Window,
+  cover?: Cover,
+): boolean {
   // Where a person could press, as plainView looks: a layer may leave the middle free and pose everywhere else
   const points = samplePoints(box)
   const stack: LayerNode[] = [{ element: layer, pointerNone: true }]
@@ -533,10 +547,16 @@ function paintsOver(layer: Element, box: Box, geometry: Geometry, view: Window):
       isPointerNone &&
       style.visibility !== 'hidden' &&
       style.visibility !== 'collapse' &&
-      paints(element, style, view) &&
-      points.some(([x, y]) => holds(geometry.rect(element), x, y))
-    )
-      return true
+      paints(element, style, view)
+    ) {
+      const rect = geometry.rect(element)
+      if (points.some(([x, y]) => holds(rect, x, y))) return true
+      if (cover !== undefined && !cover.counted.has(element)) {
+        cover.counted.add(element)
+        cover.area += shared(rect, box)
+        if (cover.area > cover.most) return true
+      }
+    }
     for (let i = element.children.length - 1; i >= 0; i -= 1)
       stack.push({ element: element.children[i]!, pointerNone: isPointerNone })
     const root = shadowRootOf(element)
@@ -582,16 +602,23 @@ export function plainView(
   return { ok: true }
 }
 
+/** The share of a frame that painted click-through elements may lie over between its sample points: a brand icon is less. */
+const mostOfFrame = 0.1
+
 /**
  * Whether the page has something drawn over a [frame] it embeds, which nothing inside the frame can see: a view transition, a
- * popover or dialog of the page's, or a layer that lets presses through and paints over one of the frame's sample points.
+ * popover or dialog of the page's, or a layer that lets presses through and paints over one of the frame's sample points or more
+ * than [mostOfFrame] of it.
  */
 export function coveredFrame(
   frame: Element,
   geometry: Geometry,
   own: ReadonlySet<Element> = noElements,
 ): boolean {
-  return inViewTransition(frame.ownerDocument) || coverOver(frame, geometry, own, true)
+  if (inViewTransition(frame.ownerDocument)) return true
+  const { width, height } = geometry.rect(frame)
+  const cover: Cover = { most: mostOfFrame * width * height, area: 0, counted: new Set() }
+  return coverOver(frame, geometry, own, true, listedOnce(frame, own), cover)
 }
 
 /** A click at [x], [y] (viewport pixels) counts only when the point is on [host] and it is in plain view. */
