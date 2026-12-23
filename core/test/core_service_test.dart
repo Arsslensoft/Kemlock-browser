@@ -82,6 +82,8 @@ void main() {
     const old = '11111111-1111-4111-8111-111111111111';
     const next = '22222222-2222-4222-8222-222222222222';
     const other = '33333333-3333-4333-8333-333333333333';
+    const theirs = '44444444-4444-4444-8444-444444444444';
+    const space = '55555555-5555-4555-8555-555555555555';
     // The renamed entry stored and what links to it not yet, and the other way round
     for (final (stored, linked) in [(next, old), (old, next)]) {
       final area = MemoryArea();
@@ -92,6 +94,8 @@ void main() {
           logins: [
             Login(id: stored, name: 'Bank', username: 'sam', password: 'pw', addedAt: 1),
             Login(id: other, name: 'Mail', username: 'sam', password: 'pw', addedAt: 1).withLinks([ItemLink(linked)]),
+            // A space's, which nothing says this account may edit before a run has checked the space
+            Login(id: theirs, name: 'Shared', username: 'sam', password: 'pw', spaceId: space, addedAt: 1).withLinks([ItemLink(linked)]),
           ],
         ),
       );
@@ -102,6 +106,8 @@ void main() {
 
       final mended = again.vault.lists.logins.firstWhere((login) => login.id == other);
       expect([for (final link in mended.links) link.key], [stored], reason: 'the entry is stored as $stored');
+      final shared = again.vault.lists.logins.firstWhere((login) => login.id == theirs);
+      expect([for (final link in shared.links) link.key], [linked], reason: 'an entry of an unchecked space is not rewritten');
       await again.call('takeRenamedIds');
       expect(await again.vault.pendingRenames(), isEmpty);
     }

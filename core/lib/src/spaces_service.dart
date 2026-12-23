@@ -718,9 +718,10 @@ class SpacesService {
       }
     }
     // The lists are stored one kind after another: what a stop left naming the other id. Before the names are forgotten, so that a
-    // stop here is mended at the next unlock. No space is checked yet, and only what the stopped write was making is finished
+    // stop here is mended at the next unlock. No space is checked yet, so an entry of a Kemlock Server space is left as it is: this
+    // account may only read it, and no run would send what was written here
     if (ids.isNotEmpty || unstored.isNotEmpty) {
-      await _vault.applyReshaped((lists) => withNewIds(lists, {...ids, ...unstored}, now: _millis));
+      await _vault.applyReshaped((lists) => withNewIds(lists, {...ids, ...unstored}, now: _millis, mayWrite: _mayWrite));
       await _vault.store.flush();
     }
     await _vault.renamesDone([
@@ -810,20 +811,17 @@ class SpacesService {
       for (final entry in entriesOf(lists))
         if (made.containsKey(entry.id)) _unnamedIfHeld(entry),
     ].fold(lists, listsWithEntry);
-    final renamedLists = withNewIds(
-      next,
-      made,
-      now: _millis,
-      mayWrite: (entry) {
-        try {
-          requireEdit(entry.spaceId, entry.id);
-          return true;
-        } on CoreFailure {
-          return false;
-        }
-      },
-    );
-    return (lists: renamedLists, ids: made);
+    return (lists: withNewIds(next, made, now: _millis, mayWrite: _mayWrite), ids: made);
+  }
+
+  /// Whether [entry] may be rewritten here: not one of a space that isn't checked, or that this account may only read.
+  bool _mayWrite(VaultEntry<Object?> entry) {
+    try {
+      requireEdit(entry.spaceId, entry.id);
+      return true;
+    } on CoreFailure {
+      return false;
+    }
   }
 
   /// What the last run of each space stopped on, by space id.
