@@ -586,8 +586,19 @@ class SyncService implements SpacesHost {
       case _PendingDav():
         return _firstSyncDav(pending, go: true, spaceItems: spaceItems);
       case _PendingKemlock():
-        pending.leaving = null;
-        return _finishKemlock(pending, held!.session, held.account!, spaceItems: spaceItems);
+        return _finishLeaving(pending, held!, spaceItems);
+    }
+  }
+
+  Future<Map<String, Object?>> _finishLeaving(_PendingKemlock pending, KmSignedIn held, String spaceItems) async {
+    // Not held while it goes on: dropping the sign-in now mustn't end the session that is being kept
+    pending.leaving = null;
+    try {
+      return await _finishKemlock(pending, held.session, held.account!, spaceItems: spaceItems);
+    } catch (_) {
+      // The question can be answered again, and dropping the sign-in ends the session
+      if (identical(_pending, pending)) pending.leaving = held;
+      rethrow;
     }
   }
 
