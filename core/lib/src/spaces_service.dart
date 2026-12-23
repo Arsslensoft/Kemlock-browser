@@ -244,9 +244,6 @@ class SpacesService {
     return _wrap(() => _host.withAccount(action));
   }
 
-  /// The engine for [space]. [asSpace] is the id the device keeps the space's entries under when it isn't the server's (a WebDAV space
-  /// that moved keeps its WebDAV id): the chains the run verifies are reported under it. [joining] and [bridged] are the moved
-  /// space's flags (`KmSpaceSync.joining`, `KmSpaceSync.carriesClosure`).
   /// Stands in for the checks of a space chain's and manifest's signatures, in tests only; null for the real ones.
   ({
     ChainCrypto chain,
@@ -255,6 +252,9 @@ class SpacesService {
   })?
   testCrypto;
 
+  /// The engine for [space]. [asSpace] is the id the device keeps the space's entries under when it isn't the server's (a WebDAV space
+  /// that moved keeps its WebDAV id): the chains the run verifies are reported under it. [joining] and [bridged] are the moved
+  /// space's flags (`KmSpaceSync.joining`, `KmSpaceSync.carriesClosure`).
   KmSpaceSync _sync(
     String space,
     KmConnection connection,
