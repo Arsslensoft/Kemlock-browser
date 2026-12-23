@@ -320,7 +320,9 @@ export function CompareScreen({ state, dispatch }: Props) {
             label={t('setup_compare_group', number)}
             value={typed[index] ?? ''}
             onInput={(value) =>
-              setTyped((before) => asked.map((_, at) => (at === index ? value : (before[at] ?? ''))))
+              setTyped((before) =>
+                asked.map((_, at) => (at === index ? value : (before[at] ?? ''))),
+              )
             }
             inputMode="numeric"
             code

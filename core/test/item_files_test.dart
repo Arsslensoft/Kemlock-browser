@@ -184,7 +184,11 @@ void main() {
 
   group('a file written outside a sync', () {
     test('is told when this browser last synced, which dates what was deleted elsewhere since', () async {
-      await core.vault.applySynced(Lists(notes: [SecureNote(id: 'n1', title: 'Passport', text: '', addedAt: 1)]));
+      await core.vault.applySynced(
+        Lists(
+          notes: [SecureNote(id: 'n1', title: 'Passport', text: '', addedAt: 1)],
+        ),
+      );
       final sync = _Sync(core.vault);
       sync.scopeStates[kemlockScope] = const ScopeState(known: [], lastSyncAt: 1234);
       final files = ItemFiles(core.vault, sync);
@@ -790,9 +794,7 @@ void main() {
       const space = '33333333-3333-4333-8333-333333333333';
       core.vault.editGuard = null;
       core.vault.spaceNote = null;
-      await core.vault.saveChanged(
-        (held) => listsWithEntry(held, held.files.singleWhere((item) => item.id == f2).inSpace(space)),
-      );
+      await core.vault.saveChanged((held) => listsWithEntry(held, held.files.singleWhere((item) => item.id == f2).inSpace(space)));
       // A write of the item was sent: the space's cache records it
       await core.vault.vault.saveEncryptedValue(
         spaceCacheKey(space),

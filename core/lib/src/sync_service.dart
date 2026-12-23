@@ -24,7 +24,7 @@ import 'package:kemlock_core/features/sync/kemlock/km_dedup_api.dart' show KmHin
 import 'package:kemlock_core/features/sync/kemlock/km_device_key.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_dpop.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_failover.dart' show KmHomeAway;
-import 'package:kemlock_core/features/sync/kemlock/km_files.dart' show KmFileStore;
+import 'package:kemlock_core/features/sync/kemlock/km_files.dart' show KmFileStore, kmUnsentFilesOf;
 import 'package:kemlock_core/features/sync/kemlock/km_host.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_move.dart';
@@ -485,17 +485,14 @@ class SyncService implements SpacesHost {
       blockedIds.addAll(kmBlockedItemsOf(state.extra));
       fileIds.addAll(kmUnsentFilesOf(state.extra));
     }
-    if ((blockedIds.isEmpty && fileIds.isEmpty) || !_vault.unlocked) return (blocked: const [], unsent: const []);
+    if ((blockedIds.isEmpty && fileIds.isEmpty) || _vault.session == null) return (blocked: const [], unsent: const []);
     final names = entryNames(_vault.lists);
     final files = {
       for (final note in _vault.lists.notes)
         for (final file in note.files) file.id: file.name,
       for (final item in _vault.lists.files) item.file.id: item.file.name,
     };
-    return (
-      blocked: [for (final id in blockedIds) ?names[id]?.name],
-      unsent: [for (final id in fileIds) ?files[id]],
-    );
+    return (blocked: [for (final id in blockedIds) ?names[id]?.name], unsent: [for (final id in fileIds) ?files[id]]);
   }
 
   Map<String, Object?> _statusOrDone() => status() ?? (throw const CoreFailure(CoreFailure.invalid, 'sync is off'));

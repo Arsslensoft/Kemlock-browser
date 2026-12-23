@@ -157,7 +157,11 @@ function stepped(state: FlowState, step: SignInStep): FlowState {
         return state
       return withScreen(state, { name: 'approval', phrase: step.phrase, requestId: step.requestId })
     case 'compare':
-      return withScreen(state, { name: 'compare', fingerprint: step.fingerprint, asked: step.asked })
+      return withScreen(state, {
+        name: 'compare',
+        fingerprint: step.fingerprint,
+        asked: step.asked,
+      })
     case 'masterPassword':
       return withScreen(state, { name: 'masterPassword' })
     case 'move':

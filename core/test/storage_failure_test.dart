@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:kemlock_core/models/trash.dart';
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
 import 'package:kemlock_extension_core/src/storage_area.dart';

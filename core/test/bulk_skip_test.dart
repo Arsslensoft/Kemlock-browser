@@ -196,10 +196,7 @@ void main() {
       ]);
       await core.call('linkCode', [code['id'], saved['id']]);
       await core.vault.saveChanged(
-        (lists) => Lists(
-          accounts: lists.accounts,
-          logins: [for (final login in lists.logins) login.inSpace(readOnly)],
-        ),
+        (lists) => Lists(accounts: lists.accounts, logins: [for (final login in lists.logins) login.inSpace(readOnly)]),
       );
       core.vault.editGuard = (space, id) {
         if (space == readOnly) throw const CoreFailure('space_readOnly', 'a space where this account may not edit');

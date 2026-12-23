@@ -76,7 +76,9 @@ void main() {
         },
         listed: {},
         webdav: {},
-        held: Lists(notes: [SecureNote(id: 'a', title: 'a', spaceId: team, addedAt: 1, updatedAt: 2)]),
+        held: Lists(
+          notes: [SecureNote(id: 'a', title: 'a', spaceId: team, addedAt: 1, updatedAt: 2)],
+        ),
       );
       expect(found.dropped, isEmpty);
     });

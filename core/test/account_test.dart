@@ -379,7 +379,8 @@ void main() {
       final server = serverWith(await view(grantee));
       final older = (await emergencyOverview(_context(grantor, server.client)))! as Map<String, Object?>;
       expect(older.containsKey('mailConfigured'), isFalse);
-      server.routes['GET /kem/v1/emergency'] = (_) => _json({'trustedContacts': <Object?>[], 'grantors': <Object?>[], 'mailConfigured': false});
+      server.routes['GET /kem/v1/emergency'] = (_) =>
+          _json({'trustedContacts': <Object?>[], 'grantors': <Object?>[], 'mailConfigured': false});
       final overview = (await emergencyOverview(_context(grantor, server.client)))! as Map<String, Object?>;
       expect(overview['mailConfigured'], isFalse);
     });

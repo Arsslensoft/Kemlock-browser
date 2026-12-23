@@ -316,9 +316,7 @@ export function FormScreen({ state, dispatch }: Props) {
       {changed ? (
         <Alert>
           <p>{t('setup_identity_changed', state.address)}</p>
-          {accepting ? (
-            <p>{t('setup_identity_sure')}</p>
-          ) : null}
+          {accepting ? <p>{t('setup_identity_sure')}</p> : null}
           <div class="inline-actions">
             <button
               type="button"

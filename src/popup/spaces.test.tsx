@@ -954,9 +954,7 @@ describe('a space whose server was restored from a backup', () => {
     const root = await open({
       spaces: () =>
         listing([], {
-          webdav: [
-            row({ id: 'd1', kind: 'webdav', status: 'moved', problem: 'spaceRolledBack' }),
-          ],
+          webdav: [row({ id: 'd1', kind: 'webdav', status: 'moved', problem: 'spaceRolledBack' })],
         }),
     })
     expect(text(root)).toContain('Review the space in the Kemlock app')

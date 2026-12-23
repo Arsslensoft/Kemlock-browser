@@ -205,10 +205,7 @@ class VaultService {
 
   /// Opens the browser's storage and what the core reads from it.
   static Future<VaultService> start(CorePlatform platform, CoreData data) async {
-    final storage = OrderedPreferences(
-      platform.storage,
-      independent: const [keyUnlockFailures, keyPasskeyFailures, keyPasswordUnlockedAt],
-    );
+    final storage = OrderedPreferences(platform.storage, independent: const [keyUnlockFailures, keyPasskeyFailures, keyPasswordUnlockedAt]);
     final store = await KeyValueStore.open(storage);
     final registry = VaultRegistry(store);
     // An erase of the vault that the browser stopped in the middle of is finished before anything reads it

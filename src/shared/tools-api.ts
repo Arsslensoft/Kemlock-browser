@@ -209,11 +209,7 @@ export interface ToolsCoreApi {
   setNoBackupCodes(codeId: string, none: boolean): Promise<void>
 
   duplicates(): Promise<DuplicatesView>
-  duplicateReview(
-    key: string,
-    keptId?: string,
-    picks?: Record<string, string>,
-  ): Promise<MergePlan>
+  duplicateReview(key: string, keptId?: string, picks?: Record<string, string>): Promise<MergePlan>
   duplicateMerge(key: string, keptId: string, picks: Record<string, string>): Promise<MergeDone>
   duplicateDismiss(key: string): Promise<boolean>
   duplicateRestore(key: string): Promise<void>

@@ -452,7 +452,9 @@ void main() {
               as String;
       final a = await login('Orbit', first);
       final b = await login('Orbit again', second);
-      final key = (await groups()).singleWhere((group) => (group['items']! as List<Object?>).length == 2 && group['reason'] == 'sameSignIn')['key']!;
+      final key = (await groups()).singleWhere(
+        (group) => (group['items']! as List<Object?>).length == 2 && group['reason'] == 'sameSignIn',
+      )['key']!;
       for (final kept in [a, b]) {
         final plan = await object(core, 'duplicateReview', [key, kept, <String, Object?>{}]);
         expect(plan['keptId'], kept);

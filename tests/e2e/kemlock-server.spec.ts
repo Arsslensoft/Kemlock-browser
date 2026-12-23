@@ -137,7 +137,7 @@ test.describe('Kemlock Server', () => {
     await signIn(kemlock)
     await kemlock.call('syncNow')
     const before = (await kemlock.call('codes')).length
-    await kemlock.call('signOut')
+    await kemlock.call('signOut', {})
     expect(await kemlock.call('syncStatus')).toBeNull()
     expect(await kemlock.call('codes')).toHaveLength(before)
   })

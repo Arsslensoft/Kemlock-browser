@@ -26,10 +26,10 @@ import 'package:kemlock_core/features/spaces/space_chain.dart';
 import 'package:kemlock_core/features/spaces/space_chain_client.dart';
 import 'package:kemlock_core/features/spaces/space_head_store.dart';
 import 'package:kemlock_core/features/spaces/space_keys.dart' show SpaceKeyring;
+import 'package:kemlock_core/features/spaces/space_manifest.dart' show SpaceManifestProblem;
 import 'package:kemlock_core/features/spaces/space_move.dart';
 import 'package:kemlock_core/features/spaces/space_mover.dart';
 import 'package:kemlock_core/features/spaces/space_passkey_access.dart';
-import 'package:kemlock_core/features/spaces/space_manifest.dart' show SpaceManifestProblem;
 import 'package:kemlock_core/features/spaces/space_records.dart';
 import 'package:kemlock_core/features/spaces/space_replace.dart' show KeyReplacementError, KeyReplacementProblem;
 import 'package:kemlock_core/features/spaces/space_report_store.dart';
@@ -295,9 +295,8 @@ class SpacesService {
   }
 
   /// The name a space's row words a failed run by.
-  String _problemName(Object error) => error is SpaceSyncError && error.manifest == SpaceManifestProblem.formerSigner
-      ? 'spaceFormerSigner'
-      : problemOf(error).name;
+  String _problemName(Object error) =>
+      error is SpaceSyncError && error.manifest == SpaceManifestProblem.formerSigner ? 'spaceFormerSigner' : problemOf(error).name;
 
   /// A failure of the engine as the failure the popup words (`space.*`): what a person can act on keeps its name.
   Future<T> _wrap<T>(Future<T> Function() body) async {
@@ -500,8 +499,7 @@ class SpacesService {
         final at = sent[entry.id];
         if (at != null && entry.changedAt <= at) continue;
         // What was never sent is the person's own, and the only copy: it may always be kept
-        final hidden =
-            at != null && ((entry is Login && hides(id, entry.id)) || (entry is Passkey && !mayExportPasskey(id, entry.id)));
+        final hidden = at != null && ((entry is Login && hides(id, entry.id)) || (entry is Passkey && !mayExportPasskey(id, entry.id)));
         if (hidden) {
           held++;
         } else {
@@ -532,7 +530,10 @@ class SpacesService {
   Future<void> forgetServerSpaces({bool keepUnsent = false}) async {
     final ids = _accountSpaces();
     if (ids.isEmpty) return;
-    final kept = [if (keepUnsent) for (final found in (await _unsent()).values) ...found.keep];
+    final kept = [
+      if (keepUnsent)
+        for (final found in (await _unsent()).values) ...found.keep,
+    ];
     // What a run knew of each space goes first: items taken off while it is kept would read as deleted for everyone
     for (final id in ids) {
       _dropSpace(id);
@@ -2141,6 +2142,7 @@ class SpacesService {
     }
     // A server space the listing no longer names is not run: its chain is closed to this account, so its hold goes at once. On
     // the server's word alone only a few entries are taken off; more waits for the person, on the space's row
+    if (session == null) return false;
     final drops = await _drops(session);
     final (:gone, :dropped) = target == null || listed == null
         ? (gone: const <String>[], dropped: const <String>[])
@@ -2148,7 +2150,7 @@ class SpacesService {
     for (final id in gone) {
       _holds.remove(id);
     }
-    final taken = entriesOf(lists).where((entry) => dropped.contains(entry.spaceId)).length;
+    final takenOff = entriesOf(lists).where((entry) => dropped.contains(entry.spaceId)).length;
     for (final id in dropped) {
       lists = applyScope(lists, id, const Lists());
     }
@@ -2157,10 +2159,7 @@ class SpacesService {
     if (_vault.revision != revision) return true;
     // What a run knew of a space that goes is forgotten first, as when leaving the server: kept, a worker stopped between the two
     // would send the removal to everyone, should the space be listed again
-    final before = {
-      for (final id in dropped)
-        if (_host.scopeStates[id] case final state?) id: state,
-    };
+    final before = {for (final id in dropped) id: ?_host.scopeStates[id]};
     for (final MapEntry(:key, :value) in before.entries) {
       _host.scopeStates[key] = ScopeState(known: const [], lastSyncAt: value.lastSyncAt, extra: value.extra, deletedAt: value.deletedAt);
     }
@@ -2176,9 +2175,9 @@ class SpacesService {
     }
     // The entries are on disk before the states that say they were taken
     await _vault.store.flush();
-    if (taken > 0) {
+    if (takenOff > 0) {
       await _vault.vault.saveEncryptedValue(keySpaceDrops, [
-        for (final (at, count) in [...drops, (_millis, taken)]) [at, count],
+        for (final (at, count) in [...drops, (_millis, takenOff)]) [at, count],
       ], session);
     }
     for (final MapEntry(:key, :value) in fetchedRequests.entries) {
@@ -2293,7 +2292,11 @@ FirstContact restoredContact(FirstContact first, SpaceState state, List<SignedCh
     for (final member in others)
       if (member.role == SpaceRole.owner) member,
   ];
-  return FirstContact(kind: ContactKind.pickOwner, admittedAt: 0, candidates: [for (final member in owners.isEmpty ? others : owners) member.id]);
+  return FirstContact(
+    kind: ContactKind.pickOwner,
+    admittedAt: 0,
+    candidates: [for (final member in owners.isEmpty ? others : owners) member.id],
+  );
 }
 
 /// [learned], the scope state a run worked out from [started], with the entries moved to another collection while it ran ([held]

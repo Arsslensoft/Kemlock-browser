@@ -151,7 +151,10 @@ describe('the approval watcher', () => {
   }
 
   it('takes a form’s draft away when the vault locks', async () => {
-    await chrome.storage.session.set({ kemlock_draft: { iv: 'a', data: 'b' }, kemlock_draft_key: 'k' })
+    await chrome.storage.session.set({
+      kemlock_draft: { iv: 'a', data: 'b' },
+      kemlock_draft_key: 'k',
+    })
     await h.ok({ kind: 'lock' })
     expect(await chrome.storage.session.get(['kemlock_draft', 'kemlock_draft_key'])).toEqual({})
   })

@@ -301,7 +301,8 @@ export function EditNote(props: {
 }) {
   const { vault } = props
   const [kept] = useState(
-    () => (props.restore ?? {}) as { title?: string; text?: string; pinned?: boolean } & ExtrasDraft,
+    () =>
+      (props.restore ?? {}) as { title?: string; text?: string; pinned?: boolean } & ExtrasDraft,
   )
   const note = props.id === null ? undefined : vault.notes.find((item) => item.id === props.id)
   const full = useLoad<NoteFull | undefined>(
