@@ -413,6 +413,7 @@ describe('Kemlock Server, by SSO or a passkey', () => {
     expect(() => button('Sign in with SSO')).toThrow()
     expect(() => button('Use a passkey or security key')).toThrow()
     expect(button('Sign in')).toBeTruthy()
+    expect(button('Create an account')).toBeTruthy()
     expect(text()).toContain("Single sign-on and passkeys aren't available in this browser.")
   })
 

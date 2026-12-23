@@ -388,16 +388,19 @@ export function FormScreen({ state, dispatch }: Props) {
               {t('setup_form_passkey')}
             </button>
           </div>
-          <div class="inline-actions">
-            <button
-              type="button"
-              class="secondary small"
-              disabled={busy}
-              onClick={() => dispatch({ type: 'register' })}
-            >
-              {t('account_register_link')}
-            </button>
-          </div>
+        </div>
+      ) : null}
+      {/* An account is made with an email and a password, which every browser can do */}
+      {place === 'kemlock' ? (
+        <div class="inline-actions">
+          <button
+            type="button"
+            class="secondary small"
+            disabled={busy}
+            onClick={() => dispatch({ type: 'register' })}
+          >
+            {t('account_register_link')}
+          </button>
         </div>
       ) : null}
     </Frame>
