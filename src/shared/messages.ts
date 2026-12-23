@@ -641,6 +641,7 @@ const pageSpecs: PageSpecs = {
     newUsername: opt(text(1024, 1)),
     remember: opt(bool),
     picked: opt(bool),
+    tracked: opt(bool),
     confirmed: opt(bool),
     cardId: opt(id),
     identityId: opt(id),

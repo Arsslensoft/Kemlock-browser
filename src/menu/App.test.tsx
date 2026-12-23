@@ -80,6 +80,7 @@ let channel: {
   permit: Mock<Channel['permit']>
   size: Mock<Channel['size']>
   close: Mock<Channel['close']>
+  tracked: boolean
 }
 
 function mount(options: Init = init()) {
@@ -106,6 +107,7 @@ beforeEach(() => {
     }
   })
   channel = {
+    tracked: true,
     permit: vi.fn<Channel['permit']>(async (): Promise<Verdict> => ({ ok: true })),
     size: vi.fn<Channel['size']>(),
     close: vi.fn<Channel['close']>(),
@@ -304,6 +306,7 @@ describe('an unknown site', () => {
       remember: true,
       token: 'tok',
       picked: true,
+      tracked: true,
     })
   })
 
@@ -648,5 +651,26 @@ describe('choosing a passkey', () => {
     await vi.waitFor(() => expect(rows()).toHaveLength(1))
     rows()[0].click()
     await vi.waitFor(() => expect(channel.close).toHaveBeenCalledWith(true, true))
+  })
+})
+
+describe('in a browser that can’t tell whether the menu is covered', () => {
+  const unknown = view({
+    match: { site: 'evil.example', logins: [], codes: [] },
+    logins: [login('l1', 'Orbit Cloud', 'alice')],
+  })
+
+  it('does not fill a login the site is not offered, and opens Kemlock’s own window', async () => {
+    channel.tracked = false
+    handlers.menu = () => unknown
+    handlers.openUnlock = () => undefined
+    mount()
+    await vi.waitFor(() => expect(rows()).toHaveLength(1))
+    rows()[0].click()
+    await vi.waitFor(() => expect(shown()).toContain(en.menu_elsewhere))
+    expect(button(en.menu_fill)).toBeUndefined()
+    button(en.menu_elsewhere_open).click()
+    await vi.waitFor(() => expect(sent('openUnlock')).toHaveLength(1))
+    expect(sent('fill')).toEqual([])
   })
 })

@@ -664,7 +664,12 @@ export class Background {
           )
         // A pick is the person using Kemlock, whatever opened the list
         await this.touch()
-        await this.filler.fill(
+        // Without IntersectionObserver v2 (Firefox, Safari) nothing can tell that the page drew nothing over the menu, so a
+        // confirmation made there counts for nothing: it fills only what the site is offered, and never a card or an identity
+        const unchecked = fromMenu && message.tracked !== true
+        if (unchecked && (message.cardId !== undefined || message.identityId !== undefined))
+          throw new BackgroundError('elsewhere')
+        const filling = this.filler.fill(
           {
             tabId: message.tabId,
             ...(message.frameId === undefined ? {} : { frameId: message.frameId }),
@@ -680,11 +685,24 @@ export class Background {
           // Only the menu's Confirm screen, after the person saw the address, or the popup's, after it showed the
           // frame it would fill, may fill an item the frame's site doesn't offer; every other fill is checked against
           // the sender's frame
-          (fromMenu && message.picked === true) ||
+          (fromMenu && message.picked === true && !unchecked) ||
             (sender.page === 'popup' && message.confirmed === true),
           // The popup's fill holds http pages to the confirmation too
           sender.page === 'popup',
         )
+        try {
+          await filling
+        } catch (error) {
+          // A pick of an item the site isn't offered, which this browser's menu can't confirm
+          if (
+            unchecked &&
+            message.picked === true &&
+            error instanceof BackgroundError &&
+            error.code === 'noMatch'
+          )
+            throw new BackgroundError('elsewhere')
+          throw error
+        }
         // A menu grant is single-use: once it fills, it cannot be replayed
         if (fromMenu && message.token !== undefined)
           await this.revokeMenu(message.tabId, message.token)

@@ -38,6 +38,8 @@
   "menu_suggest_phrase": "Utiliser une phrase secrète",
   "menu_suggest_again": "Proposer d'autres",
   "menu_fill_failed": "Kemlock n'a pas pu remplir ce champ.",
+  "menu_elsewhere": "Ce navigateur ne peut pas vérifier que rien sur la page ne recouvre ce menu : le remplissage ne se fait pas d’ici. Ouvrez Kemlock avec son bouton dans la barre d’outils.",
+  "menu_elsewhere_open": "Ouvrir Kemlock",
   "menu_gate_wait": "Le menu de Kemlock vient d'apparaître, il a donc ignoré ce clic. Réessayez.",
   "menu_gate_faded": "Le menu de Kemlock est estompé par la page, il a donc ignoré ce clic.",
   "menu_gate_covered": "Un élément de la page recouvre le menu de Kemlock, il a donc ignoré ce clic.",

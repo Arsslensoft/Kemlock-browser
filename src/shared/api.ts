@@ -1285,6 +1285,9 @@ export interface PageApi
     // From the menu only: the person confirmed the address on its Confirm screen (the picker or the
     // look-alike path), so the item may fill a site it doesn't match
     picked?: boolean
+    // From the menu only: the browser itself witnesses that nothing is drawn over it (IntersectionObserver v2). Without it (Firefox,
+    // Safari) the menu fills only what the site is offered, and no card or identity
+    tracked?: boolean
     // From the popup only: the person confirmed the frame the popup showed them (an http page, a frame inside the page, another
     // site than the login's), so the fill goes there
     confirmed?: boolean

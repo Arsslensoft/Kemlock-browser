@@ -17,7 +17,7 @@ import {
 import { ask } from './ask'
 import type { Channel, Init } from './channel'
 import { markDifference, type Part } from './diff'
-import { CardFacts, FormMenu, IdentityFacts } from './forms'
+import { CardFacts, Elsewhere, FormMenu, IdentityFacts } from './forms'
 import type { Ignored, Verdict } from './gate'
 import {
   codeWords,
@@ -88,8 +88,9 @@ export function useGuarded(channel: Channel) {
       setNotice(null)
       try {
         await action()
-      } catch {
-        setNotice(t('menu_fill_failed'))
+      } catch (error) {
+        const word = error instanceof Error ? error.message : ''
+        setNotice(t(word === 'elsewhere' ? 'menu_elsewhere' : 'menu_fill_failed'))
       }
     },
     [channel],
@@ -655,6 +656,13 @@ function Confirm({
   const alwaysBox = useRef<HTMLInputElement>(null)
   const name = chosen.login !== undefined ? loginTitle(chosen.login) : codeTitle(chosen.code!)
   const warn = fromGuard || view.match.lookAlikeOf !== undefined
+  // A confirmation on a screen the page may have drawn over is none: what the site isn't offered is filled elsewhere then
+  const offered =
+    chosen.login !== undefined
+      ? view.match.logins.includes(chosen.login.id)
+      : view.match.codes.includes(chosen.code!.id)
+  if (!channel.tracked && !offered)
+    return <Elsewhere channel={channel} init={init} onBack={onBack} />
   return (
     <>
       <p class="lead">{t('menu_confirm_title', name)}</p>
@@ -703,6 +711,7 @@ function Confirm({
                 ...((alwaysBox.current?.checked ?? always) && !warn ? { remember: true } : {}),
                 ...(init.token !== undefined ? { token: init.token } : {}),
                 picked: true,
+                ...(channel.tracked ? { tracked: true } : {}),
               })
               channel.close(true)
             })

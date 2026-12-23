@@ -213,7 +213,7 @@ describe('the frame gate', () => {
   it('takes the confirmation only from the menu opened for that field, and fills the frame it names', async () => {
     const id = await saveCard()
     await report(frameUrl, cardFields, 3)
-    const args = { kind: 'fill', tabId: 7, frameId: 3, fieldId: 'n', cardId: id, picked: true }
+    const args = { kind: 'fill', tabId: 7, frameId: 3, fieldId: 'n', cardId: id, picked: true, tracked: true }
     // The popup can't confirm, and a menu that wasn't opened for the field can't either
     expect(await h.send(args, popup)).toEqual({ ok: false, error: 'confirm' })
     expect(await h.send({ ...args, token: 'wrong' }, menuFrame)).toEqual({
@@ -252,6 +252,7 @@ describe('the frame gate', () => {
       fieldId: 'n',
       cardId: id,
       picked: true,
+      tracked: true,
       token,
     }
     // The page faded the frame, or the top frame can't be asked, or says nothing
@@ -276,7 +277,7 @@ describe('the frame gate', () => {
       content(plain),
     )
     await h.ok(
-      { kind: 'fill', tabId: 7, frameId: 0, fieldId: 'n', cardId: id, picked: true, token },
+      { kind: 'fill', tabId: 7, frameId: 0, fieldId: 'n', cardId: id, picked: true, tracked: true, token },
       menuFrame,
     )
     expect(fills()).toHaveLength(5)

@@ -775,6 +775,7 @@ describe('the in-page menu', () => {
         loginId: login.id,
         remember: true,
         picked: true,
+        tracked: true,
         token,
       },
       menuFrame,
@@ -799,8 +800,13 @@ describe('the in-page menu', () => {
     })
     // Another page claiming a pick doesn't make one
     expect(await h.send({ ...args, picked: true }, popup)).toEqual({ ok: false, error: 'noMatch' })
+    // A menu the browser can't check for cover confirms nothing
+    expect(await h.send({ ...args, picked: true }, menuFrame)).toEqual({
+      ok: false,
+      error: 'elsewhere',
+    })
     expect(fills(h)).toEqual([])
-    await h.ok({ ...args, picked: true }, menuFrame)
+    await h.ok({ ...args, picked: true, tracked: true }, menuFrame)
     expect(fills(h)).toHaveLength(2)
   })
 
@@ -1874,6 +1880,7 @@ describe('what the popup asks besides', () => {
         loginId: login.id,
         remember: true,
         picked: true,
+        tracked: true,
         token,
       },
       menuFrame,
@@ -1908,6 +1915,7 @@ describe('what the popup asks besides', () => {
         loginId: login.id,
         remember: true,
         picked: true,
+        tracked: true,
         token,
       },
       menuFrame,

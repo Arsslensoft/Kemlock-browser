@@ -56,6 +56,7 @@ let channel: {
   permit: Mock<Channel['permit']>
   size: Mock<Channel['size']>
   close: Mock<Channel['close']>
+  tracked: boolean
 }
 
 const sent = (kind: string) =>
@@ -78,6 +79,7 @@ beforeEach(() => {
     }
   })
   channel = {
+    tracked: true,
     permit: vi.fn<Channel['permit']>(async (): Promise<Verdict> => ({ ok: true })),
     size: vi.fn<Channel['size']>(),
     close: vi.fn<Channel['close']>(),

@@ -51,7 +51,9 @@ function useGuarded(channel: Channel) {
       } catch (error) {
         const word = error instanceof Error ? error.message : ''
         setNotice(
-          word === 'insecure'
+          word === 'elsewhere'
+            ? t('menu_elsewhere')
+            : word === 'insecure'
             ? t('items_menu_insecure')
             : word === 'confirm'
               ? t('items_menu_needsConfirm')
@@ -64,6 +66,56 @@ function useGuarded(channel: Channel) {
     [channel],
   )
   return { notice, guarded }
+}
+
+/**
+ * Where the browser can't tell that a page drew nothing over this menu (no IntersectionObserver v2), what the site isn't offered,
+ * and every card and identity, is not filled from here: the person goes on in Kemlock's own window.
+ */
+export function Elsewhere({
+  channel,
+  init,
+  onBack,
+}: {
+  channel: Channel
+  init: Init
+  onBack?: () => void
+}) {
+  const { notice, guarded } = useGuarded(channel)
+  return (
+    <>
+      <p class="lead">{t('menu_elsewhere')}</p>
+      {notice !== null ? (
+        <p class="notice" role="alert">
+          {notice}
+        </p>
+      ) : null}
+      <div class="buttons">
+        {onBack !== undefined ? (
+          <button type="button" class="secondary" onClick={onBack}>
+            {t('menu_back')}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          class="primary"
+          onClick={(event) =>
+            void guarded(pressOf(event), async () => {
+              await ask('openUnlock', {
+                tabId: init.tabId,
+                frameId: init.frameId,
+                fieldId: init.fieldId,
+                token: init.token ?? '',
+              })
+              channel.close(false)
+            })
+          }
+        >
+          {t('menu_elsewhere_open')}
+        </button>
+      </div>
+    </>
+  )
 }
 
 /** What tells a card apart: its brand and last four digits, its expiry, and "expired". */
@@ -139,6 +191,9 @@ export function FormMenu({
   const gate = view.form
   useFirstFocus(chosen === null)
 
+  // A card or an identity belongs to no site, so where the menu can't be checked for cover none is filled from it
+  if (!channel.tracked) return <Elsewhere channel={channel} init={init} />
+
   // The fill: the frame's own gate is the background's to enforce; `picked` says the person confirmed the address on the next screen
   const fill = (press: Press, item: Chosen, confirmed: boolean) =>
     guarded(press, async () => {
@@ -148,6 +203,7 @@ export function FormMenu({
         fieldId: init.fieldId,
         ...('card' in item ? { cardId: item.card.id } : { identityId: item.identity.id }),
         ...(confirmed ? { picked: true } : {}),
+        ...(channel.tracked ? { tracked: true } : {}),
         ...(init.token !== undefined ? { token: init.token } : {}),
       })
       channel.close(true)
