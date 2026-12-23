@@ -426,7 +426,12 @@ class SpacesService {
   };
 
   /// [goneSpaces] for what this browser holds now.
-  ({List<String> gone, List<String> dropped}) _goneFrom(Map<String, ScopeState> states, List<ListedSpace> listed, [int droppedLately = 0]) {
+  ({List<String> gone, List<String> dropped}) _goneFrom(
+    Map<String, ScopeState> states,
+    List<ListedSpace> listed, {
+    int droppedLately = 0,
+    Set<String> unsent = const {},
+  }) {
     // A replica answering for the home may not have every space yet: nothing is called gone on its word
     if (_host.homeAway() != null) return (gone: const [], dropped: const []);
     return goneSpaces(
@@ -435,6 +440,7 @@ class SpacesService {
       webdav: _webdavIds(),
       held: _vault.live,
       droppedLately: droppedLately,
+      unsent: unsent,
     );
   }
 
@@ -2144,9 +2150,24 @@ class SpacesService {
     // the server's word alone only a few entries are taken off; more waits for the person, on the space's row
     if (session == null) return false;
     final drops = await _drops(session);
+    // What the server never had is not taken off unasked, whatever a space's state says it knew
+    final unsent = <String>{};
+    if (target != null && listed != null && identical(session, _vault.session)) {
+      final names = {for (final space in listed) space.id};
+      if (states.keys.any((id) => isServerSpaceId(id) && !names.contains(id))) {
+        for (final found in (await _unsent()).values) {
+          unsent.addAll([for (final entry in found.keep) entry.id, ...found.held]);
+        }
+      }
+    }
     final (:gone, :dropped) = target == null || listed == null
         ? (gone: const <String>[], dropped: const <String>[])
-        : _goneFrom(states, listed, drops.fold(0, (sum, drop) => sum + drop.$2));
+        : _goneFrom(
+            states,
+            listed,
+            droppedLately: drops.fold(0, (sum, drop) => sum + drop.$2),
+            unsent: unsent,
+          );
     for (final id in gone) {
       _holds.remove(id);
     }
@@ -2332,6 +2353,7 @@ const _goneUnasked = 3;
   required Set<String> webdav,
   required Lists held,
   int droppedLately = 0,
+  Set<String> unsent = const {},
 }) {
   final gone = [
     for (final id in states.keys)
@@ -2344,6 +2366,7 @@ const _goneUnasked = 3;
   ];
   // One that was never sent, or changed since the last run, is the only copy there is: it isn't taken off unasked
   bool asSent(VaultEntry<Object?> entry) {
+    if (unsent.contains(entry.id)) return false;
     final state = states[entry.spaceId]!;
     final last = state.lastSyncAt;
     return state.known.contains(entry.id) && (last == null || entry.changedAt <= last);
