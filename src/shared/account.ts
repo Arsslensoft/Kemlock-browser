@@ -52,8 +52,10 @@ export interface EmergencyGrant {
   waitDays: number
   state: EmergencyState
   recoveryInitiatedAt: string | null
-  /** While a request runs: when the wait ends and the timer approves (the server's RFC 3339 text). */
+  /** While a request runs: when the timer can open access, at the wait's end or later (the server's RFC 3339 text). */
   dueAt: string | null
+  /** While a request runs: whether a warning reached the owner. Absent on a server that doesn't say. */
+  ownerTold?: boolean
   createdAt: string
 }
 

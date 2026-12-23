@@ -20,6 +20,7 @@ import { described } from './errors'
 import { dateOf } from './format'
 import { usePasskeys } from './keys-panel'
 import {
+  awaitsWarning,
   contactAction,
   daysLeft,
   grantorActions,
@@ -353,9 +354,11 @@ export function EmergencyPanel() {
                         t(`account_emergency_kind_${grant.kind}`),
                         grant.waitDays,
                       )}
-                      {grant.dueAt !== null
-                        ? ` · ${t('account_emergency_until', dateOf(grant.dueAt))}`
-                        : ''}
+                      {awaitsWarning(grant, now)
+                        ? ` · ${t('account_emergency_needsWarning')}`
+                        : grant.dueAt !== null
+                          ? ` · ${t('account_emergency_until', dateOf(grant.dueAt))}`
+                          : ''}
                     </div>
                   </div>
                   <div class="actions">

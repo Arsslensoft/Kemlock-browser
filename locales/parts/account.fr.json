@@ -77,7 +77,7 @@
   "account_kind_amethystora": "Amethystora Vault",
   "account_kind_other": "Autre appareil",
 
-  "account_emergency_noMail": "Ce serveur n’envoie aucun e-mail. Seuls vos appareils connectés vous avertiront quand ce contact demandera l’accès.",
+  "account_emergency_noMail": "Ce serveur n’envoie aucun e-mail. Seuls vos appareils connectés vous avertiront quand ce contact demandera l’accès. L’accès ne s’ouvre qu’après que l’un d’eux a affiché la demande.",
   "account_recovery_notice_title": "Un contact d’urgence demande l’accès",
   "account_recovery_notice_body": "{email} a demandé l’accès à votre compte. Ouvrez Kemlock pour refuser ou approuver.",
   "account_notice_title": "Un appareil veut se connecter à Kemlock",
@@ -124,6 +124,7 @@
   "account_emergency_line": "{kind} · attente de {days} j",
   "account_emergency_due": "{days} j restants",
   "account_emergency_until": "approuvable à partir du {date}",
+  "account_emergency_needsWarning": "L’accès s’ouvre un jour après qu’un avertissement est parvenu au propriétaire.",
   "account_emergency_state_invited": "Invité",
   "account_emergency_state_accepted": "À confirmer",
   "account_emergency_state_confirmed": "Confirmé",

@@ -385,6 +385,20 @@ void main() {
       expect(overview['mailConfigured'], isFalse);
     });
 
+    test('passes on whether the owner was told of a request, and says nothing for an older server', () async {
+      final contact = await view(grantee, state: 'recovery-initiated');
+      final server = serverWith(contact);
+      Future<Map<String, Object?>> shown() async {
+        final overview = (await emergencyOverview(_context(grantor, server.client)))! as Map<String, Object?>;
+        final trusted = (overview['trusted']! as List<Object?>).single! as Map<String, Object?>;
+        return trusted['grant']! as Map<String, Object?>;
+      }
+
+      expect((await shown()).containsKey('ownerTold'), isFalse);
+      (contact['grant']! as Map<String, Object?>)['ownerTold'] = false;
+      expect((await shown())['ownerTold'], isFalse);
+    });
+
     test('seals the root key to the contact\'s kx1 key, bound to their account, after their fingerprint is shown', () async {
       final server = serverWith(await view(grantee));
       final c = _context(grantor, server.client);

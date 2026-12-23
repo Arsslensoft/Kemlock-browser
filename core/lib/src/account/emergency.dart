@@ -26,6 +26,8 @@ Map<String, Object?> _grant(Object? json) {
     'state': grant['state'],
     'recoveryInitiatedAt': grant['recoveryInitiatedAt'],
     'dueAt': grant['dueAt'],
+    // Absent on an older server, and null when no request runs
+    if (grant['ownerTold'] case final bool told) 'ownerTold': told,
     'createdAt': grant['createdAt'],
   };
 }

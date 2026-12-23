@@ -281,6 +281,33 @@ describe('emergency access', () => {
     expect(fake.state.trusted[0]!.grant.state).toBe('approved')
   })
 
+  it('tells a contact that an ended wait still needs a warning to reach the owner', async () => {
+    const view = {
+      grant: {
+        id: 'g3',
+        grantorId: 'ben',
+        granteeEmail: 'me@example.com',
+        granteeId: 'me',
+        kind: 'view' as const,
+        waitDays: 1,
+        state: 'recovery-initiated' as const,
+        recoveryInitiatedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+        dueAt: new Date(Date.now() - 86_400_000).toISOString(),
+        ownerTold: false,
+        createdAt: new Date().toISOString(),
+      },
+      grantorEmail: 'ben@example.com',
+      hasKeys: false,
+    }
+    fake.state.grantors.push(view)
+    await open('emergency')
+    expect(text()).toContain('Access opens a day after a warning has reached the owner.')
+    view.grant.ownerTold = true
+    await reopen('emergency')
+    expect(text()).not.toContain('a day after a warning has reached')
+    expect(text()).toContain('can be approved from')
+  })
+
   it('lets a contact accept, ask, and fetch the key, and says whether it opens', async () => {
     fake.state.grantors.push({
       grant: {
