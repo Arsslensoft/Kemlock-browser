@@ -116,7 +116,7 @@ describe('the spaces’ requests', () => {
 
   it('send a grant, a move and a confirmation to the core with exactly what was asked', async () => {
     const spaceGrant = vi.fn(async () => undefined)
-    const moveItem = vi.fn(async () => undefined)
+    const moveItem = vi.fn(async () => 'l1')
     const spaceConfirm = vi.fn(async () => undefined)
     // A sync that fails changes nothing of the answer: the change is made
     const syncSpaces = vi.fn(async () => {

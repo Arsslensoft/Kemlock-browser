@@ -657,11 +657,7 @@ class SpacesService {
       _holds[scope] = SpaceHold(
         chain: hold.chain,
         account: hold.account,
-        collections: {
-          ...hold.collections,
-          for (final MapEntry(:key, :value) in ids.entries)
-            if (hold.collections[key] case final at?) value: at,
-        },
+        collections: {...hold.collections, for (final MapEntry(:key, :value) in ids.entries) value: ?hold.collections[key]},
         compared: hold.compared,
       );
     }
@@ -2213,14 +2209,14 @@ class SpacesService {
           };
     // A WebDAV space under the same id keeps its own scope, and so does the server space it moved to, which the device knows by the
     // space's WebDAV id and the server by its legacy-id UUID
-    final taken = <String>{};
+    final handled = <String>{};
     if (davSpaces.isNotEmpty) {
       final client = _host.clientFor();
       try {
         final dav = WebDav(client);
         for (final space in davSpaces) {
           final uuid = serverSpaceUuidOrNull(space.id);
-          if (uuid != null) taken.add(uuid);
+          if (uuid != null) handled.add(uuid);
           // A move of this space runs on this browser: it is copying the entries, so a run leaves the space alone until it ends
           if (_moving.contains(space.id)) continue;
           final note = space.onServer;
@@ -2284,14 +2280,7 @@ class SpacesService {
             );
             if (run.failure case SyncFileError(problem: SyncFileProblem.missing) when writeFile) restartable.add(space.id);
             told(run.signal, run.reason);
-            return (
-              doc: run.doc,
-              known: run.known,
-              state: run.state,
-              skipped: run.skipped,
-              takenIds: run.takenIds,
-              failure: run.failure,
-            );
+            return (doc: run.doc, known: run.known, state: run.state, skipped: run.skipped, takenIds: run.takenIds, failure: run.failure);
           }
 
           // A moved space that no longer syncs its file: the server space alone, under the WebDAV id here
@@ -2311,7 +2300,14 @@ class SpacesService {
             if (got.signal == BridgeSignal.gone) {
               // This account isn't a confirmed member: the empty answer deletes nothing here, and the entries and the ids the scope
               // knew stay as they were
-              return (doc: listsAsDoc(local), known: state.known, state: state.extra, skipped: 0, takenIds: const <String>[], failure: null);
+              return (
+                doc: listsAsDoc(local),
+                known: state.known,
+                state: state.extra,
+                skipped: 0,
+                takenIds: const <String>[],
+                failure: null,
+              );
             }
             return (doc: run.doc, known: run.known, state: got.state, skipped: run.skipped, takenIds: run.takenIds, failure: null);
           }
@@ -2354,7 +2350,7 @@ class SpacesService {
         // A space this vault synced before, which the server no longer lists as confirmed, is run too: its chain says whether the
         // account is still in it, and an account that is no longer takes its items off
         if (space.state != 'confirmed' && !states.containsKey(space.id)) continue;
-        if (!taken.add(space.id)) continue;
+        if (!handled.add(space.id)) continue;
         // Not through [_wrap]: what the run throws is what the space's problem is named from
         await scope(space.id, (local, state) async {
           final result = await _host.withAccount<_ScopeRun?>((connection, account) async {
@@ -2540,14 +2536,7 @@ class SpacesService {
 
 /// What one scope's run gives back: the merged document, what the scope held, its state, how many items were left alone, and the
 /// failure of one side of a bridged run that the other side went on without.
-typedef _ScopeRun = ({
-  SyncDoc doc,
-  List<String> known,
-  Map<String, Object?> state,
-  int skipped,
-  List<String> takenIds,
-  Object? failure,
-});
+typedef _ScopeRun = ({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped, List<String> takenIds, Object? failure});
 
 /// [held] once the move of the WebDAV space [id] is done: [merged], what the server holds, in place of the space's entries.
 /// [start] is what the move read of them. An entry added, changed or deleted here since then isn't in [merged], so it is merged

@@ -991,11 +991,11 @@ class ItemFiles {
       }
     }
     if (staged != null) _dropStaged(staged.handle);
-    final id = _current(savedId);
+    final now = _current(savedId);
     final failures = refs == null
         ? const <String>[]
-        : await _vault.setLinksOf('file', id, _vault.rebaseLinks('file', id, refs, input['linksBase']));
-    return {..._view(_file(id)), if (failures.isNotEmpty) 'linkFailures': failures};
+        : await _vault.setLinksOf('file', now, _vault.rebaseLinks('file', now, refs, input['linksBase']));
+    return {..._view(_file(now)), if (failures.isNotEmpty) 'linkFailures': failures};
   });
 
   /// A File item whose file this browser keeps: the sealed file is kept first, then the item names it. The file it replaces is swept

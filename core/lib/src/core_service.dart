@@ -415,7 +415,6 @@ class CoreService {
         return spaces.ownFingerprint();
       case 'moveItem':
         return spaces.moveItem(_string(args, 0), _string(args, 1), _optionalString(args, 2), collection: _optionalString(args, 3));
-        return null;
       case 'hiddenLoginIds':
         vault.requireSession();
         return spaces.hiddenLoginIds();

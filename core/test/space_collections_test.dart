@@ -125,7 +125,10 @@ void main() {
         accounts: [OtpAccount(id: uuid(0xc0), issuer: 'Mail', label: 'sam', secret: 'JBSWY3DPEHPK3PXP', linkedLoginId: first, addedAt: 1)],
       ),
     );
-    List<String> mail() => [for (final login in core.vault.lists.logins) if (login.name == 'Mail') login.id];
+    List<String> mail() => [
+      for (final login in core.vault.lists.logins)
+        if (login.name == 'Mail') login.id,
+    ];
 
     final there = (await core.call('moveItem', ['login', first, space, team]))! as String;
 

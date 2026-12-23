@@ -228,8 +228,16 @@ void main() {
       // What the run does with such an item: a new id, under which it writes it and sends its file
       sync.onSync = () async {
         final note = core.vault.lists.notes.single;
-        final sent = [for (final file in note.files) NoteAttachment.fromJson({...file.toJson(), 'kemlockFile': 'server-1'})];
-        await core.vault.applySynced(Lists(notes: [SecureNote.fromJson({...note.copyWith(attachments: sent).toJson(), 'id': 'n2'})]));
+        final sent = [
+          for (final file in note.files) NoteAttachment.fromJson({...file.toJson(), 'kemlockFile': 'server-1'}),
+        ];
+        await core.vault.applySynced(
+          Lists(
+            notes: [
+              SecureNote.fromJson({...note.copyWith(attachments: sent).toJson(), 'id': 'n2'}),
+            ],
+          ),
+        );
         await files.renameItems({'n1': 'n2'});
       };
       final staged = (await files.call('stageItemFile', [piece(10), null]))! as Map<String, Object?>;

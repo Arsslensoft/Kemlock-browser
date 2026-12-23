@@ -1541,7 +1541,9 @@ class VaultService {
     final session = requireSession();
     String to(String id) => ids[id] ?? id;
     if (_picks.values.any((picked) => picked.any(ids.containsKey))) {
-      final next = {for (final MapEntry(:key, :value) in _picks.entries) key: [for (final id in value) to(id)]};
+      final next = {
+        for (final MapEntry(:key, :value) in _picks.entries) key: [for (final id in value) to(id)],
+      };
       await vault.saveEncryptedValue(keyExtensionPicks, next, session);
       _picks = next;
     }

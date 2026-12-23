@@ -16,6 +16,7 @@ import { codeName } from './codes'
 import type { Vault } from './data'
 import { hostOf } from './format'
 import { FieldsEditor, LinkPicker, useItemExtras, type ExtrasDraft } from './item-extras'
+import { moveItem } from './move'
 import type { Prefill } from './route'
 import { ask } from './send'
 import {
