@@ -315,7 +315,9 @@ describe('Kemlock Server', () => {
     await click('Sign in')
     expect(heading()).toBe('Compare the fingerprint')
     expect(container.textContent).toContain('33333 ..... 55555')
-    expect(container.textContent).toContain('Type these groups from your other device: 2, 4, 9, 11.')
+    expect(container.textContent).toContain(
+      'Type these groups from your other device: 2, 4, 9, 11.',
+    )
 
     handlers.answerStep = () => ({ step: 'firstSync', adds: 4, removes: 0 })
     await type('Group 2', '22222')
