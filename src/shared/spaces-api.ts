@@ -174,8 +174,16 @@ export interface SpaceView {
   }
   /** Account recovery is on: the space's admins could reset a member's master password. */
   accountRecovery: boolean
-  /** `canReplace`: keys wait for a replacement and this account may make it (the chain's authority check decides again). */
-  keys: { spaceKeyVersion: number; needReplacing: boolean; canReplace: boolean }
+  /**
+   * `canReplace`: there is something for this account to replace or finish (the chain's authority check decides again).
+   * `itemsUnderOldKey`: items a replacement that stopped left under an old key, which running it again writes.
+   */
+  keys: {
+    spaceKeyVersion: number
+    needReplacing: boolean
+    itemsUnderOldKey: number
+    canReplace: boolean
+  }
   canInvite: boolean
   canLeave: boolean
   onlyOwner: boolean
@@ -204,6 +212,10 @@ export interface KeysReplaced {
   rotated: number
   rewritten: number
   held: number
+  /** Marked keys left to a member who may replace them. */
+  left: number
+  /** The critical sites' list is still under the old key: an admin has to enter it again. */
+  reportStale: boolean
 }
 
 export interface HeldItemView {

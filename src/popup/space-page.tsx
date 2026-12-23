@@ -149,10 +149,15 @@ export function SpacePage(props: {
     void (async () => {
       setBusy(true)
       try {
-        await ask('spaceReplaceKeys', { id: props.id })
+        const done = await ask('spaceReplaceKeys', { id: props.id })
         await loaded.reload()
         await props.vault.reload()
-        say(t('spaces_keysReplaced'))
+        say(
+          [
+            t(done.left > 0 ? 'spaces_keysPartly' : 'spaces_keysReplaced'),
+            ...(done.reportStale ? [t('spaces_reportStale')] : []),
+          ].join(' '),
+        )
       } catch (error) {
         say(`${spaceError(error)} ${t('spaces_keysFailed')}`)
       } finally {
@@ -255,10 +260,15 @@ export function SpacePage(props: {
                 {view.keys.canReplace ? t('spaces_keysNeedYou') : t('spaces_keysNeed')}
               </Notice>
             )}
-            {view.keys.needReplacing && view.keys.canReplace && (
+            {view.keys.itemsUnderOldKey > 0 && (
+              <Notice kind="warn">{t('spaces_keysUnfinished')}</Notice>
+            )}
+            {view.keys.canReplace && (
               <div class="actions start">
                 <Button kind="primary" busy={busy} onClick={replaceKeys}>
-                  {busy ? t('spaces_keysReplacing') : t('spaces_keysReplace')}
+                  {busy
+                    ? t('spaces_keysReplacing')
+                    : t(view.keys.needReplacing ? 'spaces_keysReplace' : 'spaces_keysFinish')}
                 </Button>
               </div>
             )}

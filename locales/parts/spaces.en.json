@@ -241,5 +241,10 @@
   "spaces_webdav": "WebDAV spaces",
   "spaces_where": "Where",
   "spaces_you": "{name} (you)",
-  "spaces_yourDigits": "Your fingerprint"
+  "spaces_yourDigits": "Your fingerprint",
+  "spaces_keysUnfinished": "Some items are still sealed with the old keys, so a new device can’t open them yet. Finish replacing the keys to write them again.",
+  "spaces_keysFinish": "Finish replacing keys",
+  "spaces_keysPartly": "The keys you may replace were replaced. The others wait for a member who may edit those collections.",
+  "spaces_reportStale": "The list of critical sites couldn’t be sealed with the new key. An admin has to enter it again.",
+  "spaces_err_keys_unreadable": "An item can’t be opened here, so no key was replaced: replacing it would close that item for good. Try from a device that shows it."
 }

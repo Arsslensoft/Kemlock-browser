@@ -241,5 +241,10 @@
   "spaces_webdav": "Espaces WebDAV",
   "spaces_where": "Où",
   "spaces_you": "{name} (vous)",
-  "spaces_yourDigits": "Votre empreinte"
+  "spaces_yourDigits": "Votre empreinte",
+  "spaces_keysUnfinished": "Certains éléments sont encore scellés avec les anciennes clés : un nouvel appareil ne peut pas encore les ouvrir. Terminez le remplacement des clés pour les réécrire.",
+  "spaces_keysFinish": "Terminer le remplacement des clés",
+  "spaces_keysPartly": "Les clés que vous pouvez remplacer l’ont été. Les autres attendent un membre qui peut modifier ces collections.",
+  "spaces_reportStale": "La liste des sites critiques n’a pas pu être scellée avec la nouvelle clé. Un administrateur doit la saisir à nouveau.",
+  "spaces_err_keys_unreadable": "Un élément ne peut pas être ouvert ici : aucune clé n’a été remplacée, car le remplacement fermerait cet élément pour de bon. Essayez depuis un appareil qui l’affiche."
 }

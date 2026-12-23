@@ -755,6 +755,8 @@ class SpacesService {
       });
     }
     final onlyOwner = me.isConfirmed && me.role == SpaceRole.owner && state.confirmedOwners == 1;
+    // What a key replacement that stopped left under an old key, and this browser can write again
+    final leftUnderOld = confirmed ? await sync.itemsUnderOldKey(state) : 0;
     return {
       'id': id,
       'name': name ?? _shortId(id),
@@ -779,7 +781,8 @@ class SpacesService {
       'keys': {
         'spaceKeyVersion': state.spaceKeyVersion,
         'needReplacing': state.keysNeedReplacing,
-        'canReplace': canAct && _mayReplace(state, me),
+        'itemsUnderOldKey': leftUnderOld,
+        'canReplace': canAct && (_mayReplace(state, me) || leftUnderOld > 0),
       },
       'canInvite':
           canAct &&
@@ -789,11 +792,13 @@ class SpacesService {
     };
   });
 
-  /// Whether [me] may replace the keys the chain marks, as the page offers it: an Owner or an Admin, or a member with edit on a collection
-  /// whose key is marked. The chain's own authority check (`chainAuthorityProblem`) decides again when the record is built.
+  /// Whether [me] may replace a key the chain marks, as the page offers it: the space key for an Owner or an Admin, a collection's
+  /// for a member who may edit it. While the space key is marked nothing is written, so only who may replace that one is offered.
+  /// The core leaves out what this account may not replace, and the chain's own authority check decides again.
   bool _mayReplace(SpaceState state, SpaceMember me) {
     if (!state.keysNeedReplacing || !me.isConfirmed) return false;
-    if (me.role == SpaceRole.owner || me.role == SpaceRole.admin) return true;
+    final admin = me.role == SpaceRole.owner || me.role == SpaceRole.admin;
+    if (state.spaceKeyMarked) return admin;
     return state.markedCollections.any((collection) => state.accessOf(me.id, collection)?.edit ?? false);
   }
 
@@ -1088,13 +1093,20 @@ class SpacesService {
   /// Replaces the keys the chain marks after a member left or was removed, and re-wraps the items of the replaced collections: the
   /// app's `KmSpaceSync.replaceKeys`, with the names read from the server through the chain's commitments. The `keys` record is signed
   /// with the account's key and sent to the space's home alone, and the chain's own authority check decides whether this account may
-  /// make it. A run that stopped is run again: what is still under an old key version is the progress. Answers what it did.
+  /// make it. A run that stopped is run again: what is still under an old key version is the progress. Answers what it did, with
+  /// how many marked keys are left to a member who may replace them, and whether the critical sites' list has to be entered again.
   Future<Map<String, Object?>> replaceKeys(String id) => _run((connection, account) async {
     _requireServerSpace(id);
     final sync = _sync(id, connection, account);
     if (!await sync.isCompared()) throw const CoreFailure('space_notCompared', 'compare the fingerprint first');
     final done = await sync.replaceKeys(now: _millis, readNames: sync.readNames);
-    return {'rotated': done.rotated.length, 'rewritten': done.rewritten, 'held': done.held};
+    return {
+      'rotated': done.rotated.length,
+      'rewritten': done.rewritten,
+      'held': done.held,
+      'left': done.left.length,
+      'reportStale': done.reportStale,
+    };
   });
 
   /// This account's own fingerprint, 12 groups of 5 digits, for the other side's comparison; null without an opened account.

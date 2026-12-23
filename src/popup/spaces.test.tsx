@@ -92,7 +92,7 @@ const spaceView = (over: Partial<SpaceView> = {}): SpaceView => ({
   ],
   policies: { flags: [] },
   accountRecovery: false,
-  keys: { spaceKeyVersion: 1, needReplacing: false, canReplace: false },
+  keys: { spaceKeyVersion: 1, needReplacing: false, itemsUnderOldKey: 0, canReplace: false },
   canInvite: true,
   canLeave: true,
   onlyOwner: false,
@@ -307,7 +307,9 @@ describe('a space’s page', () => {
   it('leaves after a question, and says when the keys need replacing', async () => {
     const leave = vi.fn()
     const root = await open(
-      spaceView({ keys: { spaceKeyVersion: 2, needReplacing: true, canReplace: false } }),
+      spaceView({
+        keys: { spaceKeyVersion: 2, needReplacing: true, itemsUnderOldKey: 0, canReplace: false },
+      }),
       { spaceLeave: leave as never },
     )
     expect(text(root)).toContain('Keys need replacing')
@@ -334,9 +336,17 @@ describe('replacing the keys of a space', () => {
   }
 
   it('offers it to who may, runs it once, and says it is done', async () => {
-    const replace = vi.fn(() => ({ rotated: 1, rewritten: 3, held: 0 }))
+    const replace = vi.fn(() => ({
+      rotated: 1,
+      rewritten: 3,
+      held: 0,
+      left: 0,
+      reportStale: false,
+    }))
     const root = await open(
-      spaceView({ keys: { spaceKeyVersion: 2, needReplacing: true, canReplace: true } }),
+      spaceView({
+        keys: { spaceKeyVersion: 2, needReplacing: true, itemsUnderOldKey: 0, canReplace: true },
+      }),
       { spaceReplaceKeys: replace as never },
     )
     expect(text(root)).toContain('you may do it')
@@ -348,7 +358,9 @@ describe('replacing the keys of a space', () => {
 
   it('says why a stopped run stopped, and that running it again carries on', async () => {
     const root = await open(
-      spaceView({ keys: { spaceKeyVersion: 2, needReplacing: true, canReplace: true } }),
+      spaceView({
+        keys: { spaceKeyVersion: 2, needReplacing: true, itemsUnderOldKey: 0, canReplace: true },
+      }),
       {
         spaceReplaceKeys: (() => {
           throw new Error('space_keys_busy')
@@ -359,6 +371,26 @@ describe('replacing the keys of a space', () => {
     expect(text(root)).toContain('The space kept changing')
     expect(text(root)).toContain('carries on where it stopped')
     expect(button(root, 'Replace keys')).not.toBeNull()
+  })
+
+  it('offers to finish a replacement that stopped with items under the old key', async () => {
+    const replace = vi.fn(() => ({
+      rotated: 0,
+      rewritten: 2,
+      held: 0,
+      left: 0,
+      reportStale: true,
+    }))
+    const root = await open(
+      spaceView({
+        keys: { spaceKeyVersion: 2, needReplacing: false, itemsUnderOldKey: 2, canReplace: true },
+      }),
+      { spaceReplaceKeys: replace as never },
+    )
+    expect(text(root)).toContain('still sealed with the old keys')
+    await click(button(root, 'Finish replacing keys'))
+    expect(replace).toHaveBeenCalledWith({ id: 's1' })
+    expect(text(root)).toContain('An admin has to enter it again')
   })
 
   it('offers nothing when no key waits', async () => {
