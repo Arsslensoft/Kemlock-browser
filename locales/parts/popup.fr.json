@@ -233,6 +233,8 @@
   "popup_unsentStay": "Rester connecté",
   "popup_unsentKeep": "Les garder dans mon coffre et me déconnecter",
   "popup_unsentLeave": "Me déconnecter et les perdre",
+  "popup_blockedItems": "Le serveur a refusé d’enregistrer ces éléments, qui ne sont donc que dans ce navigateur : {names}",
+  "popup_unsentFiles": "Le serveur n’a pas pris ces fichiers. Kemlock réessaie à chaque synchronisation : {names}",
   "popup_held_one": "{count} élément est retenu.",
   "popup_held_other": "{count} éléments sont retenus.",
   "popup_heldShow": "Voir les éléments retenus",

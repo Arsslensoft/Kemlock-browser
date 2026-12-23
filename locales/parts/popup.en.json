@@ -233,6 +233,8 @@
   "popup_unsentStay": "Stay signed in",
   "popup_unsentKeep": "Keep them in my vault and sign out",
   "popup_unsentLeave": "Sign out and lose them",
+  "popup_blockedItems": "The server refused to store these, so they are only in this browser: {names}",
+  "popup_unsentFiles": "The server didn’t take these files. Kemlock tries again at each sync: {names}",
   "popup_held_one": "{count} item is held back.",
   "popup_held_other": "{count} items are held back.",
   "popup_heldShow": "Show held items",

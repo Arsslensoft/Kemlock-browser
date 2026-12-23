@@ -454,8 +454,11 @@ class SyncService implements SpacesHost {
     final problem = status?.problem ?? (place == 'kemlock' && spaces.anyRestored ? SyncProblem.kemlockOlder : null);
     // A move that stopped keeps the vault's own entries from syncing, and the status says so
     final stopped = place == 'kemlock' && _accountState.moveUnfinished;
+    final (:blocked, :unsent) = _notStoredThere();
     return {
       'place': place,
+      'blockedItems': ?(blocked.isEmpty ? null : blocked),
+      'unsentFiles': ?(unsent.isEmpty ? null : unsent),
       // Where files are kept: Kemlock Server, the WebDAV folder, or this browser alone
       'fileSync': fileSync,
       'server': server,
@@ -472,6 +475,27 @@ class SyncService implements SpacesHost {
             ]
           : null),
     };
+  }
+
+  /// By name, the entries and files the place refused to store at the last runs: they are in this browser only.
+  ({List<String> blocked, List<String> unsent}) _notStoredThere() {
+    final blockedIds = <String>{};
+    final fileIds = <String>{};
+    for (final state in _states.values) {
+      blockedIds.addAll(kmBlockedItemsOf(state.extra));
+      fileIds.addAll(kmUnsentFilesOf(state.extra));
+    }
+    if ((blockedIds.isEmpty && fileIds.isEmpty) || !_vault.unlocked) return (blocked: const [], unsent: const []);
+    final names = entryNames(_vault.lists);
+    final files = {
+      for (final note in _vault.lists.notes)
+        for (final file in note.files) file.id: file.name,
+      for (final item in _vault.lists.files) item.file.id: item.file.name,
+    };
+    return (
+      blocked: [for (final id in blockedIds) ?names[id]?.name],
+      unsent: [for (final id in fileIds) ?files[id]],
+    );
   }
 
   Map<String, Object?> _statusOrDone() => status() ?? (throw const CoreFailure(CoreFailure.invalid, 'sync is off'));

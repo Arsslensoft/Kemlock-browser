@@ -744,6 +744,10 @@ export interface SyncStatus {
   pendingRemovalItems?: RemovalItem[]
   /** Added by item format: where files are kept (Kemlock Server, the WebDAV folder, or this browser alone). */
   fileSync?: FileSync
+  /** By name, what the place refused to store: these entries are in this browser only. */
+  blockedItems?: string[]
+  /** By name, the files the place didn't take; they are tried again. */
+  unsentFiles?: string[]
 }
 
 export interface VaultState {

@@ -252,6 +252,16 @@ export function SyncCard() {
         <div class="sync-body">
           <AccountActions place={shown.place} problem={shown.problem} />
           {shown.place === 'kemlock' && <OwnHeld lastSync={shown.lastSync} />}
+          {shown.blockedItems !== undefined && (
+            <Notice kind="warn">
+              <p>{t('popup_blockedItems', shown.blockedItems.join(', '))}</p>
+            </Notice>
+          )}
+          {shown.unsentFiles !== undefined && (
+            <Notice kind="warn">
+              <p>{t('popup_unsentFiles', shown.unsentFiles.join(', '))}</p>
+            </Notice>
+          )}
 
           {showProblem && (
             <Notice kind="warn">
