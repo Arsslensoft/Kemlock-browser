@@ -79,6 +79,8 @@ export function NewFile() {
     } catch (failure) {
       // A handle the core still holds after a failed save is let go of here
       if (handle !== undefined) await ask('releaseStaged', { handle }).catch(() => undefined)
+      // The item is in the vault, not yet on disk: the file is put away, so that a second press can't add it again
+      if (failure instanceof Error && failure.message === 'notStored') setFile(undefined)
       setError(fileError(failure))
     } finally {
       setStep('idle')

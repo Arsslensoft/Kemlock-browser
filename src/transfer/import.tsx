@@ -315,6 +315,11 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
       // What the vault holds has changed, and so has what an export would hold
       props.onApplied()
     } catch (failure) {
+      // The items are in the vault, not yet on disk: the file is put away, so that a second press can't add them again
+      if (failure instanceof AskError && failure.code === 'notStored') {
+        reset()
+        props.onApplied()
+      }
       fail(failure)
     } finally {
       setBusy(false)

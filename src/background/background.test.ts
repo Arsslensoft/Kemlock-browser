@@ -114,6 +114,21 @@ describe('the vault', () => {
     }
   })
 
+  it('opens with the right password when the disk takes no write', async () => {
+    await h.ok({ kind: 'lock' })
+    const local = h.mock.chrome.storage.local as unknown as Record<string, unknown>
+    const set = local.set
+    local.set = () => Promise.reject(new Error('QUOTA_BYTES quota exceeded'))
+    try {
+      expect(await h.ok<UnlockResult>({ kind: 'unlock', password: 'correct horse' })).toMatchObject(
+        { ok: true },
+      )
+      expect((await h.core.state()).unlocked).toBe(true)
+    } finally {
+      local.set = set
+    }
+  })
+
   it('opens again after the worker stopped, without the password, and not in another browser session', async () => {
     const woken = await h.restart()
     expect((await woken.ok<PopupView>({ kind: 'popup' })).state.unlocked).toBe(true)

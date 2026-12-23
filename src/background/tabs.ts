@@ -122,24 +122,37 @@ export const keepMs = 5 * 60_000
 export const maxFramesPerTab = 64
 
 /**
- * The most a tab, and all tabs together, may take of the session storage, in characters of JSON. A page decides how much its frames
- * report, and the area (10 MB) holds the open vault's session too: full, the vault can neither open nor keep its idle time.
+ * The most a tab, and all tabs together, may take of the session storage, in bytes as `sizeOf` reckons them. A page decides how much
+ * its frames report, and the area (10 MB) holds the open vault's session too: full, the vault can neither open nor keep its idle
+ * time.
  */
-export const maxTabChars = 256 * 1024
-export const maxAllChars = 3 * 1024 * 1024
+export const maxTabBytes = 256 * 1024
+export const maxAllBytes = 3 * 1024 * 1024
 
-const sizeOf = (value: unknown): number => JSON.stringify(value).length
+/**
+ * What [value] takes of the session storage, which the browser counts by what it weighs in memory, not by its length as JSON: each
+ * value, however short, is an object of its own, and each member of an object holds its name besides.
+ */
+function sizeOf(value: unknown): number {
+  if (typeof value === 'string') return 48 + value.length
+  if (typeof value !== 'object' || value === null) return 48
+  if (Array.isArray(value)) return value.reduce<number>((sum, item) => sum + sizeOf(item), 48)
+  return Object.entries(value).reduce(
+    (sum, [name, member]) => sum + 32 + name.length + sizeOf(member),
+    48,
+  )
+}
 
 /** Lets go of frames, the top one last, until this tab's state fits, beside what the other tabs take. */
 function fit(state: TabState, others: number): void {
   let size = sizeOf(state)
-  if (size <= maxTabChars && others + size <= maxAllChars) return
+  if (size <= maxTabBytes && others + size <= maxAllBytes) return
   const ids = Object.keys(state.frames).sort((a, b) => Number(a === '0') - Number(b === '0'))
   for (const id of ids) {
     delete state.frames[id]
     if (state.menu !== undefined && String(state.menu.frameId) === id) delete state.menu
     size = sizeOf(state)
-    if (size <= maxTabChars && others + size <= maxAllChars) return
+    if (size <= maxTabBytes && others + size <= maxAllBytes) return
   }
 }
 

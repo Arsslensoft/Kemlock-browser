@@ -93,6 +93,7 @@ const errors = [
   'importCorrupt',
   'importTooLarge',
   'importNothing',
+  'notStored',
   'importKdbxKeePass1',
   'importKdbxVersion',
   'importKdbxCipher',

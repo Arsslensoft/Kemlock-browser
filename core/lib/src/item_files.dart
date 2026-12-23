@@ -29,6 +29,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:kemlock_core/core/ids.dart';
+import 'package:kemlock_core/core/storage/key_value_store.dart' show StorageWriteError;
 import 'package:kemlock_core/crypto/account/encoding.dart' show CorruptedException, MalformedException, b64urlEncode, wipe;
 import 'package:kemlock_core/crypto/attachment_core.dart' show AttachmentDamagedError, attachmentSha256, kma1Decrypt, kma1Encrypt;
 import 'package:kemlock_core/crypto/bytes.dart' show randomBytes, unb64;
@@ -764,6 +765,9 @@ class ItemFiles {
         if (current == null) throw const CoreFailure(CoreFailure.notFound, 'no such note');
         return listsWithEntry(held, current.copyWith(attachments: [...current.files, for (final file in files) file.entry]));
       });
+    } on StorageWriteError {
+      // As for a File item: the note names them already
+      rethrow;
     } catch (error) {
       for (final id in ids) {
         await _store.delete(_vaultId, id).catchError((Object _) {});
@@ -804,6 +808,9 @@ class ItemFiles {
           ),
         );
       });
+    } on StorageWriteError {
+      // The note names them: taking them from the server would leave it naming files nobody holds
+      rethrow;
     } catch (_) {
       await _discardUploaded(itemId, [for (final file in up) ?kmServerFileId(file)]);
       rethrow;
@@ -963,6 +970,9 @@ class ItemFiles {
             if (fresh) saved,
           ]),
         );
+      } on StorageWriteError {
+        // The item is in the vault and names these bytes, held until the browser stores it: they stay
+        rethrow;
       } catch (error) {
         await _store.delete(_vaultId, fileId).catchError((Object _) {});
         if (error is CoreFailure) rethrow;
@@ -994,6 +1004,9 @@ class ItemFiles {
           if (!held.files.any((item) => item.id == current.id)) throw const CoreFailure(CoreFailure.notFound, 'no such file');
           return listsWithFiles(held, [for (final item in held.files) item.id == current.id ? edit(item, file: up) : item]);
         });
+      } on StorageWriteError {
+        // The item names the new file: it stays on the server
+        rethrow;
       } catch (_) {
         await _discardUploaded(itemId, [serverId]);
         rethrow;

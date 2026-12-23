@@ -54,6 +54,29 @@ describe('SyncScheduler', () => {
     expect(mock.alarms.has(syncSoonAlarm)).toBe(false)
   })
 
+  it('runs once more for what was asked while a run was under way', async () => {
+    const syncNow = core.syncNow.bind(core)
+    let finish = () => {}
+    const held = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    core.syncNow = async () => {
+      const status = await syncNow()
+      await held
+      return status
+    }
+    const first = sync.run()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(syncRuns()).toBe(1)
+    // A change saved during the run, and Sync now pressed: one more run for both
+    await sync.changed()
+    await vi.advanceTimersByTimeAsync(11_000)
+    const second = sync.run(true)
+    finish()
+    await Promise.all([first, second])
+    expect(syncRuns()).toBe(2)
+  })
+
   it('syncs from the alarm when the timer was lost with a stopped worker', async () => {
     await sync.changed()
     vi.setSystemTime(Date.now() + 31_000)

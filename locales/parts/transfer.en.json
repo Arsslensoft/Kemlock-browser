@@ -294,6 +294,7 @@
   "transfer_error_importCorrupt": "This file is damaged, so nothing was read.",
   "transfer_error_importTooLarge": "That file is larger than Kemlock reads (40 MiB).",
   "transfer_error_importNothing": "There is nothing new to add.",
+  "transfer_error_notStored": "Your disk is full, so the browser couldn’t store the import. Free some disk space, then check that your items are there.",
   "transfer_error_notFound": "The file is no longer open. Choose it again.",
   "transfer_error_badPassword": "That is not your Kemlock password.",
   "transfer_error_exportTooShort": "The password of the file must be at least 8 characters.",

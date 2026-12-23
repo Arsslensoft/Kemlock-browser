@@ -46,36 +46,144 @@ export function signInVisible(element: Element, geometry: Geometry): boolean {
   return seen(element, geometry, true)
 }
 
-/** The least of the pixels' own light a filter leaves, or null when it can hide what is under it. */
-function filterOpacity(value: string): number | null {
+/** What filters do to the pixels, those of a field and of all its ancestors taken together: each multiplies the one before. */
+interface Light {
+  opacity: number
+  brightness: number
+  contrast: number
+}
+
+/** Adds the filter [value] to [light]; false when it can hide what is under it, alone or with what [light] holds already. */
+function filtered(value: string, light: Light): boolean {
   const functions = /([a-z-]+)\(((?:[^()]|\([^()]*\))*)\)/g
   // Words that are no function: not a filter this can judge
-  if (value.replace(functions, '').trim() !== '') return null
-  let opacity = 1
+  if (value.replace(functions, '').trim() !== '') return false
   for (const [, name, inside = ''] of value.matchAll(functions)) {
     const number = Number.parseFloat(inside) / (inside.trim().endsWith('%') ? 100 : 1)
     const amount = Number.isNaN(number) ? (name === 'blur' ? 0 : 1) : number
-    if (name === 'opacity') opacity *= amount
+    if (name === 'opacity') light.opacity *= amount
     else if (name === 'blur') {
-      if (amount > 1) return null
+      if (amount > 1) return false
     } else if (name === 'brightness') {
-      if (amount < 0.5 || amount > 1.5) return null
+      light.brightness *= amount
+      if (light.brightness < 0.5 || light.brightness > 1.5) return false
     } else if (name === 'contrast') {
-      if (amount < 0.5 || amount > 2) return null
+      light.contrast *= amount
+      if (light.contrast < 0.5 || light.contrast > 2) return false
     } else if (name === 'invert') {
       // Half inverted is one flat grey; not at all, or all the way (dark-mode extensions), reads as before
-      if (amount > 0.2 && amount < 0.8) return null
+      if (amount > 0.2 && amount < 0.8) return false
     } else if (!['drop-shadow', 'hue-rotate', 'grayscale', 'sepia', 'saturate'].includes(name!))
-      return null
+      return false
   }
-  return opacity
+  return true
 }
 
-/** Whether a mask lets nothing through: a gradient or list of colors that are all transparent. */
-const masksAll = (value: string): boolean => {
+/**
+ * Whether a mask on a box lets too little through to read what is under it: every colour clear, or straight gradients that are
+ * each mostly so. An image, or a gradient of a shape not measured here, is taken to show it.
+ */
+const masksAway = (value: string, box: Box): boolean => {
   if (value.includes('url(')) return false
   const colors = value.match(/transparent|(?:rgba?|hsla?)\([^)]*\)|#[0-9a-f]+/gi) ?? []
-  return colors.length > 0 && colors.every(isClear)
+  if (colors.length > 0 && colors.every(isClear)) return true
+  return topLevel(value).every((layer) => {
+    const mean = meanAlpha(layer, box)
+    return mean !== null && mean < leastFieldOpacity
+  })
+}
+
+/** [list] cut at its commas, those inside parentheses left alone. */
+function topLevel(list: string): string[] {
+  const parts: string[] = []
+  let depth = 0
+  let from = 0
+  for (let i = 0; i < list.length; i += 1) {
+    if (list[i] === '(') depth += 1
+    else if (list[i] === ')') depth -= 1
+    else if (list[i] === ',' && depth === 0) {
+      parts.push(list.slice(from, i).trim())
+      from = i + 1
+    }
+  }
+  parts.push(list.slice(from).trim())
+  return parts
+}
+
+/** How opaque a colour of a gradient is, from 0 to 1. */
+function alphaOf(color: string): number {
+  if (isClear(color)) return 0
+  const hex = /^#(?:[0-9a-f]{3}([0-9a-f])|[0-9a-f]{6}([0-9a-f]{2}))$/i.exec(color)
+  if (hex !== null) return Number.parseInt(hex[1] ?? hex[2]!, 16) / (hex[1] ? 15 : 255)
+  const last = /^(?:rgba?|hsla?)\((?:(?:[^,/]+,){3}|[^/]+\/)\s*([\d.]+)(%?)\s*\)$/i.exec(color)
+  return last === null ? 1 : Number(last[1]) / (last[2] === '%' ? 100 : 1)
+}
+
+/** A gradient stop's position as a share of the line, [length] pixels long, or null for a form not read here. */
+function share(position: string, length: number): number | null {
+  const plain = /^(-?[\d.]+)(%|px)?$/.exec(position)
+  if (plain !== null) {
+    if (plain[2] === '%') return Number(plain[1]) / 100
+    return Number(plain[1]) === 0 || plain[2] === 'px' ? Number(plain[1]) / length : null
+  }
+  const calc = /^calc\(([\d.]+)%\s*([-+])\s*([\d.]+)px\)$/.exec(position)
+  if (calc === null) return null
+  return Number(calc[1]) / 100 + ((calc[2] === '-' ? -1 : 1) * Number(calc[3])) / length
+}
+
+/** The mean opacity of a `linear-gradient` over a box, along its line; null when it is something else. */
+function meanAlpha(layer: string, box: Box): number | null {
+  const inside = /^linear-gradient\((.*)\)$/s.exec(layer)?.[1]
+  if (inside === undefined) return null
+  const parts = topLevel(inside)
+  let across = false
+  if (/^(to\s|-?[\d.]+(deg|turn|rad|grad)$)/.test(parts[0] ?? '')) {
+    const direction = parts.shift()!
+    across = /^to\s+(left|right)$/.test(direction) || /^-?(90|270)deg$/.test(direction)
+  }
+  const length = across ? box.width : box.height
+  const stops: { alpha: number; at: number | null }[] = []
+  for (const part of parts) {
+    const read = /^(transparent|(?:rgba?|hsla?)\([^)]*\)|#[0-9a-f]+|[a-z]+)\s*(.*)$/i.exec(part)
+    if (read === null) return null
+    const alpha = alphaOf(read[1]!)
+    const positions = read[2]!.match(/calc\([^)]*\)|[^\s]+/g) ?? [null]
+    for (const position of positions) {
+      const at = position === null ? null : share(position, length)
+      if (position !== null && at === null) return null
+      stops.push({ alpha, at })
+    }
+  }
+  if (stops.length === 0) return null
+  // Stops without a position are placed as CSS places them: the ends at the ends, the others evenly between their neighbours
+  stops[0]!.at ??= 0
+  stops[stops.length - 1]!.at ??= 1
+  let reached = stops[0]!.at!
+  for (let i = 1; i < stops.length; i += 1) {
+    if (stops[i]!.at === null) {
+      let next = i
+      while (stops[next]!.at === null) next += 1
+      const step = (Math.max(stops[next]!.at!, reached) - reached) / (next - i + 1)
+      stops[i]!.at = reached + step
+    }
+    reached = stops[i]!.at = Math.max(stops[i]!.at!, reached)
+  }
+  const line = [
+    { alpha: stops[0]!.alpha, at: Math.min(0, stops[0]!.at!) },
+    ...stops,
+    { alpha: stops[stops.length - 1]!.alpha, at: Math.max(1, reached) },
+  ]
+  let mean = 0
+  for (let i = 1; i < line.length; i += 1) {
+    const from = line[i - 1]!
+    const to = line[i]!
+    const low = Math.max(from.at!, 0)
+    const high = Math.min(to.at!, 1)
+    if (high <= low) continue
+    const middle = ((low + high) / 2 - from.at!) / (to.at! - from.at!)
+    mean += (high - low) * (from.alpha + (to.alpha - from.alpha) * middle)
+  }
+  return mean
 }
 
 /** Whether a colour's alpha is nothing. It is the fourth value or follows a slash: the `0` of `rgb(0, 0, 0)` is its blue. */
@@ -118,11 +226,11 @@ function seen(element: Element, geometry: Geometry, signIn: boolean): boolean {
   )
   if (pageLeft + box.width <= 0 || pageTop + box.height <= 0) return false
   if (pageLeft >= extentWidth || pageTop >= extentHeight) return false
-  let opacity = 1
+  const light: Light = { opacity: 1, brightness: 1, contrast: 1 }
   let clipped = false
   for (let at: Element | null = element; at !== null; at = parentOf(at)) {
     const style = view.getComputedStyle(at)
-    opacity *= Number.parseFloat(style.opacity || '1')
+    light.opacity *= Number.parseFloat(style.opacity || '1')
     const clip = style.getPropertyValue('clip-path')
     const filter = style.getPropertyValue('filter')
     const mask =
@@ -130,12 +238,8 @@ function seen(element: Element, geometry: Geometry, signIn: boolean): boolean {
     if (!signIn) {
       if (!none(clip) || !none(filter) || !none(mask)) return false
     } else {
-      if (!none(filter)) {
-        const left = filterOpacity(filter)
-        if (left === null) return false
-        opacity *= left
-      }
-      if (!none(mask) && masksAll(mask)) return false
+      if (!none(filter) && !filtered(filter, light)) return false
+      if (!none(mask) && masksAway(mask, geometry.rect(at))) return false
       if (!none(clip) && !wholeBox(clip)) clipped = true
     }
     if (at !== element) {
@@ -151,7 +255,7 @@ function seen(element: Element, geometry: Geometry, signIn: boolean): boolean {
   }
   // What a clip path leaves of the field is what the pointer finds there
   if (clipped && !hitAlong(element, box, geometry)) return false
-  return opacity >= leastFieldOpacity
+  return light.opacity >= leastFieldOpacity
 }
 
 /**

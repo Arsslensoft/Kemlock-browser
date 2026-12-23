@@ -21,6 +21,8 @@ export interface LiveSocketControl {
 
 export class SyncScheduler {
   private running: Promise<SyncStatus | null> | undefined
+  /** Set by a run asked for while one is under way, to whether the person asked: one more run follows. */
+  private again: boolean | undefined
   /** Set by the background: the socket that nudges a sync at once, with the alarms as the floor. */
   live: LiveSocketControl | undefined
 
@@ -91,12 +93,30 @@ export class SyncScheduler {
   /**
    * One run at a time. `asked` is Sync now (or a sign-in): it runs even after a problem. Null when
    * the vault is locked or sync isn't set up.
+   *
+   * The run under way may be past what a request made meanwhile is for (a change saved, word of
+   * one from the server), so it is followed by one more, and the answer is the last one's.
    */
   run(asked = false): Promise<SyncStatus | null> {
-    this.running ??= this.runOnce(asked).finally(() => {
+    if (this.running !== undefined) {
+      this.again = asked || this.again === true
+      return this.running
+    }
+    this.running = this.runUntilDone(asked).finally(() => {
       this.running = undefined
+      this.again = undefined
     })
     return this.running
+  }
+
+  private async runUntilDone(asked: boolean): Promise<SyncStatus | null> {
+    let status = await this.runOnce(asked)
+    while (this.again !== undefined) {
+      const next = this.again
+      this.again = undefined
+      status = await this.runOnce(next)
+    }
+    return status
   }
 
   /** Waits for the run in progress, if any. */

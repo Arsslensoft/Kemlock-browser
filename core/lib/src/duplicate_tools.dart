@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart' as hash;
 import 'package:kemlock_core/core/ids.dart';
+import 'package:kemlock_core/core/storage/key_value_store.dart' show StorageWriteError;
 import 'package:kemlock_core/features/duplicates/dedup_cache.dart' show DedupAnswers;
 import 'package:kemlock_core/features/duplicates/dedup_store.dart';
 import 'package:kemlock_core/features/duplicates/dedup_tagger.dart';
@@ -307,9 +308,11 @@ class DuplicateTools {
       }
     }
 
+    var merging = false;
     try {
       // The record is in storage before an item of the group is touched
       await vault.store.flush();
+      merging = true;
       // Checked and built on the lists the write holds once it has the lock, so that what is checked is what is saved: an item
       // changed, deleted or relinked since the check (by a save or a sync that went first) makes the merge stale, and nothing is
       // written. Stamped with the record's own time, which is how Undo tells an edit made since from the merge itself
@@ -335,6 +338,10 @@ class DuplicateTools {
         return _putting(next, relinkedNow.others);
       }, at: now);
     } on PartialSave {
+      rethrow;
+    } on StorageWriteError {
+      // Once the change is under way this says only that it isn't stored yet: the items are merged, and Undo needs the record
+      if (!merging) await dropRecord();
       rethrow;
     } catch (_) {
       await dropRecord();

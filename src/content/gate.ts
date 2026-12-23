@@ -495,11 +495,8 @@ function drawnBehind(
   return over > mostBehind * box.width * box.height
 }
 
-const holds = (rect: Box, point: { x: number; y: number }): boolean =>
-  point.x >= rect.left &&
-  point.x <= rect.left + rect.width &&
-  point.y >= rect.top &&
-  point.y <= rect.top + rect.height
+const holds = (rect: Box, x: number, y: number): boolean =>
+  x >= rect.left && x <= rect.left + rect.width && y >= rect.top && y <= rect.top + rect.height
 
 const overlaps = (rect: Box, box: Box): boolean =>
   Math.min(rect.left + rect.width, box.left + box.width) - Math.max(rect.left, box.left) > 0 &&
@@ -517,7 +514,8 @@ type LayerNode = { element: Element; pointerNone: boolean }
  * more than [layerElements] descendants, this fails closed so an attacker cannot bury a decoy past the cap.
  */
 function paintsOver(layer: Element, box: Box, geometry: Geometry, view: Window): boolean {
-  const centre = { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+  // Where a person could press, as plainView looks: a layer may leave the middle free and pose everywhere else
+  const points = samplePoints(box)
   const stack: LayerNode[] = [{ element: layer, pointerNone: true }]
   let visited = 0
   while (stack.length > 0) {
@@ -536,7 +534,7 @@ function paintsOver(layer: Element, box: Box, geometry: Geometry, view: Window):
       style.visibility !== 'hidden' &&
       style.visibility !== 'collapse' &&
       paints(element, style, view) &&
-      holds(geometry.rect(element), centre)
+      points.some(([x, y]) => holds(geometry.rect(element), x, y))
     )
       return true
     for (let i = element.children.length - 1; i >= 0; i -= 1)
@@ -586,7 +584,7 @@ export function plainView(
 
 /**
  * Whether the page has something drawn over a [frame] it embeds, which nothing inside the frame can see: a view transition, a
- * popover or dialog of the page's, or a layer that lets presses through and paints over the frame's middle.
+ * popover or dialog of the page's, or a layer that lets presses through and paints over one of the frame's sample points.
  */
 export function coveredFrame(
   frame: Element,

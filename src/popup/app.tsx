@@ -27,7 +27,7 @@ import { EditNote, NotePage } from './note-page'
 import { PasskeyPage } from './passkeys'
 import { Recent } from './recent'
 import type { Route } from './route'
-import { ask, lockedEvent } from './send'
+import { ask, lockedEvent, notStoredEvent } from './send'
 import { SendPage } from './send-page'
 import { SendsPage } from './sends'
 import { SettingsPage } from './settings'
@@ -44,6 +44,8 @@ function Unlocked(props: {
   notice?: string
   onLocked: () => void
   onRemoved: () => void
+  /** The browser didn't store a change: the state is asked for again, for Home to say so. */
+  onNotStored: () => void
 }) {
   const loaded = useLoad(loadVault)
   // The vault again when the person comes back to this page: another tab may have changed it meanwhile
@@ -71,6 +73,18 @@ function Unlocked(props: {
       },
       () => undefined,
     )
+  }, [])
+
+  // The disk is full: the change is in the vault but not stored. What made it closes, so that a second press can't make the item
+  // again, and Home shows it with what happened
+  useEffect(() => {
+    const onNotStored = () => {
+      setStack([{ name: 'home' }])
+      void loaded.reload()
+      props.onNotStored()
+    }
+    window.addEventListener(notStoredEvent, onNotStored)
+    return () => window.removeEventListener(notStoredEvent, onNotStored)
   }, [])
 
   if (loaded.value === undefined) {
@@ -376,6 +390,7 @@ export function App() {
           void refresh()
         }}
         onRemoved={() => void refresh()}
+        onNotStored={() => void refresh()}
       />
       <FillConfirmHost />
     </>
