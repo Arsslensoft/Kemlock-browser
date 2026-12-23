@@ -14,6 +14,7 @@ import 'package:kemlock_core/crypto/opaque/opaque2_client.dart' show opaque2Serv
 import 'package:kemlock_core/features/sync/kemlock/km_session.dart' show keyKemlockSession;
 import 'package:kemlock_extension_core/src/account/account_context.dart' show maskedFingerprint;
 import 'package:kemlock_extension_core/src/core_service.dart';
+import 'package:kemlock_extension_core/src/platform.dart' show CoreData;
 import 'package:kemlock_extension_core/src/storage_area.dart';
 import 'package:kemlock_extension_core/src/sync_service.dart';
 import 'package:test/test.dart';

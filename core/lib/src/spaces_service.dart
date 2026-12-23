@@ -42,8 +42,7 @@ import 'package:kemlock_core/features/sync/kemlock/km_account.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_cache.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_failover.dart' show KmHomeAway;
-import 'package:kemlock_core/features/sync/kemlock/km_files.dart'
-    show KmFileStore, KmFiles, kmServerFileId, kmUnnamedFile, kmUnsentFilesOf;
+import 'package:kemlock_core/features/sync/kemlock/km_files.dart' show KmFileStore, KmFiles, kmServerFileId, kmUnnamedFile, kmUnsentFilesOf;
 import 'package:kemlock_core/features/sync/kemlock/km_kinds.dart' show kmDocOf;
 import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_space_reports_api.dart';
@@ -425,12 +424,12 @@ class SpacesService {
           'lastSync': ?states[space.id]?.lastSyncAt,
           'problem': ?_problems[space.id],
           if (_problems[space.id] == SyncProblem.missing.name && _restartable.contains(space.id)) 'canRestartFile': true,
-          if (space.onServer != null) 'copy': _copyOf(space.onServer!),
+          if (space.onServer != null) 'copy': _serverCopyOf(space.onServer!),
         },
     ];
   }
 
-  Map<String, Object?> _copyOf(SpaceOnServer note) => {
+  Map<String, Object?> _serverCopyOf(SpaceOnServer note) => {
     'state': note.state.name,
     'serverId': note.uuid,
     'reason': ?note.reason?.name,
@@ -2345,12 +2344,7 @@ class SpacesService {
     }
     final (:gone, :dropped) = target == null || listed == null
         ? (gone: const <String>[], dropped: const <String>[])
-        : _goneFrom(
-            states,
-            listed,
-            droppedLately: drops.fold(0, (sum, drop) => sum + drop.$2),
-            unsent: unsent,
-          );
+        : _goneFrom(states, listed, droppedLately: drops.fold(0, (sum, drop) => sum + drop.$2), unsent: unsent);
     for (final id in gone) {
       _holds.remove(id);
     }
@@ -2532,7 +2526,18 @@ ScopeState keepingMoves(ScopeState learned, {ScopeState? started, ScopeState? he
 }
 
 /// Members of an entry that only the app reads, which are not content to look at.
-const _heldSkipped = {'id', 'spaceId', 'addedAt', 'updatedAt', 'trashedAt', 'accountId', 'linkedLoginId', 'links', 'credentialId', 'userHandle'};
+const _heldSkipped = {
+  'id',
+  'spaceId',
+  'addedAt',
+  'updatedAt',
+  'trashedAt',
+  'accountId',
+  'linkedLoginId',
+  'links',
+  'credentialId',
+  'userHandle',
+};
 
 /// Private keys, which never leave the core, and the members whose values are shown only on request.
 const _heldWithheld = {'private', 'privateKey', 'key', 'seed'};

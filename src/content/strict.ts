@@ -172,7 +172,9 @@ function discShare(layer: string, box: Box): number | null {
   if (
     opaque > 0 &&
     !/closest|farthest-side|\d/.test(shape.split(/\bat\b/)[0]!) &&
-    stops.slice(0, opaque + 1).some((stop) => /%$/.test(stop.at) && Number.parseFloat(stop.at) >= 100)
+    stops
+      .slice(0, opaque + 1)
+      .some((stop) => /%$/.test(stop.at) && Number.parseFloat(stop.at) >= 100)
   )
     return 0
   if (last.alpha > 0) return null

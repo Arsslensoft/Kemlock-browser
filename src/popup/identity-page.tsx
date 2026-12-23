@@ -518,19 +518,16 @@ function IdentityForm(props: {
   const language = uiLanguage()
   const [start] = useState(() => draftOf(props.initial, language))
   const [draft, setDraft] = useState<IdentityDraft>(() => {
-    const {
-      fields: _f,
-      fieldsBase: _fb,
-      links: _l,
-      linksBase: _lb,
-      documentsBase,
-      ...typed
-    } = kept
+    const { fields: _f, fieldsBase: _fb, links: _l, linksBase: _lb, documentsBase, ...typed } = kept
     if (typed.documents === undefined) return { ...start, ...typed }
     return {
       ...start,
       ...typed,
-      documents: documentsOverNow(typed.documents, documentsBase ?? start.documents, start.documents),
+      documents: documentsOverNow(
+        typed.documents,
+        documentsBase ?? start.documents,
+        start.documents,
+      ),
     }
   })
   // What the form would send as it opened, so a save writes only what was changed here

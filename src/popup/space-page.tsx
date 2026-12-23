@@ -947,9 +947,7 @@ function HeldContent(props: { content: HeldContentView; onKeep: (seen: string) =
   return (
     <Group pad>
       <p class="muted">{t('spaces_heldCheck')}</p>
-      <p>
-        {writer === undefined ? t('spaces_heldWriterUnknown') : t('spaces_heldWriter', writer)}
-      </p>
+      <p>{writer === undefined ? t('spaces_heldWriterUnknown') : t('spaces_heldWriter', writer)}</p>
       {rows.map((row, index) => (
         <div key={index} class="grant-row">
           <span class="muted">{heldLabel(row)}</span>

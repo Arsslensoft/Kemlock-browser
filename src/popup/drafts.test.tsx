@@ -161,6 +161,7 @@ describe('a form the popup closed on', () => {
       name,
       kind: 'text' as const,
       value,
+      hasValue: value !== '',
       editable: true,
     })
     const account = field(0, 'Account', '123')
@@ -215,9 +216,9 @@ describe('a list from a draft, over the entry as it is by now', () => {
 
   it('keeps what was added elsewhere, and what was changed and added here', () => {
     const base = [row('a'), row('b')]
-    expect(over([row('a', 'typed'), row('b'), row('mine')], base, [...base, row('theirs')])).toEqual(
-      [row('a', 'typed'), row('b'), row('mine'), row('theirs')],
-    )
+    expect(
+      over([row('a', 'typed'), row('b'), row('mine')], base, [...base, row('theirs')]),
+    ).toEqual([row('a', 'typed'), row('b'), row('mine'), row('theirs')])
   })
 
   it('leaves out what either removed, and takes a change made elsewhere to a row left alone', () => {
