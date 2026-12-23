@@ -485,3 +485,52 @@ export function FirstSyncScreen({ state, dispatch }: Props) {
     </Frame>
   )
 }
+
+/** Leaving the Kemlock Server account: the shared items never sent, and what becomes of them. */
+export function UnsentScreen({ state, dispatch }: Props) {
+  const screen = state.screen
+  const spaces = screen.name === 'unsent' ? screen.spaces : []
+  const hidden = spaces.reduce((sum, space) => sum + (space.cannotKeep ?? 0), 0)
+  const [busy, run] = useBusy(dispatch, stepFailed)
+
+  const choose = (choice: 'keep' | 'leave') =>
+    void run(async () => {
+      await answer(dispatch, { step: 'unsent', choice })
+    })
+
+  const stay = () =>
+    void run(async () => {
+      // Staying ends the sign-in that would have left: one that is gone already is cancelled too
+      await ask('answerStep', { answer: { step: 'unsent', choice: 'stay' } }).catch(() => undefined)
+      dispatch({ type: 'cancelled' })
+    })
+
+  return (
+    <Frame title={t('setup_unsent_title')} lead={t('setup_unsent_lead')} error={state.error}>
+      <ul class="counts">
+        {spaces.map((space) => (
+          <li key={space.id}>
+            <Tile name="arrowUp" accent />
+            <span class="count-text">
+              <strong>{space.name}</strong>
+              <span>{tCount('setup_unsent_items', space.count)}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {hidden > 0 ? <Alert tone="warn">{tCount('setup_unsent_hidden', hidden)}</Alert> : null}
+      {busy ? <Status>{t('setup_first_busy')}</Status> : null}
+      <Actions>
+        <button type="button" class="primary" disabled={busy} onClick={stay}>
+          {t('setup_unsent_stay')}
+        </button>
+        <button type="button" class="secondary" disabled={busy} onClick={() => choose('keep')}>
+          {t('setup_unsent_keep')}
+        </button>
+        <button type="button" class="secondary" disabled={busy} onClick={() => choose('leave')}>
+          {t('setup_unsent_leave')}
+        </button>
+      </Actions>
+    </Frame>
+  )
+}

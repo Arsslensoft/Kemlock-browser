@@ -41,6 +41,7 @@ import 'package:kemlock_core/features/sync/kemlock/km_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_cache.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_failover.dart' show KmHomeAway;
 import 'package:kemlock_core/features/sync/kemlock/km_files.dart' show KmFileStore, KmFiles, kmServerFileId;
+import 'package:kemlock_core/features/sync/kemlock/km_kinds.dart' show kmDocOf;
 import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_space_reports_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_sync.dart' show KmAnchors;
@@ -428,17 +429,75 @@ class SpacesService {
       },
   ];
 
-  /// Takes the server's spaces off this browser, as signing out does: their items stay in the space, and here they could be
-  /// neither opened nor removed without the account. The anchors stay, so a later sign-in checks each chain against what was
-  /// compared. A WebDAV space is left as it is, moved or not.
-  Future<void> forgetServerSpaces() async {
+  /// The spaces whose items are on this browser only because of the account: every server space it holds or knows, but
+  /// not a WebDAV space, moved or not.
+  List<String> _accountSpaces() {
     final webdav = _webdavIds();
-    final ids = <String>{
+    return <String>{
       for (final entry in entriesOf(_vault.lists))
         if (entry.spaceId case final String id) id,
       ..._host.scopeStates.keys,
     }.where((id) => isServerSpaceId(id) && !webdav.contains(id)).toList();
+  }
+
+  /// The entries of the server spaces that their server does not hold as this browser does, by space: new since the
+  /// space's last run accepted anything, or changed since. `keep` may go into the person's own vault; `held` counts
+  /// those the server has an older copy of whose password or passkey this account may not take.
+  Future<Map<String, ({List<VaultEntry<Object?>> keep, int held})>> _unsent() async {
+    final session = _vault.requireSession();
+    final found = <String, ({List<VaultEntry<Object?>> keep, int held})>{};
+    final live = entriesOf(_vault.live).toList();
+    for (final id in _accountSpaces()) {
+      final here = [
+        for (final entry in live)
+          if (entry.spaceId == id) entry,
+      ];
+      if (here.isEmpty) continue;
+      final cache = KmCache.fromJson(await _vault.vault.loadEncryptedValue(spaceCacheKey(id), session));
+      final accepted = kmDocOf([
+        for (final item in cache.items.values)
+          if (item.applied && !item.deleted) (kind: item.kind, json: item.entry!),
+      ]);
+      final sent = {for (final entry in entriesOf(applyScope(const Lists(), id, accepted))) entry.id: entry.changedAt};
+      final keep = <VaultEntry<Object?>>[];
+      var held = 0;
+      for (final entry in here) {
+        final at = sent[entry.id];
+        if (at != null && entry.changedAt <= at) continue;
+        // What was never sent is the person's own, and the only copy: it may always be kept
+        final hidden =
+            at != null && ((entry is Login && hides(id, entry.id)) || (entry is Passkey && !mayExportPasskey(id, entry.id)));
+        if (hidden) {
+          held++;
+        } else {
+          keep.add(entry);
+        }
+      }
+      if (keep.isNotEmpty || held > 0) found[id] = (keep: keep, held: held);
+    }
+    return found;
+  }
+
+  /// What leaving the account would lose, as a page says it: for each space its name, how many items were not sent, and
+  /// how many of those can't be kept either.
+  Future<List<Map<String, Object?>>> unsentServerItems() async => [
+    for (final MapEntry(key: id, :value) in (await _unsent()).entries)
+      {
+        'id': id,
+        'name': _knownName(id) ?? _shortId(id),
+        'count': value.keep.length + value.held,
+        if (value.held > 0) 'cannotKeep': value.held,
+      },
+  ];
+
+  /// Takes the server's spaces off this browser, as signing out does: their items stay in the space, and here they could be
+  /// neither opened nor removed without the account. The anchors stay, so a later sign-in checks each chain against what was
+  /// compared. A WebDAV space is left as it is, moved or not. With [keepUnsent] what the server was never sent goes into the
+  /// person's own vault instead of away: the caller has asked ([unsentServerItems]).
+  Future<void> forgetServerSpaces({bool keepUnsent = false}) async {
+    final ids = _accountSpaces();
     if (ids.isEmpty) return;
+    final kept = [if (keepUnsent) for (final found in (await _unsent()).values) ...found.keep];
     // What a run knew of each space goes first: items taken off while it is kept would read as deleted for everyone
     for (final id in ids) {
       _dropSpace(id);
@@ -446,6 +505,12 @@ class SpacesService {
     await _host.saveScopeStates();
     await _vault.applyReshaped((held) {
       var next = held;
+      for (final entry in kept) {
+        final from = entry.spaceId;
+        final now = entriesOf(next).where((e) => e.id == entry.id && e.spaceId == from).firstOrNull;
+        if (now == null) continue;
+        next = _relinkedAfterMove(next, listsWithEntry(next, now.inSpace(null) as VaultEntry<Object?>), now.id, from, null);
+      }
       for (final id in ids) {
         next = applyScope(next, id, const Lists());
       }

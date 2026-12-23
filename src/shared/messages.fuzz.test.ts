@@ -237,6 +237,7 @@ const stepAnswer = fc.oneof(
   rec({ step: fc.constant('masterPassword'), password: free }),
   rec({ step: fc.constant('passphrase'), passphrase: free }),
   rec({ step: fc.constant('firstSync'), go: fc.boolean() }),
+  rec({ step: fc.constant('unsent'), choice: fc.constantFrom('keep', 'leave', 'stay') }),
   rec({ step: fc.constant('recoveryKit'), pieces: fc.array(short(1), { maxLength: 3 }) }),
 )
 const ids = fc.array(short(1), { maxLength: 4 })
@@ -356,7 +357,7 @@ const pageArgs: Record<string, Spec> = {
   confirmRemovals: rec({}),
   keepRemovals: rec({}),
   restartSyncFile: rec({}, { space: fc.string({ minLength: 1, maxLength: 128 }) }),
-  signOut: rec({}),
+  signOut: rec({}, { choice: fc.constantFrom('keep', 'leave') }),
   settings: rec({}),
   saveSettings: rec({ settings: settingsPatch }),
   allSitesGranted: rec({}),

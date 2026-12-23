@@ -325,6 +325,32 @@ describe('Kemlock Server', () => {
     })
   })
 
+  it('asks what becomes of shared items never sent before leaving the account', async () => {
+    await open()
+    await toForm('Kemlock Server', 'https://km.example')
+    handlers.signInKemlock = () => ({
+      step: 'unsent',
+      spaces: [{ id: 's1', name: 'Team', count: 2, cannotKeep: 1 }],
+    })
+    await type('Email', 'me@km.example')
+    await type('Master password', 'pw')
+    await click('Sign in')
+    expect(heading()).toBe("Some shared items haven't been sent")
+    expect(text()).toContain('Team')
+    expect(text()).toContain('2 items')
+    expect(text()).toContain("1 of them can't be kept")
+
+    handlers.answerStep = () => ({
+      step: 'done',
+      status: { place: 'kemlock', server: 'https://km.example', running: false },
+    })
+    await click('Keep them in my vault and go on')
+    expect(vi.mocked(ask)).toHaveBeenCalledWith('answerStep', {
+      answer: { step: 'unsent', choice: 'keep' },
+    })
+    expect(heading()).toBe('Kemlock is ready')
+  })
+
   it('shows the five words and polls the approval every two seconds until it is approved', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     await open()

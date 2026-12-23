@@ -188,5 +188,14 @@
   "setup_removed_title": "Kemlock a été retiré de ce navigateur",
   "setup_removed_lead": "Rien n'a été supprimé sur votre téléphone ni dans votre lieu de synchronisation.",
   "setup_removed_again": "Configurer de nouveau",
-  "setup_first_leaves": "Ce navigateur se déconnecte aussi de Kemlock Server. Les éléments des espaces partagés en sont retirés, et un fichier qu’il n’a jamais téléchargé ne pourra plus être ouvert ici."
+  "setup_first_leaves": "Ce navigateur se déconnecte aussi de Kemlock Server. Les éléments des espaces partagés en sont retirés, et un fichier qu’il n’a jamais téléchargé ne pourra plus être ouvert ici.",
+  "setup_unsent_title": "Des éléments partagés n'ont pas été envoyés",
+  "setup_unsent_lead": "Les éléments des espaces partagés sont retirés de ce navigateur, et ceux-ci ne sont pas sur le serveur :",
+  "setup_unsent_items_one": "{count} élément",
+  "setup_unsent_items_other": "{count} éléments",
+  "setup_unsent_hidden_one": "{count} d'entre eux ne peut pas être gardé dans votre coffre : son mot de passe ou sa clé vous est masqué.",
+  "setup_unsent_hidden_other": "{count} d'entre eux ne peuvent pas être gardés dans votre coffre : leur mot de passe ou leur clé vous est masqué.",
+  "setup_unsent_stay": "Ne rien changer",
+  "setup_unsent_keep": "Les garder dans mon coffre et continuer",
+  "setup_unsent_leave": "Continuer et les perdre"
 }

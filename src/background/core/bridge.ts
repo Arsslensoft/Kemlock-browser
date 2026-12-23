@@ -284,7 +284,6 @@ const answersNothing = new Set<string>([
   'removeVault',
   'deleteLogin',
   'linkCode',
-  'signOut',
   'restartSyncFile',
   'addRecentPassword',
   'rememberPick',

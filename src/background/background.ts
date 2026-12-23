@@ -879,11 +879,12 @@ export class Background {
         await core.restartSyncFile(space)
         await this.d.sync.showIcon()
       },
-      signOut: async (_message, sender) => {
+      signOut: async ({ choice }, sender) => {
         this.check(sender, pages)
         await this.needOpen()
-        await core.signOut()
+        const unsent = await core.signOut(choice)
         await this.d.sync.showIcon()
+        return unsent
       },
       account: ({ request }, sender) => this.account.handle(request, sender),
 

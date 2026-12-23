@@ -1,9 +1,9 @@
 // The settings' sync card: where the vault syncs, when it last did, and what stopped it, in the
 // app's words.
 import { useState } from 'preact/hooks'
-import type { SyncStatus } from '../shared/api'
+import type { SyncStatus, UnsentChoice, UnsentSpace } from '../shared/api'
 import { Button, Confirm, Group, Notice, Section, useLoad, useToast } from '../shared/ui/components'
-import { errorMessage, formatDateTime, problemMessage, t } from '../shared/ui/i18n'
+import { errorMessage, formatDateTime, problemMessage, t, tCount } from '../shared/ui/i18n'
 import { AccountActions } from './account-actions'
 import { openSetup } from './links'
 import { MissingFileChoice } from './missing-file'
@@ -54,6 +54,48 @@ function RemovalList(props: { status: SyncStatus }) {
   )
 }
 
+/** Shared items never sent, which signing out would take off this browser: the person says what becomes of them. */
+function UnsentItems(props: {
+  spaces: UnsentSpace[]
+  busy: boolean
+  onStay: () => void
+  onChoice: (choice: UnsentChoice) => void
+}) {
+  return (
+    <div class="removal-guard" role="group" aria-labelledby="unsent-title">
+      <p class="removal-title" id="unsent-title">
+        {t('popup_unsentTitle')}
+      </p>
+      <p class="removal-hint">{t('popup_unsentLead')}</p>
+      <ul class="removal-list">
+        {props.spaces.map((space) => (
+          <li key={space.id}>
+            <span class="removal-name">{space.name}</span>
+            <span class="muted removal-kind">{tCount('popup_unsentItems', space.count)}</span>
+          </li>
+        ))}
+      </ul>
+      {hidden(props.spaces) > 0 && (
+        <p class="removal-hint">{tCount('popup_unsentHidden', hidden(props.spaces))}</p>
+      )}
+      <div class="actions split">
+        <Button kind="primary" disabled={props.busy} onClick={props.onStay}>
+          {t('popup_unsentStay')}
+        </Button>
+        <Button busy={props.busy} onClick={() => props.onChoice('keep')}>
+          {t('popup_unsentKeep')}
+        </Button>
+        <Button kind="danger" disabled={props.busy} onClick={() => props.onChoice('leave')}>
+          {t('popup_unsentLeave')}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+const hidden = (spaces: UnsentSpace[]) =>
+  spaces.reduce((sum, space) => sum + (space.cannotKeep ?? 0), 0)
+
 function Row(props: { label: string; value: string; mono?: boolean }) {
   return (
     <>
@@ -68,6 +110,7 @@ export function SyncCard() {
   const status = useLoad(() => ask('syncStatus'))
   const [current, setCurrent] = useState<SyncStatus | null | undefined>(undefined)
   const [asking, setAsking] = useState<'removals' | 'signOut' | undefined>()
+  const [unsent, setUnsent] = useState<UnsentSpace[]>()
   const [reviewing, setReviewing] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -76,6 +119,14 @@ export function SyncCard() {
     setCurrent(next)
     void rememberPlace(next)
   }
+
+  const signOut = (choice?: UnsentChoice) =>
+    void run(async () => {
+      const waiting = await ask('signOut', choice === undefined ? {} : { choice })
+      setUnsent(waiting?.length ? waiting : undefined)
+      // Still signed in while the question stands
+      return waiting?.length ? ask('syncStatus') : null
+    })
 
   const run = async (work: () => Promise<SyncStatus | null>) => {
     setBusy(true)
@@ -206,7 +257,14 @@ export function SyncCard() {
             />
           )}
 
-          {asking === 'signOut' ? (
+          {unsent !== undefined ? (
+            <UnsentItems
+              spaces={unsent}
+              busy={busy}
+              onStay={() => setUnsent(undefined)}
+              onChoice={signOut}
+            />
+          ) : asking === 'signOut' ? (
             <Confirm
               title={t('popup_signOutTitle')}
               body={t('popup_signOutBody')}
@@ -215,12 +273,7 @@ export function SyncCard() {
               danger
               busy={busy}
               onCancel={() => setAsking(undefined)}
-              onConfirm={() =>
-                void run(async () => {
-                  await ask('signOut')
-                  return null
-                })
-              }
+              onConfirm={() => signOut()}
             />
           ) : (
             asking !== 'removals' && (

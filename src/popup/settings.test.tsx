@@ -437,4 +437,29 @@ describe('the sync card', () => {
     expect(background.of('signOut')).toHaveLength(1)
     expect(text(root)).toContain(message('en', 'popup_syncOff'))
   })
+
+  it('names the shared items never sent, and signs out only as the person then says', async () => {
+    setUp()
+    status = syncStatus({ account: 'sam@example.com' })
+    background.set({
+      signOut: ((message: { choice?: string }) =>
+        message.choice === undefined
+          ? [{ id: 's1', name: 'Team', count: 2, cannotKeep: 1 }]
+          : null) as never,
+    })
+    const root = await openSettings()
+    await click(button(root, 'Sign out'))
+    await click(button(root, 'Sign out'))
+    expect(text(root)).toContain(message('en', 'popup_unsentTitle'))
+    expect(text(root)).toContain('Team')
+    expect(text(root)).toContain('2 items')
+    await click(button(root, message('en', 'popup_unsentStay')))
+    expect(background.of('signOut')).toHaveLength(1)
+    expect(text(root)).not.toContain(message('en', 'popup_unsentTitle'))
+
+    await click(button(root, 'Sign out'))
+    await click(button(root, 'Sign out'))
+    await click(button(root, message('en', 'popup_unsentKeep')))
+    expect(background.of('signOut').at(-1)?.args).toEqual({ choice: 'keep' })
+  })
 })

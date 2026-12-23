@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kemlock_core/features/spaces/space_bridge.dart';
 import 'package:kemlock_core/features/spaces/space_head_store.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_cache.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
 import 'package:kemlock_core/features/sync/sync.dart';
 import 'package:kemlock_core/features/sync/sync_crypto.dart';
@@ -18,7 +19,7 @@ import 'package:kemlock_core/vault/vault_store.dart' show VaultSession;
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
 import 'package:kemlock_extension_core/src/platform.dart';
-import 'package:kemlock_extension_core/src/spaces_service.dart' show kmAnchorsOf;
+import 'package:kemlock_extension_core/src/spaces_service.dart' show kmAnchorsOf, spaceCacheKey;
 import 'package:kemlock_extension_core/src/storage_area.dart';
 import 'package:test/test.dart';
 
@@ -241,17 +242,71 @@ void main() {
     });
   });
 
-  test('signing out takes the items of server spaces off, and leaves a WebDAV space’s', () async {
+  /// Makes the vault one that syncs with a Kemlock Server account (nobody is signed in: a run of it fails).
+  Future<void> useKemlock() => core.sync.saveSyncSettings(
+    core.sync.syncSettings.copyWith(
+      kemlock: const KemlockTarget(
+        accountId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        email: 'sam@example.co',
+        servers: [KemlockServer(url: 'https://kem.example.co', role: KemlockServer.home)],
+        deviceId: 'device',
+      ),
+    ),
+  );
+
+  /// A login in the WebDAV space, one in a server space and one of the person's own: their ids.
+  Future<({String shared, String server, String own})> threePlaces() async {
     await join();
     final shared = await addLogin('orbit');
     await core.call('moveItem', ['login', shared, 'team', null]);
-    final gone = await addLogin('docs');
+    final server = await addLogin('docs');
     final own = await addLogin('mail');
     await core.vault.saveChanged(
-      (lists) => Lists(logins: [for (final login in lists.logins) login.id == gone ? login.inSpace(serverSpace) : login]),
+      (lists) => Lists(logins: [for (final login in lists.logins) login.id == server ? login.inSpace(serverSpace) : login]),
     );
-    await core.sync.spaces.forgetServerSpaces();
-    expect((await list(core, 'logins')).map((login) => login['id']), unorderedEquals([shared, own]));
+    await useKemlock();
+    return (shared: shared, server: server, own: own);
+  }
+
+  Future<List<Object?>> ids() async => [for (final login in await list(core, 'logins')) login['id']];
+
+  test('signing out with a shared item never sent takes nothing, and says where it is', () async {
+    final at = await threePlaces();
+    final asked = await list(core, 'signOut');
+    expect(asked.single, containsPair('id', serverSpace));
+    expect(asked.single, containsPair('count', 1));
+    expect(await ids(), unorderedEquals([at.shared, at.server, at.own]));
+    expect(core.sync.syncSettings.kemlock, isNotNull);
+  });
+
+  test('signing out can keep what was never sent in the person’s own vault', () async {
+    final at = await threePlaces();
+    expect(await core.call('signOut', ['keep']), isNull);
+    expect(await ids(), unorderedEquals([at.shared, at.server, at.own]));
+    expect(core.vault.lists.logins.singleWhere((login) => login.id == at.server).spaceId, isNull);
+    expect(core.sync.syncSettings.kemlock, isNull);
+  });
+
+  test('signing out can leave it behind, and a WebDAV space’s items stay', () async {
+    final at = await threePlaces();
+    expect(await core.call('signOut', ['leave']), isNull);
+    expect(await ids(), unorderedEquals([at.shared, at.own]));
+  });
+
+  test('what the server holds as it is here goes without a question', () async {
+    final at = await threePlaces();
+    final login = core.vault.lists.logins.singleWhere((login) => login.id == at.server);
+    await core.vault.vault.saveEncryptedValue(
+      spaceCacheKey(serverSpace),
+      KmCache(
+        items: {
+          at.server: KmCachedItem(revision: 1, kind: 'login', keyVersion: 1, hash: 'hash', entry: login.toJson(), entryId: at.server),
+        },
+      ).toJson(),
+      core.vault.session!,
+    );
+    expect(await core.call('signOut'), isNull);
+    expect(await ids(), unorderedEquals([at.shared, at.own]));
   });
 
   test('leaving Kemlock Server for a WebDAV folder says so, and takes the server spaces’ items off', () async {
@@ -283,8 +338,15 @@ void main() {
       {'step': 'passphrase', 'passphrase': 'a long sync passphrase'},
     ]);
     expect(step, containsPair('leaves', true));
-    await leaving.call('answerStep', [
+    // The login in the server space was never sent: asked about before anything goes
+    final asked = await object(leaving, 'answerStep', [
       {'step': 'firstSync', 'go': true},
+    ]);
+    expect(asked, containsPair('step', 'unsent'));
+    expect((asked['spaces']! as List<Object?>).single, containsPair('count', 1));
+    expect(leaving.sync.syncSettings.kemlock, isNotNull);
+    await leaving.call('answerStep', [
+      {'step': 'unsent', 'choice': 'leave'},
     ]);
     expect(leaving.sync.syncSettings.kemlock, isNull);
     expect((await list(leaving, 'logins')).map((login) => login['id']), isNot(contains(saved['id'])));

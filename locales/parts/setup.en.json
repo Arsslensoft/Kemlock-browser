@@ -188,5 +188,14 @@
   "setup_removed_title": "Kemlock was removed from this browser",
   "setup_removed_lead": "Nothing was deleted on your phone or in your sync place.",
   "setup_removed_again": "Set up again",
-  "setup_first_leaves": "This browser also signs out of Kemlock Server. Items of shared spaces are removed from it, and a file it never downloaded can no longer be opened here."
+  "setup_first_leaves": "This browser also signs out of Kemlock Server. Items of shared spaces are removed from it, and a file it never downloaded can no longer be opened here.",
+  "setup_unsent_title": "Some shared items haven't been sent",
+  "setup_unsent_lead": "This takes the items of shared spaces off this browser, and these aren't on the server:",
+  "setup_unsent_items_one": "{count} item",
+  "setup_unsent_items_other": "{count} items",
+  "setup_unsent_hidden_one": "{count} of them can't be kept in your vault: its password or key is hidden from you.",
+  "setup_unsent_hidden_other": "{count} of them can't be kept in your vault: their password or key is hidden from you.",
+  "setup_unsent_stay": "Stay as it is",
+  "setup_unsent_keep": "Keep them in my vault and go on",
+  "setup_unsent_leave": "Go on and lose them"
 }

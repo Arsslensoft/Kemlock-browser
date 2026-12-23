@@ -762,6 +762,18 @@ export interface UnlockResult {
   wrongPasswords: number
 }
 
+/** A shared space holding items its server was never sent, which leaving the account would take off this browser. */
+export interface UnsentSpace {
+  id: string
+  name: string
+  count: number
+  /** How many of them can't go into the person's own vault either: their password or key is hidden from this account. */
+  cannotKeep?: number
+}
+
+/** What becomes of such items: `keep` puts them in the person's own vault, `leave` takes them off knowingly. */
+export type UnsentChoice = 'keep' | 'leave'
+
 /** Sign-in as steps, the engine's own (KmSignIn), as data. */
 export type SignInStep =
   | { step: 'done'; status: SyncStatus }
@@ -781,6 +793,8 @@ export type SignInStep =
   | { step: 'passphrase' }
   /** The first sync is shown before it runs (spec). */
   | { step: 'firstSync'; adds: number; removes: number; leaves?: boolean }
+  /** Leaving the Kemlock Server account: shared items not sent yet, asked about before anything is taken off. */
+  | { step: 'unsent'; spaces: UnsentSpace[] }
   /**
    * Kemlock Server: the vault syncs with WebDAV, so it moves into Kemlock Server before the old
    * store is let go (docs/plans/add-browser-account.md). The sign-in is held, sealed, until the person says; the move runs through
@@ -1053,7 +1067,8 @@ export interface CoreApi
    * WebDAV space [space], writes it anew from what this browser holds, or merges one put back without its count.
    */
   restartSyncFile(space?: string): Promise<void>
-  signOut(): Promise<void>
+  /** Signs out of sync. With shared items not sent and no [choice], nothing is done and they are answered. */
+  signOut(choice?: UnsentChoice): Promise<UnsentSpace[] | null>
   // Added by setup
   /** Checks that the address answers as a supported server, before any password is asked. */
   checkServer(server: string): Promise<ServerCheck>
@@ -1196,6 +1211,7 @@ export type StepAnswer =
   | { step: 'masterPassword'; password: string }
   | { step: 'passphrase'; passphrase: string }
   | { step: 'firstSync'; go: boolean }
+  | { step: 'unsent'; choice: UnsentChoice | 'stay' }
   /** Kemlock Server: opens an account that signed in without opening, with two pieces of its Recovery Kit. */
   | { step: 'recoveryKit'; pieces: string[] }
 
@@ -1404,7 +1420,7 @@ export interface PageApi
   keepRemovals(): Promise<SyncStatus>
   /** The missing sync file's "start it again": see `CoreApi.restartSyncFile`. */
   restartSyncFile(args: { space?: string }): Promise<void>
-  signOut(): Promise<void>
+  signOut(args: { choice?: UnsentChoice }): Promise<UnsentSpace[] | null>
   // Added by unlock (begin): the credentials that open the vault. The unlock page is the one that makes and asks them.
   passkeyUnlockInfo(): Promise<PasskeyUnlockInfo>
   passkeyUnlockPrepare(): Promise<PasskeyEnrolOptions>

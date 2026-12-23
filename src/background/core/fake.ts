@@ -56,6 +56,8 @@ import type {
   LiveUpgrade,
   SyncStatus,
   UnlockResult,
+  UnsentChoice,
+  UnsentSpace,
   VaultState,
   WebdavSignIn,
   WebsiteRuleView,
@@ -1593,9 +1595,14 @@ export class FakeCore implements CoreApi {
     if (this.need().sync !== null) await this.syncNow()
   }
 
-  async signOut(): Promise<void> {
+  /** Shared items the server was never sent, which a sign-out without a choice answers. */
+  unsent: UnsentSpace[] = []
+
+  async signOut(choice?: UnsentChoice): Promise<UnsentSpace[] | null> {
     this.log('signOut')
+    if (choice === undefined && this.unsent.length > 0) return this.unsent
     this.need().sync = null
+    return null
   }
 
   async settings(): Promise<Settings> {

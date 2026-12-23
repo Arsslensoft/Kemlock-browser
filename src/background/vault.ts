@@ -248,7 +248,8 @@ export class VaultSession {
     const tabIds = await this.tabs.tabIds()
     for (const forget of this.forgetters) forget()
     // The server learns this device is gone while the keys to say so are still here; if it can't be reached, it goes on
-    await this.core.signOut().catch(() => undefined)
+    // Everything goes, shared items never sent among it: the page said this browser's data is removed
+    await this.core.signOut('leave').catch(() => undefined)
     await this.core.removeVault()
     await deleteDatabase(deviceKeysDatabase)
     // The sealed files of every vault the browser held, not only the one removed above

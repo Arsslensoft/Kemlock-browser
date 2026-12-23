@@ -260,7 +260,8 @@ class AccountService {
     final typed = _text(a, 'typed');
     final password = _text(a, 'password');
     await _withAccount((c) => deleteAccount(c, typed: typed, password: password, code: _code(a)));
-    await _sync.signOut();
+    // The account is gone, so what its spaces were never sent can't be: it goes into the person's own vault
+    await _sync.signOut('keep');
     return const <String, Object?>{};
   }
 }

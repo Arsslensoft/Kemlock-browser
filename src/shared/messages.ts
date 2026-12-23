@@ -497,6 +497,8 @@ const stepAnswer: Parser<StepAnswer> = (value) => {
       return spec('passphrase', { passphrase: req(password) })
     case 'firstSync':
       return spec('firstSync', { go: req(bool) })
+    case 'unsent':
+      return spec('unsent', { choice: req(oneOf('keep', 'leave', 'stay')) })
     case 'recoveryKit':
       return spec('recoveryKit', { pieces: req(list(text(300, 1), 3)) })
     default:
@@ -731,7 +733,7 @@ const pageSpecs: PageSpecs = {
   acceptRestored: {},
   keepRemovals: {},
   restartSyncFile: { space: opt(text(128, 1)) },
-  signOut: {},
+  signOut: { choice: opt(oneOf('keep', 'leave')) },
   settings: {},
   saveSettings: { settings: req(settingsPatch), password: opt(text(4096, 1)) },
   allSitesGranted: {},

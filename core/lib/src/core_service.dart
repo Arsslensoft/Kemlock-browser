@@ -614,8 +614,7 @@ class CoreService {
         await sync.restartFile(_optionalString(args, 0));
         return null;
       case 'signOut':
-        await sync.signOut();
-        return null;
+        return sync.signOut(_optionalString(args, 0));
       case 'settings':
         vault.requireSession();
         return vault.settings();

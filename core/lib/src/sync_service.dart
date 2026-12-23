@@ -194,12 +194,16 @@ class _PendingKemlock extends _Pending {
   /// What an approval opened, held until the person has compared its fingerprint: nothing of it is saved before.
   KmSignedIn? compare;
 
+  /// A sign-in with another account, held until the person has said what becomes of the shared items not sent yet.
+  KmSignedIn? leaving;
+
   @override
   void close() {
     approval?.close();
     signIn.close();
-    final held = compare;
+    final held = compare ?? leaving;
     compare = null;
+    leaving = null;
     if (held == null) {
       client.close();
     } else {
@@ -239,6 +243,9 @@ class _PendingDav extends _Pending {
 
   /// What the passphrase opened, once it has: the place to join, kept until the first sync is confirmed.
   SyncTarget? target;
+
+  /// The first sync waits for what becomes of the shared items not sent yet.
+  var asked = false;
 
   @override
   void close() {}
@@ -511,6 +518,7 @@ class SyncService implements SpacesHost {
     final step = answer['step'];
     if (pending == null) throw _noStep;
     return _guard(() async {
+      if (step == 'unsent') return _answerUnsent(pending, answer['choice']);
       switch (pending) {
         case _PendingKemlock():
           return _answerKemlock(pending, answer);
@@ -522,6 +530,38 @@ class SyncService implements SpacesHost {
           };
       }
     }, keep: true);
+  }
+
+  /// Leaving the Kemlock Server account takes the shared spaces' items off this browser. What waits is sent by one run
+  /// first; what still has not gone is answered by space, empty when nothing would be lost.
+  Future<List<Map<String, Object?>>> _unsentOnLeaving() async {
+    if ((await spaces.unsentServerItems()).isEmpty) return const [];
+    try {
+      await syncNow();
+    } catch (_) {
+      // A run that does not go through is what leaves them unsent: they are listed
+    }
+    _vault.requireSession();
+    return spaces.unsentServerItems();
+  }
+
+  /// What the person said of the items not sent: `keep` (into their own vault) and `leave` go on with the sign-in that
+  /// leaves the account, anything else drops it and stays.
+  Future<Map<String, Object?>> _answerUnsent(_Pending pending, Object? choice) {
+    final held = pending is _PendingKemlock ? pending.leaving : null;
+    if (held == null && !(pending is _PendingDav && pending.asked)) throw _noStep;
+    if (choice != 'keep' && choice != 'leave') {
+      _dropPending();
+      return Future.value({'step': 'error', 'problem': 'cancelled'});
+    }
+    final spaceItems = choice as String;
+    switch (pending) {
+      case _PendingDav():
+        return _firstSyncDav(pending, go: true, spaceItems: spaceItems);
+      case _PendingKemlock():
+        pending.leaving = null;
+        return _finishKemlock(pending, held!.session, held.account!, spaceItems: spaceItems);
+    }
   }
 
   // ─── Kemlock Server ─────────────────────────────────────────────────
@@ -803,7 +843,20 @@ class SyncService implements SpacesHost {
     }
   }
 
-  Future<Map<String, Object?>> _finishKemlock(_PendingKemlock pending, KmSession session, KmAccount account) async {
+  Future<Map<String, Object?>> _finishKemlock(_PendingKemlock pending, KmSession session, KmAccount account, {String? spaceItems}) async {
+    // Another account takes this one's place: ask before anything of the old sign-in is replaced, which the run needs
+    if (_settings.kemlock case final old? when old.accountId != session.userId && spaceItems == null) {
+      final unsent = await _unsentOnLeaving();
+      if (unsent.isNotEmpty) {
+        if (!identical(_pending, pending)) {
+          account.wipeSecrets();
+          unawaited(pending.endSession(session));
+          throw _noStep;
+        }
+        pending.leaving = KmSignedIn(session: session, account: account);
+        return {'step': 'unsent', 'spaces': unsent};
+      }
+    }
     final values = SealedValues(_store, _vault.requireSession());
     await kmKeepSignIn(values, KmSignedIn(session: session, account: account));
     // The session before this one is replaced: its key goes
@@ -817,7 +870,9 @@ class SyncService implements SpacesHost {
     pending.close();
     _pending = null;
     // Another account takes this one's place: the server spaces' items of the one before go with it
-    if (_settings.kemlock case final old? when old.accountId != session.userId) await spaces.forgetServerSpaces();
+    if (_settings.kemlock case final old? when old.accountId != session.userId) {
+      await spaces.forgetServerSpaces(keepUnsent: spaceItems == 'keep');
+    }
     // A vault that syncs with WebDAV moves into Kemlock Server before the old store is let go
     final move = await _holdForMove(this, target);
     if (move != null) return move;
@@ -881,17 +936,25 @@ class SyncService implements SpacesHost {
     };
   }
 
-  Future<Map<String, Object?>> _firstSyncDav(_PendingDav pending, {required bool go}) async {
+  Future<Map<String, Object?>> _firstSyncDav(_PendingDav pending, {required bool go, String? spaceItems}) async {
     final target = pending.target;
     if (target == null) throw _noStep;
     if (!go) {
       _dropPending();
       return {'step': 'error', 'problem': 'cancelled'};
     }
+    if (_settings.kemlock != null && spaceItems == null) {
+      final unsent = await _unsentOnLeaving();
+      if (unsent.isNotEmpty) {
+        if (!identical(_pending, pending)) throw _noStep;
+        pending.asked = true;
+        return {'step': 'unsent', 'spaces': unsent};
+      }
+    }
     pending.close();
     _pending = null;
     // A browser that leaves Kemlock Server signs out of it: a session kept there would be one nothing here can end
-    if (_settings.kemlock case final old?) await _leaveKemlock(old);
+    if (_settings.kemlock case final old?) await _leaveKemlock(old, keepUnsent: spaceItems == 'keep');
     await _forgetScope(personalScope);
     await _replacePlaces(_settings.copyWith(personal: target, kemlock: null));
     return _done();
@@ -1327,19 +1390,26 @@ class SyncService implements SpacesHost {
 
   // ─── Signing out ────────────────────────────────────────────────────
 
-  Future<void> signOut() async {
+  /// Signs out of sync. When shared spaces hold items their server was never sent, nothing is done and they are answered
+  /// by space: the person says what becomes of them ([spaceItems]: `keep`, into their own vault, or `leave`).
+  Future<List<Map<String, Object?>>?> signOut([String? spaceItems]) async {
     _vault.requireSession();
+    if (_settings.kemlock != null && spaceItems != 'keep' && spaceItems != 'leave') {
+      final unsent = await _unsentOnLeaving();
+      if (unsent.isNotEmpty) return unsent;
+    }
     final settings = _settings;
     _dropPending();
     _accountState.reset();
-    if (settings.kemlock case final target?) await _leaveKemlock(target);
+    if (settings.kemlock case final target?) await _leaveKemlock(target, keepUnsent: spaceItems == 'keep');
     if (settings.personal != null) await _forgetScope(personalScope);
     await _replacePlaces(settings.copyWith(personal: null, kemlock: null));
+    return null;
   }
 
   /// Ends this browser's session on [target]'s server and forgets what it kept of the account: the session and the account's
   /// keys, the device key, and the items of server spaces, which could be neither opened nor removed without the account.
-  Future<void> _leaveKemlock(KemlockTarget target) async {
+  Future<void> _leaveKemlock(KemlockTarget target, {bool keepUnsent = false}) async {
     final session = _vault.requireSession();
     try {
       // Ends this device's session on the server; one that can't be reached throws, and the session is forgotten here anyway
@@ -1352,7 +1422,7 @@ class SyncService implements SpacesHost {
       values.remove(key);
     }
     await _deleteDeviceKeys();
-    await spaces.forgetServerSpaces();
+    await spaces.forgetServerSpaces(keepUnsent: keepUnsent);
     await _forgetScope(kemlockScope);
   }
 

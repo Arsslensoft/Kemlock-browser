@@ -1,7 +1,14 @@
 // The setup tab's steps as a pure reducer (design decision 3, specs browser-vault and
 // browser-sync). Screens hold what they show; secrets (passwords, passphrases, codes) never
 // enter this state, the forms keep them until they are sent.
-import type { SecondMethod, SignInStep, SyncPlace, SyncStatus, VaultState } from '../shared/api'
+import type {
+  SecondMethod,
+  SignInStep,
+  SyncPlace,
+  SyncStatus,
+  UnsentSpace,
+  VaultState,
+} from '../shared/api'
 import { parseAddress, type AddressProblem } from './address'
 
 /** How the page was opened: first run, "Set up again" (#again), "Sign in again" (#signin), "Remove" (#remove). */
@@ -31,6 +38,7 @@ export type Screen =
     }
   | { name: 'passphrase' }
   | { name: 'firstSync'; adds: number; removes: number; leaves?: boolean | undefined }
+  | { name: 'unsent'; spaces: UnsentSpace[] }
   | { name: 'done'; status: SyncStatus | null }
   | { name: 'remove' }
   | { name: 'removed' }
@@ -167,6 +175,8 @@ function stepped(state: FlowState, step: SignInStep): FlowState {
         removes: step.removes,
         leaves: step.leaves,
       })
+    case 'unsent':
+      return withScreen(state, { name: 'unsent', spaces: step.spaces })
     case 'error':
       return failed(state, step.problem, step.message)
   }
@@ -187,6 +197,7 @@ function back(state: FlowState): FlowState {
     case 'masterPassword':
     case 'passphrase':
     case 'firstSync':
+    case 'unsent':
       return withScreen(state, { name: 'form' })
     default:
       return state
@@ -265,6 +276,7 @@ export function progressOf(state: FlowState): { step: number; total: number } | 
         return 3
       case 'passphrase':
       case 'firstSync':
+      case 'unsent':
       case 'move':
         return 4
       default:

@@ -14,6 +14,7 @@ import {
   MasterPasswordScreen,
   PassphraseScreen,
   SecondScreen,
+  UnsentScreen,
 } from './stepScreens'
 import { Actions, FlowContext, Frame, Status, type Dispatch } from './ui'
 import {
@@ -32,6 +33,7 @@ const waiting = new Set<FlowState['screen']['name']>([
   'masterPassword',
   'passphrase',
   'firstSync',
+  'unsent',
   'move',
 ])
 
@@ -111,6 +113,8 @@ function Step({ state, dispatch }: { state: FlowState; dispatch: Dispatch }) {
       return <PassphraseScreen {...props} />
     case 'firstSync':
       return <FirstSyncScreen {...props} />
+    case 'unsent':
+      return <UnsentScreen {...props} />
     case 'done':
       return <DoneScreen {...props} />
     case 'remove':
