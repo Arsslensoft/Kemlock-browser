@@ -438,18 +438,22 @@ void main() {
     test('says what only the copy that goes holds, for the item chosen to stay', () async {
       final first = await addCode(core, 'Orbit');
       final second = await addCode(core, 'Orbit two', secret: 'KRSXG5CTMVRXEZLU');
-      Future<String> login(String name, String code) async =>
-          (await object(core, 'saveLogin', [
-                null,
-                {
-                  'name': name,
-                  'username': 'sam',
-                  'password': 'Hunter2-hunter2',
-                  'websites': ['orbit-cloud.com'],
-                  'accountId': code,
-                },
-              ]))['id']!
-              as String;
+      Future<String> login(String name, String code) async {
+        final id =
+            (await object(core, 'saveLogin', [
+                  null,
+                  {
+                    'name': name,
+                    'username': 'sam',
+                    'password': 'Hunter2-hunter2',
+                    'websites': ['orbit-cloud.com'],
+                  },
+                ]))['id']!
+                as String;
+        await core.call('linkCode', [code, id]);
+        return id;
+      }
+
       final a = await login('Orbit', first);
       final b = await login('Orbit again', second);
       final key = (await groups()).singleWhere(

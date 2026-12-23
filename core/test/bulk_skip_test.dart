@@ -181,7 +181,7 @@ void main() {
       expect(core.vault.lists.accounts.firstWhere((account) => account.id == added['id']).spaceId, readOnly);
     });
 
-    test('counts the item of a space it may not change, when replacing the codes would unlink it', () async {
+    test('leaves the login of a space it may not change as it is, when replacing takes its code', () async {
       final from = await startCore(MemoryArea());
       await from.call('createVault', [password]);
       await from.call('addCode', ['otpauth://totp/Orbit:sam@orbit.test?secret=JBSWY3DPEHPK3PXP&issuer=Orbit']);
@@ -202,6 +202,8 @@ void main() {
         if (space == readOnly) throw const CoreFailure('space_readOnly', 'a space where this account may not edit');
       };
 
+      final before = core.vault.lists.logins.single.toJson();
+
       final opened = await object(core, 'transferOpen', [base64.encode(utf8.encode(exported['text']! as String))]);
       final token = opened['token']! as String;
       await object(core, 'transferPreview', [token]);
@@ -210,8 +212,11 @@ void main() {
         {'mode': 'replace'},
       ]);
 
-      expect(applied['skipped'], 1);
-      expect(core.vault.lists.logins.single.accountId, code['id']);
+      // The person's own code goes, as asked. The shared login is not rewritten to drop its tie to it, so there is no change to
+      // count as skipped
+      expect([for (final account in core.vault.lists.accounts) account.issuer], ['Orbit']);
+      expect(core.vault.lists.logins.single.toJson(), before);
+      expect(applied['skipped'], 0);
     });
   });
 }

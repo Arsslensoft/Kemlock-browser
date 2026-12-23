@@ -46,8 +46,9 @@ void main() {
     await core.vault.saveChanged(
       (lists) => Lists(
         notes: [
-          SecureNote(id: 'n1', title: 'Router', addedAt: 1, updatedAt: 1),
-          SecureNote(id: 'n2', title: 'Router', attachments: const [file], addedAt: 2, updatedAt: 2),
+          // Notes are matched by their text
+          SecureNote(id: 'n1', title: 'Router', text: 'behind the door', addedAt: 1, updatedAt: 1),
+          SecureNote(id: 'n2', title: 'Router', text: 'behind the door', attachments: const [file], addedAt: 2, updatedAt: 2),
         ],
       ),
     );
