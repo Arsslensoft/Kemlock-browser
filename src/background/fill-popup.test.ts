@@ -135,6 +135,14 @@ describe('what the popup asks before it fills', () => {
     expect(fills().every((fill) => fill.origin === 'https://auth.orbit-cloud.com')).toBe(true)
   })
 
+  /** The top frame's answers: which iframe it is, and whether the page draws it in plain view. */
+  const topSees = (ok: boolean) => {
+    h.mock.tabReply = (sent) => {
+      const { kind } = sent.message as { kind: string }
+      return kind === 'frameIndex' ? { at: 0 } : kind === 'frameVisible' ? { ok } : undefined
+    }
+  }
+
   it('names a look-alike frame, and fills nothing there without the word', async () => {
     await report(orbit, [])
     await report(lookAlike, loginFields, 3)
@@ -152,6 +160,23 @@ describe('what the popup asks before it fills', () => {
       error: 'noMatch',
     })
     expect(fills()).toEqual([])
+    // The word is not enough for a frame the page fades or covers
+    topSees(false)
+    expect(
+      await h.send(
+        {
+          kind: 'fill',
+          tabId: 7,
+          loginId: id,
+          frameId: 3,
+          confirmed: true,
+          shownOrigin: originOf(lookAlike),
+        },
+        popup,
+      ),
+    ).toEqual({ ok: false, error: 'unverified' })
+    expect(fills()).toEqual([])
+    topSees(true)
     await h.ok(
       {
         kind: 'fill',
@@ -199,6 +224,7 @@ describe('what the popup asks before it fills', () => {
     await report(orbit, loginFields)
     await report(lookAlike, loginFields, 3)
     const id = await loginId()
+    topSees(true)
     await h.ok(
       {
         kind: 'fill',
