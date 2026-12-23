@@ -600,7 +600,11 @@ export class Filler {
       target.kind === 'newPassword'
         ? entry.frame.fields.filter((f) => f.kind === 'newPassword')
         : [target]
-    await this.addRecent({ value, at: now(), site: websiteOf(entry.frame.address ?? '') ?? undefined })
+    await this.addRecent({
+      value,
+      at: now(),
+      site: websiteOf(entry.frame.address ?? '') ?? undefined,
+    })
     for (const field of fields) await this.send(args.tabId, entry, field.id, value)
   }
 

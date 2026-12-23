@@ -13,8 +13,9 @@ export function hostOf(address: string): string | null {
 }
 
 /**
- * The website a page's address is saved as: its host, and for a name of one label or an IPv6 address the page's origin, since
- * such a host is read as one only with its scheme or port. Null for what is no web page.
+ * The website a page's address is saved as: its host, and for a name of one label or an IPv6
+ * address the page's origin, since such a host is read as one only with its scheme or port. Null
+ * for what is no web page.
  */
 export function websiteOf(address: string): string | null {
   const host = hostOf(address)

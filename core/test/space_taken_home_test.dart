@@ -27,7 +27,10 @@ import 'support.dart';
 
 /// A browser signed in to [account]'s vault on [server].
 Future<CoreService> signedIn(KmAccount account, FakeKemlockServer server) async {
-  final core = await CoreService.start(fakePlatform(MemoryArea(), clientFor: (_) => server.client), CoreData(publicSuffixList: smallSuffixList));
+  final core = await CoreService.start(
+    fakePlatform(MemoryArea(), clientFor: (_) => server.client),
+    CoreData(publicSuffixList: smallSuffixList),
+  );
   await core.call('createVault', ['correct horse battery staple']);
   final tag = deviceKeyTags(core.vault.registry.active).first;
   await core.vault.platform.deviceKeys.create(tag);
