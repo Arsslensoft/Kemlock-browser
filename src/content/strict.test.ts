@@ -136,6 +136,11 @@ describe('signInVisible', () => {
       { 'clip-path': 'inset(0px round 12px)' },
       { 'clip-path': 'polygon(0px 0px, 100% 0px, 100% 90%, 0px 100%)' },
       { 'mask-image': 'linear-gradient(rgb(0, 0, 0), rgba(0, 0, 0, 0))' },
+      {
+        'mask-image':
+          'linear-gradient(to right, rgb(0, 0, 0) calc(100% - 20px), rgba(0, 0, 0, 0))',
+      },
+      { 'mask-image': 'radial-gradient(rgb(0, 0, 0), rgba(0, 0, 0, 0))' },
     ] as Record<string, string>[])
       expect(under(rule), JSON.stringify(rule)).toBe(true)
   })
@@ -149,6 +154,15 @@ describe('signInVisible', () => {
       { filter: 'contrast(0)' },
       { filter: 'url("#gone")' },
       { 'mask-image': 'linear-gradient(transparent, rgba(0, 0, 0, 0))' },
+      // Each step alone is mild; together they leave nothing to read
+      { filter: 'brightness(0.6) brightness(0.6) brightness(0.6)' },
+      { filter: 'contrast(0.6) contrast(0.6)' },
+      // Clear but for a sliver
+      { 'mask-image': 'linear-gradient(rgba(0, 0, 0, 0) 99%, rgb(0, 0, 0) 99%)' },
+      {
+        'mask-image':
+          'linear-gradient(to right, rgb(0, 0, 0) 1px, rgba(0, 0, 0, 0) 1px, rgba(0, 0, 0, 0))',
+      },
     ] as Record<string, string>[])
       expect(under(rule), JSON.stringify(rule)).toBe(false)
     // Clipped away: the pointer finds something else where the field would be
