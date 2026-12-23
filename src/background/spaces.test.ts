@@ -118,7 +118,11 @@ describe('the spaces’ requests', () => {
     const spaceGrant = vi.fn(async () => undefined)
     const moveItem = vi.fn(async () => undefined)
     const spaceConfirm = vi.fn(async () => undefined)
-    const handlers = handlersOf(coreWith({ spaceGrant, moveItem, spaceConfirm }))
+    // A sync that fails changes nothing of the answer: the change is made
+    const syncSpaces = vi.fn(async () => {
+      throw new Error('offline')
+    })
+    const handlers = handlersOf(coreWith({ spaceGrant, moveItem, spaceConfirm, syncSpaces }))
     await route(
       {
         kind: 'spaceGrant',
@@ -153,6 +157,8 @@ describe('the spaces’ requests', () => {
     expect(spaceGrant).toHaveBeenNthCalledWith(1, 's1', 'c1', 'u1', 'view-hide-passwords')
     expect(spaceGrant).toHaveBeenNthCalledWith(2, 's1', 'c1', 'u1', null)
     expect(spaceConfirm).toHaveBeenCalledWith('s1', 'u1', '12345 67890')
+    // Each change of who may write runs the spaces at once; a move and a confirmation don't
+    expect(syncSpaces).toHaveBeenCalledTimes(2)
     // A move names the kind of its entry: the one without it never got to the core
     expect(moveItem).toHaveBeenCalledTimes(1)
     expect(moveItem).toHaveBeenCalledWith('login', 'l1', 's1', 'c1')

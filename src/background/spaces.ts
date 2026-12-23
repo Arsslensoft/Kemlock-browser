@@ -55,6 +55,13 @@ export function spacePageHandlers(d: Pick<Deps, 'core'>, steps: SpaceSteps): Imp
     await steps.changed()
     return value
   }
+  /**
+   * Who may write what changed: the space is run at once, not at the next sync, so that this device signs a new manifest
+   * over one the member who lost a right signed last. Not waited for: the change itself is made.
+   */
+  const rerun = () => {
+    void core.syncSpaces?.().catch(() => undefined)
+  }
   return {
     spaces: async ({ refresh }, sender) => {
       await read(sender)
@@ -111,14 +118,17 @@ export function spacePageHandlers(d: Pick<Deps, 'core'>, steps: SpaceSteps): Imp
     spaceRole: async ({ id, member, role }, sender) => {
       await write(sender)
       await done(core.spaceRole?.(id, member, role))
+      rerun()
     },
     spaceRemove: async ({ id, member }, sender) => {
       await write(sender)
       await done(core.spaceRemove?.(id, member))
+      rerun()
     },
     spaceGrant: async ({ id, collection, member, permission }, sender) => {
       await write(sender)
       await done(core.spaceGrant?.(id, collection, member, permission))
+      rerun()
     },
     spaceHeld: async ({ id }, sender) => {
       await read(sender)
