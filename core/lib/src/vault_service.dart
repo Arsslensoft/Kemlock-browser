@@ -1547,8 +1547,7 @@ class VaultService {
     await store.flush();
   });
 
-  /// Moves what this browser keeps by entry id, besides the entries, to the ids [ids] maps to: the picks of "Always suggest
-  /// here", the order of the logins and this device's dismissals.
+  /// The renames written down and not yet done with (`keyExtensionPendingRenames`), old id to new.
   Future<Map<String, String>> pendingRenames() async {
     final held = await vault.loadEncryptedValue(keyExtensionPendingRenames, requireSession());
     return {
@@ -1585,6 +1584,8 @@ class VaultService {
     await store.flush();
   });
 
+  /// Moves what this browser keeps by entry id, besides the entries, to the ids [ids] maps to: the picks of "Always suggest
+  /// here", the order of the logins and this device's dismissals.
   Future<void> renameKept(Map<String, String> ids) => _locked(() async {
     final session = requireSession();
     String to(String id) => ids[id] ?? id;
