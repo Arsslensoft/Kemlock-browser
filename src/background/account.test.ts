@@ -221,14 +221,14 @@ describe('the approval watcher', () => {
       kind: 'view' as const,
       waitDays: 7,
       state: 'recovery-initiated' as GrantView['grant']['state'],
-      recoveryInitiatedAt: 1000 as number | null,
+      recoveryInitiatedAt: '2026-12-01T10:00:00Z' as string | null,
       dueAt: null,
-      createdAt: 1,
+      createdAt: '2026-11-01T10:00:00Z',
     }
     h.core.accounts.state.trusted = [{ grant, grantorEmail: null, hasKeys: true }]
     await h.bg.onSyncNudge()
-    expect(notice()).toEqual(['kemlock-recovery:g1:1000'])
-    expect(h.mock.notifications.get('kemlock-recovery:g1:1000')).toMatchObject({
+    expect(notice()).toEqual(['kemlock-recovery:g1:2026-12-01T10:00:00Z'])
+    expect(h.mock.notifications.get('kemlock-recovery:g1:2026-12-01T10:00:00Z')).toMatchObject({
       title: 'account_recovery_notice_title',
     })
     h.mock.notifications.clear()
@@ -238,10 +238,10 @@ describe('the approval watcher', () => {
     grant.state = 'confirmed'
     await h.bg.onSyncNudge()
     grant.state = 'recovery-initiated'
-    grant.recoveryInitiatedAt = 2000
+    grant.recoveryInitiatedAt = '2026-12-02T10:00:00Z'
     await h.bg.onSyncNudge()
-    expect(notice()).toEqual(['kemlock-recovery:g1:2000'])
-    await h.bg.onNotificationClicked('kemlock-recovery:g1:2000')
+    expect(notice()).toEqual(['kemlock-recovery:g1:2026-12-02T10:00:00Z'])
+    await h.bg.onNotificationClicked('kemlock-recovery:g1:2026-12-02T10:00:00Z')
     expect(h.mock.createdTabs).toEqual([AccountManager.pageUrl('emergency')])
   })
 
