@@ -671,6 +671,14 @@ class VaultService {
     await store.flush();
   }
 
+  /// A copy of [session]'s keys, for what is wrapped or sealed after a wait: a lock clears the open session's key where it lies,
+  /// and a wrap of the cleared bytes would replace a good one with one that opens nothing. `locked` when [session] is not the
+  /// open one any more. The caller wipes the copy.
+  VaultSession keysOf(VaultSession session) {
+    if (!identical(_session, session)) throw const CoreFailure(CoreFailure.locked);
+    return VaultSession(publicKey: session.publicKey, secretKey: Uint8List.fromList(session.secretKey), authenticated: session.authenticated);
+  }
+
   /// Deletes the vault and everything under it.
   Future<void> removeVault() async {
     final vaultId = registry.active;

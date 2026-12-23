@@ -587,16 +587,21 @@ class CoreService {
         final credential = _bytes(added, 'credentialId');
         final output = _bytes(added, 'prfOutput');
         await vault.verifyPassword(typed);
-        return vault.passkeyUnlock.add(
-          secretKey: session.secretKey,
-          authenticated: session.authenticated,
-          credential: credential,
-          prf: output,
-          name: added['name'] is String ? added['name']! as String : '',
-          rp: rp is String && rp.isNotEmpty ? rp : null,
-          attachment: added['attachment'] is String ? added['attachment']! as String : null,
-          transports: transports is List<Object?> ? transports.whereType<String>().take(8).toList() : const [],
-        );
+        final copy = vault.keysOf(session);
+        try {
+          return await vault.passkeyUnlock.add(
+            secretKey: copy.secretKey,
+            authenticated: copy.authenticated,
+            credential: credential,
+            prf: output,
+            name: added['name'] is String ? added['name']! as String : '',
+            rp: rp is String && rp.isNotEmpty ? rp : null,
+            attachment: added['attachment'] is String ? added['attachment']! as String : null,
+            transports: transports is List<Object?> ? transports.whereType<String>().take(8).toList() : const [],
+          );
+        } finally {
+          copy.wipe();
+        }
       case 'renamePasskeyUnlock':
         vault.requireSession();
         return vault.passkeyUnlock.rename(_string(args, 0), _string(args, 1));
