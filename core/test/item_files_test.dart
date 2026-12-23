@@ -147,7 +147,8 @@ void main() {
 
   test('the server’s client stores a renewed session before it uses it', () async {
     await useKemlock(core);
-    expect(core.sync.kemlockPlace!.host.flush, isNotNull);
+    // The store's own, so a renewal waits for the write
+    expect(core.sync.kemlockPlace!.host.flush, equals(core.vault.store.flush));
   });
 
   group('held items of the own vault', () {

@@ -164,9 +164,17 @@ void main() {
 
     test('the vault can still be removed', () async {
       await expectLater(core.call('saveLogin', [null, login]), failure(CoreFailure.notStored));
+      final held = [
+        for (final key in area.values.keys)
+          if (key.startsWith('backmycodes_vault_')) key,
+      ];
+      expect(held, contains('backmycodes_vault_config'));
       await core.call('removeVault');
       expect(await object(core, 'state'), containsPair('exists', false));
-      expect(area.values, isNot(contains('backmycodes_vault_config')));
+      // Nothing the vault had is left
+      for (final key in held) {
+        expect(area.values, isNot(contains(key)));
+      }
     });
   });
 

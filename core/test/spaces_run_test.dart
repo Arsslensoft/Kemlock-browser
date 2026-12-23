@@ -30,6 +30,9 @@ class _Anchors implements SpaceAnchorStorage {
   Future<SpaceAnchors> load(VaultSession session) async => held;
 
   @override
+  Future<void> save(SpaceAnchors anchors, VaultSession session) async => held = anchors;
+
+  @override
   Future<SpaceAnchors> restore(String space, ChainRestore restore, VaultSession session) async => held = held.restoring(space, restore);
 
   @override
@@ -82,8 +85,10 @@ class _Host implements SpacesHost {
     ),
   );
 
+  void Function()? onSave;
+
   @override
-  Future<void> saveScopeStates() async {}
+  Future<void> saveScopeStates() async => onSave?.call();
 
   @override
   Future<T> withAccount<T>(Future<T> Function(KmConnection connection, KmAccount account) action) =>
@@ -148,5 +153,30 @@ void main() {
     await spaces.runAll();
     expect(core.vault.lists.notes, isEmpty);
     expect(host.scopeStates, isEmpty);
+    // Counted for the day's guard
+    final drops = await core.vault.vault.loadEncryptedValue(keySpaceDrops, core.vault.session!);
+    expect((drops! as List<Object?>).single, [1700000000000, 1]);
+  });
+
+  test('past the day’s count a gone space keeps its items until the person takes them off, state first', () async {
+    await core.vault.vault.saveEncryptedValue(keySpaceDrops, [
+      [1700000000000, 100000],
+    ], core.vault.session!);
+    await core.vault.vault.saveEncryptedValue(
+      spaceCacheKey(space),
+      KmCache(
+        items: {noteId: KmCachedItem(revision: 1, kind: 'note', keyVersion: 1, hash: 'hash', entry: note.toJson(), entryId: noteId)},
+      ).toJson(),
+      core.vault.session!,
+    );
+    await spaces.runAll();
+    expect(core.vault.lists.notes.single.id, noteId);
+
+    // What a run knew is gone before the items are: kept, they would read as deleted for everyone should the space return
+    final saved = <(bool known, int notes)>[];
+    host.onSave = () => saved.add((host.scopeStates.containsKey(space), core.vault.lists.notes.length));
+    await spaces.leave(space);
+    expect(core.vault.lists.notes, isEmpty);
+    expect(saved.first, (false, 1));
   });
 }
