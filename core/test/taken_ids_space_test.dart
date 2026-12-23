@@ -9,6 +9,7 @@ import 'package:kemlock_core/features/sync/sync.dart';
 import 'package:kemlock_core/features/sync/sync_merge.dart';
 import 'package:kemlock_core/features/sync/webdav.dart';
 import 'package:kemlock_core/models/item_link.dart';
+import 'package:kemlock_extension_core/src/spaces_service.dart' show spaceCacheKey;
 import 'package:test/test.dart';
 
 import 'space_chain_kit.dart';
@@ -63,6 +64,26 @@ void main() {
       },
     );
   }
+
+  test('a run still under way at a sign-out writes no space cache back', () async {
+    final rig = await world.newRig();
+    final (:core, :spaces, host: _) = await world.over(rig);
+    await core.vault.applySynced(Lists(logins: [spaceLogin(uuid(0x721), name: 'Bank', password: 'pw').inSpace(SpaceWorld.space)]));
+    Future<Object?> cache() => core.vault.vault.loadEncryptedValue(spaceCacheKey(SpaceWorld.space), core.vault.session!);
+    spaces.startSync();
+    await spaces.runAll();
+    expect(await cache(), isNotNull);
+    var signedOut = false;
+    rig.server.beforeManifest = () async {
+      signedOut = true;
+      await spaces.forgetServerSpaces();
+    };
+
+    await spaces.runAll();
+
+    expect(signedOut, isTrue);
+    expect(await cache(), isNull);
+  });
 
   test('a refused id whose new id another device made already is joined with it, not sent twice', () async {
     final rig = await world.newRig();

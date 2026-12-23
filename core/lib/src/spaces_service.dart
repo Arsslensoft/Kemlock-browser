@@ -270,6 +270,7 @@ class SpacesService {
     final session = _vault.requireSession();
     final key = spaceCacheKey(space);
     final anchors = _host.anchors;
+    final signOuts = _signOuts;
     return KmSpaceSync(
       connection: connection,
       server: connection.server,
@@ -277,6 +278,8 @@ class SpacesService {
       space: space,
       loadCache: () async => KmCache.fromJson(await _vault.vault.loadEncryptedValue(key, session)),
       saveCache: (cache) async {
+        // A run still under way at a sign-out must not put back a cache, or a space key kept in it, that the sign-out removed
+        if (signOuts != _signOuts) throw const CoreFailure(CoreFailure.stale, 'signed out since the run began');
         await _vault.vault.saveEncryptedValue(key, cache.toJson(), session);
         await _vault.store.flush();
       },
@@ -583,6 +586,9 @@ class SpacesService {
     }
   }
 
+  /// How many times the account's spaces were forgotten: a run begun before the last one writes no cache.
+  var _signOuts = 0;
+
   /// Takes the space keys kept to seal report settings again (core's `reportKeys`, in a space's cache) out of every cache on this
   /// browser: a moved WebDAV space keeps its cache, and so does a space whose keys were replaced before its first run here.
   Future<void> _forgetKeptKeys() async {
@@ -605,6 +611,7 @@ class SpacesService {
   /// compared. A WebDAV space is left as it is, moved or not. With [keepUnsent] what the server was never sent goes into the
   /// person's own vault instead of away: the caller has asked ([unsentServerItems]).
   Future<void> forgetServerSpaces({bool keepUnsent = false}) async {
+    _signOuts++;
     await _forgetKeptKeys();
     final ids = _accountSpaces();
     if (ids.isEmpty) return;
