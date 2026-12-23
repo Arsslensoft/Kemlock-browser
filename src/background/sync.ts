@@ -110,7 +110,7 @@ export class SyncScheduler {
     const status = await this.core.syncStatus()
     if (status === null) return null
     if (!asked && status.problem !== undefined && !passing.has(status.problem)) {
-      await this.toolbar.setIcon('sync-stopped')
+      await this.setOpenIcon('sync-stopped')
       return status
     }
     let result: SyncStatus
@@ -119,13 +119,22 @@ export class SyncScheduler {
     } catch {
       result = { ...status, running: false, problem: 'network' }
     }
-    await this.toolbar.setIcon(result.problem === undefined ? 'unlocked' : 'sync-stopped')
+    await this.setOpenIcon(result.problem === undefined ? 'unlocked' : 'sync-stopped')
     return result
   }
 
   /** The icon for an open vault: with the dot while sync is stopped. */
   async showIcon(): Promise<void> {
     const status = await this.core.syncStatus().catch(() => null)
-    await this.toolbar.setIcon(status?.problem === undefined ? 'unlocked' : 'sync-stopped')
+    await this.setOpenIcon(status?.problem === undefined ? 'unlocked' : 'sync-stopped')
+  }
+
+  /** An icon of the open vault, unless it locked while the sync ran: the lock does not wait for a run. */
+  private async setOpenIcon(icon: 'unlocked' | 'sync-stopped'): Promise<void> {
+    const open = await this.core.state().then(
+      (state) => state.unlocked,
+      () => false,
+    )
+    await this.toolbar.setIcon(open ? icon : 'locked')
   }
 }

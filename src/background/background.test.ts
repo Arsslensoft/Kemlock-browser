@@ -1698,6 +1698,18 @@ describe('sync from the pages', () => {
     expect(h.mock.icons.at(-1)).toBe('icons/unlocked-16.png')
   })
 
+  it('keeps the locked icon when the vault locks while a sync waits on the server', async () => {
+    await signIn()
+    const run = h.core.syncNow.bind(h.core)
+    h.core.syncNow = async () => {
+      const status = await run()
+      await h.core.lock()
+      return status
+    }
+    await h.send({ kind: 'syncNow' })
+    expect(h.mock.icons.at(-1)).toBe('icons/locked-16.png')
+  })
+
   it('says it cannot sync when it is not set up', async () => {
     expect(await h.send({ kind: 'syncNow' })).toEqual({ ok: false, error: 'failed' })
   })
