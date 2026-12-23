@@ -11,7 +11,6 @@ import 'package:kemlock_core/crypto/account/manifest.dart';
 import 'package:kemlock_core/crypto/keys/der.dart';
 import 'package:kemlock_core/crypto/p256.dart';
 
-
 /// One item as the fake server holds it.
 class FakeItem {
   FakeItem({
@@ -118,7 +117,6 @@ class FakeKemlockServer {
 
   /// Files by id.
   final files = <String, FakeFile>{};
-
 
   /// The latest manifest, as `{manifest, signature}` in base64url, or null.
   Map<String, String>? manifest;
@@ -323,7 +321,6 @@ class FakeKemlockServer {
       final answered = await signInRoute(request, route, proof as String);
       if (answered != null) return answered;
     }
-
 
     final auth = _authenticate(request);
     if (auth is http.Response) return auth;

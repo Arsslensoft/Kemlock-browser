@@ -130,10 +130,8 @@ const keyExtensionPendingRenames = 'backmycodes_extension_pending_renames';
 
 /// [held] followed by [next], old id to new: an id renamed twice goes from the first to the last, and one that got its old id back
 /// is not renamed. Nothing in the answer needs following further.
-Map<String, String> composedRenames(Map<String, String> held, Map<String, String> next) => {
-  for (final MapEntry(:key, :value) in held.entries) key: next[value] ?? value,
-  ...next,
-}..removeWhere((from, to) => from == to);
+Map<String, String> composedRenames(Map<String, String> held, Map<String, String> next) =>
+    {for (final MapEntry(:key, :value) in held.entries) key: next[value] ?? value, ...next}..removeWhere((from, to) => from == to);
 
 /// The extension's settings, as `Settings` in src/shared/api.ts, with their defaults (browser-vault and browser-popup specs).
 Map<String, Object?> defaultSettings() => {
@@ -1196,12 +1194,7 @@ class VaultService {
       }
     }
     final sites = website == null ? null : readSites([website], const [], isSuffix: _readSuffixes()?.isListed);
-    final account = parsed.copyWith(
-      id: newUuid(),
-      addedAt: nowMs,
-      websites: sites?.websites ?? keep,
-      uris: sites?.uris ?? keep,
-    );
+    final account = parsed.copyWith(id: newUuid(), addedAt: nowMs, websites: sites?.websites ?? keep, uris: sites?.uris ?? keep);
     await _saveAccounts((held) => [...held, account]);
     if (linkTo != null) await linkCode(account.id, linkTo);
     return _codeView(_account(account.id), live.accounts.length - 1);
@@ -1391,9 +1384,7 @@ class VaultService {
     // Websites with a rule each win over the plain hosts when the input has them; the rest of what the login holds there is kept
     final existing = id == null ? null : _login(id);
     // A name of one label and an IPv6 address are held by `uris` alone, so websites that have one are written as rules
-    final ruleInput =
-        input['websiteRules'] ??
-        (typed.any(isOwnAddress) ? rowsOfSites(typed, existing?.rules ?? const []) : null);
+    final ruleInput = input['websiteRules'] ?? (typed.any(isOwnAddress) ? rowsOfSites(typed, existing?.rules ?? const []) : null);
     final rules = ruleInput == null ? null : readRules(ruleInput, existing?.rules ?? const [], isSuffix: isSuffix);
     final fields = editFields(existing?.fields ?? const [], input);
     final changed = changedMembers(input);
@@ -1603,9 +1594,7 @@ class VaultService {
         if (!held.contains(ids[id])) to(id),
     ];
     if (_picks.values.any((picked) => picked.any(ids.containsKey))) {
-      final next = {
-        for (final MapEntry(:key, :value) in _picks.entries) key: renamed(value),
-      };
+      final next = {for (final MapEntry(:key, :value) in _picks.entries) key: renamed(value)};
       await vault.saveEncryptedValue(keyExtensionPicks, next, session);
       _picks = next;
     }

@@ -10,6 +10,8 @@
 // The account's keys are open for one request at a time (`SpacesHost.withAccount`, which wipes them when it returns), so
 // nothing here keeps them. What the app keeps beside Kemlock-core (the listing, invitation, members, first-contact and fingerprint
 // code of `mobile/lib/features/spaces`) is copied in `spaces/`, until the app moves it to Kemlock-core.
+import 'dart:typed_data';
+
 import 'package:http/http.dart' as http;
 import 'package:kemlock_core/core/ids.dart';
 import 'package:kemlock_core/crypto/account/bundle.dart';
@@ -246,11 +248,7 @@ class SpacesService {
   }
 
   /// Stands in for the checks of a space chain's and manifest's signatures, in tests only; null for the real ones.
-  ({
-    ChainCrypto chain,
-    SpaceManifestCrypto manifest,
-    Future<SignedChainEntry> Function(SpaceChainEntry entry, Uint8List key) signRecord,
-  })?
+  ({ChainCrypto chain, SpaceManifestCrypto manifest, Future<SignedChainEntry> Function(SpaceChainEntry entry, Uint8List key) signRecord})?
   testCrypto;
 
   /// The engine for [space]. [asSpace] is the id the device keeps the space's entries under when it isn't the server's (a WebDAV space
@@ -678,7 +676,7 @@ class SpacesService {
         if (!ids.containsKey(from)) from,
     ]);
     if (ids.isEmpty) return;
-    for (final MapEntry(:key, value: state) in [..._host.scopeStates.entries]) {
+    for (final MapEntry(:key, value: state) in _host.scopeStates.entries.toList()) {
       if (!spaceCollectionsOf(state.extra).keys.any(ids.containsKey)) continue;
       _host.scopeStates[key] = ScopeState(known: state.known, lastSyncAt: state.lastSyncAt, extra: spaceExtraWithNewIds(state.extra, ids));
     }
@@ -741,9 +739,7 @@ class SpacesService {
     }
     if (movable.isEmpty) return const {};
     final account = scope == null ? _host.kemlockTarget?.accountId : null;
-    final owner = scope != null
-        ? Owner.space(serverSpaceUuidOrNull(scope) ?? scope)
-        : (account == null ? null : Owner.user(account));
+    final owner = scope != null ? Owner.space(serverSpaceUuidOrNull(scope) ?? scope) : (account == null ? null : Owner.user(account));
     // A vault with no account has no server to refuse an id
     final ids = owner == null ? {for (final id in movable) id: newUuid()} : kmRefusedIds(lists, movable, owner);
     _madeIds.addAll(ids.values);
@@ -2094,11 +2090,7 @@ class SpacesService {
       if (edited) {
         // What the move sent counts as known, so the next run deletes on the server what was deleted here
         final state = _host.scopeStates[id] ?? const ScopeState(known: []);
-        _host.scopeStates[id] = ScopeState(
-          known: {...state.known, ...sent}.toList(),
-          lastSyncAt: state.lastSyncAt,
-          extra: state.extra,
-        );
+        _host.scopeStates[id] = ScopeState(known: {...state.known, ...sent}.toList(), lastSyncAt: state.lastSyncAt, extra: state.extra);
         await _host.saveScopeStates();
       }
     } finally {

@@ -188,7 +188,7 @@ packages:
   kemlock_core:
     dependency: "direct main"
     description:
-      path: "/var/home/arsslen/src/Kemlock/wt/ship-core"
+      path: "/var/home/arsslen/src/Kemlock/wt/sa-c1"
       relative: false
     source: path
     version: "0.1.0"

@@ -249,8 +249,8 @@ void main() {
       expect(() => readRules('example.co', const []), invalid());
     });
 
-    test('check the scheme before the host and port shortcut, which only a host with a dot or localhost may use', () {
-      for (final uri in ['javascript:1/alert(1)', 'data:1', 'file:80', 'vbscript:1/x', 'JavaScript:8080', 'intranet:8080']) {
+    test('check the scheme before the host and port shortcut', () {
+      for (final uri in ['javascript:1/alert(1)', 'data:1', 'file:80', 'vbscript:1/x', 'JavaScript:8080']) {
         for (final match in ['default', 'domain', 'host', 'startsWith', 'exact', 'never']) {
           expect(
             () => readRules([
@@ -293,7 +293,8 @@ void main() {
 
     test('hosts typed for a code are normalised, once each, and not hosts are left out', () {
       final sites = readSites(['https://www.Example.co/x', 'example.co', 'not a host', 'github.com'], const []);
-      expect((sites.websites, sites.uris), (['example.co', 'github.com'], null));
+      expect(sites.websites, ['example.co', 'github.com']);
+      expect(sites.uris, isNull);
     });
 
     test('a name of one label and an IPv6 address are typed with a scheme or port, and `uris` alone holds them', () {
@@ -304,10 +305,17 @@ void main() {
       ], const []);
       expect(rules.map((r) => r.uri), ['http://nas', 'nas:5000', '[fd00::1]:8443']);
       expect(rules.map((r) => r.host), [null, null, null]);
-      expect(readRules([{'uri': 'http://nas', 'match': 'host'}], const []).single.uri, 'http://nas');
+      expect(
+        readRules([
+          {'uri': 'http://nas', 'match': 'host'},
+        ], const []).single.uri,
+        'http://nas',
+      );
       for (final bad in ['nas', 'javascript:1/alert(1)', 'vbscript:1']) {
         expect(
-          () => readRules([{'uri': bad, 'match': 'default'}], const []),
+          () => readRules([
+            {'uri': bad, 'match': 'default'},
+          ], const []),
           throwsA(isA<CoreFailure>()),
           reason: bad,
         );

@@ -149,10 +149,12 @@ void main() {
     final server = FakeKemlockServer(userId: account.accountId)..checkTokens = false;
     // One browser puts the login in the account's own vault
     final first = await signedIn(account, server);
-    final saved = (await first.call('saveLogin', [
-      null,
-      {'name': 'Bank', 'username': 'sam', 'password': 'pw'},
-    ]))! as Map<String, Object?>;
+    final saved =
+        (await first.call('saveLogin', [
+              null,
+              {'name': 'Bank', 'username': 'sam', 'password': 'pw'},
+            ]))!
+            as Map<String, Object?>;
     final id = saved['id']! as String;
     await first.call('syncNow');
     expect(server.items[id]!.deleted, isFalse);
