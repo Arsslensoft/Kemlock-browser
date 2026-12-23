@@ -406,9 +406,36 @@ class DuplicateTools {
     for (final item in lists.files) item.id: item,
   };
 
+  /// Puts the new ids [newIds] (old to new, for the renames made) into the stored answers, which name items by id: "Not
+  /// duplicates" and the merges Undo can put back (the app's `followIdsInDuplicates`).
+  Future<void> followIds(Map<String, String> newIds) async {
+    final session = vault.requireSession();
+    final store = DedupStore(vault.vault);
+    final answers = await store.loadAnswers(session);
+    Object? followed(Object? json) => switch (json) {
+      final String text => newIds[text] ?? text,
+      final List<Object?> list => [for (final item in list) followed(item)],
+      final Map<String, Object?> map => <String, Object?>{
+        for (final MapEntry(:key, :value) in map.entries) newIds[key] ?? key: followed(value),
+      },
+      _ => json,
+    };
+    // A dismissal is the ids of its group, sorted and joined
+    final dismissed = [
+      for (final key in answers.dismissed)
+        if (key is String && key.split('|').any(newIds.containsKey))
+          dismissalKey(key.split('|').map((id) => newIds[id] ?? id))
+        else
+          key,
+    ];
+    final merges = followed(answers.merges)! as List<Object?>;
+    if (jsonEncode(dismissed) == jsonEncode(answers.dismissed) && jsonEncode(merges) == jsonEncode(answers.merges)) return;
+    await store.saveAnswers(DedupAnswers(dismissed: dismissed, merges: merges, extra: answers.extra), session);
+  }
+
   /// Puts back what the merge with [recordId] took, as `planUndo` plans it, and drops the record: the items that went, the item that
   /// stayed as it was, and each relinked login's link only. Answers `undone`; `unavailable` when there is no such record, it is past
-  /// its 30 days, or it can't be read; and `edited` when the item that stayed was changed after the merge, which putting it back would
+  /// its 30 days, it can't be read, or an item under one of its ids is in another space by now; and `edited` when the item that stayed was changed after the merge, which putting it back would
   /// lose: nothing is changed until the person says [overwrite].
   Future<String> undo(String recordId, {bool overwrite = false}) async {
     final session = vault.requireSession();
@@ -424,6 +451,16 @@ class DuplicateTools {
     // Planned on the lists the write holds once it has the lock, so that an edit that went first is seen, not written over
     await vault.saveChanged((lists) {
       final held = _byId(lists);
+      // An entry in another space under one of the record's ids (a space's, arrived under the id this vault's copy left, or the
+      // copy itself moved since) is not what the merge changed: putting the record's there would take that one out of its space
+      final elsewhere = [merged.kept, ...merged.removed].any((json) {
+        final now = held[json['id']];
+        return now is VaultEntry<Object?> && (now.spaceId ?? '') != (json['spaceId'] ?? '');
+      });
+      if (elsewhere) {
+        outcome = 'unavailable';
+        return lists;
+      }
       final plan = planUndo(merged, find: (id) => held[id]);
       if (plan == null) {
         outcome = 'unavailable';

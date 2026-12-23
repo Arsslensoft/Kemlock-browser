@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
+import 'package:kemlock_core/models/login.dart';
 import 'package:kemlock_core/models/passkey.dart';
 import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_core/models/vault_file.dart';
@@ -479,6 +480,54 @@ void main() {
       expect({for (final l in await list(core, 'logins')) l['id']}, {a, b});
       expect((await object(core, 'duplicates'))['records'], isEmpty);
       expect(await core.call('duplicateUndo', [done['recordId']]), 'unavailable');
+    });
+
+    const renamed = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+    const space = '33333333-3333-4333-8333-333333333333';
+
+    Future<(String, String, Object?)> merged() async {
+      final a = await addLogin(core, 'Orbit');
+      final b = await addLogin(core, 'Orbit again');
+      final done = await object(core, 'duplicateMerge', [(await groups()).single['key'], a, <String, Object?>{}]);
+      return (a, b, done['recordId']);
+    }
+
+    test('follows items given new ids: Undo takes the merge back, and what was not a duplicate stays so', () async {
+      final (a, b, record) = await merged();
+      const other = '8b2c3d4e-5f60-4b7c-9d8e-0f1a2b3c4d5e';
+      final x = await addLogin(core, 'Mail', username: 'kim', websites: ['example.net']);
+      final y = await addLogin(core, 'Mail again', username: 'kim', websites: ['example.net']);
+      await core.call('duplicateDismiss', [(await groups()).single['key']]);
+      expect(await groups(), isEmpty);
+
+      await core.sync.spaces.renameVault({a: renamed, x: other});
+
+      expect(await groups(), isEmpty);
+      expect(await core.call('duplicateUndo', [record]), 'undone');
+      expect([for (final l in await list(core, 'logins')) l['id']], unorderedEquals([renamed, b, other, y]));
+    });
+
+    test('never writes over a space’s item that arrived under the id the merged one left', () async {
+      final (a, b, record) = await merged();
+      await core.sync.spaces.renameVault({a: renamed});
+      final theirs = Login(id: a, name: 'Theirs', username: 'kim', password: 'pw', spaceId: space, addedAt: 1);
+      await core.vault.applySynced(Lists(logins: [...core.vault.lists.logins, theirs]));
+
+      expect(await core.call('duplicateUndo', [record]), 'undone');
+
+      final logins = core.vault.lists.logins;
+      expect([for (final login in logins) login.id], unorderedEquals([renamed, b, a]));
+      final left = logins.singleWhere((login) => login.id == a);
+      expect((left.name, left.spaceId), ('Theirs', space));
+    });
+
+    test('refuses Undo where an item of the merge is a space’s by now', () async {
+      final (_, _, record) = await merged();
+      await core.vault.applySynced(Lists(logins: [core.vault.lists.logins.single.inSpace(space)]));
+
+      expect(await core.call('duplicateUndo', [record]), 'unavailable');
+
+      expect(core.vault.lists.logins.single.spaceId, space);
     });
 
     test('does not undo a merge that removed a file the server holds, which its next run deletes', () async {

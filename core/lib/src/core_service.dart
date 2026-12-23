@@ -77,6 +77,7 @@ class CoreService {
           ..addAll(composed);
         await vault.renameKept(ids);
         await itemFiles.renameItems(ids);
+        await tools.duplicates.followIds(ids);
       }
       ..dropFiles = itemFiles.dropHere;
     customFields = CustomFieldDefs(sync);
