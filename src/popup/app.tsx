@@ -134,6 +134,8 @@ function Unlocked(props: {
       note: vault.notes,
       card: vault.cards,
       identity: vault.identities,
+      // Only ever a new service's codes: there is no entry to look for
+      backup: [],
     }
     const editable = (entry: { space?: object }) =>
       (entry.space as { canEdit?: boolean } | undefined)?.canEdit !== false
@@ -144,12 +146,14 @@ function Unlocked(props: {
       card: 'cardEdit',
       identity: 'identityEdit',
     } as const
+    const route: Route =
+      form === 'backup' ? { name: 'addBackup', restore } : { name: names[form], id, restore }
     return {
       draft: {
         form,
         onContinue: () => {
           setKept(null)
-          onRoute({ name: names[form], id, restore })
+          onRoute(route)
         },
         onDiscard: () => {
           setKept(null)

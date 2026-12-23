@@ -134,6 +134,7 @@ const draftText: Record<DraftForm, string> = {
   note: 'popup_draftNote',
   card: 'popup_draftCard',
   identity: 'popup_draftIdentity',
+  backup: 'popup_draftBackup',
 }
 
 export function Home(props: {

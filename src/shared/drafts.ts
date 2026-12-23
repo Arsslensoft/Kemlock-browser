@@ -12,7 +12,7 @@ const limit = 5
 /** What a lock removes. */
 export const draftStorageKeys = [draftName, keyName]
 
-export type DraftForm = 'login' | 'note' | 'card' | 'identity'
+export type DraftForm = 'login' | 'note' | 'card' | 'identity' | 'backup'
 
 export interface FormDraft {
   form: DraftForm

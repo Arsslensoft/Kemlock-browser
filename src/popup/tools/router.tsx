@@ -32,7 +32,15 @@ export function ToolsRouter(props: {
         />
       )
     case 'addBackup':
-      return <AddBackupPage prefill={route.prefill} vault={vault} onBack={onBack} onDone={onBack} />
+      return (
+        <AddBackupPage
+          prefill={route.prefill}
+          {...(route.restore === undefined ? {} : { restore: route.restore })}
+          vault={vault}
+          onBack={onBack}
+          onDone={onBack}
+        />
+      )
     case 'coverage':
       return <CoveragePage vault={vault} onBack={onBack} go={go} />
     case 'duplicates':
