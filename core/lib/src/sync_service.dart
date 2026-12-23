@@ -972,26 +972,29 @@ class SyncService implements SpacesHost {
   Future<void> _runLoop() async {
     _running = true;
     try {
-      _merged = false;
+      // A sync asked for while the work after the merge runs is told it is done when this ends, so it goes round once more
       do {
-        _again = false;
-        // What this pass dates the deletions from the Trash at; the ids are settled once every scope of it went through
-        final deletedAt = _vault.pendingDeletions.dates;
-        final carried = await _runOnce(deletedAt);
-        // The spaces go after the vault's own scope; one the person changed under is run again with the rest
-        if (!_again && await spaces.runAll(deletedAt: deletedAt, restartFiles: _restartFiles)) _again = true;
-        if (carried && !_again && spaces.lastRunClean) _vault.pendingDeletions.settle(deletedAt.keys);
-      } while (_again);
-      if (_merged) {
-        try {
-          await afterMerge?.call();
-        } catch (_) {
-          // A file entry that couldn't be settled is tried again after the next merge
+        _merged = false;
+        do {
+          _again = false;
+          // What this pass dates the deletions from the Trash at; the ids are settled once every scope of it went through
+          final deletedAt = _vault.pendingDeletions.dates;
+          final carried = await _runOnce(deletedAt);
+          // The spaces go after the vault's own scope; one the person changed under is run again with the rest
+          if (!_again && await spaces.runAll(deletedAt: deletedAt, restartFiles: _restartFiles)) _again = true;
+          if (carried && !_again && spaces.lastRunClean) _vault.pendingDeletions.settle(deletedAt.keys);
+        } while (_again);
+        if (_merged) {
+          try {
+            await afterMerge?.call();
+          } catch (_) {
+            // A file entry that couldn't be settled is tried again after the next merge
+          }
         }
-      }
-      // A merge of the vault's own entries is the moment to purge them; a vault that syncs spaces alone has no merge of its own, and
-      // its run is the next best
-      if (_merged || (!_settings.syncsOwnEntries && _settings.spaces.isNotEmpty)) await afterMergePurge?.call();
+        // A merge of the vault's own entries is the moment to purge them; a vault that syncs spaces alone has no merge of its own, and
+        // its run is the next best
+        if (_merged || (!_settings.syncsOwnEntries && _settings.spaces.isNotEmpty)) await afterMergePurge?.call();
+      } while (_again);
       afterRun?.call();
     } finally {
       _running = false;
@@ -1010,17 +1013,19 @@ class SyncService implements SpacesHost {
     final Future<({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped})> Function(Lists, ScopeState, int) run;
     http.Client? client;
     var restart = false;
+    // The person's answer to the removal guard, as this run was given it
+    final choice = _removalChoice;
     if (settings.kemlock case final target?) {
       key = kemlockScope;
-      run = (local, state, now) => _kmHost().sync(target, local, state, now: now, choice: _removalChoice);
+      run = (local, state, now) => _kmHost().sync(target, local, state, now: now, choice: choice);
     } else if (settings.personal case final target?) {
       key = personalScope;
       restart = _restartFiles.contains(personalScope);
       final dav = WebDav(client = _vault.platform.clientFor(null));
       run = (local, state, now) async {
         // The core's run of a folder has no removal guard of its own: look before it writes, and stop when it would remove much
-        if (_removalChoice == RemovalChoice.keep) return _keepFolder(dav, target, local, state, now, allowMissingFile: restart);
-        final lost = await _guardFolder(dav, target, local, state, now);
+        if (choice == RemovalChoice.keep) return _keepFolder(dav, target, local, state, now, allowMissingFile: restart);
+        final lost = await _guardFolder(dav, target, local, state, now, choice);
         final result = await runWebDavScope(
           webDav: dav,
           target: target,
@@ -1036,7 +1041,9 @@ class SyncService implements SpacesHost {
       // No scope of its own: nothing of the vault's own entries to carry
       return true;
     }
-    final keeping = _removalChoice == RemovalChoice.keep;
+    final keeping = choice == RemovalChoice.keep;
+    // The run was out of date and goes once more, with the same answer
+    var outOfDate = false;
     try {
       final revision = _vault.revision;
       var lists = _vault.lists;
@@ -1065,7 +1072,7 @@ class SyncService implements SpacesHost {
       if (!identical(session, _vault.session)) return false;
       if (_vault.revision != revision) {
         // The person changed something meanwhile: what the run read is out of date, and a new run merges that in
-        _again = true;
+        _again = outOfDate = true;
         return false;
       }
       final keptOut = heldElsewhere(lists, null, result.doc);
@@ -1074,17 +1081,19 @@ class SyncService implements SpacesHost {
       final known = keptOut.isEmpty ? result.known : [...result.known.where((id) => !keptOut.contains(id))];
       // The vault's write lock checks the revision again once this has its turn: a save ahead of it makes the run out of date too
       if (!sameLists(lists, _vault.lists) && !await _vault.applySynced(lists, ifRevision: revision)) {
-        _again = true;
+        _again = outOfDate = true;
         return false;
       }
       _states[key] = ScopeState(known: known, lastSyncAt: at, extra: result.state);
       await _saveStates();
       _status[key] = ScopeStatus(lastSyncAt: at);
-      _removalChoice = null;
       if (restart) _restartFiles.remove(key);
       _merged = true;
       return !keeping;
     } finally {
+      // An answer is for the removals the person was shown: the run it was given to takes it along, whether it went through or
+      // not. One given while this run was under way is left for the next.
+      if (!outOfDate && choice != null && _removalChoice == choice) _removalChoice = null;
       client?.close();
     }
   }
@@ -1092,7 +1101,14 @@ class SyncService implements SpacesHost {
   /// The removal guard for a folder's run, which the core's run leaves to its caller (spec): the entries the merge would take off
   /// this browser or off the file, counted as the servers' runs count them. Throws when the run must stop and ask; otherwise
   /// answers the runs of the last day to keep in the scope's state.
-  Future<List<List<int>>> _guardFolder(WebDav dav, SyncTarget target, Lists local, ScopeState state, int now) async {
+  Future<List<List<int>>> _guardFolder(
+    WebDav dav,
+    SyncTarget target,
+    Lists local,
+    ScopeState state,
+    int now,
+    RemovalChoice? choice,
+  ) async {
     final file = await dav.readFile(target.dav, target.file);
     final remote = file == null ? null : await decryptSyncFile(file.text, unb64(target.key));
     final merged = mergeScope(await combineKeyCopies(local, remote), state.known, remote, now: now).doc.ids.toSet();
@@ -1106,7 +1122,7 @@ class SyncService implements SpacesHost {
       scope: here.length > there.length ? here.length : there.length,
       recent: lostLately(state.extra, now),
       now: now,
-      choice: _removalChoice,
+      choice: choice,
     );
     if (guard.stop) {
       final names = {..._removalNames(remote ?? const SyncDoc()), ..._removalNames(local)};

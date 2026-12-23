@@ -179,6 +179,63 @@ void main() {
     expect(file.body, isNot(stripped));
   });
 
+  group('a vault that syncs with a folder', () {
+    late Folder file;
+    late CoreService syncing;
+
+    setUp(() async {
+      file = Folder(syncFile);
+      syncing = await CoreService.start(
+        fakePlatform(MemoryArea(), clientFor: (_) => file.client()),
+        CoreData(publicSuffixList: smallSuffixList),
+      );
+      await syncing.call('createVault', [password]);
+      await syncing.call('signInWebdav', [
+        {'folder': folder, 'username': '', 'password': ''},
+      ]);
+      await syncing.call('answerStep', [
+        {'step': 'passphrase', 'passphrase': 'a long sync passphrase'},
+      ]);
+      await syncing.call('answerStep', [
+        {'step': 'firstSync', 'go': true},
+      ]);
+    });
+
+    Future<String> save(String name) async => (await object(syncing, 'saveLogin', [
+      null,
+      {'name': name, 'username': 'sam', 'password': 'p4ss-$name'},
+    ]))['id']! as String;
+
+    test('"Remove" answers the run it was given to, and no later one', () async {
+      final ids = [for (var i = 0; i < 5; i++) await save('login $i')];
+      await syncing.call('syncNow');
+      for (final id in ids) {
+        await syncing.call('deleteLogin', [id]);
+      }
+      expect((await object(syncing, 'syncNow'))['problem'], 'removals');
+
+      file.onGet = () async => throw http.ClientException('unreachable');
+      await syncing.call('confirmRemovals');
+      final held = file.body;
+      expect((await object(syncing, 'syncNow'))['problem'], 'removals');
+      expect(file.body, held);
+    });
+
+    test('a sync asked for while the work after a merge runs is made', () async {
+      Future<Object?>? asked;
+      var writes = 0;
+      syncing.sync.afterMerge = () async {
+        if (asked != null) return;
+        await save('late');
+        writes = file.writes;
+        asked = syncing.sync.syncNow();
+      };
+      await syncing.call('syncNow');
+      await asked;
+      expect(file.writes, greaterThan(writes));
+    });
+  });
+
   group('a vault that syncs nowhere', () {
     test('has no spaces on a server, and says so', () async {
       final view = await object(core, 'spaces');

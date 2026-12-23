@@ -428,7 +428,7 @@ extension SyncAccount on SyncService {
       final kept = await _keepFolder(dav, target, local, state, now);
       return KmMoveSynced(doc: kept.doc, known: kept.known, state: kept.state);
     }
-    final lost = await _guardFolder(dav, target, local, state, now);
+    final lost = await _guardFolder(dav, target, local, state, now, _removalChoice);
     final result = await runWebDavScope(webDav: dav, target: target, local: local, state: state, now: now);
     return KmMoveSynced(doc: result.doc, known: result.known, state: {...result.state, lostKey: lost});
   }
@@ -525,8 +525,9 @@ extension SyncAccount on SyncService {
       });
     } finally {
       dav?.close();
+      // The answer to the removal guard is for this run of the move; another try is given its own
+      _removalChoice = null;
     }
-    _removalChoice = null;
     // The browser syncs one place: the old store is left as it is
     _states.remove(personalScope);
     await _saveStates();
