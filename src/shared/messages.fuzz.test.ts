@@ -348,6 +348,7 @@ const pageArgs: Record<string, Spec> = {
   forgetSite: rec({ loginId: short(1), host: short(1) }),
   syncStatus: rec({}),
   signInKemlock: rec({ server: address, email: short(1), password: free }),
+  forgetServerIdentity: rec({ server: address }),
   signInKemlockSso: rec({ server: address }, { email: short() }),
   signInKemlockPasskey: rec({ server: address }, { email: short() }),
   signInWebdav: rec({ folder: address, username: free, password: free }),

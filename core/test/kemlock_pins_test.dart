@@ -35,4 +35,17 @@ void main() {
     expect(await pins.minAuthProtocolVersion(server, ' Sam@Example.co '), 2);
     expect(await pins.opaque2ServerKey(Uri.parse('https://other.example.co')), isNull);
   });
+
+  test('forgets a server’s identity key on the person’s word, and nothing else', () async {
+    final pins = KemlockPins(Values());
+    await pins.pinOpaque2ServerKey(server, Uint8List.fromList([1, 2, 3]));
+    await pins.pinAuthProtocolVersion(server, 'sam@example.co', 2);
+
+    await pins.forgetOpaque2ServerKey(server);
+    expect(await pins.opaque2ServerKey(server), isNull);
+    expect(await pins.minAuthProtocolVersion(server, 'sam@example.co'), 2);
+
+    await pins.pinOpaque2ServerKey(server, Uint8List.fromList([4, 5, 6]));
+    expect(await pins.opaque2ServerKey(server), [4, 5, 6]);
+  });
 }

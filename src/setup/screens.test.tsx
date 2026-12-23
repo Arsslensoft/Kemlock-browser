@@ -326,6 +326,26 @@ describe('Kemlock Server', () => {
     })
   })
 
+  it('accepts a server’s new identity only on a second press', async () => {
+    await open()
+    await toForm('Kemlock Server', 'https://km.example')
+    handlers.signInKemlock = () => ({ step: 'error', problem: 'serverIdentity' })
+    handlers.forgetServerIdentity = () => undefined
+    await type('Email', 'me@km.example')
+    await type('Master password', 'pw')
+    await click('Sign in')
+    expect(text()).toContain('shows another identity')
+
+    await click('Accept the new identity…')
+    expect(vi.mocked(ask)).not.toHaveBeenCalledWith('forgetServerIdentity', expect.anything())
+    await click('Yes, the server was set up again')
+    expect(vi.mocked(ask)).toHaveBeenCalledWith('forgetServerIdentity', {
+      server: 'https://km.example',
+    })
+    expect(text()).toContain('Sign in again')
+    expect(text()).not.toContain('shows another identity')
+  })
+
   it('asks what becomes of shared items never sent before leaving the account', async () => {
     await open()
     await toForm('Kemlock Server', 'https://km.example')

@@ -486,6 +486,10 @@ class SyncService implements SpacesHost {
     final String problem;
     String? message;
     switch (failure) {
+      // The server's key is not the one this browser holds it to: said apart, since the person may know why
+      case KmSignInError(issue: KmSignInIssue.downgrade, :final detail) when _identityChanged.contains(detail):
+        problem = 'serverIdentity';
+        message = null;
       case KmSignInError(:final issue, :final detail):
         problem = issue == KmSignInIssue.wrongPassword ? 'auth' : issue.name;
         message = detail;
@@ -610,6 +614,16 @@ class SyncService implements SpacesHost {
     final key = held is Map<String, Object?> ? held['deviceKey'] : null;
     final inUse = key is Map<String, Object?> ? key['tag'] : null;
     return deviceKeyTags(_vault.registry.active).firstWhere((tag) => tag != inUse);
+  }
+
+  /// What core's sign-in says when the server's identity is not the pinned one.
+  static const _identityChanged = {'opaque2 server identity key changed', 'opaque2 serverKx1Sig verification failed'};
+
+  /// Forgets what this browser holds the server at [address] to be, when the person says it was set up again.
+  Future<void> forgetServerIdentity(Object? address) async {
+    _vault.requireSession();
+    if (addressProblem(address) != null) throw const CoreFailure(CoreFailure.invalid, 'not a server address');
+    await kemlockPins().forgetOpaque2ServerKey(kmServerUrl(address! as String));
   }
 
   /// Deletes the vault's device keys, but for [keep].

@@ -1,4 +1,9 @@
 {
+  "setup_identity_changed": "The server at {address} shows another identity than the one this browser saw before. That happens when a server is set up again, and also when something is pretending to be it. Nothing was sent.",
+  "setup_identity_sure": "Accept only if you know the server was set up again. If you are not sure, ask whoever runs it first.",
+  "setup_identity_accept": "Accept the new identity…",
+  "setup_identity_accept_yes": "Yes, the server was set up again",
+  "setup_identity_accepted": "The new identity will be accepted. Sign in again.",
   "setup_title": "Set up Kemlock",
   "setup_loading_title": "Opening setup",
   "setup_loading": "Reading this browser's vault...",

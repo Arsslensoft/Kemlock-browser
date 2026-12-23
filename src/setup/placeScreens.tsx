@@ -245,6 +245,17 @@ export function FormScreen({ state, dispatch }: Props) {
   const [busy, run] = useBusy(dispatch)
   const [way, setWay] = useState<Way | null>(null)
   const webdav = place === 'webdav'
+  // The server shows another identity than this browser holds it to: said here, with the way to accept it
+  const changed = state.error?.problem === 'serverIdentity'
+  const [accepting, setAccepting] = useState(false)
+  const [accepted, setAccepted] = useState(false)
+  const accept = () =>
+    void run(async () => {
+      await ask('forgetServerIdentity', { server: state.address })
+      setAccepting(false)
+      setAccepted(true)
+      dispatch({ type: 'cleared' })
+    })
   const ready = webdav
     ? username !== '' && password !== '' && passphrase !== ''
     : email !== '' && password !== ''
@@ -253,6 +264,7 @@ export function FormScreen({ state, dispatch }: Props) {
     event.preventDefault()
     if (busy || !ready) return
     setWay(null)
+    setAccepted(false)
     void run(async () => {
       let step: SignInStep
       if (place === 'kemlock')
@@ -294,13 +306,32 @@ export function FormScreen({ state, dispatch }: Props) {
     <Frame
       title={t(`setup_form_title_${place}`)}
       lead={t(`setup_form_lead_${place}`)}
-      error={state.error}
+      error={changed ? null : state.error}
       hint={
         state.error?.problem === 'network' && place === 'kemlock'
           ? t('setup_certificate_hint')
           : null
       }
     >
+      {changed ? (
+        <Alert>
+          <p>{t('setup_identity_changed', state.address)}</p>
+          {accepting ? (
+            <p>{t('setup_identity_sure')}</p>
+          ) : null}
+          <div class="inline-actions">
+            <button
+              type="button"
+              class="secondary small"
+              disabled={busy}
+              onClick={() => (accepting ? accept() : setAccepting(true))}
+            >
+              {t(accepting ? 'setup_identity_accept_yes' : 'setup_identity_accept')}
+            </button>
+          </div>
+        </Alert>
+      ) : null}
+      {accepted ? <Status>{t('setup_identity_accepted')}</Status> : null}
       <form onSubmit={submit} noValidate>
         {webdav ? (
           <Field

@@ -1472,6 +1472,10 @@ export class FakeCore implements CoreApi {
     return { step: 'done', status: structuredClone(status) }
   }
 
+  async forgetServerIdentity(): Promise<void> {
+    this.log('forgetServerIdentity')
+  }
+
   async signInKemlock(input: KemlockSignIn): Promise<SignInStep> {
     this.log('signInKemlock')
     this.need()

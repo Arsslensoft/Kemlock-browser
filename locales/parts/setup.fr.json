@@ -1,4 +1,9 @@
 {
+  "setup_identity_changed": "Le serveur {address} présente une autre identité que celle que ce navigateur a vue auparavant. Cela arrive quand un serveur est réinstallé, mais aussi quand quelque chose se fait passer pour lui. Rien n’a été envoyé.",
+  "setup_identity_sure": "Acceptez seulement si vous savez que le serveur a été réinstallé. En cas de doute, demandez d’abord à la personne qui le gère.",
+  "setup_identity_accept": "Accepter la nouvelle identité…",
+  "setup_identity_accept_yes": "Oui, le serveur a été réinstallé",
+  "setup_identity_accepted": "La nouvelle identité sera acceptée. Connectez-vous à nouveau.",
   "setup_title": "Configurer Kemlock",
   "setup_loading_title": "Ouverture de la configuration",
   "setup_loading": "Lecture du coffre de ce navigateur...",

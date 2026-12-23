@@ -57,6 +57,15 @@ class KemlockPins {
     }
   }
 
+  /// Forgets [server]'s identity key, on the person's word that it was set up again: the next sign-in pins the one it shows.
+  Future<void> forgetOpaque2ServerKey(Uri server) async {
+    final record = await _read();
+    final keys = _section(record, 'opaque2Key');
+    if (keys.remove(server.origin) == null) return;
+    record['opaque2Key'] = keys;
+    await _write(record);
+  }
+
   /// Keeps [key] as [server]'s identity key. The first one stays: another is a changed identity, which a sign-in refuses.
   Future<void> pinOpaque2ServerKey(Uri server, Uint8List key) async {
     final record = await _read();

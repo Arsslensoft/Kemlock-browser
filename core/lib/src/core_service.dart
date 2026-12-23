@@ -143,6 +143,7 @@ class CoreService {
     'generate',
     'syncStatus',
     'signInKemlock',
+    'forgetServerIdentity',
     'signInKemlockSso',
     'signInKemlockPasskey',
     'signInWebdav',
@@ -599,6 +600,9 @@ class CoreService {
         return vault.session == null ? null : sync.status();
       case 'signInKemlock':
         return sync.signInKemlock(_object(args, 0));
+      case 'forgetServerIdentity':
+        await sync.forgetServerIdentity(_string(args, 0));
+        return null;
       case 'signInKemlockSso':
         return sync.signInKemlockSso(_object(args, 0));
       case 'signInKemlockPasskey':

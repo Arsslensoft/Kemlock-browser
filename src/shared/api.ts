@@ -1059,6 +1059,8 @@ export interface CoreApi
   // Sync (browser-sync spec, and docs/plans/add-kemlock-server-sync.md)
   syncStatus(): Promise<SyncStatus | null>
   signInKemlock(input: KemlockSignIn): Promise<SignInStep>
+  /** Forgets the identity key held for this server, on the person's word that it was set up again. */
+  forgetServerIdentity(server: string): Promise<void>
   signInWebdav(input: WebdavSignIn): Promise<SignInStep>
   /** Answers the step the last sign-in returned (a code, a passphrase, `approve` to poll). */
   answerStep(answer: StepAnswer): Promise<SignInStep>
@@ -1424,6 +1426,7 @@ export interface PageApi
 
   syncStatus(): Promise<SyncStatus | null>
   signInKemlock(args: KemlockSignIn): Promise<SignInStep>
+  forgetServerIdentity(args: { server: string }): Promise<void>
   signInWebdav(args: WebdavSignIn): Promise<SignInStep>
   answerStep(args: { answer: StepAnswer }): Promise<SignInStep>
   syncNow(): Promise<SyncStatus>

@@ -724,6 +724,7 @@ const pageSpecs: PageSpecs = {
   // Added by item format (end)
   syncStatus: {},
   signInKemlock: { server: req(address), email: req(text(320, 1)), password: req(password) },
+  forgetServerIdentity: { server: req(address) },
   signInKemlockSso: { server: req(address), email: opt(text(320)) },
   signInKemlockPasskey: { server: req(address), email: opt(text(320)) },
   signInWebdav: { folder: req(address), username: req(text(1024)), password: req(password) },
