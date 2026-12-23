@@ -317,8 +317,8 @@ test.describe('the item format, over a WebDAV vault', () => {
       ownWebsites: ['vpn.example.com', 'sso.example.com'],
     })
     const orbit = codes.find((c) => c.id === ids.orbitCode)!
-    // The phone's linkedLoginId is a link (both pages show it), not the app's own code-login pairing (loginId)
-    expect(orbit.loginId).toBeUndefined()
+    // The phone's linkedLoginId pairs the code with its login, as the app's own accountId does
+    expect(orbit.loginId).toBe(ids.orbit)
     expect(orbit.websitesFrom).toEqual([login])
     expect(orbit.websites).toEqual(expect.arrayContaining(['orbit-cloud.com']))
 
