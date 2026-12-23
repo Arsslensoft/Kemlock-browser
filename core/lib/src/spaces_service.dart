@@ -257,6 +257,12 @@ class SpacesService {
           : KmFiles(store: _host.fileStore!, connection: connection, server: connection.server, fetchMissing: false),
       loadAnchor: (id) async => (await anchors.load(session)).of(id),
       loadCompared: (id) async => (await anchors.load(session)).hasCompared(id),
+      // A restore the person accepted travels with the anchors, so the old anchor is dropped on every device of the account
+      loadRestores: (id) async => (await anchors.load(session)).restoresOf(id),
+      saveRestore: (id, restore) async {
+        await anchors.restore(id, restore, session);
+        await _vault.store.flush();
+      },
       saveAnchor: (id, anchor, {afterFence = false, compared = false}) async {
         await anchors.remember(id, anchor, session, afterFence: afterFence, compared: compared);
         await _vault.store.flush();
@@ -312,7 +318,10 @@ class SpacesService {
     } on SpaceMoveError catch (e) {
       throw CoreFailure('space_move_${e.problem.name}', e.detail ?? '');
     } on SpaceSyncError catch (e) {
-      throw CoreFailure('space_sync_${e.issue.name}', e.detail ?? '');
+      final former = e.manifest == SpaceManifestProblem.formerSigner;
+      throw CoreFailure('space_sync_${former ? 'formerSigner' : e.issue.name}', e.detail ?? '');
+    } on SpaceRestoreError catch (e) {
+      throw CoreFailure('space_restore_${e.problem.name}', '');
     } on ChainRefusal catch (e) {
       throw CoreFailure('space_sync_cantBeChecked', e.detail);
     } on KmHomeAway {
@@ -1915,10 +1924,10 @@ class SpacesService {
         states[key] = ScopeState(known: known, lastSyncAt: now, extra: result.state);
         learned.add(key);
         final failure = result.failure;
-        problems[key] = failure == null ? null : problemOf(failure).name;
+        problems[key] = failure == null ? null : _problemName(failure);
         return failure == null;
       } catch (error) {
-        problems[key] = problemOf(error).name;
+        problems[key] = _problemName(error);
         return false;
       }
     }

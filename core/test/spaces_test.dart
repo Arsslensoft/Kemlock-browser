@@ -49,7 +49,7 @@ class HeldAnchors implements SpaceAnchorStorage {
   Future<SpaceAnchors> load(VaultSession session) async => held;
 
   @override
-  Future<void> restore(String space, ChainRestore restore, VaultSession session) async => held = held.restoring(space, restore);
+  Future<SpaceAnchors> restore(String space, ChainRestore restore, VaultSession session) async => held = held.restoring(space, restore);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
