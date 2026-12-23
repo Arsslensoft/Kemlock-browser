@@ -4,7 +4,7 @@ import { fieldNames, type Geometry } from './dom'
 import { fillFormEntry } from './form-fill'
 import { scanFrame } from './scan'
 import { withForms } from './scan-forms'
-import { inReach, strictlyVisible, type Box } from './strict'
+import { inReach, signInVisible, strictlyVisible, type Box } from './strict'
 
 const normal: Box = { left: 10, top: 10, width: 200, height: 30 }
 
@@ -116,6 +116,44 @@ describe('strictlyVisible', () => {
     expect(visible(new Map([[wrap, { left: 10, top: 10, width: 0, height: 0 }]]))).toBe(false)
     expect(visible(new Map([[wrap, { left: 900, top: 10, width: 100, height: 100 }]]))).toBe(false)
     expect(visible(new Map([[wrap, { left: 0, top: 0, width: 400, height: 300 }]]))).toBe(true)
+  })
+})
+
+describe('signInVisible', () => {
+  const under = (rule: Record<string, string>, top: (field: Element) => Element[] = (f) => [f]) => {
+    vi.restoreAllMocks()
+    document.body.innerHTML = '<div id="wrap"><input id="number"></div>'
+    styled('wrap', rule)
+    const field = $('#number')
+    return signInVisible(field, { ...layout(), elementsAt: () => top(field) })
+  }
+
+  it('takes a field under a filter, clip path or mask that hides nothing', () => {
+    for (const rule of [
+      { filter: 'drop-shadow(rgba(0, 0, 0, 0.1) 0px 4px 3px)' },
+      { filter: 'invert(1) hue-rotate(180deg)' },
+      { filter: 'blur(0px) brightness(1)' },
+      { 'clip-path': 'inset(0px round 12px)' },
+      { 'clip-path': 'polygon(0px 0px, 100% 0px, 100% 90%, 0px 100%)' },
+      { 'mask-image': 'linear-gradient(rgb(0, 0, 0), rgba(0, 0, 0, 0))' },
+    ] as Record<string, string>[])
+      expect(under(rule), JSON.stringify(rule)).toBe(true)
+  })
+
+  it('refuses a field a filter, clip path or mask hides', () => {
+    for (const rule of [
+      { filter: 'opacity(0)' },
+      { filter: 'opacity(10%)' },
+      { filter: 'blur(8px)' },
+      { filter: 'brightness(100)' },
+      { filter: 'contrast(0)' },
+      { filter: 'url("#gone")' },
+      { 'mask-image': 'linear-gradient(transparent, rgba(0, 0, 0, 0))' },
+    ] as Record<string, string>[])
+      expect(under(rule), JSON.stringify(rule)).toBe(false)
+    // Clipped away: the pointer finds something else where the field would be
+    expect(under({ 'clip-path': 'inset(100%)' }, () => [document.body])).toBe(false)
+    expect(under({ 'clip-path': 'circle(0px)' }, () => [])).toBe(false)
   })
 })
 
