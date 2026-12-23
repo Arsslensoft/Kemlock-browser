@@ -90,7 +90,7 @@ export const onTopLayer = (element: Element): boolean =>
  * well as anywhere). Our own hosts are listed but not looked into.
  */
 function allElements(
-  root: Document | ShadowRoot,
+  root: ParentNode,
   host: Element,
   own: ReadonlySet<Element>,
   out: Element[] = [],
@@ -119,9 +119,56 @@ function inViewTransition(doc: Document): boolean {
   )
 }
 
+/** [element] and everything in it, in its shadow root too. */
+function subtree(element: Element, host: Element, own: ReadonlySet<Element>): Element[] {
+  const out = [element]
+  const shadow = shadowRootOf(element)
+  if (shadow !== null) allElements(shadow, host, own, out)
+  return allElements(element, host, own, out)
+}
+
+/** Whether [inner] is [outer] or in it, through shadow roots. */
+function encloses(outer: Element, inner: Element): boolean {
+  for (let at: Element | null = inner; at !== null; at = parentOf(at))
+    if (at === outer) return true
+  return false
+}
+
 /** Whether [other] is part of the menu or a button, or around them: none of the page's doing. */
 const isOurs = (other: Element, host: Element, own: ReadonlySet<Element>): boolean =>
-  other === host || own.has(other) || host.contains(other) || other.contains(host)
+  other === host || own.has(other) || host.contains(other) || encloses(other, host)
+
+/** Whether [element] is a dialog, a fullscreen element or a popover that holds what is in it on the top layer. */
+const holdsTopLayer = (element: Element): boolean =>
+  element !== element.ownerDocument.body &&
+  element !== element.ownerDocument.documentElement &&
+  (matches(element, ':modal') || matches(element, ':popover-open'))
+
+/**
+ * The modal dialog or open popover [element] is in, the nearest one. Kemlock's button and menu for a field go inside it: outside
+ * a modal dialog everything is inert, and a click outside a popover closes it.
+ */
+export function containerOf(element: Element): Element | null {
+  for (let at: Element | null = element; at !== null; at = parentOf(at))
+    if (holdsTopLayer(at)) return at
+  return null
+}
+
+/**
+ * The modal dialog a prompt goes into, so that it can be pressed at all: the one the focus is in, else the last one open in the
+ * page. Null when the page has none open.
+ */
+export function pageModal(doc: Document): Element | null {
+  let active = doc.activeElement
+  for (let inner = active; inner !== null; inner = shadowRootOf(active!)?.activeElement ?? null)
+    active = inner
+  for (let at: Element | null = active; at !== null; at = parentOf(at))
+    if (holdsTopLayer(at) && matches(at, ':modal')) return at
+  const open = Array.from(doc.querySelectorAll('dialog')).filter((dialog) =>
+    matches(dialog, ':modal'),
+  )
+  return open[open.length - 1] ?? null
+}
 
 /** The other popovers and modal dialogs the page has open on the top layer. */
 export function otherTopLayer(host: Element, own: ReadonlySet<Element> = noElements): Element[] {
@@ -265,11 +312,12 @@ export function coverOver(
   own: ReadonlySet<Element> = noElements,
   paintedOnly = false,
 ): boolean {
-  if (otherTopLayer(host, own).length > 0) return true
-  if (matches(host, ':popover-open')) return false
   const view = host.ownerDocument.defaultView
   if (view === null) return false
   const box = geometry.rect(host)
+  if (otherTopLayer(host, own).some((other) => mayPaintOver(other, host, own, box, geometry, view)))
+    return true
+  if (matches(host, ':popover-open')) return drawnBehind(host, own, box, geometry, view)
   for (const other of allElements(host.ownerDocument, host, own)) {
     if (isOurs(other, host, own)) continue
     const style = view.getComputedStyle(other)
@@ -291,6 +339,141 @@ export function coverOver(
 }
 
 type Box = { left: number; top: number; width: number; height: number }
+
+const grow = (rect: Box, by: number): Box => ({
+  left: rect.left - by,
+  top: rect.top - by,
+  width: rect.width + 2 * by,
+  height: rect.height + 2 * by,
+})
+
+const shared = (rect: Box, box: Box): number =>
+  Math.max(0, Math.min(rect.left + rect.width, box.left + box.width) - Math.max(rect.left, box.left)) *
+  Math.max(0, Math.min(rect.top + rect.height, box.top + box.height) - Math.max(rect.top, box.top))
+
+/** How far past its box a shadow list paints. */
+function shadowReach(value: string | undefined): number {
+  if (off(value)) return 0
+  return Math.max(
+    0,
+    ...value!.split(/,(?![^(]*\))/).map((shadow) => {
+      if (/\binset\b/.test(shadow)) return 0
+      const [x = 0, y = 0, blur = 0, spread = 0] = shadow
+        .replace(/\([^)]*\)/g, '')
+        .split(/\s+/)
+        .filter((part) => /^-?[\d.]+(px)?$/.test(part))
+        .map(Number.parseFloat)
+      return Math.max(Math.abs(x), Math.abs(y)) + blur + Math.max(0, spread)
+    }),
+  )
+}
+
+/** How far past its box [style] paints: its shadows and its outline. */
+function paintReach(style: CSSStyleDeclaration): number {
+  const outline = off(style.outlineStyle)
+    ? 0
+    : (Number.parseFloat(style.outlineWidth) || 0) +
+      Math.max(0, Number.parseFloat(style.outlineOffset) || 0)
+  return Math.max(outline, shadowReach(style.boxShadow))
+}
+
+const set = (style: CSSStyleDeclaration, name: string, ...plain: string[]): boolean => {
+  const value = style.getPropertyValue(name)
+  return value !== '' && value !== 'none' && !plain.includes(value)
+}
+
+/** Whether [style] paints outside its box in a way not measured here. */
+const paintsAfar = (element: Element, style: CSSStyleDeclaration): boolean =>
+  set(style, 'filter') ||
+  set(style, 'border-image-source') ||
+  set(style, '-webkit-box-reflect') ||
+  set(style, 'text-decoration-thickness', 'auto', 'from-font') ||
+  set(style, 'text-underline-offset', 'auto') ||
+  set(style, '-webkit-text-stroke-width', '0px') ||
+  (element.localName === 'svg' && style.overflow === 'visible')
+
+/** Whether the text directly in [node] is drawn over [box], wherever it was pushed to. */
+function textOver(node: Node, reach: number, box: Box): boolean {
+  return Array.from(node.childNodes).some((child) => {
+    if (child.nodeType !== 3 || (child.textContent ?? '').trim() === '') return false
+    const range = child.ownerDocument!.createRange()
+    range.selectNodeContents(child)
+    return Array.from(range.getClientRects?.() ?? []).some(
+      (rect) => shared(grow(rect, reach), box) > 0,
+    )
+  })
+}
+
+/**
+ * Whether [other], a popover or dialog of the page's that doesn't hold the menu, can have something of itself over [box]. A modal
+ * one does (it makes the rest of the page inert). A popover elsewhere (a toast, a tooltip) does not, but only when all of it can
+ * be measured and none of it reaches the box.
+ */
+function mayPaintOver(
+  other: Element,
+  host: Element,
+  own: ReadonlySet<Element>,
+  box: Box,
+  geometry: Geometry,
+  view: Window,
+): boolean {
+  if (matches(other, ':modal') || matches(other, ':fullscreen')) return true
+  if (paintsSurface(view.getComputedStyle(other, '::backdrop'))) return true
+  const elements = subtree(other, host, own)
+  if (elements.length > layerElements) return true
+  return elements.some((element) => {
+    const style = view.getComputedStyle(element)
+    if (style.display === 'none') return false
+    if (paintsAfar(element, style) || paintsPseudo(element, view)) return true
+    if (shared(grow(geometry.rect(element), paintReach(style)), box) > 0) return true
+    const reach = shadowReach(style.textShadow)
+    const shadow = shadowRootOf(element)
+    return textOver(element, reach, box) || (shadow !== null && textOver(shadow, reach, box))
+  })
+}
+
+/** The share of the menu that click-through surfaces around it may lie over: a field's floating label or a ripple is far less. */
+const mostBehind = 0.3
+
+/**
+ * Whether the dialog or popover the menu is in has painted, click-through surfaces over much of the menu's box. They are behind
+ * the menu as long as it stays last on the top layer (top-layer.ts), which a page can try to undo, and then nothing else here
+ * would see them.
+ */
+function drawnBehind(
+  host: Element,
+  own: ReadonlySet<Element>,
+  box: Box,
+  geometry: Geometry,
+  view: Window,
+): boolean {
+  let container: Element | null = null
+  for (let at = parentOf(host); at !== null; at = parentOf(at))
+    if (holdsTopLayer(at)) container = at
+  if (container === null) return false
+  let over = 0
+  for (const element of subtree(container, host, own)) {
+    if (isOurs(element, host, own)) continue
+    const style = view.getComputedStyle(element)
+    if (style.pointerEvents !== 'none' || style.display === 'none') continue
+    if (style.visibility === 'hidden' || style.visibility === 'collapse') continue
+    if (!(Number.parseFloat(style.opacity || '1') > 0)) continue
+    const pseudo = paintsPseudo(element, view)
+    if (!paintsSurface(style) && !replaced.has(element.localName) && !pseudo) continue
+    const covered = shared(grow(geometry.rect(element), paintReach(style)), box)
+    const drawn = pseudo
+      ? Math.max(
+          0,
+          ...pseudos.map((which) => {
+            const at = view.getComputedStyle(element, which)
+            return Number.parseFloat(at.width) * Number.parseFloat(at.height) || 0
+          }),
+        )
+      : 0
+    over += Math.max(covered, drawn)
+  }
+  return over > mostBehind * box.width * box.height
+}
 
 const holds = (rect: Box, point: { x: number; y: number }): boolean =>
   point.x >= rect.left &&

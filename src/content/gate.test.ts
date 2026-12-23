@@ -10,6 +10,8 @@ import {
   pressableAt,
   samplePoints,
   signatureOf,
+  containerOf,
+  pageModal,
 } from './gate'
 
 let host: HTMLElement
@@ -118,7 +120,9 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
   })
   /** jsdom has no top layer: the elements marked data-open count as open. */
   const open = (selector: string, element: Element) =>
-    element.hasAttribute('data-open') && (selector === ':popover-open' || selector === ':modal')
+    (element.hasAttribute('data-open') &&
+      (selector === ':popover-open' || selector === ':modal')) ||
+    (element.hasAttribute('data-popover') && selector === ':popover-open')
   let matches: ReturnType<typeof vi.spyOn>
   beforeEach(() => {
     matches = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
@@ -144,6 +148,35 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
     document.body.append(dialog)
     expect(plainView(host, layout())).toEqual({ ok: false, why: 'covered' })
     expect(plainAt(host, 250, 200, layout())).toEqual({ ok: false, why: 'covered' })
+  })
+
+  it('lets a popover elsewhere be, and not one whose box or shadow reaches the menu', () => {
+    const toast = document.createElement('div')
+    toast.setAttribute('popover', 'manual')
+    toast.setAttribute('data-popover', '')
+    document.body.append(toast)
+    const away = { left: 900, top: 600, width: 200, height: 60 }
+    expect(plainView(host, boxes(toast, away))).toEqual({ ok: true })
+    expect(plainView(host, boxes(toast))).toEqual({ ok: false, why: 'covered' })
+    toast.style.boxShadow = '0px 0px 0px 1000px white'
+    expect(plainView(host, boxes(toast, away))).toEqual({ ok: false, why: 'covered' })
+  })
+
+  it('does not count the dialog the menu is in, and does count what that dialog paints through', () => {
+    const dialog = document.createElement('dialog')
+    dialog.setAttribute('open', '')
+    dialog.setAttribute('data-open', '')
+    const field = document.createElement('input')
+    host.setAttribute('data-popover', '')
+    document.body.append(dialog)
+    dialog.append(field, host)
+    expect(containerOf(field)).toBe(dialog)
+    expect(pageModal(document)).toBe(dialog)
+    expect(plainView(host, layout())).toEqual({ ok: true })
+    const sheet = document.createElement('div')
+    sheet.style.cssText = 'pointer-events: none; background-color: white'
+    dialog.append(sheet)
+    expect(plainView(host, layout())).toEqual({ ok: false, why: 'covered' })
   })
 
   it('does not count our own hosts as the page covering the menu', () => {

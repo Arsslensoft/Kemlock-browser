@@ -102,6 +102,36 @@ describe('keeping the menu last on the top layer', () => {
   })
 })
 
+describe('a field in a dialog', () => {
+  it('puts the menu in the dialog, and closes it for another when that is no longer where it belongs', () => {
+    const dialog = document.createElement('dialog')
+    document.body.append(dialog)
+    let into: Element | null = dialog
+    const moved = vi.fn()
+    frame = new MenuFrame(
+      { doc: document, geometry, pageUrl: 'chrome-extension://abc/menu.html', ownHosts: new Set() },
+      {
+        mode: 'save',
+        tabId: 1,
+        frameId: 0,
+        fieldId: '',
+        anchor: () => null,
+        into: () => into,
+        onMoved: moved,
+        onClose: () => {},
+      },
+    )
+    expect(frame.host.parentElement).toBe(dialog)
+    vi.advanceTimersByTime(300)
+    expect(moved).not.toHaveBeenCalled()
+    into = null
+    vi.advanceTimersByTime(150)
+    expect(moved).toHaveBeenCalledTimes(1)
+    expect(frame.lost).toBe(true)
+    expect(frame.host.isConnected).toBe(false)
+  })
+})
+
 describe('telling the menu how it was opened', () => {
   /** The frame once its page has loaded, and what it sent over the port it handed the page. */
   function connected(extra: Parameters<typeof openFrame>[0] = {}): {

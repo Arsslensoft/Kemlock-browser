@@ -15,7 +15,7 @@ import { CardCapture, IdentityCapture } from './form-capture'
 import { fillFormEntry, longestAlternative, mostAlternatives } from './form-fill'
 import { MenuFrame, type FrameMode } from './frame'
 import { findImage, imageDataUrl } from './image'
-import { coveredFrame, pressableAt } from './gate'
+import { containerOf, coveredFrame, pageModal, pressableAt } from './gate'
 import { boundsOf, placeBadge, type Box } from './place'
 import { siteRulesOf } from './rules'
 import { strictlyVisible } from './strict'
@@ -85,6 +85,8 @@ interface Armed {
 }
 
 export const armedForMs = 10_000
+/** How often one prompt or card is opened again because the page's dialog came or went. */
+const mostMoves = 3
 const scanDelayMs = 150
 const sameSendMs = 3_000
 /** After a fill, or after the menu hands the focus back to its field, the focus and input events that follow are ours: they open nothing. */
@@ -121,6 +123,7 @@ export class Controller {
   private lastReports: string | null = null
   /** The secret of the passkey card on show, which the card is given and the page never is. */
   private cardToken: string | null = null
+  private moves = { token: '', times: 0 }
   private buttons = false
   /** Whether the list opens by itself when a field is selected (the background's answer to a report). */
   private listOnFocus = false
@@ -295,7 +298,7 @@ export class Controller {
       const entry = this.registry.get(id)
       if (!this.buttons || entry === undefined || !this.wantsBadge(entry)) {
         this.ownHosts.delete(badge.host)
-        badge.host.remove()
+        badge.remove()
         this.badges.delete(id)
       }
     }
@@ -305,7 +308,7 @@ export class Controller {
       const badge = new Badge(this.doc, this.deps.label, (event) => this.pressed(id, event))
       this.badges.set(id, badge)
       this.ownHosts.add(badge.host)
-      this.attach(badge.host)
+      this.attach(badge, entry)
     }
     this.place()
   }
@@ -326,8 +329,14 @@ export class Controller {
     return first === entry
   }
 
-  private attach(host: Element): void {
-    ;(this.doc.body ?? this.doc.documentElement).append(host)
+  private attach(badge: Badge, entry: Registered | undefined): void {
+    badge.attach(this.containerFor(entry), this.doc.body ?? this.doc.documentElement)
+  }
+
+  /** The dialog or popover a field's button and menu belong in. */
+  private containerFor(entry: Registered | { elements: readonly Element[] } | undefined | null) {
+    const field = entry?.elements[0]
+    return field === undefined ? null : containerOf(field)
   }
 
   /** Moves every button to its field (scroll, resize, layout changes). */
@@ -341,7 +350,7 @@ export class Controller {
         if (box.left < width && box.top < height)
           at = placeBadge(box, entry !== undefined && entry.elements.length > 1)
       badge.place(at)
-      if (!badge.host.isConnected) this.attach(badge.host)
+      if (!badge.attachedTo(this.containerFor(entry))) this.attach(badge, entry)
     }
   }
 
@@ -437,6 +446,12 @@ export class Controller {
       },
       token,
       via === 'auto',
+      {
+        into: () =>
+          this.containerFor(
+            this.registry.get(id) ?? (this.manual?.id === id ? this.manual : null),
+          ),
+      },
     )
     if (frame === null) {
       void this.deps.call('closeMenu', { token }).catch(() => undefined)
@@ -471,6 +486,7 @@ export class Controller {
     anchor: () => Box | null,
     token?: string,
     auto = false,
+    place: { into?: () => Element | null; onMoved?: () => void } = {},
   ): MenuFrame | null {
     try {
       const frame: MenuFrame = new MenuFrame(
@@ -490,6 +506,7 @@ export class Controller {
           ...(token !== undefined ? { token } : {}),
           ...(auto ? { auto } : {}),
           anchor,
+          ...place,
           onClose: (refocus, picked) => {
             if (this.frame === frame) {
               this.frame = null
@@ -755,8 +772,11 @@ export class Controller {
 
   private closeUnlessInMenu(frame: MenuFrame): void {
     if (this.frame !== frame) return
-    const active = this.doc.activeElement
-    if (active !== null && this.ownHosts.has(active)) return
+    // Through shadow roots: a menu in a dialog of a web component is inside that component's root
+    let active = this.doc.activeElement
+    while (active !== null && !this.ownHosts.has(active))
+      active = shadowRootOf(active)?.activeElement ?? null
+    if (active !== null) return
     // Another box of the same split code is the same field: its list stays
     // (but not when the window itself lost the focus, which leaves the same box the active one)
     const now = this.listable(this.activeField())
@@ -1075,6 +1095,17 @@ export class Controller {
     return fillCustom(this.doc, entries, taken, this.geometry, this.reachBox())
   }
 
+  /**
+   * Opens the prompt or card of [token] again, inside the dialog now open or back in the page. A few times only: a page that opens
+   * and closes a dialog without end doesn't get the frame loaded without end.
+   */
+  private moved(token: string, again: () => Promise<boolean>): void {
+    if (this.moves.token !== token) this.moves = { token, times: 0 }
+    if (this.moves.times >= mostMoves) return
+    this.moves.times += 1
+    void again()
+  }
+
   private async showPrompt(token: string): Promise<boolean> {
     if (!this.deps.isTop || this.stopped) return false
     this.prompt?.close(false)
@@ -1084,7 +1115,10 @@ export class Controller {
     } catch {
       return false
     }
-    this.prompt = this.frameFor('save', who, '', undefined, () => null, token)
+    this.prompt = this.frameFor('save', who, '', undefined, () => null, token, false, {
+      into: () => pageModal(this.doc),
+      onMoved: () => this.moved(token, () => this.showPrompt(token)),
+    })
     return this.prompt !== null
   }
 
@@ -1103,7 +1137,10 @@ export class Controller {
     } catch {
       return false
     }
-    this.prompt = this.frameFor('passkey', who, '', undefined, () => null, token)
+    this.prompt = this.frameFor('passkey', who, '', undefined, () => null, token, false, {
+      into: () => pageModal(this.doc),
+      onMoved: () => this.moved(token, () => this.showPasskeyCard(token)),
+    })
     this.cardToken = this.prompt === null ? null : token
     // Never takes the keyboard: a page can ask while the person types, and their next Space or Enter must not answer the card.
     // The person clicks into it, or tabs to it, to answer.
@@ -1212,7 +1249,7 @@ export class Controller {
     clearTimeout(this.scanTimer)
     this.frame?.close(false)
     this.prompt?.close(false)
-    for (const badge of this.badges.values()) badge.host.remove()
+    for (const badge of this.badges.values()) badge.remove()
     this.badges.clear()
   }
 }
