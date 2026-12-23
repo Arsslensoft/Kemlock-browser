@@ -96,6 +96,17 @@ void main() {
     expect(rig.server.items[linker]!.revision, 2);
   });
 
+  test('without the account key a refused id waits for a later run', () async {
+    final rig = await world.newRig();
+    final (:core, :spaces, :host) = await world.over(rig);
+    final taken = uuid(0x741);
+    await core.vault.applySynced(Lists(logins: [spaceLogin(taken, name: 'Bank', password: 'pw').inSpace(SpaceWorld.space)]));
+    host.keyless = true;
+    spaces.startSync();
+
+    expect(await spaces.newIdsFor(SpaceWorld.space, core.vault.lists, [taken]), isEmpty);
+  });
+
   test('a run still under way at a sign-out writes no space cache back', () async {
     final rig = await world.newRig();
     final (:core, :spaces, host: _) = await world.over(rig);

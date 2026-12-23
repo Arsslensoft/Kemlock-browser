@@ -119,6 +119,10 @@ abstract interface class SpacesHost {
   /// Runs [action] with a connection to the server in use and the open account, whose keys are wiped when it returns.
   Future<T> withAccount<T>(Future<T> Function(KmConnection connection, KmAccount account) action);
 
+  /// The key `kmRefusedIds` makes ids with (`kmCopyKey`), from the account this browser holds, for the caller to wipe; null
+  /// when it holds no open account. No request is made.
+  Future<Uint8List?> copyKey();
+
   /// The name of the home server while it can't be reached, or null.
   String? homeAway();
 
@@ -827,7 +831,15 @@ class SpacesService {
     final account = scope == null ? _host.kemlockTarget?.accountId : null;
     final owner = scope != null ? Owner.space(serverSpaceUuidOrNull(scope) ?? scope) : (account == null ? null : Owner.user(account));
     // A vault with no account has no server to refuse an id
-    return owner == null ? {for (final id in movable) id: newUuid()} : kmRefusedIds(lists, movable, owner);
+    if (owner == null) return {for (final id in movable) id: newUuid()};
+    // The id of a copy kept apart is made under the account's key: without it the rename waits for a later run
+    final copyKey = await _host.copyKey();
+    if (copyKey == null) return const {};
+    try {
+      return kmRefusedIds(lists, movable, owner, copyKey: copyKey);
+    } finally {
+      copyKey.fillRange(0, copyKey.length, 0);
+    }
   }
 
   /// [lists] with each entry of [ids] under its new id, its files held here to go up again, and what names it following, but for

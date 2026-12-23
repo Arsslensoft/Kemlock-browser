@@ -29,6 +29,7 @@ import 'package:kemlock_core/features/sync/kemlock/km_cache.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_files.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_kinds.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_move.dart' show kmCopyKey;
 import 'package:kemlock_core/features/sync/kemlock/km_session.dart';
 import 'package:kemlock_core/features/sync/sync.dart';
 import 'package:kemlock_core/features/sync/sync_merge.dart';
@@ -563,6 +564,12 @@ class FakeSpaceHost implements SpacesHost {
 
   @override
   Future<T> withAccount<T>(Future<T> Function(KmConnection connection, KmAccount account) action) => action(connection, account);
+
+  /// This browser holds no open account to make a copy's id with.
+  bool keyless = false;
+
+  @override
+  Future<Uint8List?> copyKey() async => keyless ? null : kmCopyKey(account.rootKey);
 
   @override
   String? homeAway() => null;

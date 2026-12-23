@@ -463,8 +463,10 @@ extension SyncAccount on SyncService {
     try {
       await _kmHost().withAccount(target, (connection, account) async {
         final accountSession = account.openSession();
+        final copyKey = kmCopyKey(account.rootKey);
         try {
           final runner = KmMoveRunner(
+            copyKey: copyKey,
             store: store,
             source: source,
             server: KmMoveServer(connection: connection, server: connection.server, crypto: account.itemCrypto(accountSession)),
@@ -520,6 +522,7 @@ extension SyncAccount on SyncService {
           final cache = outcome.cache;
           if (cache != null) await values.save(keyKemlockCache, cache.toJson());
         } finally {
+          copyKey.fillRange(0, copyKey.length, 0);
           accountSession.dispose();
         }
       });
