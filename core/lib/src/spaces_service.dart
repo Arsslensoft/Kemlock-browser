@@ -740,7 +740,7 @@ class SpacesService {
       movable.add(id);
     }
     if (movable.isEmpty) return const {};
-    final account = _host.kemlockTarget?.accountId;
+    final account = scope == null ? _host.kemlockTarget?.accountId : null;
     final owner = scope != null
         ? Owner.space(serverSpaceUuidOrNull(scope) ?? scope)
         : (account == null ? null : Owner.user(account));
