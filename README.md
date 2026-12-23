@@ -204,6 +204,9 @@ Premium check.
   useless without the session's tokens, which are inside the sealed vault.
 - In memory only (the browser's session storage, lost when the browser closes): the unlocked vault's
   keys. Closing the browser locks it.
+- Chrome, Edge and Opera close both storage areas to content scripts (`setAccessLevel`). Firefox and Safari have
+  no such call for `storage.local`: there, a page that takes over its own browser process could read the sealed
+  vault (and would still have to guess the password), replace it or delete it.
 - Removing Kemlock from this browser (Settings, or the lock screen) deletes all of this and forgets the
   sync sign-in. The phone and the sync place are untouched.
 

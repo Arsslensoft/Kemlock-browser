@@ -5,7 +5,7 @@ import type { CoreApi } from '../shared/api'
 import type { ToContent } from '../shared/messages'
 import { broadcastLocked, broadcastUnlocked, lockWatchPort } from '../shared/vault-lock'
 import { lockNever, type AutoLock } from './autolock'
-import { limitSessionToTrusted } from '../shared/capabilities'
+import { limitLocalToTrusted, limitSessionToTrusted } from '../shared/capabilities'
 import { indexedDbNeverWrapper, type NeverWrapper } from './core/never-key'
 import { newSessionSealKey, sessionSealKeyName } from './core/session-key'
 import { dropPasskeyScripts } from './passkey-scripts'
@@ -98,6 +98,7 @@ export class VaultSession {
 
   /** The worker started: takes the open vault back from the session, if there was one and it has not expired. */
   async restore(): Promise<void> {
+    await limitLocalToTrusted()
     // No content script may read the session. Where the browser can't promise it (Safari), nothing is kept in it
     this.sessionKept = await limitSessionToTrusted()
     await this.tabs.setSessionTrusted(this.sessionKept)

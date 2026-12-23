@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installChromeMock, type ChromeMock } from '../background/test/chrome-mock'
-import { detect, limitSessionToTrusted, shadowRootOf } from './capabilities'
+import { detect, limitLocalToTrusted, limitSessionToTrusted, shadowRootOf } from './capabilities'
 
 const fn = () => undefined
 
@@ -179,5 +179,28 @@ describe('shadowRootOf', () => {
   it('is null where the browser shows no closed root, and for elements that can have none', () => {
     expect(shadowRootOf(element('div'))).toBeNull()
     expect(shadowRootOf(element('input', { openOrClosedShadowRoot: {} }))).toBeNull()
+  })
+})
+
+describe('limitLocalToTrusted', () => {
+  let chromeMock: ChromeMock
+  beforeEach(() => {
+    chromeMock = installChromeMock()
+  })
+  afterEach(() => chromeMock.uninstall())
+
+  it('closes the vault’s storage to content scripts where the browser can', async () => {
+    const local = chromeMock.chrome.storage.local as unknown as Record<string, unknown>
+    const asked: unknown[] = []
+    local.setAccessLevel = (options: unknown) => Promise.resolve(void asked.push(options))
+    await limitLocalToTrusted()
+    expect(asked).toEqual([{ accessLevel: 'TRUSTED_CONTEXTS' }])
+  })
+
+  it('goes on where there is no such call, or it is refused', async () => {
+    const local = chromeMock.chrome.storage.local as unknown as Record<string, unknown>
+    await expect(limitLocalToTrusted()).resolves.toBeUndefined()
+    local.setAccessLevel = () => Promise.reject(new Error('refused'))
+    await expect(limitLocalToTrusted()).resolves.toBeUndefined()
   })
 })

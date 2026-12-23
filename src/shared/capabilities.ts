@@ -108,6 +108,23 @@ export async function limitSessionToTrusted(): Promise<boolean> {
   }
 }
 
+/**
+ * Keeps `storage.local`, which holds the sealed vault, from content scripts, where the browser can say so (Chrome, Edge and
+ * Opera): a page that takes over its own process runs where Kemlock's content script does, and could otherwise copy, replace or
+ * delete the vault. No content script reads it. Firefox and Safari have no such call, and there the area stays as it is.
+ */
+export async function limitLocalToTrusted(): Promise<void> {
+  const local = chrome.storage.local as {
+    setAccessLevel?: (options: { accessLevel: 'TRUSTED_CONTEXTS' }) => Promise<void>
+  }
+  if (typeof local.setAccessLevel !== 'function') return
+  try {
+    await local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
+  } catch {
+    // Refused: the area is as open as in a browser that can't say
+  }
+}
+
 /** The elements, beside custom ones (their name has a `-`), that a page can give a shadow root. */
 const shadowHosts = new Set([
   'article',
