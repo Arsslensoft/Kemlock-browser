@@ -410,10 +410,28 @@ class SpacesService {
   };
 
   /// [goneSpaces] for what this browser holds now.
-  ({List<String> gone, List<String> dropped}) _goneFrom(Map<String, ScopeState> states, List<ListedSpace> listed) {
+  ({List<String> gone, List<String> dropped}) _goneFrom(Map<String, ScopeState> states, List<ListedSpace> listed, [int droppedLately = 0]) {
     // A replica answering for the home may not have every space yet: nothing is called gone on its word
     if (_host.homeAway() != null) return (gone: const [], dropped: const []);
-    return goneSpaces(states, listed: {for (final space in listed) space.id}, webdav: _webdavIds(), held: _vault.live);
+    return goneSpaces(
+      states,
+      listed: {for (final space in listed) space.id},
+      webdav: _webdavIds(),
+      held: _vault.live,
+      droppedLately: droppedLately,
+    );
+  }
+
+  /// The entries taken off on the server's word in the last day, each time with how many.
+  Future<List<(int at, int count)>> _drops(VaultSession session) async {
+    final since = _millis - const Duration(days: 1).inMilliseconds;
+    return switch (await _vault.vault.loadEncryptedValue(keySpaceDrops, session)) {
+      final List<Object?> list => [
+        for (final entry in list)
+          if (entry case [final int at, final int count] when at > since) (at, count),
+      ],
+      _ => const [],
+    };
   }
 
   List<Object?> _goneRows() => [
@@ -2035,20 +2053,44 @@ class SpacesService {
     }
     // A server space the listing no longer names is not run: its chain is closed to this account, so its hold goes at once. On
     // the server's word alone only a few entries are taken off; more waits for the person, on the space's row
+    final drops = await _drops(session);
     final (:gone, :dropped) = target == null || listed == null
         ? (gone: const <String>[], dropped: const <String>[])
-        : _goneFrom(states, listed);
+        : _goneFrom(states, listed, drops.fold(0, (sum, drop) => sum + drop.$2));
     for (final id in gone) {
       _holds.remove(id);
     }
+    final taken = entriesOf(lists).where((entry) => dropped.contains(entry.spaceId)).length;
     for (final id in dropped) {
       lists = applyScope(lists, id, const Lists());
     }
     if (!identical(session, _vault.session)) return false;
     // The person changed something meanwhile: what the run read is out of date, and a new run merges that in
     if (_vault.revision != revision) return true;
+    // What a run knew of a space that goes is forgotten first, as when leaving the server: kept, a worker stopped between the two
+    // would send the removal to everyone, should the space be listed again
+    final before = {
+      for (final id in dropped)
+        if (_host.scopeStates[id] case final state?) id: state,
+    };
+    for (final MapEntry(:key, :value) in before.entries) {
+      _host.scopeStates[key] = ScopeState(known: const [], lastSyncAt: value.lastSyncAt, extra: value.extra, deletedAt: value.deletedAt);
+    }
+    if (before.isNotEmpty) {
+      await _host.saveScopeStates();
+      await _vault.store.flush();
+    }
     // The vault's write lock checks the revision again once this has its turn: a save ahead of it makes the run out of date too
-    if (!sameLists(lists, _vault.lists) && !await _vault.applySynced(lists, ifRevision: revision)) return true;
+    if (!sameLists(lists, _vault.lists) && !await _vault.applySynced(lists, ifRevision: revision)) {
+      _host.scopeStates.addAll(before);
+      await _host.saveScopeStates();
+      return true;
+    }
+    if (taken > 0) {
+      await _vault.vault.saveEncryptedValue(keySpaceDrops, [
+        for (final (at, count) in [...drops, (_millis, taken)]) [at, count],
+      ], session);
+    }
     for (final MapEntry(:key, :value) in fetchedRequests.entries) {
       takePasswordRequests(key, value, session: session);
     }
@@ -2163,17 +2205,23 @@ ScopeState keepingMoves(ScopeState learned, {ScopeState? started, ScopeState? he
   );
 }
 
-/// The most entries of spaces the server no longer names that are taken off on its word alone, as the removal guard counts.
+/// Where this browser keeps what it took off on the server's word lately.
+const keySpaceDrops = 'kemlock_space_drops';
+
+/// The most entries of spaces the server no longer names that are taken off on its word alone in a day, as the removal guard
+/// counts.
 const _goneUnasked = 3;
 
 /// The server spaces of [states] that the server no longer names ([gone]), and those of them to take off this browser without
-/// asking ([dropped]). All of them go when they hold only a few entries between them, each one the server had; else only the
-/// empty ones, and the rest wait for the person. [webdav] is the ids WebDAV spaces go by, which are never a server's to drop.
+/// asking ([dropped]). All of them go when they hold only a few entries between them and those [droppedLately], each one the
+/// server had as it is here; else only the empty ones, and the rest wait for the person. [webdav] is the ids WebDAV spaces go
+/// by, which are never a server's to drop.
 ({List<String> gone, List<String> dropped}) goneSpaces(
   Map<String, ScopeState> states, {
   required Set<String> listed,
   required Set<String> webdav,
   required Lists held,
+  int droppedLately = 0,
 }) {
   final gone = [
     for (final id in states.keys)
@@ -2184,8 +2232,14 @@ const _goneUnasked = 3;
     for (final entry in entriesOf(held))
       if (gone.contains(entry.spaceId)) entry,
   ];
-  // One that was never sent is the only copy there is: it isn't taken off unasked
-  final unasked = items.length <= _goneUnasked && items.every((entry) => states[entry.spaceId]!.known.contains(entry.id));
+  // One that was never sent, or changed since the last run, is the only copy there is: it isn't taken off unasked
+  bool asSent(VaultEntry<Object?> entry) {
+    final state = states[entry.spaceId]!;
+    final last = state.lastSyncAt;
+    return state.known.contains(entry.id) && (last == null || entry.changedAt <= last);
+  }
+
+  final unasked = droppedLately + items.length <= _goneUnasked && items.every(asSent);
   final full = {for (final entry in items) entry.spaceId};
   return (
     gone: gone,

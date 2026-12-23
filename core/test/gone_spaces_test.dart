@@ -56,6 +56,31 @@ void main() {
       expect(found.dropped, isEmpty);
     });
 
+    test('waits for the person once a few went in the last day', () {
+      final found = goneSpaces(
+        {
+          team: state(['a', 'b']),
+        },
+        listed: {},
+        webdav: {},
+        held: Lists(notes: [note('a'), note('b')]),
+        droppedLately: 2,
+      );
+      expect(found.dropped, isEmpty);
+    });
+
+    test('waits for the person over an item changed since the last run', () {
+      final found = goneSpaces(
+        {
+          team: ScopeState(known: ['a'], lastSyncAt: 1),
+        },
+        listed: {},
+        webdav: {},
+        held: Lists(notes: [SecureNote(id: 'a', title: 'a', spaceId: team, addedAt: 1, updatedAt: 2)]),
+      );
+      expect(found.dropped, isEmpty);
+    });
+
     test('is never a WebDAV space, nor the vault’s own scope', () {
       final found = goneSpaces(
         {
