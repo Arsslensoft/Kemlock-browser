@@ -128,6 +128,10 @@ const keyExtensionLoginOrder = 'backmycodes_extension_login_order';
 /// finishes at the next unlock what is kept by an entry's id.
 const keyExtensionPendingRenames = 'backmycodes_extension_pending_renames';
 
+/// The ids something may still name after a rename that stopped halfway, `{named: meant}`, sealed in the vault and never synced:
+/// kept until nothing names the first, since an entry of a space waits until a run has checked the space.
+const keyExtensionPendingLinks = 'backmycodes_extension_pending_links';
+
 /// [held] followed by [next], old id to new: an id renamed twice goes from the first to the last, and one that got its old id back
 /// is not renamed. Nothing in the answer needs following further.
 Map<String, String> composedRenames(Map<String, String> held, Map<String, String> next) =>
@@ -1548,8 +1552,13 @@ class VaultService {
   });
 
   /// The renames written down and not yet done with (`keyExtensionPendingRenames`), old id to new.
-  Future<Map<String, String>> pendingRenames() async {
-    final held = await vault.loadEncryptedValue(keyExtensionPendingRenames, requireSession());
+  Future<Map<String, String>> pendingRenames() => _idMap(keyExtensionPendingRenames);
+
+  /// The links still to be mended (`keyExtensionPendingLinks`), the id named to the id meant.
+  Future<Map<String, String>> pendingLinks() => _idMap(keyExtensionPendingLinks);
+
+  Future<Map<String, String>> _idMap(String key) async {
+    final held = await vault.loadEncryptedValue(key, requireSession());
     return {
       if (held is Map<String, Object?>)
         for (final MapEntry(:key, :value) in held.entries)
@@ -1561,25 +1570,39 @@ class VaultService {
   /// it is: the lists of the last one may never be stored.
   Future<void> expectRenames(Map<String, String> ids) async {
     if (ids.isEmpty) return;
-    await _changeRenames((held) => held.addAll(ids));
+    await _changeIdMap(keyExtensionPendingRenames, (held) => held.addAll(ids));
   }
 
   /// Forgets the renames of [ids], which are done with.
   Future<void> renamesDone(Iterable<String> ids) async {
     if (ids.isEmpty) return;
-    await _changeRenames((held) => ids.forEach(held.remove));
+    await _changeIdMap(keyExtensionPendingRenames, (held) => ids.forEach(held.remove));
   }
 
-  Future<void> _changeRenames(void Function(Map<String, String> held) change) => _locked(() async {
+  /// Writes down links to mend: [links], the id named to the id meant.
+  Future<void> expectLinks(Map<String, String> links) => _changeIdMap(keyExtensionPendingLinks, (held) => held.addAll(links));
+
+  /// The links still to be mended follow the ids [renames] gives (old to new): one to an entry renamed since is meant for its new id.
+  Future<void> followLinks(Map<String, String> renames) => _changeIdMap(keyExtensionPendingLinks, (held) {
+    for (final MapEntry(:key, :value) in [...held.entries]) {
+      held[key] = renames[value] ?? value;
+    }
+    held.removeWhere((named, meant) => named == meant);
+  });
+
+  /// Forgets the links of [named], which nothing names now.
+  Future<void> linksMended(Iterable<String> named) => _changeIdMap(keyExtensionPendingLinks, (held) => named.forEach(held.remove));
+
+  Future<void> _changeIdMap(String key, void Function(Map<String, String> held) change) => _locked(() async {
     final session = requireSession();
-    final held = await pendingRenames();
+    final held = await _idMap(key);
     final next = {...held};
     change(next);
     if (next.length == held.length && next.entries.every((entry) => held[entry.key] == entry.value)) return;
     if (next.isEmpty) {
-      vault.removeEncryptedValue(keyExtensionPendingRenames);
+      vault.removeEncryptedValue(key);
     } else {
-      await vault.saveEncryptedValue(keyExtensionPendingRenames, next, session);
+      await vault.saveEncryptedValue(key, next, session);
     }
     await store.flush();
   });

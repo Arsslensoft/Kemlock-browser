@@ -724,13 +724,10 @@ class SpacesService {
         }
       }
     }
-    // The lists are stored one kind after another: what a stop left naming the other id. Before the names are forgotten, so that a
-    // stop here is mended at the next unlock. No space is checked yet, so an entry of a Kemlock Server space is left as it is: this
-    // account may only read it, and no run would send what was written here
-    if (ids.isNotEmpty || unstored.isNotEmpty) {
-      await _vault.applyReshaped((lists) => withNewIds(lists, {...ids, ...unstored}, now: _millis, mayWrite: _mayWrite));
-      await _vault.store.flush();
-    }
+    // The lists are stored one kind after another: what a stop left naming the other id. Written down before the names are
+    // forgotten, until nothing names it: no space is checked yet, so an entry of a Kemlock Server space waits for a run
+    await _vault.expectLinks({...ids, ...unstored});
+    await _mendLinks();
     await _vault.renamesDone([
       for (final from in written.keys)
         if (!ids.containsKey(from)) from,
@@ -742,6 +739,32 @@ class SpacesService {
     }
     await _host.saveScopeStates();
     await renamed?.call(ids);
+  }
+
+  /// Rewrites what still names an id a stopped rename left behind ([VaultService.pendingLinks]), where this account may edit the
+  /// entry. What names one and may not be edited yet, or at all, keeps the link written down. Answers whether anything was
+  /// rewritten.
+  Future<bool> _mendLinks() async {
+    final written = await _vault.pendingLinks();
+    if (written.isEmpty) return false;
+    // An id an entry holds is that entry's (again): what names it is right
+    Map<String, String> wanted(Lists lists) {
+      final held = {for (final entry in entriesOf(lists)) entry.id};
+      return {
+        for (final MapEntry(:key, :value) in written.entries)
+          if (!held.contains(key)) key: value,
+      };
+    }
+
+    Lists mended(Lists lists) => withNewIds(lists, wanted(lists), now: _millis, mayWrite: _mayWrite);
+    final changed = !sameLists(mended(_vault.lists), _vault.lists);
+    if (changed) {
+      await _vault.applyReshaped(mended);
+      await _vault.store.flush();
+    }
+    final lists = _vault.lists;
+    if (sameLists(withNewIds(lists, wanted(lists), now: _millis), lists)) await _vault.linksMended(written.keys);
+    return changed;
   }
 
   /// The ids [newIdsFor] made since [startSync].
@@ -2625,8 +2648,10 @@ class SpacesService {
     // A request whose login's password changed since is taken back (a `DELETE` an edit missed), now that the logins are the run's
     await clearRequestsByDate();
     if (taken.isNotEmpty) await renamed?.call(taken);
-    // The entries under new ids are still to be sent
-    return taken.isNotEmpty;
+    // The spaces this run checked may be written to now
+    final mended = await _mendLinks();
+    // The entries under new ids, and those whose links were mended, are still to be sent
+    return taken.isNotEmpty || mended;
   }
 
   /// The Owner of the server space [uuid], as the person is shown it, when it may be offered to merge a WebDAV space into; null when it

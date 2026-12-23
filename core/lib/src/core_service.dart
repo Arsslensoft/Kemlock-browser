@@ -76,6 +76,7 @@ class CoreService {
           ..clear()
           ..addAll(composed);
         await vault.renameKept(ids);
+        await vault.followLinks(ids);
         await itemFiles.renameItems(ids);
         await tools.duplicates.followIds(ids);
       }

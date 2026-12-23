@@ -65,6 +65,37 @@ void main() {
     );
   }
 
+  test('a link a stopped rename left in a space is mended once the space is checked, and sent', () async {
+    final rig = await world.newRig();
+    final (:core, :spaces, host: _) = await world.over(rig);
+    final old = uuid(0x711);
+    final next = uuid(0x712);
+    final linker = uuid(0x713);
+    // The renamed entry was stored, the space's entry that names it was not
+    await core.vault.applySynced(
+      Lists(
+        logins: [
+          spaceLogin(next, name: 'Bank', password: 'pw'),
+          spaceLogin(linker, name: 'Shop', password: 'pw').inSpace(SpaceWorld.space).withLinks([ItemLink(old)]),
+        ],
+      ),
+    );
+    await core.vault.expectRenames({old: next});
+    List<String> linked() => [for (final link in core.vault.lists.logins.firstWhere((login) => login.id == linker).links) link.key];
+
+    await spaces.finishRenames();
+
+    expect(linked(), [old], reason: 'no space is checked yet');
+    expect(await core.vault.pendingLinks(), {old: next});
+
+    spaces.startSync();
+    expect(await spaces.runAll(), isTrue, reason: 'what was mended is still to be sent');
+    expect(linked(), [next]);
+    expect(await core.vault.pendingLinks(), isEmpty);
+    await spaces.runAll();
+    expect(rig.server.items[linker]!.revision, 2);
+  });
+
   test('a run still under way at a sign-out writes no space cache back', () async {
     final rig = await world.newRig();
     final (:core, :spaces, host: _) = await world.over(rig);
