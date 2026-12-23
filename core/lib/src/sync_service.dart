@@ -21,7 +21,7 @@ import 'package:kemlock_core/features/sync/kemlock/km_account.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_approvals.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_auth_api.dart';
-import 'package:kemlock_core/features/sync/kemlock/km_cache.dart' show KmCacheStore, kmSentKey;
+import 'package:kemlock_core/features/sync/kemlock/km_cache.dart' show kmSentKey;
 import 'package:kemlock_core/features/sync/kemlock/km_dedup_api.dart' show KmHints;
 import 'package:kemlock_core/features/sync/kemlock/km_device_key.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_dpop.dart';
@@ -130,7 +130,7 @@ class _FolderRemovals extends KmSyncError {
 }
 
 /// The vault's sealed values as `KmHost` reads and writes them: the session, the account and the cache.
-class SealedValues implements KmVaultValues {
+class SealedValues implements KmFlushedValues {
   SealedValues(this.vault, this.session);
 
   final VaultStore vault;
@@ -144,6 +144,9 @@ class SealedValues implements KmVaultValues {
 
   @override
   void remove(String key) => vault.removeEncryptedValue(key);
+
+  @override
+  Future<void> flush() => vault.flush();
 }
 
 /// Holds back a renewal of the session while [stores] says this browser can't keep one. Renewing spends the stored token: a

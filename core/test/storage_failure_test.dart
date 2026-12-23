@@ -3,11 +3,14 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_api.dart' show KmError;
+import 'package:kemlock_core/features/sync/kemlock/km_cache.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_host.dart' show kmCacheStore;
+import 'package:kemlock_core/features/sync/kemlock/km_session.dart' show keyKemlockCache;
 import 'package:kemlock_core/models/trash.dart';
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
 import 'package:kemlock_extension_core/src/storage_area.dart';
-import 'package:kemlock_extension_core/src/sync_service.dart' show RenewsOnlyWhenStored;
+import 'package:kemlock_extension_core/src/sync_service.dart' show RenewsOnlyWhenStored, SealedValues;
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -75,6 +78,24 @@ void main() {
     expect(sent, [renewal]);
     // Nothing of the probe is left
     expect(area.values.keys.where((key) => key.endsWith('storage_probe')), isEmpty);
+  });
+
+  test('the note of what a run sent stays when the storage refuses the cache', () async {
+    final area = FullArea();
+    final core = await startCore(area);
+    await core.call('createVault', [password]);
+    final values = SealedValues(core.vault.vault, core.vault.session!);
+    await kmCacheStore(values).write(KmCache());
+    await core.vault.vault.flush();
+    area.full.add(area.values.keys.singleWhere((key) => key.endsWith(keyKemlockCache)));
+
+    final run = kmCacheStore(values);
+    await run.writeSent({
+      'a': [(revision: 1, hash: 'h1')],
+    });
+    await run.write(KmCache());
+
+    expect((await kmCacheStore(values).read()).sent.keys, ['a']);
   });
 
   test('nothing written after a refused write reaches storage before it', () async {

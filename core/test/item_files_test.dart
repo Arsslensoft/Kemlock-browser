@@ -866,16 +866,10 @@ void main() {
 
     test('stay, with their file kept here, when the item may be on the server and the file did not go up', () async {
       await useKemlock(core);
-      // A write of the item was sent: the cache records it before sending
-      await core.vault.vault.saveEncryptedValue(
-        keyKemlockCache,
-        KmCache(
-          sent: {
-            f2: [(revision: 1, hash: 'hash')],
-          },
-        ).toJson(),
-        core.vault.session!,
-      );
+      // A write of the item was sent, and the run ended there: it is noted beside the cache before sending
+      await kmCacheStore(SealedValues(core.vault.vault, core.vault.session!)).writeSent({
+        f2: [(revision: 1, hash: 'hash')],
+      });
       final staged = await object(core, 'stageItemFile', [piece(10), null]);
       await core.call('saveFile', [
         f2,
@@ -896,16 +890,10 @@ void main() {
       core.vault.editGuard = null;
       core.vault.spaceNote = null;
       await core.vault.saveChanged((held) => listsWithEntry(held, held.files.singleWhere((item) => item.id == f2).inSpace(space)));
-      // A write of the item was sent: the space's cache records it
-      await core.vault.vault.saveEncryptedValue(
-        spaceCacheKey(space),
-        KmCache(
-          sent: {
-            f2: [(revision: 1, hash: 'hash')],
-          },
-        ).toJson(),
-        core.vault.session!,
-      );
+      // A write of the item was sent: it is noted beside the space's cache
+      await kmCacheStore(SealedValues(core.vault.vault, core.vault.session!), spaceCacheKey(space)).writeSent({
+        f2: [(revision: 1, hash: 'hash')],
+      });
       final staged = await object(core, 'stageItemFile', [piece(10), null]);
       await core.call('saveFile', [
         f2,

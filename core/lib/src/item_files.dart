@@ -38,6 +38,7 @@ import 'package:kemlock_core/features/sync/kemlock/km_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_cache.dart' show KmCache;
 import 'package:kemlock_core/features/sync/kemlock/km_failover.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_files.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_host.dart' show kmCacheStore;
 import 'package:kemlock_core/features/sync/kemlock/km_kinds.dart' show KmEntry, KmKind;
 import 'package:kemlock_core/features/sync/kemlock/km_session.dart' show keyKemlockCache;
 import 'package:kemlock_core/features/sync/kemlock/km_taken.dart' show kmIsIdTaken;
@@ -625,11 +626,12 @@ class ItemFiles {
     return cache.sent.containsKey(id) || cache.items.containsKey(id);
   }
 
-  /// What the server is known to hold of the place [entry] is in: the vault's own, or its space's.
+  /// What the server is known to hold of the place [entry] is in, the vault's own or its space's, with what a run that did not
+  /// end noted it had sent.
   Future<KmCache> _cacheOf(VaultEntry<Object?> entry) async {
     final space = entry.spaceId;
     final key = space == null || space.isEmpty ? keyKemlockCache : spaceCacheKey(space);
-    return KmCache.fromJson(await _vault.vault.loadEncryptedValue(key, _vault.requireSession()));
+    return kmCacheStore(SealedValues(_vault.vault, _vault.requireSession()), key).read();
   }
 
   /// The id the server knows [entry] by, for its file routes.

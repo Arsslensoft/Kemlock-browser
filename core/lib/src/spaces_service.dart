@@ -924,6 +924,7 @@ class SpacesService {
           key,
           load: (key) => _vault.vault.loadEncryptedValue(key, session),
           save: (key, value) => _vault.vault.saveEncryptedValue(key, value, session),
+          flush: _vault.store.flush,
         ).write(spaceCacheForRestored(KmCache.fromJson(cache), now: _millis));
       }
       _problems.remove(id);
