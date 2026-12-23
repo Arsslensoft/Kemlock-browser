@@ -708,7 +708,9 @@ export class Background {
           // frame it would fill, may fill an item the frame's site doesn't offer; every other fill is checked against
           // the sender's frame
           (fromMenu && message.picked === true && !unchecked) ||
-            (sender.page === 'popup' && message.confirmed === true && message.shownOrigin !== undefined),
+            (sender.page === 'popup' &&
+              message.confirmed === true &&
+              message.shownOrigin !== undefined),
           // The popup's fill holds http pages to the confirmation too
           sender.page === 'popup',
         )

@@ -93,7 +93,14 @@ describe('what the popup asks before it fills', () => {
     })
     expect(fills()).toEqual([])
     await h.ok(
-      { kind: 'fill', tabId: 7, loginId: id, frameId: 0, confirmed: true, shownOrigin: originOf(plain) },
+      {
+        kind: 'fill',
+        tabId: 7,
+        loginId: id,
+        frameId: 0,
+        confirmed: true,
+        shownOrigin: originOf(plain),
+      },
       popup,
     )
     expect(fills().find((fill) => fill.fieldId === 'p')?.value).toBe('Orbit-Cloud-7731!')
@@ -263,7 +270,14 @@ describe('what the popup asks before it fills', () => {
       return kind === 'frameIndex' ? { at: 0 } : kind === 'frameVisible' ? { ok: true } : undefined
     }
     await h.ok(
-      { kind: 'fill', tabId: 7, cardId: card, frameId: 3, confirmed: true, shownOrigin: originOf(shop) },
+      {
+        kind: 'fill',
+        tabId: 7,
+        cardId: card,
+        frameId: 3,
+        confirmed: true,
+        shownOrigin: originOf(shop),
+      },
       popup,
     )
     expect(
