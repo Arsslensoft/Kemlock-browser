@@ -636,6 +636,27 @@ describe('contacts', () => {
     expect(switchOf(root, say('keys_contactReplace', 'Ada Lovelace'))).not.toBeNull()
   })
 
+  it('save only what was changed here, not what another device changed since the page opened', async () => {
+    const state = vault({ contacts: [ada({ phone: '111' })] })
+    background.set({
+      saveContact: ((args: { checked?: boolean }) => {
+        // A sync brought another phone number while the page was open
+        state.contacts = [ada({ phone: '222', checked: args.checked === true })]
+        return state.contacts[0]
+      }) as never,
+    })
+    const root = await open({ name: 'list', tab: 'contacts' })
+    await click(button(root, 'Open Ada Lovelace'))
+    await click(button(root, 'I compared it'))
+    await click(button(root, 'Yes, it matches'))
+    await change(input(root, 'Company'), 'Analytical Engines')
+    await submit(input(root, 'Company')?.closest('form') ?? null)
+    expect(background.of('saveContact')[1]?.args).toEqual({
+      id: 'c1',
+      company: 'Analytical Engines',
+    })
+  })
+
   it('show how they were told apart, and mark the fingerprint compared after asking', async () => {
     const state = vault({ contacts: [ada()] })
     background.set({

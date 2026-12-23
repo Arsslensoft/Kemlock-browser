@@ -609,7 +609,7 @@ class KeysService {
         final note = fieldString(args, 'note')?.trim();
         next = next.copyWith(note: note == null || note.isEmpty ? unset : note);
       }
-      final fields = applyFields(next.fields, args['fields']);
+      final fields = editFields(next.fields, args);
       if (!identical(fields, next.fields)) next = next.copyWith(fields: fields);
       final checked = args['checked'];
       if (checked is bool && contact != null) {
@@ -629,7 +629,9 @@ class KeysService {
     await _saveContacts(
       (held) => contact == null ? [...held, saved] : [for (final other in held) other.id == saved.id ? edit(other) : other],
     );
-    final failures = refs == null ? const <String>[] : await vault.setLinksOf('contact', saved.id, refs);
+    final failures = refs == null
+        ? const <String>[]
+        : await vault.setLinksOf('contact', saved.id, vault.rebaseLinks('contact', saved.id, refs, args['linksBase']));
     return {..._view(_contact(saved.id), _now), if (failures.isNotEmpty) 'linkFailures': failures};
   }
 

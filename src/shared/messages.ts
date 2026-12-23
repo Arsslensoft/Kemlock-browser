@@ -381,11 +381,12 @@ const backupCodesInput = obj({
 const itemFileHandle = text(64, 1)
 const stagedFile = obj({ handle: req(itemFileHandle), name: req(text(255, 1)), type: optText(255) })
 const fileInput = obj({
-  name: req(text(512)),
+  name: opt(text(512)),
   notes: optText(20_000),
   pinned: opt(bool),
   tags: tagList,
   links: opt(list(itemRef, maxLinks)),
+  linksBase: opt(list(itemRef, maxLinks)),
   staged: opt(stagedFile),
 })
 /** A piece of a file crosses as base64: 1 MiB is 1,398,104 characters. */

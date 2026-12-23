@@ -884,11 +884,13 @@ class ItemFiles {
 
   /// Saves a File item: a new one when [id] is null (it needs a staged file), else its name, notes, pin, tags and links, and its file
   /// when a staged one is given (`unavailable` for an item of a Kemlock Server space without Kemlock Server). A member the input
-  /// leaves out, or leaves as it is, is kept as it is. A file that doesn't go up leaves no trace: a new item is removed again, and a
-  /// replaced file stays where it was, on the server and in the item.
+  /// leaves out, or leaves as it is, is kept as it is, and `linksBase` (the links the form opened with) keeps a link made
+  /// elsewhere meanwhile. A file that doesn't go up leaves no trace: a new item is removed again, and a replaced file stays
+  /// where it was, on the server and in the item.
   Future<Map<String, Object?>> saveFile(String? id, Map<String, Object?> input) => _serially(() async {
     _vault.requireSession();
-    final name = asString(input['name']).trim();
+    // An item that exists keeps its name when none is given: a page sends only what the person changed
+    final name = id != null && !input.containsKey('name') ? _file(id).name.trim() : asString(input['name']).trim();
     if (name.isEmpty) throw const CoreFailure(CoreFailure.invalid, 'a file needs a name');
     if (name.length > 2048) throw const CoreFailure(CoreFailure.invalid, 'the name is too long');
     final notesText = asString(input['notes']).trim();
@@ -902,7 +904,7 @@ class ItemFiles {
     final onKemlock = staged == null || _onKemlock(current?.spaceId);
     // The edit is made on the item the write holds, never on a copy read before it waited: what a run wrote meanwhile stays
     VaultFile edit(VaultFile held, {NoteAttachment? file}) => held.copyWith(
-      name: name == held.name.trim() ? null : name,
+      name: !input.containsKey('name') || name == held.name.trim() ? null : name,
       notes: !input.containsKey('notes') || notesText == (held.notes ?? '').trim() ? keep : (notesText.isEmpty ? unset : notesText),
       tags: tags == null ? keep : (tags.isEmpty ? unset : tags),
       pinned: input['pinned'] is bool ? (input['pinned'] == true ? true : unset) : keep,
@@ -940,7 +942,9 @@ class ItemFiles {
       }
     }
     if (staged != null) _dropStaged(staged.handle);
-    final failures = refs == null ? const <String>[] : await _vault.setLinksOf('file', savedId, refs);
+    final failures = refs == null
+        ? const <String>[]
+        : await _vault.setLinksOf('file', savedId, _vault.rebaseLinks('file', savedId, refs, input['linksBase']));
     return {..._view(_file(savedId)), if (failures.isNotEmpty) 'linkFailures': failures};
   });
 

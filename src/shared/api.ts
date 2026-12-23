@@ -428,11 +428,14 @@ export interface FileFull extends FileView {
 
 /** What the browser edits of a File item. `staged` names the file a new item or a replacement holds (`stageItemFile` first). */
 export interface FileInput {
-  name: string
+  /** Left out for an item that exists: it keeps its name. */
+  name?: string
   notes?: string
   pinned?: boolean
   tags?: string[]
   links?: ItemRef[]
+  /** The links the form opened with: one made elsewhere meanwhile stays. */
+  linksBase?: ItemRef[]
   staged?: { handle: string; name: string; type?: string }
 }
 
