@@ -158,7 +158,7 @@ function meanAlpha(layer: string, box: Box): number | null {
   // Stops without a position are placed as CSS places them: the ends at the ends, the others evenly between their neighbours
   stops[0]!.at ??= 0
   stops[stops.length - 1]!.at ??= 1
-  let reached = stops[0]!.at
+  let reached = stops[0]!.at!
   for (let i = 1; i < stops.length; i += 1) {
     if (stops[i]!.at === null) {
       let next = i
@@ -169,7 +169,7 @@ function meanAlpha(layer: string, box: Box): number | null {
     reached = stops[i]!.at = Math.max(stops[i]!.at!, reached)
   }
   const line = [
-    { alpha: stops[0]!.alpha, at: Math.min(0, stops[0]!.at) },
+    { alpha: stops[0]!.alpha, at: Math.min(0, stops[0]!.at!) },
     ...stops,
     { alpha: stops[stops.length - 1]!.alpha, at: Math.max(1, reached) },
   ]
