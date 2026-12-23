@@ -589,8 +589,17 @@ extension VaultReports on VaultService {
       }
     }
     if (editable.isNotEmpty) {
-      final dismissed = {for (final login in dismissals.dismiss(finding, editable, now: now)) login.id: login};
-      await _saveLogins((held) => [for (final login in held) dismissed[login.id] ?? login]);
+      // Worked out on the logins the write holds once it has the lock: the report's copy would put back a password a sync is
+      // writing. One whose password is no longer the one the finding saw has another finding, if any, and takes nothing
+      final seen = {for (final login in editable) login.id: login.password};
+      await _saveLogins((held) {
+        final current = [
+          for (final login in held)
+            if (seen.containsKey(login.id) && seen[login.id] == login.password) login,
+        ];
+        final dismissed = {for (final login in dismissals.dismiss(finding, current, now: now)) login.id: login};
+        return [for (final login in held) dismissed[login.id] ?? login];
+      });
     }
     if (readOnly.isNotEmpty) {
       final entry = dismissals.dismissalOf(finding, now: now);
