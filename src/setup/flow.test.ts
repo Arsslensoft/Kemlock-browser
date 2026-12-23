@@ -222,3 +222,14 @@ describe('sign-in steps', () => {
     expect(state.error).toEqual({ problem: 'setup', message: 'x' })
   })
 })
+
+describe('a sign-in that is gone', () => {
+  it('returns to the form from any of its steps', () => {
+    for (const name of ['second', 'masterPassword', 'passphrase', 'firstSync'] as const) {
+      const state = { ...initialState, screen: { name } as FlowState['screen'] }
+      const after = reduce(state, { type: 'lost', message: 'gone' })
+      expect(after.screen.name).toBe('form')
+      expect(after.error).toEqual({ problem: 'setup', message: 'gone' })
+    }
+  })
+})

@@ -16,6 +16,7 @@ import {
   Note,
   PasswordField,
   Status,
+  stepFailed,
   useBusy,
   type Dispatch,
 } from './ui'
@@ -177,7 +178,7 @@ export function RecoveryKitOption({
   const [first, setFirst] = useState('')
   const [second, setSecond] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
-  const [busy, run] = useBusy(dispatch)
+  const [busy, run] = useBusy(dispatch, stepFailed)
 
   const submit = (event: Event) => {
     event.preventDefault()

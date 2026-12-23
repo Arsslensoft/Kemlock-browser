@@ -12,6 +12,7 @@
   "setup_hide": "Hide",
   "setup_error_failed": "Something went wrong. Try again.",
   "setup_error_load": "Kemlock's background didn't answer. Reload this tab, or restart the browser.",
+  "setup_signin_lost": "The sign-in was interrupted. Sign in again.",
   "setup_error_unknown": "Something went wrong. Try again.",
 
   "setup_password_title": "A password for this browser",

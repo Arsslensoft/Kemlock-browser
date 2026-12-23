@@ -258,12 +258,28 @@ export function Checkbox(props: {
   )
 }
 
+const anyFailure = (dispatch: Dispatch): void =>
+  dispatch({ type: 'failed', problem: 'setup', message: t('setup_error_failed') })
+
+/**
+ * What a failed answer to a sign-in's step means. The sign-in waits in the background's memory only: when the background stopped
+ * since, there is none to answer ('invalid'), and the person signs in again; a vault that locked with it ('locked', Safari) is
+ * unlocked first, which the page's start asks for.
+ */
+export function stepFailed(dispatch: Dispatch, error: unknown): void {
+  const code = (error as { code?: unknown } | null)?.code
+  if (code === 'invalid') dispatch({ type: 'lost', message: t('setup_signin_lost') })
+  else if (code === 'locked') window.location.reload()
+  else anyFailure(dispatch)
+}
+
 /**
  * Runs a step's work with a busy flag; anything thrown (the background refused or failed) shows
  * as a failure in this step's words.
  */
 export function useBusy(
   dispatch: Dispatch,
+  failed: (dispatch: Dispatch, error: unknown) => void = anyFailure,
 ): [boolean, (work: () => Promise<void>) => Promise<void>] {
   const [busy, setBusy] = useState(false)
   const alive = useRef(true)
@@ -277,8 +293,8 @@ export function useBusy(
     setBusy(true)
     try {
       await work()
-    } catch {
-      dispatch({ type: 'failed', problem: 'setup', message: t('setup_error_failed') })
+    } catch (error) {
+      failed(dispatch, error)
     } finally {
       if (alive.current) setBusy(false)
     }

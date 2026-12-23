@@ -18,10 +18,12 @@ import { loadBackgroundCore } from './core/load'
 import { route } from './router'
 import { itemFilesKeepAlivePort } from '../shared/item-files'
 import { lockWatchPort } from '../shared/vault-lock'
+import { setupKeepAlivePort } from '../shared/setup-port'
 import { acceptItemFilesPort } from './item-files'
 import { acceptSendsPort } from './sends'
 import { originOf, type Identity } from './senders'
 import { acceptLockWatchPort } from './vault'
+import { acceptSetupPort } from './setup-port'
 
 /**
  * The extension's own origin. Chrome loads the menu frame from a
@@ -89,6 +91,8 @@ chrome.runtime.onConnect.addListener((port) => {
     )
   } else if (port.name === lockWatchPort) {
     acceptLockWatchPort(port, self)
+  } else if (port.name === setupKeepAlivePort) {
+    acceptSetupPort(port, self)
   } else {
     acceptSendsPort(port, self)
   }

@@ -622,3 +622,36 @@ describe('the last step and access to all sites', () => {
     expect(text()).toContain('Allow on all sites')
   })
 })
+
+describe('a sign-in the background forgot', () => {
+  const forgotten = () => {
+    throw Object.assign(new Error('invalid'), { code: 'invalid' })
+  }
+  const toMasterPassword = async () => {
+    await open()
+    await toForm('Kemlock Server', 'https://km.example')
+    handlers.signInKemlock = () => ({ step: 'masterPassword' })
+    await type('Email', 'me@km.example')
+    await type('Master password', 'pw')
+    await click('Sign in')
+  }
+
+  it('goes back to the form and says to sign in again', async () => {
+    await toMasterPassword()
+    handlers.answerStep = forgotten
+    await type('Master password', 'pw')
+    await click('Continue')
+    expect(heading()).toBe('Sign in to Kemlock Server')
+    expect(text()).toContain('The sign-in was interrupted. Sign in again.')
+  })
+
+  it('still cancels the first sync', async () => {
+    await toMasterPassword()
+    handlers.answerStep = () => ({ step: 'firstSync', adds: 1, removes: 0 })
+    await type('Master password', 'pw')
+    await click('Continue')
+    handlers.answerStep = forgotten
+    await click('Not now')
+    expect(heading()).toBe('Where does your phone sync?')
+  })
+})

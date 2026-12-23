@@ -78,6 +78,8 @@ export type FlowEvent =
   | { type: 'step'; step: SignInStep }
   /** A failure with no step of its own (the server check, a message the background refused). */
   | { type: 'failed'; problem: string; message?: string }
+  /** The background stopped since the sign-in started: it has none to answer, and the person signs in again. */
+  | { type: 'lost'; message: string }
   | { type: 'back' }
   | { type: 'skip' }
   | { type: 'cancelled' }
@@ -214,6 +216,12 @@ export function reduce(state: FlowState, event: FlowEvent): FlowState {
       return stepped(state, event.step)
     case 'failed':
       return failed(state, event.problem, event.message)
+    case 'lost':
+      return {
+        ...state,
+        screen: { name: 'form' },
+        error: { problem: 'setup', message: event.message },
+      }
     case 'back':
       return back(state)
     case 'skip':

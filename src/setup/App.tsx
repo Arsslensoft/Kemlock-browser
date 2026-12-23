@@ -1,6 +1,7 @@
 // The setup tab: first run, "Set up again" (#again), "Sign in again" (#signin) and "Remove Kemlock
 // from this browser" (#remove). The steps are flow.ts's; each screen asks the background.
 import { useEffect, useReducer, useRef } from 'preact/hooks'
+import { holdSignIn } from '../shared/setup-port'
 import { initialState, reduce, type FlowState, type Mode, type ProblemInfo } from './flow'
 import { t } from './i18n'
 import { heldMoveStep, MoveScreen, RegisterScreen } from './accountScreens'
@@ -21,6 +22,16 @@ import {
   RemovedScreen,
   UnlockScreen,
 } from './vaultScreens'
+
+/** The screens of a sign-in that waits for its next answer in the background's memory. */
+const waiting = new Set<FlowState['screen']['name']>([
+  'second',
+  'approval',
+  'masterPassword',
+  'passphrase',
+  'firstSync',
+  'move',
+])
 
 /** How the page was opened, from its address's fragment. */
 export function modeOf(hash: string): Mode {
@@ -108,6 +119,10 @@ function Step({ state, dispatch }: { state: FlowState; dispatch: Dispatch }) {
 export function App() {
   const [state, dispatch] = useReducer(reduce, initialState)
   const looked = useRef(false)
+
+  // The background is kept while a sign-in waits: stopped, it would forget it
+  const held = waiting.has(state.screen.name)
+  useEffect(() => (held ? holdSignIn() : undefined), [held])
 
   // A sign-in held for a move (setup was left, or the browser stopped, before the answer) is shown again before any place is chosen
   useEffect(() => {

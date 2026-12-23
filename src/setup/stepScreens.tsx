@@ -17,6 +17,7 @@ import {
   Note,
   PasswordField,
   Status,
+  stepFailed,
   Tile,
   useBusy,
   type Dispatch,
@@ -50,7 +51,7 @@ export function SecondScreen({ state, dispatch }: Props) {
   const [code, setCode] = useState('')
   const [remember, setRemember] = useState(true)
   const [sent, setSent] = useState(false)
-  const [busy, run] = useBusy(dispatch)
+  const [busy, run] = useBusy(dispatch, stepFailed)
 
   const pick = (next: SecondMethod) => {
     setPicked(next)
@@ -230,8 +231,8 @@ export function ApprovalScreen({ state, dispatch }: Props) {
       try {
         const step = await ask('answerStep', { answer: { step: 'approval', requestId } })
         if (live) dispatch({ type: 'step', step })
-      } catch {
-        if (live) dispatch({ type: 'failed', problem: 'setup', message: t('setup_error_failed') })
+      } catch (error) {
+        if (live) stepFailed(dispatch, error)
       } finally {
         inFlight = false
       }
@@ -278,7 +279,7 @@ export function ApprovalScreen({ state, dispatch }: Props) {
 /** Kemlock Server: the account's key opens with the master password (no trusted device). */
 export function MasterPasswordScreen({ state, dispatch }: Props) {
   const [password, setPassword] = useState('')
-  const [busy, run] = useBusy(dispatch)
+  const [busy, run] = useBusy(dispatch, stepFailed)
   const submit = (event: Event) => {
     event.preventDefault()
     if (busy || password === '') return
@@ -322,7 +323,7 @@ export function MasterPasswordScreen({ state, dispatch }: Props) {
 /** The sync passphrase of a WebDAV folder. */
 export function PassphraseScreen({ state, dispatch }: Props) {
   const [passphrase, setPassphrase] = useState('')
-  const [busy, run] = useBusy(dispatch)
+  const [busy, run] = useBusy(dispatch, stepFailed)
   const wrong = state.error?.problem === 'key'
   const submit = (event: Event) => {
     event.preventDefault()
@@ -371,7 +372,7 @@ export function FirstSyncScreen({ state, dispatch }: Props) {
   const screen = state.screen
   const adds = screen.name === 'firstSync' ? screen.adds : 0
   const removes = screen.name === 'firstSync' ? screen.removes : 0
-  const [busy, run] = useBusy(dispatch)
+  const [busy, run] = useBusy(dispatch, stepFailed)
 
   const go = (yes: boolean) =>
     void run(async () => {
@@ -379,7 +380,8 @@ export function FirstSyncScreen({ state, dispatch }: Props) {
         await answer(dispatch, { step: 'firstSync', go: true })
         return
       }
-      await ask('answerStep', { answer: { step: 'firstSync', go: false } })
+      // The person is done with it: a sign-in that is gone already is cancelled too
+      await ask('answerStep', { answer: { step: 'firstSync', go: false } }).catch(() => undefined)
       dispatch({ type: 'cancelled' })
     })
 

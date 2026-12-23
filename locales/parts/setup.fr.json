@@ -12,6 +12,7 @@
   "setup_hide": "Masquer",
   "setup_error_failed": "Une erreur s'est produite. Réessayez.",
   "setup_error_load": "L'arrière-plan de Kemlock n'a pas répondu. Rechargez cet onglet, ou redémarrez le navigateur.",
+  "setup_signin_lost": "La connexion a été interrompue. Reconnectez-vous.",
   "setup_error_unknown": "Une erreur s'est produite. Réessayez.",
 
   "setup_password_title": "Un mot de passe pour ce navigateur",
