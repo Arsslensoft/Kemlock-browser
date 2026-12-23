@@ -57,6 +57,7 @@ import 'package:kemlock_core/features/sync/sync_merge.dart';
 import 'package:kemlock_core/features/sync/sync_personal.dart';
 import 'package:kemlock_core/features/sync/webdav.dart';
 import 'package:kemlock_core/models/backup_service.dart';
+import 'package:kemlock_core/models/custom_field.dart' show CustomFieldKind, readFields;
 import 'package:kemlock_core/models/identity.dart';
 import 'package:kemlock_core/models/item_history.dart' show movedIntoSpace;
 import 'package:kemlock_core/models/login.dart';
@@ -177,6 +178,9 @@ class SpacesService {
   /// now holds (item_files.dart `holdWhatCanBe`). Set by the core service.
   Future<Set<String>> Function(VaultEntry<Object?> entry, List<NoteAttachment> files)? holdFiles;
 
+  /// The collection of each held item as [held] last listed it.
+  final Map<String, String?> _heldCollections = {};
+
   /// The files [holdKeptFiles] brought here, until the items that name them are taken into the person's own vault.
   final Set<String> _heldFiles = {};
 
@@ -226,6 +230,7 @@ class SpacesService {
     _gone.clear();
     _restoreReviews.clear();
     _heldFiles.clear();
+    _heldCollections.clear();
     _listProblem = null;
   }
 
@@ -1477,14 +1482,44 @@ class SpacesService {
   Future<List<Object?>> held(String id) => _run((connection, account) async {
     _requireServerSpace(id);
     final found = await _sync(id, connection, account).heldItems(now: _millis);
+    for (final item in found) {
+      _heldCollections[item.id] = item.collection;
+    }
     return [
       for (final item in found) {'id': item.id, 'kind': item.kind, 'name': item.name ?? '', 'canKeep': item.canKeep},
     ];
   });
 
-  Future<void> keepHeld(String id, String item) => _run((connection, account) async {
+  /// What the held item [item] of [id] holds when this browser has no accepted copy of it (`canKeep` false), for the person
+  /// to look at before they keep it: who wrote it, its content as rows ([heldRows]), and `seen`, which [keepHeld] asks for.
+  /// Null when there is nothing to show.
+  Future<Map<String, Object?>?> heldContent(String id, String item) => _run((connection, account) async {
     _requireServerSpace(id);
-    await _sync(id, connection, account).keepHeld(item, now: _millis);
+    final sync = _sync(id, connection, account);
+    final content = await sync.heldContent(item, now: _millis);
+    if (content == null) return null;
+    final chain = await sync.actions().readChain();
+    var writer = content.writer;
+    if (writer != null) {
+      var names = const <String, String>{};
+      try {
+        names = (await SpaceMembersClient(connection: connection, server: connection.server, space: id).read(chain)).names;
+      } catch (_) {
+        names = const {};
+      }
+      writer = names[writer] == null ? _shortId(writer) : '${names[writer]} (${_shortId(writer)})';
+    }
+    // With its collection unknown, nothing secret is shown
+    final collection = _heldCollections[item];
+    final hidden = collection == null || hidesPasswordsFrom(chain, account.accountId, collection);
+    return {'writer': ?writer, 'seen': content.seen, 'rows': heldRows(content.entry, hidden: hidden)};
+  });
+
+  /// Writes the held item [item] again. [seen], from [heldContent], says which content the person looked at, for an item
+  /// with no accepted copy.
+  Future<void> keepHeld(String id, String item, {String? seen}) => _run((connection, account) async {
+    _requireServerSpace(id);
+    await _sync(id, connection, account).keepHeld(item, now: _millis, seen: seen);
   });
 
   Future<void> deleteHeld(String id, String item) async {
@@ -2494,6 +2529,90 @@ ScopeState keepingMoves(ScopeState learned, {ScopeState? started, ScopeState? he
     lastSyncAt: learned.lastSyncAt,
     extra: withSpaceCollections(learned.extra, {...spaceCollectionsOf(learned.extra), ...moved}),
   );
+}
+
+/// Members of an entry that only the app reads, which are not content to look at.
+const _heldSkipped = {'id', 'spaceId', 'addedAt', 'updatedAt', 'trashedAt', 'accountId', 'linkedLoginId', 'links', 'credentialId', 'userHandle'};
+
+/// Private keys, which never leave the core, and the members whose values are shown only on request.
+const _heldWithheld = {'private', 'privateKey', 'key', 'seed'};
+const _heldSecret = {'password', 'secret', 'code', 'codes', 'pin', 'number', 'passphrase', 'totp'};
+
+/// The members a page has words for; any other is shown under its own name.
+const _heldFields = {
+  'name': 'name',
+  'title': 'name',
+  'username': 'username',
+  'password': 'password',
+  'websites': 'website',
+  'uri': 'website',
+  'note': 'note',
+  'text': 'note',
+  'number': 'number',
+  'cardholder': 'cardholder',
+  'code': 'code',
+  'pin': 'pin',
+  'secret': 'secret',
+};
+
+/// The content of [entry] as rows for a person to look at before they keep it: every value it holds, under the field it is.
+/// A secret one is marked, and with [hidden] (the account's grant hides passwords) not given out; a private key never is.
+List<Map<String, Object?>> heldRows(Map<String, Object?> entry, {required bool hidden}) {
+  final rows = <Map<String, Object?>>[];
+  void add(String field, String? label, String value, {bool secret = false, bool withheld = false}) {
+    final kept = withheld || (secret && hidden);
+    rows.add({
+      'field': field,
+      'label': ?label,
+      'value': kept ? '' : value,
+      if (secret || withheld) 'secret': true,
+      if (kept) 'withheld': true,
+    });
+  }
+
+  void walk(List<String> path, Object? value) {
+    if (value is Map<String, Object?>) {
+      for (final MapEntry(:key, value: inner) in value.entries) {
+        if (!_heldSkipped.contains(key)) walk([...path, key], inner);
+      }
+    } else if (value is List<Object?>) {
+      for (final inner in value) {
+        walk(path, inner);
+      }
+    } else if (value != null && value != '') {
+      final known = _heldFields[path.last];
+      add(
+        known ?? 'other',
+        known == null ? path.join(' ') : null,
+        '$value',
+        secret: path.any(_heldSecret.contains),
+        withheld: path.any(_heldWithheld.contains),
+      );
+    }
+  }
+
+  for (final MapEntry(:key, :value) in entry.entries) {
+    if (_heldSkipped.contains(key)) continue;
+    switch (key) {
+      case 'fields':
+        for (final field in readFields(value)) {
+          add('field', field.name, field.value, secret: field.kind == CustomFieldKind.hidden);
+        }
+      // A file is shown by its name: the record also holds the key that opens it
+      case 'attachments' when value is List<Object?>:
+        for (final file in value.whereType<Map<String, Object?>>()) {
+          add('file', null, '${file['name'] ?? ''}');
+        }
+      case 'file' when value is Map<String, Object?>:
+        add('file', null, '${value['name'] ?? ''}');
+      // Earlier versions are counted, not listed
+      case 'history' || 'previousPasswords' when value is List<Object?>:
+        add('other', key, '${value.length}');
+      default:
+        walk([key], value);
+    }
+  }
+  return rows;
 }
 
 /// Where this browser keeps the spaces whose last run stopped on a restored server.

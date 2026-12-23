@@ -193,6 +193,7 @@ class CoreService {
     'spaceRemove',
     'spaceGrant',
     'spaceHeld',
+    'spaceHeldContent',
     'spaceKeepHeld',
     'spaceDeleteHeld',
     'ownFingerprint',
@@ -396,8 +397,10 @@ class CoreService {
         return null;
       case 'spaceHeld':
         return spaces.held(_string(args, 0));
+      case 'spaceHeldContent':
+        return spaces.heldContent(_string(args, 0), _string(args, 1));
       case 'spaceKeepHeld':
-        await spaces.keepHeld(_string(args, 0), _string(args, 1));
+        await spaces.keepHeld(_string(args, 0), _string(args, 1), seen: _optionalString(args, 2));
         return null;
       case 'spaceDeleteHeld':
         await spaces.deleteHeld(_string(args, 0), _string(args, 1));

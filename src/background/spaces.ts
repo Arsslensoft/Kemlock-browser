@@ -134,9 +134,13 @@ export function spacePageHandlers(d: Pick<Deps, 'core'>, steps: SpaceSteps): Imp
       await read(sender)
       return need(core.spaceHeld?.(id))
     },
-    spaceKeepHeld: async ({ id, item }, sender) => {
+    spaceHeldContent: async ({ id, item }, sender) => {
+      await read(sender)
+      return need(core.spaceHeldContent?.(id, item))
+    },
+    spaceKeepHeld: async ({ id, item, seen }, sender) => {
       await write(sender)
-      await done(core.spaceKeepHeld?.(id, item))
+      await done(core.spaceKeepHeld?.(id, item, seen))
     },
     spaceDeleteHeld: async ({ id, item }, sender) => {
       await write(sender)

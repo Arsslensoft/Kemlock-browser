@@ -117,6 +117,7 @@ export const methods = [
   'spaceRemove',
   'spaceGrant',
   'spaceHeld',
+  'spaceHeldContent',
   'spaceKeepHeld',
   'spaceDeleteHeld',
   'ownFingerprint',

@@ -4,7 +4,9 @@
 import { useState } from 'preact/hooks'
 import type {
   CollectionPermission,
+  HeldContentView,
   HeldItemView,
+  HeldRow,
   SpaceCollectionView,
   SpaceItemKind,
   SpaceItemView,
@@ -919,6 +921,65 @@ function CollectionCard(props: {
   )
 }
 
+/** The words for a value of a held item: a field this page knows, or the name it has in the item. */
+function heldLabel(row: HeldRow): string {
+  const known = {
+    name: 'popup_fieldName',
+    username: 'popup_fieldUsername',
+    password: 'popup_fieldPassword',
+    website: 'popup_fieldWebsite',
+    note: 'popup_fieldNote',
+    number: 'items_number',
+    cardholder: 'items_cardholder',
+    code: 'spaces_heldCode',
+    pin: 'items_pinLabel',
+    secret: 'spaces_heldSecret',
+    file: 'spaces_heldFile',
+  } as const
+  if (row.field === 'field' || row.field === 'other') return row.label ?? ''
+  return t(known[row.field])
+}
+
+/** What a held item holds, and who wrote it, before it may be kept. */
+function HeldContent(props: { content: HeldContentView; onKeep: (seen: string) => void }) {
+  const [shown, setShown] = useState<Record<number, boolean>>({})
+  const { writer, rows, seen } = props.content
+  return (
+    <Group pad>
+      <p class="muted">{t('spaces_heldCheck')}</p>
+      <p>
+        {writer === undefined ? t('spaces_heldWriterUnknown') : t('spaces_heldWriter', writer)}
+      </p>
+      {rows.map((row, index) => (
+        <div key={index} class="grant-row">
+          <span class="muted">{heldLabel(row)}</span>
+          <span class="grow">
+            {row.withheld === true
+              ? t('spaces_heldWithheld')
+              : row.secret === true && shown[index] !== true
+                ? '••••••••'
+                : row.value}
+          </span>
+          {row.secret === true && row.withheld !== true && (
+            <button
+              type="button"
+              class="link-btn quiet"
+              onClick={() => setShown((before) => ({ ...before, [index]: before[index] !== true }))}
+            >
+              {shown[index] === true ? t('popup_hide') : t('popup_show')}
+            </button>
+          )}
+        </div>
+      ))}
+      <div class="actions start">
+        <Button kind="primary" onClick={() => props.onKeep(seen)}>
+          {t('spaces_heldKeep')}
+        </Button>
+      </div>
+    </Group>
+  )
+}
+
 /** The items the server holds back: kept (written again under the current key) or deleted, by someone who may edit. */
 function Held(props: { id: string; onChanged: () => void }) {
   const [shown, setShown] = useState(false)
@@ -930,12 +991,29 @@ function Held(props: { id: string; onChanged: () => void }) {
     [shown, props.id],
   )
   const items = held.value ?? []
-  const release = async (item: HeldItemView, keep: boolean) => {
+  // What an item with no accepted copy holds, once the person asked to see it; null when nothing of it can be read
+  const [looked, setLooked] = useState<{ id: string; content: HeldContentView | null }>()
+  const look = async (item: HeldItemView) => {
     try {
-      await ask(keep ? 'spaceKeepHeld' : 'spaceDeleteHeld', { id: props.id, item: item.id })
+      const content = await ask('spaceHeldContent', { id: props.id, item: item.id })
+      setLooked({ id: item.id, content })
+    } catch (error) {
+      say(spaceError(error))
+    }
+  }
+  const release = async (item: HeldItemView, keep: boolean, seen?: string) => {
+    try {
+      await ask(keep ? 'spaceKeepHeld' : 'spaceDeleteHeld', {
+        id: props.id,
+        item: item.id,
+        ...(seen === undefined ? {} : { seen }),
+      })
+      setLooked(undefined)
       await held.reload()
       props.onChanged()
     } catch (error) {
+      // The server serves another copy by now, or the item is no longer held: look again
+      setLooked(undefined)
       say(spaceError(error))
     }
   }
@@ -967,18 +1045,37 @@ function Held(props: { id: string; onChanged: () => void }) {
             />
           )}
           {items.map((item) => (
-            <div key={item.id} class="grant-row">
-              <span class="grow ellipsis">
-                {item.name === '' ? item.id.slice(0, 8) : item.name}
-              </span>
-              {item.canKeep && (
-                <button type="button" class="link-btn hov" onClick={() => void release(item, true)}>
-                  {t('spaces_heldKeep')}
+            <div key={item.id}>
+              <div class="grant-row">
+                <span class="grow ellipsis">
+                  {item.name === '' ? item.id.slice(0, 8) : item.name}
+                </span>
+                {item.canKeep ? (
+                  <button
+                    type="button"
+                    class="link-btn hov"
+                    onClick={() => void release(item, true)}
+                  >
+                    {t('spaces_heldKeep')}
+                  </button>
+                ) : (
+                  <button type="button" class="link-btn hov" onClick={() => void look(item)}>
+                    {t('spaces_heldLook')}
+                  </button>
+                )}
+                <button type="button" class="link-btn quiet" onClick={() => setDeleting(item)}>
+                  {t('spaces_heldDelete')}
                 </button>
-              )}
-              <button type="button" class="link-btn quiet" onClick={() => setDeleting(item)}>
-                {t('spaces_heldDelete')}
-              </button>
+              </div>
+              {looked?.id === item.id &&
+                (looked.content === null ? (
+                  <Notice kind="warn">{t('spaces_heldCantRead')}</Notice>
+                ) : (
+                  <HeldContent
+                    content={looked.content}
+                    onKeep={(seen) => void release(item, true, seen)}
+                  />
+                ))}
             </div>
           ))}
         </Group>

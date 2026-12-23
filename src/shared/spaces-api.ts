@@ -258,6 +258,39 @@ export interface HeldItemView {
   canKeep: boolean
 }
 
+/** One value of a held item's content: a field a page has words for, or one under its own name (`label`). */
+export interface HeldRow {
+  field:
+    | 'name'
+    | 'username'
+    | 'password'
+    | 'website'
+    | 'note'
+    | 'number'
+    | 'cardholder'
+    | 'code'
+    | 'pin'
+    | 'secret'
+    | 'field'
+    | 'file'
+    | 'other'
+  label?: string
+  value: string
+  /** Shown only on request. */
+  secret?: true
+  /** Not given out: a password this account's grant hides, or a private key. */
+  withheld?: true
+}
+
+/** A held item with no accepted copy, as the person looks at it before they keep it. */
+export interface HeldContentView {
+  /** Who wrote it; absent when that can't be checked. */
+  writer?: string
+  /** Names the content looked at: only that one is kept. */
+  seen: string
+  rows: HeldRow[]
+}
+
 export interface DavSpaceJoin {
   /** The `bmc-space:` invite, and the one-time code that opens it. */
   invite: string
@@ -291,6 +324,7 @@ export const spacePageKinds = [
   'spaceRemove',
   'spaceGrant',
   'spaceHeld',
+  'spaceHeldContent',
   'spaceKeepHeld',
   'spaceDeleteHeld',
   'ownFingerprint',
@@ -332,7 +366,9 @@ declare module './api' {
       permission: CollectionPermission | null,
     ): Promise<void>
     spaceHeld?(id: string): Promise<HeldItemView[]>
-    spaceKeepHeld?(id: string, item: string): Promise<void>
+    /** Null when there is nothing to show. */
+    spaceHeldContent?(id: string, item: string): Promise<HeldContentView | null>
+    spaceKeepHeld?(id: string, item: string, seen?: string): Promise<void>
     spaceDeleteHeld?(id: string, item: string): Promise<void>
     /** This account's own fingerprint (12 groups of 5 digits), for the other side's comparison. */
     ownFingerprint?(): Promise<string | null>
@@ -396,7 +432,8 @@ declare module './api' {
       permission: CollectionPermission | null
     }): Promise<void>
     spaceHeld(args: { id: string }): Promise<HeldItemView[]>
-    spaceKeepHeld(args: { id: string; item: string }): Promise<void>
+    spaceHeldContent(args: { id: string; item: string }): Promise<HeldContentView | null>
+    spaceKeepHeld(args: { id: string; item: string; seen?: string }): Promise<void>
     spaceDeleteHeld(args: { id: string; item: string }): Promise<void>
     ownFingerprint(): Promise<string | null>
     moveItem(args: {

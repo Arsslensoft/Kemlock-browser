@@ -865,6 +865,40 @@ describe('items of a space', () => {
   })
 })
 
+describe('a held item this browser accepted no copy of', () => {
+  it('is kept only after its content and writer were shown, naming what was seen', async () => {
+    const keep = vi.fn()
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([row()]),
+      space: () => spaceView(),
+      spaceHeld: () => [{ id: 'h1', kind: 'login', name: '', canKeep: false }],
+      spaceHeldContent: () => ({
+        writer: 'Theo (u2)',
+        seen: 'c2Vlbg',
+        rows: [
+          { field: 'name', value: 'Door' },
+          { field: 'password', value: 'open-sesame', secret: true },
+        ],
+      }),
+      spaceKeepHeld: keep as never,
+    })
+    const root = await openPopup()
+    await openList(root)
+    await click([...root.querySelectorAll<HTMLElement>('.item-main')][0] ?? null)
+    await click(button(root, 'Show held items'))
+    expect(button(root, 'Keep')).toBeNull()
+    await click(button(root, 'Look at it'))
+    expect(text(root)).toContain('Written by Theo (u2)')
+    expect(text(root)).toContain('Door')
+    expect(text(root)).not.toContain('open-sesame')
+    await click(button(root, 'Show'))
+    expect(text(root)).toContain('open-sesame')
+    await click(button(root, 'Keep'))
+    expect(keep).toHaveBeenCalledWith({ id: 's1', item: 'h1', seen: 'c2Vlbg' })
+  })
+})
+
 describe('a space whose server was restored from a backup', () => {
   const preview = {
     head: 'aGVhZA',
