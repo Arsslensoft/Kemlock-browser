@@ -168,6 +168,9 @@ export class LiveManager {
 
   /** Puts the rule that sets the headers of this one upgrade. */
   private async setRule(url: URL, upgrade: LiveUpgrade): Promise<void> {
+    // The host of the extension's own origin: its id in Chrome, an id made at install in Firefox, where `runtime.id` is no
+    // domain at all
+    const own = chrome.runtime?.getURL?.('')
     // The browser's own enums are plain strings on the wire
     const rule = {
       id: liveRuleId,
@@ -184,7 +187,7 @@ export class LiveManager {
         resourceTypes: ['websocket'],
         // Only the extension's own requests, never a page's, and only to the server's own host
         tabIds: [-1],
-        ...(chrome.runtime?.id === undefined ? {} : { initiatorDomains: [chrome.runtime.id] }),
+        ...(own === undefined ? {} : { initiatorDomains: [new URL(own).hostname] }),
         requestDomains: [url.hostname],
       },
     } as unknown as chrome.declarativeNetRequest.Rule
