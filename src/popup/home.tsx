@@ -128,6 +128,14 @@ function DuplicatesCard(props: { onOpen: () => void }) {
   )
 }
 
+/** What Home says of each kind of form left half filled. */
+const draftText: Record<DraftForm, string> = {
+  login: 'popup_draftLogin',
+  note: 'popup_draftNote',
+  card: 'popup_draftCard',
+  identity: 'popup_draftIdentity',
+}
+
 export function Home(props: {
   vault: Vault
   tab: TabView | undefined
@@ -361,7 +369,7 @@ export function Home(props: {
       {props.draft !== undefined && (
         <div class="home-notice">
           <Notice>
-            <p>{t(`popup_draft_${props.draft.form}`)}</p>
+            <p>{t(draftText[props.draft.form])}</p>
             <div class="actions start">
               <Button kind="primary" onClick={props.draft.onContinue}>
                 {t('popup_draftContinue')}

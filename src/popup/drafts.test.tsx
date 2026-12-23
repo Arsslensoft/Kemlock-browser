@@ -75,7 +75,7 @@ async function editNote(): Promise<HTMLElement> {
 }
 
 const offered = async (root: HTMLElement) =>
-  vi.waitFor(() => expect(text(root)).toContain(t('popup_draft_note')))
+  vi.waitFor(() => expect(text(root)).toContain(t('popup_draftNote')))
 
 describe('a form the popup closed on', () => {
   it('is kept sealed, offered again, and gives back what was typed over the entry', async () => {
@@ -113,7 +113,7 @@ describe('a form the popup closed on', () => {
     root = await reopen()
     await offered(root)
     await click(button(root, t('popup_draftDiscard')))
-    expect(text(root)).not.toContain(t('popup_draft_note'))
+    expect(text(root)).not.toContain(t('popup_draftNote'))
     await vi.waitFor(() => expect(kept()).toBeUndefined())
   })
 
@@ -126,7 +126,7 @@ describe('a form the popup closed on', () => {
     await vi.waitFor(() => expect(kept()).toBeDefined())
 
     root = await reopen()
-    await vi.waitFor(() => expect(text(root)).toContain(t('popup_draft_login')))
+    await vi.waitFor(() => expect(text(root)).toContain(t('popup_draftLogin')))
     await click(button(root, t('popup_draftContinue')))
     expect(input(root, t('popup_fieldName'))?.value).toBe('Orbit Cloud')
     expect(input(root, t('popup_fieldPassword'))?.value).toBe('current-pw')
@@ -140,6 +140,6 @@ describe('a form the popup closed on', () => {
     const again = await reopen()
     // Read, and still nothing to offer
     await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(text(again)).not.toContain(t('popup_draft_note'))
+    expect(text(again)).not.toContain(t('popup_draftNote'))
   })
 })
