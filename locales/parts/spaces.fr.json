@@ -246,5 +246,15 @@
   "spaces_keysFinish": "Terminer le remplacement des clés",
   "spaces_keysPartly": "Les clés que vous pouvez remplacer l’ont été. Les autres attendent un membre qui peut modifier ces collections.",
   "spaces_reportStale": "La liste des sites critiques n’a pas pu être scellée avec la nouvelle clé. Un administrateur doit la saisir à nouveau.",
-  "spaces_err_keys_unreadable": "Un élément ne peut pas être ouvert ici : aucune clé n’a été remplacée, car le remplacement fermerait cet élément pour de bon. Essayez depuis un appareil qui l’affiche."
+  "spaces_err_keys_unreadable": "Un élément ne peut pas être ouvert ici : aucune clé n’a été remplacée, car le remplacement fermerait cet élément pour de bon. Essayez depuis un appareil qui l’affiche.",
+  "spaces_removeTitle": "Retirer {name} de cet espace ?",
+  "spaces_removeBody": "Les clés de l’espace devront ensuite être remplacées, et les écritures attendront jusque-là. Pour faire revenir cette personne, il faudra une nouvelle invitation et une nouvelle comparaison d’empreintes.",
+  "spaces_revokeTitle": "Annuler l’invitation de {name} ?",
+  "spaces_revokeBody": "Il faudra une nouvelle invitation pour rejoindre l’espace.",
+  "spaces_roleTitle": "Donner à {name} le rôle {role} ?",
+  "spaces_roleOwnerBody": "Un propriétaire peut tout faire dans cet espace, y compris vous en retirer.",
+  "spaces_roleDownBody": "Cette personne perd ce que seul un propriétaire peut faire.",
+  "spaces_roleChange": "Changer le rôle",
+  "spaces_heldDeleteTitle": "Supprimer « {name} » définitivement ?",
+  "spaces_heldDeleteBody": "Un élément retenu supprimé ne peut pas être récupéré."
 }

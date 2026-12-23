@@ -292,6 +292,24 @@ describe('a space’s page', () => {
     expect(button(root, 'Revoke')).toBeNull()
   })
 
+  it('asks before it removes a member', async () => {
+    const remove = vi.fn()
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([row()]),
+      space: () => spaceView(),
+      spaceRemove: remove as never,
+    })
+    const root = await openPopup()
+    await openList(root)
+    await click([...root.querySelectorAll<HTMLElement>('.item-main')][0] ?? null)
+    await click(button(root, 'Revoke'))
+    expect(remove).not.toHaveBeenCalled()
+    expect(text(root)).toContain('Revoke the invitation of Theo?')
+    await click([...root.querySelectorAll<HTMLButtonElement>('.confirm .btn.danger')][0] ?? null)
+    expect(remove).toHaveBeenCalledWith({ id: 's1', member: 'u2' })
+  })
+
   it('puts a new login in the space on a second try, without saving another copy', async () => {
     const save = vi.fn((args: { id: string | null }) => login({ id: args.id ?? 'new' }))
     let refused = true

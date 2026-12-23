@@ -88,6 +88,13 @@ export function SpacePage(props: {
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState<keyof typeof copyActions | 'leave' | undefined>()
   const [confirming, setConfirming] = useState<SpaceMemberView | undefined>()
+  // A change to a member that can't be taken back with one click waits for a yes
+  const [changing, setChanging] = useState<{
+    title: string
+    body: string
+    label: string
+    run: () => void
+  }>()
   const [inviting, setInviting] = useState(false)
   const [adding, setAdding] = useState(false)
   const view = loaded.value
@@ -350,20 +357,33 @@ export function SpacePage(props: {
                     member={member}
                     busy={busy}
                     onConfirm={() => setConfirming(member)}
-                    onRole={(role) =>
-                      void act(
-                        () => ask('spaceRole', { id: props.id, member: member.id, role }),
-                        t('spaces_roleChanged'),
-                      )
-                    }
-                    onRemove={() =>
-                      void act(
-                        () => ask('spaceRemove', { id: props.id, member: member.id }),
-                        member.status === 'invited' || member.status === 'accepted'
-                          ? t('spaces_revoked')
-                          : t('spaces_removed'),
-                      )
-                    }
+                    onRole={(role) => {
+                      const change = () =>
+                        void act(
+                          () => ask('spaceRole', { id: props.id, member: member.id, role }),
+                          t('spaces_roleChanged'),
+                        )
+                      if (role !== 'owner' && member.role !== 'owner') return change()
+                      setChanging({
+                        title: t('spaces_roleTitle', member.name, roleText(role)),
+                        body: t(role === 'owner' ? 'spaces_roleOwnerBody' : 'spaces_roleDownBody'),
+                        label: t('spaces_roleChange'),
+                        run: change,
+                      })
+                    }}
+                    onRemove={() => {
+                      const pending = member.status === 'invited' || member.status === 'accepted'
+                      setChanging({
+                        title: t(pending ? 'spaces_revokeTitle' : 'spaces_removeTitle', member.name),
+                        body: t(pending ? 'spaces_revokeBody' : 'spaces_removeBody'),
+                        label: t(pending ? 'spaces_revoke' : 'spaces_remove'),
+                        run: () =>
+                          void act(
+                            () => ask('spaceRemove', { id: props.id, member: member.id }),
+                            pending ? t('spaces_revoked') : t('spaces_removed'),
+                          ),
+                      })
+                    }}
                     onResend={() =>
                       void act(
                         () => ask('spaceResend', { id: props.id, member: member.id }),
@@ -373,6 +393,21 @@ export function SpacePage(props: {
                   />
                 ))}
               </Group>
+              {changing !== undefined && (
+                <Confirm
+                  title={changing.title}
+                  body={changing.body}
+                  confirmLabel={changing.label}
+                  cancelLabel={t('popup_cancel')}
+                  danger
+                  busy={busy}
+                  onCancel={() => setChanging(undefined)}
+                  onConfirm={() => {
+                    setChanging(undefined)
+                    changing.run()
+                  }}
+                />
+              )}
               {confirming !== undefined && confirming.digits !== undefined && (
                 <Group pad>
                   <p>{t('spaces_confirmWith', confirming.name)}</p>
@@ -828,6 +863,8 @@ function CollectionCard(props: {
 /** The items the server holds back: kept (written again under the current key) or deleted, by someone who may edit. */
 function Held(props: { id: string; onChanged: () => void }) {
   const [shown, setShown] = useState(false)
+  // A deleted held item is gone for good, so it is asked about first
+  const [deleting, setDeleting] = useState<HeldItemView | undefined>()
   const say = useToast()
   const held = useLoad<HeldItemView[]>(
     async () => (shown ? ask('spaceHeld', { id: props.id }) : []),
@@ -856,6 +893,20 @@ function Held(props: { id: string; onChanged: () => void }) {
             <p class="muted">{t('spaces_heldNone')}</p>
           )}
           {items.length > 0 && <p class="muted">{t('spaces_heldHelp')}</p>}
+          {deleting !== undefined && (
+            <Confirm
+              title={t('spaces_heldDeleteTitle', deleting.name || deleting.id.slice(0, 8))}
+              body={t('spaces_heldDeleteBody')}
+              confirmLabel={t('spaces_heldDelete')}
+              cancelLabel={t('popup_cancel')}
+              danger
+              onCancel={() => setDeleting(undefined)}
+              onConfirm={() => {
+                setDeleting(undefined)
+                void release(deleting, false)
+              }}
+            />
+          )}
           {items.map((item) => (
             <div key={item.id} class="grant-row">
               <span class="grow ellipsis">
@@ -869,7 +920,7 @@ function Held(props: { id: string; onChanged: () => void }) {
               <button
                 type="button"
                 class="link-btn quiet"
-                onClick={() => void release(item, false)}
+                onClick={() => setDeleting(item)}
               >
                 {t('spaces_heldDelete')}
               </button>

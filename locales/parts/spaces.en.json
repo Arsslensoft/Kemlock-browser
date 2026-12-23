@@ -246,5 +246,15 @@
   "spaces_keysFinish": "Finish replacing keys",
   "spaces_keysPartly": "The keys you may replace were replaced. The others wait for a member who may edit those collections.",
   "spaces_reportStale": "The list of critical sites couldn’t be sealed with the new key. An admin has to enter it again.",
-  "spaces_err_keys_unreadable": "An item can’t be opened here, so no key was replaced: replacing it would close that item for good. Try from a device that shows it."
+  "spaces_err_keys_unreadable": "An item can’t be opened here, so no key was replaced: replacing it would close that item for good. Try from a device that shows it.",
+  "spaces_removeTitle": "Remove {name} from this space?",
+  "spaces_removeBody": "The space’s keys have to be replaced afterwards, and writes wait until then. Bringing them back takes a new invitation and a new fingerprint comparison.",
+  "spaces_revokeTitle": "Revoke the invitation of {name}?",
+  "spaces_revokeBody": "They need a new invitation to join.",
+  "spaces_roleTitle": "Make {name} {role}?",
+  "spaces_roleOwnerBody": "An Owner can do everything in this space, including removing you.",
+  "spaces_roleDownBody": "They lose what only an Owner can do.",
+  "spaces_roleChange": "Change the role",
+  "spaces_heldDeleteTitle": "Delete “{name}” for good?",
+  "spaces_heldDeleteBody": "A deleted held item can’t be brought back."
 }
