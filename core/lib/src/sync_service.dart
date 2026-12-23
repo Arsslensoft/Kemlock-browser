@@ -449,7 +449,8 @@ class SyncService implements SpacesHost {
     if (place.isEmpty) return null;
     final status = _status[scope];
     final lastSync = status?.lastSyncAt ?? _states[scope]?.lastSyncAt;
-    final problem = status?.problem;
+    // A space that stopped on a restored server is said here too: this is where the person takes the server's copy
+    final problem = status?.problem ?? (place == 'kemlock' && spaces.anyRestored ? SyncProblem.kemlockOlder : null);
     // A move that stopped keeps the vault's own entries from syncing, and the status says so
     final stopped = place == 'kemlock' && _accountState.moveUnfinished;
     return {
@@ -1157,8 +1158,10 @@ class SyncService implements SpacesHost {
     if (settings.kemlock != null && await _moveUnfinished(this, session)) return false;
     if (_acceptRestored && settings.kemlock != null) {
       // The scope's state stays as it is: what was deleted here and not sent yet, and what the backup brought back, are
-      // deleted again from it
-      await _kmHost().acceptRestored();
+      // deleted again from it. The vault's record is forgotten when the vault stopped, or no space did
+      final vaultStopped = _status[kemlockScope]?.problem == SyncProblem.kemlockOlder;
+      final spacesStopped = spaces.forgetRestored();
+      if (vaultStopped || !spacesStopped) await _kmHost().acceptRestored();
       _acceptRestored = false;
     }
     final String key;

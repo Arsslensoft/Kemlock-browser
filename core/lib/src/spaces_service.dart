@@ -520,6 +520,27 @@ class SpacesService {
     await _vault.store.flush();
   }
 
+  /// What the last run of each space stopped on, by space id.
+  Map<String, String> get problems => _problems;
+
+  /// Whether a space's last run stopped on older data: its server was restored from a backup.
+  bool get anyRestored => _problems.values.contains(SyncProblem.kemlockOlder.name);
+
+  /// Takes what the server serves now as the base of each space that stopped so, as the app does: its cache goes, and the
+  /// next run reads the space again and sends what this browser holds that is newer. False when none had stopped.
+  bool forgetRestored() {
+    final stopped = [
+      for (final MapEntry(:key, :value) in _problems.entries)
+        if (value == SyncProblem.kemlockOlder.name) key,
+    ];
+    for (final id in stopped) {
+      final moved = _host.syncSettings.spaces.where((space) => space.id == id).firstOrNull?.onServer;
+      _vault.vault.removeEncryptedValue(spaceCacheKey(moved?.uuid ?? id));
+      _problems.remove(id);
+    }
+    return stopped.isNotEmpty;
+  }
+
   /// What this browser keeps of the space [id] beside its items and its anchor.
   void _dropSpace(String id) {
     _host.scopeStates.remove(id);

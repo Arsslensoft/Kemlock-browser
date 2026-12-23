@@ -270,6 +270,15 @@ void main() {
 
   Future<List<Object?>> ids() async => [for (final login in await list(core, 'logins')) login['id']];
 
+  test('a space that stopped on a restored server offers its copy, and taking it forgets the space’s record', () async {
+    await useKemlock();
+    await core.vault.vault.saveEncryptedValue(spaceCacheKey(serverSpace), KmCache(cursor: '7').toJson(), core.vault.session!);
+    core.sync.spaces.problems[serverSpace] = 'kemlockOlder';
+    expect(core.sync.status(), containsPair('problem', 'kemlockOlder'));
+    await core.sync.acceptRestored();
+    expect(await core.vault.vault.loadEncryptedValue(spaceCacheKey(serverSpace), core.vault.session!), isNull);
+  });
+
   test('signing out with a shared item never sent takes nothing, and says where it is', () async {
     final at = await threePlaces();
     final asked = await list(core, 'signOut');
