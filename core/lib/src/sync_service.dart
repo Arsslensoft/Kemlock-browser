@@ -60,6 +60,7 @@ import 'entry_names.dart';
 import 'failure.dart';
 import 'generate.dart' show parseWordList;
 import 'item_files.dart' show HeldFiles, PendingFiles;
+import 'kemlock_pins.dart';
 import 'matching.dart' show isSharedHost;
 import 'spaces_service.dart';
 import 'vault_service.dart';
@@ -528,15 +529,21 @@ class SyncService implements SpacesHost {
     final key = await _vault.platform.deviceKeys.create(tag);
     final proofs = _dpops[tag] = KmDpop(key, clock: _clock);
     final client = _vault.platform.clientFor(null);
+    final address = email.trim();
+    final pins = kemlockPins();
     final signIn = KmSignIn(
       api: KmApi(client, proofs: proofs, clock: _clock),
       server: server,
       device: _deviceInfo(),
       opaque: OpaqueKmOpaque(),
       deviceKey: {'protection': DeviceKeyProtection.browser, 'tag': tag},
+      minAuthProtocolVersion: await pins.minAuthProtocolVersion(server, address),
+      rememberAuthProtocolVersion: (version) => pins.pinAuthProtocolVersion(server, address, version),
+      pinnedOpaque2ServerKey: await pins.opaque2ServerKey(server),
+      rememberOpaque2ServerKey: (identity) => pins.pinOpaque2ServerKey(server, identity),
       clock: _clock,
     );
-    final pending = _PendingKemlock(signIn: signIn, client: client, server: server, email: email.trim(), tag: tag);
+    final pending = _PendingKemlock(signIn: signIn, client: client, server: server, email: address, tag: tag);
     _pending = pending;
     try {
       await signIn.ways(pending.email);
@@ -546,6 +553,9 @@ class SyncService implements SpacesHost {
     }
     return pending;
   }
+
+  /// What the open vault holds a server's sign-in to.
+  KemlockPins kemlockPins() => KemlockPins(SealedValues(_store, _vault.requireSession()), flush: _store.flush);
 
   /// The tag a new sign-in makes its device key under: the one the stored session isn't bound to. A sign-in that is abandoned, or
   /// refused, then leaves the working session and its key as they were.

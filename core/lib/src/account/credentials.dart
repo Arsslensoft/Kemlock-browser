@@ -171,7 +171,9 @@ Future<Map<String, Object?>> passwordProof(
   if ((protocol != 1 && (!allowProtocol2 || protocol != 2)) || prelogin.secretKeyVersion != 0) {
     throw const CoreFailure('passwordProtocol');
   }
-  final serverKey = protocol == 2 ? await _verifiedServerKey(c, prelogin, pinnedOpaque2ServerKey: pinnedOpaque2ServerKey) : null;
+  final serverKey = protocol == 2
+      ? await _verifiedServerKey(c, prelogin, pinnedOpaque2ServerKey: pinnedOpaque2ServerKey ?? c.pinnedOpaque2ServerKey)
+      : null;
   final settings = prelogin.settings;
   final salt = prelogin.salt;
   if (settings == null || salt == null) throw const CoreFailure('noPassword');

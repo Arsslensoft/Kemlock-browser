@@ -1,5 +1,7 @@
 // What every call of the account's own routes has: a connection to the server with the session's tokens, the opened account, and the
 // words an approval is shown in. The connection renews the access token and seals each new session before it is used (KmConnection).
+import 'dart:typed_data';
+
 import 'package:kemlock_core/core/public_suffix_list.dart';
 import 'package:kemlock_core/crypto/account/bundle.dart' show KeyBundle;
 import 'package:kemlock_core/crypto/account/encoding.dart';
@@ -13,7 +15,18 @@ import '../failure.dart';
 import 'kit_pieces.dart';
 
 class AccountContext {
-  AccountContext({required this.connection, required this.account, this.words, this.passkeys, this.suffixes, this.clock = DateTime.now});
+  AccountContext({
+    required this.connection,
+    required this.account,
+    this.words,
+    this.passkeys,
+    this.suffixes,
+    this.pinnedOpaque2ServerKey,
+    this.clock = DateTime.now,
+  });
+
+  /// The server's `opaque2` identity key as this browser first saw it: a password proof checks the server against it.
+  final Uint8List? pinnedOpaque2ServerKey;
 
   final KmConnection connection;
 

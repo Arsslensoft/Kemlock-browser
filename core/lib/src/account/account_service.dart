@@ -73,19 +73,23 @@ class AccountService {
     final host = _sync.kemlockHost();
     final target = _sync.kemlockTarget ?? (throw const CoreFailure('notKemlock', 'the vault does not sync with Kemlock Server'));
     final words = CoreDataAccess(_vault).approvalWords;
-    return host.withAccount(
-      target,
-      (connection, account) => run(
+    final pins = _sync.kemlockPins();
+    return host.withAccount(target, (connection, account) async {
+      final pinned =
+          await pins.opaque2ServerKey(connection.server) ??
+          (target.servers.isEmpty ? null : await pins.opaque2ServerKey(Uri.parse(target.servers.first.url)));
+      return run(
         AccountContext(
           connection: connection,
           account: account,
           words: words,
           passkeys: _vault.platform.passkeys,
           suffixes: _vault.matcher.suffixes,
+          pinnedOpaque2ServerKey: pinned,
           clock: _vault.platform.clock,
         ),
-      ),
-    );
+      );
+    });
   }
 
   /// The upgrade request of the live socket, `/kem/v1/live`: its `wss` address, and the access token and a fresh DPoP proof as the
