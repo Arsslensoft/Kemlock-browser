@@ -134,6 +134,17 @@ describe('readFields', () => {
     expect(readFields(document, fieldNames(), layout())[0].crowded).toBe(true)
   })
 
+  it('does not compare each of many hidden fields with every other', () => {
+    page(`<form>${'<input style="display: none">'.repeat(200)}</form>`)
+    const asked = vi.spyOn(HTMLInputElement.prototype, 'matches')
+    const fields = readFields(document, fieldNames(), layout())
+    expect(fields.some((field) => field.crowded)).toBe(false)
+    expect(asked.mock.calls.filter(([selector]) => selector === ':disabled').length).toBeLessThan(
+      1000,
+    )
+    asked.mockRestore()
+  })
+
   it('leaves out inputs that take no text, and says which field is in focus', () => {
     page(`
       <input type="hidden" name="csrf" value="x">

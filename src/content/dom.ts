@@ -248,6 +248,20 @@ export function readFields(
     return answer
   }
   const formWords = new Map<HTMLFormElement, string[]>()
+  const isTyped = new Set<Element>(typed)
+  const counts = (element: HTMLInputElement | HTMLTextAreaElement) =>
+    typable(element) && shown(element)
+  // How many fields of each form (null: of none) a person can type words in and sees, counted once for all of them: comparing
+  // each field with every other stalls a page of a few thousand hidden or read-only ones
+  let usable: Map<HTMLFormElement | null, number> | undefined
+  const usableIn = (form: HTMLFormElement | null) => {
+    if (usable === undefined) {
+      usable = new Map()
+      for (const other of typed)
+        if (counts(other)) usable.set(other.form, (usable.get(other.form) ?? 0) + 1)
+    }
+    return usable.get(form) ?? 0
+  }
   return inputs.map((input) => {
     const maxLength = input.maxLength
     const inputMode = input.getAttribute('inputmode')?.toLowerCase()
@@ -256,11 +270,7 @@ export function readFields(
     const form = input.form
     let words = form === null ? undefined : formWords.get(form)
     if (form !== null && words === undefined) formWords.set(form, (words = formWordsOf(form)))
-    const crowded =
-      typed.includes(input) &&
-      typed.some(
-        (other) => other !== input && other.form === form && typable(other) && shown(other),
-      )
+    const crowded = isTyped.has(input) && usableIn(form) > (counts(input) ? 1 : 0)
     return {
       id: nameOf(input),
       tag: 'input',
