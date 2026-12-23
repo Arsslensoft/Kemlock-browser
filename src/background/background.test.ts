@@ -99,6 +99,21 @@ describe('the vault', () => {
     expect(h.mock.icons.at(-1)).toBe('icons/unlocked-16.png')
   })
 
+  it('locks again when the session storage can’t keep the open vault', async () => {
+    await h.ok({ kind: 'lock' })
+    const session = h.mock.chrome.storage.session as unknown as Record<string, unknown>
+    const set = session.set
+    session.set = () => Promise.reject(new Error('QUOTA_BYTES quota exceeded'))
+    try {
+      expect(await h.send({ kind: 'unlock', password: 'correct horse' })).toMatchObject({
+        ok: false,
+      })
+      expect((await h.core.state()).unlocked).toBe(false)
+    } finally {
+      session.set = set
+    }
+  })
+
   it('opens again after the worker stopped, without the password, and not in another browser session', async () => {
     const woken = await h.restart()
     expect((await woken.ok<PopupView>({ kind: 'popup' })).state.unlocked).toBe(true)

@@ -1223,7 +1223,6 @@ export class Background {
         await tabs.update(sender.tabId, (state) => {
           state.frames[sender.frameId] = {
             ...(sender.documentId === undefined ? {} : { documentId: sender.documentId }),
-            url: sender.url,
             origin: sender.origin,
             address,
             fields,
@@ -1914,7 +1913,7 @@ export class Background {
       const frame =
         known !== undefined && known.address === address
           ? known
-          : { url: url ?? '', origin: null, address, fields: [] }
+          : { origin: null, address, fields: [] }
       // The field's form is as the frame last reported it: the target names no form
       const form = frame.fields.find((field) => field.id === target.fieldId)?.form
       frame.fields = [

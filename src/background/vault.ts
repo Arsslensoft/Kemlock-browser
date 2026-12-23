@@ -145,16 +145,23 @@ export class VaultSession {
 
   /** The vault is open (created, unlocked): the session, the idle time, the icon and the first sync. */
   async opened(keepKey?: string): Promise<void> {
-    if (this.sessionKept) {
-      if (this.core.setSessionKey !== undefined) {
-        const key = keepKey ?? newSessionSealKey()
-        await this.core.setSessionKey(key)
-        await chrome.storage.session.set({ [sessionSealKeyName]: key })
+    try {
+      // The idle time first: a vault must not stay open with nothing that would lock it
+      await this.autoLock?.unlocked()
+      if (this.sessionKept) {
+        if (this.core.setSessionKey !== undefined) {
+          const key = keepKey ?? newSessionSealKey()
+          await this.core.setSessionKey(key)
+          await chrome.storage.session.set({ [sessionSealKeyName]: key })
+        }
+        await chrome.storage.session.set({ [sessionKey]: await this.core.exportSession() })
       }
-      await chrome.storage.session.set({ [sessionKey]: await this.core.exportSession() })
+    } catch (error) {
+      // The session could not be kept (its storage is full): locked again, rather than open without its times
+      await this.lock().catch(() => undefined)
+      throw error
     }
     await this.keepOnDisk()
-    await this.autoLock?.unlocked()
     await this.toolbar.setIcon('unlocked')
     await this.sync.opened()
     await briefly(broadcastUnlocked())

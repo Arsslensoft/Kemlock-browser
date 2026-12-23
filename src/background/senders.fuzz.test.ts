@@ -155,6 +155,11 @@ describe('frameAddress', () => {
     )
   })
 
+  it('is the origin of an address too long to keep', () => {
+    const url = `https://a.example/page#${'x'.repeat(3000)}`
+    expect(frameAddress({ url, origin: null })).toBe('https://a.example/')
+  })
+
   it('is the web origin an address-less frame inherits, and null for any other', () => {
     const addressless = fc.constantFrom(
       'about:blank',

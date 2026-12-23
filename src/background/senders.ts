@@ -119,6 +119,9 @@ export function identifySender(
   }
 }
 
+/** The longest address kept and matched: the core's own `maxAddressLength`. */
+export const maxAddressLength = 2048
+
 /**
  * The address a frame is matched by (decision 4): the address the browser reports for it, or, for
  * a frame with none to read (about:blank, srcdoc), the web origin it inherits. Never a tab's, never
@@ -127,7 +130,10 @@ export function identifySender(
 export function frameAddress(sender: Pick<ContentSender, 'url' | 'origin'>): string | null {
   try {
     const url = new URL(sender.url)
-    if (url.protocol === 'https:' || url.protocol === 'http:') return sender.url
+    // What is kept of a frame shares the session storage with the open vault, and a page writes its own address: a longer one
+    // matches no rule and stands for its origin
+    if (url.protocol === 'https:' || url.protocol === 'http:')
+      return sender.url.length <= maxAddressLength ? sender.url : `${url.origin}/`
   } catch {
     // Not an address: the origin, if any, is all there is
   }

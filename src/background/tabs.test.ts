@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installChromeMock, type ChromeMock } from './test/chrome-mock'
-import { maxFramesPerTab, TabStore, type FrameRecord, type PendingLogin } from './tabs'
+import { maxAllChars, maxFramesPerTab, maxTabChars, TabStore, type FrameRecord, type PendingLogin } from './tabs'
 
 let mock: ChromeMock
 beforeEach(() => {
@@ -9,7 +9,6 @@ beforeEach(() => {
 afterEach(() => mock.uninstall())
 
 const frame: FrameRecord = {
-  url: 'https://a.example/',
   origin: 'https://a.example',
   address: 'https://a.example/',
   fields: [],
@@ -39,7 +38,7 @@ describe('TabStore', () => {
     const tabs = new TabStore()
     await Promise.all(
       [0, 1, 2, 3, 4].map((id) =>
-        tabs.update(1, (s) => void (s.frames[id] = { ...frame, url: `https://a.example/${id}` })),
+        tabs.update(1, (s) => void (s.frames[id] = { ...frame, address: `https://a.example/${id}` })),
       ),
     )
     expect(Object.keys((await tabs.get(1)).frames)).toHaveLength(5)
@@ -86,11 +85,26 @@ describe('TabStore', () => {
     expect((await tabs.get(1)).frames).toEqual({})
   })
 
+  it('keeps what a page’s frames say within what the session storage can spare', async () => {
+    const tabs = new TabStore()
+    const rules = 'x'.repeat(100_000)
+    const big: FrameRecord = { ...frame, fields: [{ id: 'f', kind: 'newPassword', rules }] }
+    for (let tab = 1; tab <= 20; tab += 1)
+      await tabs.update(tab, (s) => {
+        s.frames[0] = frame
+        for (let id = 1; id <= 10; id += 1) s.frames[id] = big
+      })
+    const kept = JSON.stringify(mock.session.get('kemlock_tabs'))
+    expect(kept.length).toBeLessThanOrEqual(maxAllChars + 1024)
+    expect(JSON.stringify(await tabs.get(1)).length).toBeLessThanOrEqual(maxTabChars)
+    expect((await tabs.get(20)).frames[0]).toBeDefined()
+  })
+
   it('caps tracked frames per tab while preserving frame 0 (KB-6)', async () => {
     const tabs = new TabStore()
     await tabs.update(1, (s) => {
       for (let i = 0; i < maxFramesPerTab + 20; i += 1) {
-        s.frames[i] = { ...frame, url: `https://a.example/${i}` }
+        s.frames[i] = { ...frame, address: `https://a.example/${i}` }
       }
     })
     const state = await tabs.get(1)

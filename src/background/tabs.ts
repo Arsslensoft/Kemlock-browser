@@ -6,7 +6,6 @@ import type { FieldReport } from '../shared/messages'
 /** A frame as its own content script reported it, with the address the browser gave. */
 export interface FrameRecord {
   documentId?: string
-  url: string
   origin: string | null
   /** What it is matched by: see `frameAddress`. Null for a frame with no web address. */
   address: string | null
@@ -122,6 +121,28 @@ export const keepMs = 5 * 60_000
 /** Maximum number of frames tracked per tab to bound session storage usage. */
 export const maxFramesPerTab = 64
 
+/**
+ * The most a tab, and all tabs together, may take of the session storage, in characters of JSON. A page decides how much its frames
+ * report, and the area (10 MB) holds the open vault's session too: full, the vault can neither open nor keep its idle time.
+ */
+export const maxTabChars = 256 * 1024
+export const maxAllChars = 3 * 1024 * 1024
+
+const sizeOf = (value: unknown): number => JSON.stringify(value).length
+
+/** Lets go of frames, the top one last, until this tab's state fits, beside what the other tabs take. */
+function fit(state: TabState, others: number): void {
+  let size = sizeOf(state)
+  if (size <= maxTabChars && others + size <= maxAllChars) return
+  const ids = Object.keys(state.frames).sort((a, b) => Number(a === '0') - Number(b === '0'))
+  for (const id of ids) {
+    delete state.frames[id]
+    if (state.menu !== undefined && String(state.menu.frameId) === id) delete state.menu
+    size = sizeOf(state)
+    if (size <= maxTabChars && others + size <= maxAllChars) return
+  }
+}
+
 const storeKey = 'kemlock_tabs'
 
 const isEmpty = (state: TabState) =>
@@ -189,8 +210,9 @@ export class TabStore {
           if (state.menu !== undefined && String(state.menu.frameId) === id) delete state.menu
         }
       }
-      if (isEmpty(state)) delete all[tabId]
-      else all[tabId] = state
+      delete all[tabId]
+      fit(state, sizeOf(all))
+      if (!isEmpty(state)) all[tabId] = state
       await this.write(all)
       return result
     })
