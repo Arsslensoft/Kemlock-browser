@@ -270,6 +270,17 @@ describe('the top frame vouching for a frame', () => {
     expect(ask(make())).toEqual({ ok: false })
   })
 
+  it('says no when such a layer leaves the middle of the frame free', () => {
+    page(
+      '<iframe src="https://pay.example/card"></iframe><div style="position: fixed; pointer-events: none; background-color: rgb(255, 255, 255)"></div>',
+    )
+    const beside: Geometry = {
+      ...geometry,
+      rect: (element) => (element.localName === 'div' ? { ...normal, width: 80 } : normal),
+    }
+    expect(ask(make(true, beside))).toEqual({ ok: false })
+  })
+
   it('tells the frame being filled which iframe it is, by the first challenge that reaches it', async () => {
     const c = make(false)
     const said = (data: unknown, isTrusted = true) =>
