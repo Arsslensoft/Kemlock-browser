@@ -105,10 +105,13 @@ class SiteMatcher {
   /// Whether [rule] fills on the [page].
   bool _fills(WebsiteRule rule, Page page) => fillsOn(rule, page.address, registrable: owned, isShared: isSharedHost);
 
-  /// Whether a domain a code's service is known under ([autofillDomains]) fills on [page]: a `=host` only there, any other on
-  /// its registrable domain and the hosts under it.
+  /// Whether a domain a code's service is known under ([autofillDomains]) fills on [page]: a `=host` only there and on its
+  /// own `www.`, any other on its registrable domain and the hosts under it.
   bool _domainFills(String domain, Page page) {
-    if (domain.startsWith('=')) return page.host == domain.substring(1);
+    if (domain.startsWith('=')) {
+      final host = domain.substring(1);
+      return page.host == host || page.host == 'www.$host';
+    }
     final base = owned(domain);
     if (base == null) return page.host == domain || page.host == 'www.$domain';
     return page.host == base || page.host.endsWith('.$base');

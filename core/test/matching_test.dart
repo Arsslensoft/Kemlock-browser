@@ -59,7 +59,8 @@ void main() {
         login('short', const [], uris: [WebsiteRule('nas', match: WebsiteMatch.host)]),
       ];
       expect(at('https://deep.example.co.uk/', logins: items).logins, ['pattern', 'under']);
-      expect(at('https://www.orbit.github.io/', logins: items).logins, isEmpty);
+      // A site on a shared host is offered on its own www.
+      expect(at('https://www.orbit.github.io/', logins: items).logins, ['tenant']);
       expect(at('https://orbit.github.io/', logins: items).logins, ['tenant']);
       expect(at('http://nas/', logins: items).logins, ['short']);
     });
@@ -106,6 +107,15 @@ void main() {
       final sam = login('sam', ['sam.github.io']);
       expect(at('https://sam.github.io/', logins: [sam]).logins, ['sam']);
       expect(at('https://alex.github.io/', logins: [sam]).logins, isEmpty);
+    });
+
+    test('a code’s issuer on a shared host fills on it and its www, never on another tenant', () {
+      final otp = code('otp', issuer: 'acme.okta.com');
+      for (final address in ['https://acme.okta.com/', 'https://www.acme.okta.com/']) {
+        expect(at(address, codes: [otp]).codes, ['otp'], reason: address);
+      }
+      expect(at('https://evil.okta.com/', codes: [otp]).codes, isEmpty);
+      expect(at('https://www.evil.okta.com/', codes: [otp]).codes, isEmpty);
     });
 
     test('a tenant host matches only exactly', () {
