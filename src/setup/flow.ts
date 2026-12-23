@@ -130,6 +130,8 @@ function failed(state: FlowState, problem: string, message?: string): FlowState 
   const error: ProblemInfo = message === undefined ? { problem } : { problem, message }
   // A wrong sync passphrase is asked again, wherever it was first typed
   if (problem === 'key') return { ...state, screen: { name: 'passphrase' }, error }
+  // The second step came too late: the core dropped the sign-in, which starts again from the password
+  if (problem === 'challengeExpired') return { ...state, screen: { name: 'form' }, error }
   switch (state.screen.name) {
     case 'access':
       return { ...state, screen: { name: 'address' }, error }

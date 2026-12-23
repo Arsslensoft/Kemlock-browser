@@ -546,14 +546,19 @@ class SyncService implements SpacesHost {
   }
 
   /// Runs a step, and says how it failed as the step it ends with. A sign-in's first step that fails ends it; an answer that
-  /// fails ([keep]: a wrong code, a wrong passphrase) leaves the sign-in waiting for another.
+  /// fails ([keep]: a wrong code, a wrong passphrase) leaves the sign-in waiting for another, unless the second step came too
+  /// late, which only a sign-in started again can pass.
   Future<Map<String, Object?>> _guard(Future<Map<String, Object?>> Function() step, {bool keep = false}) async {
     try {
       return await step();
     } on CoreFailure {
       rethrow;
     } catch (error) {
-      if (!keep) _dropPending();
+      final tooLate = switch (kmSignInFailure(error)) {
+        KmSignInError(issue: KmSignInIssue.challengeExpired) => true,
+        _ => false,
+      };
+      if (!keep || tooLate) _dropPending();
       return _errorStep(error);
     }
   }

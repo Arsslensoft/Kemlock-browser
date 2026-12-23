@@ -174,6 +174,16 @@ describe('sign-in steps', () => {
     expect(state.error).toEqual({ problem: 'auth' })
   })
 
+  it('goes back to the password when the second step came too late', () => {
+    const second = run(
+      [step({ step: 'second', methods: ['authenticator'], unsupported: [] })],
+      atForm,
+    )
+    const state = run([step({ step: 'error', problem: 'challengeExpired' })], second)
+    expect(state.screen).toEqual({ name: 'form' })
+    expect(state.error).toEqual({ problem: 'challengeExpired' })
+  })
+
   it('keeps the approval screen while the poll repeats the step, and moves on when approved', () => {
     const approval: SignInStep = {
       step: 'approval',
