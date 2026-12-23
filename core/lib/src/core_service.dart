@@ -418,8 +418,32 @@ class CoreService {
     return _noSpacesMethod;
   }
 
+  /// The calls that save what the person made or changed: they fail when the browser did not store it.
+  static const _saves = {
+    'addAttachments', 'addBackupCodes', 'addBackupService', 'addCode', 'addContacts', 'changePassword', 'createPasskey',
+    'createVault', 'deleteBackupService', 'deleteCard', 'deleteCode', 'deleteContact', 'deleteFile', 'deleteFromTrash',
+    'deleteIdentity', 'deleteKey', 'deleteLogin', 'deleteNote', 'deletePasskey', 'deleteTag', 'duplicateMerge',
+    'duplicateRestore', 'duplicateUndo', 'editBackupService', 'emptyTrash', 'generateKey', 'importKey', 'linkCode',
+    'makePin', 'moveItem', 'nextHotp', 'removeAttachment', 'removeBackupCode', 'renameTag', 'reorderCodes',
+    'reorderLogins', 'restoreFromTrash', 'restoreHistory', 'saveBackupCodes', 'saveCard', 'saveCode', 'saveContact',
+    'saveFile', 'saveIdentity', 'saveKey', 'saveLogin', 'saveNote', 'saveSettings', 'setBackupCodeUsed', 'setLinks',
+    'setNoBackupCodes', 'setPinned', 'setTags', 'transferApply', 'updatePasskey', 'useBackupCode',
+  };
+
   /// Answers [method] with [args], the JSON values `CoreApi`'s method takes in order; the result is JSON.
   Future<Object?> call(String method, [List<Object?> args = const []]) async {
+    final refused = vault.storage.failures;
+    final result = await _dispatch(method, args);
+    if (_saves.contains(method)) {
+      await vault.store.flush();
+      if (vault.storage.failures != refused) {
+        throw const CoreFailure(CoreFailure.notStored, 'the browser did not store the change');
+      }
+    }
+    return result;
+  }
+
+  Future<Object?> _dispatch(String method, List<Object?> args) async {
     if (keys.handles(method)) return keys.call(method, args);
     if (usernameMethods.contains(method)) return usernames.call(method, args);
     if (ui.handles(method)) return ui.call(method, args);
@@ -429,6 +453,7 @@ class CoreService {
     if (itemFilesMethods.contains(method)) return itemFiles.call(method, args);
     switch (method) {
       case 'state':
+        if (vault.storage.failed) await vault.storage.retry();
         final state = vault.state();
         final status = vault.session == null ? null : sync.status();
         // Files are kept with Kemlock Server, in the WebDAV folder, or in this browser alone
@@ -437,6 +462,7 @@ class CoreService {
           'fileSync': vault.session == null ? 'readOnly' : sync.fileSync,
           'sync': ?status,
           'syncNotice': ?(status == null ? sync.notice : null),
+          if (vault.storage.failed) 'storageFailed': true,
         };
       case 'createVault':
         await vault.createVault(_string(args, 0));

@@ -743,6 +743,8 @@ export interface VaultState {
   sync?: SyncStatus
   /** Said once after unlocking, with no `sync`: the place the vault synced with before is gone (`syncRemoved`). */
   syncNotice?: 'syncRemoved'
+  /** The browser refused a write (a full disk): what changed since is held only while the background runs. */
+  storageFailed?: boolean
   /** Added by item format: where files are kept; with `readOnly` they can be listed and left alone. */
   fileSync: FileSync
 }

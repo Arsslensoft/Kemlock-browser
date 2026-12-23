@@ -96,7 +96,9 @@ export function useGuarded(channel: Channel) {
               ? 'menu_elsewhere'
               : word === 'unverified'
                 ? 'items_errorUnverified'
-                : 'menu_fill_failed',
+                : word === 'notStored'
+                  ? 'menu_not_stored'
+                  : 'menu_fill_failed',
           ),
         )
       }

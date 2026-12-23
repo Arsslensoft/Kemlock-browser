@@ -101,8 +101,10 @@ function Unlocked(props: {
       ui={homeUi}
       onUi={setHomeUi}
       notice={
-        props.notice ??
-        (props.view.state.syncNotice === undefined ? undefined : t('popup_syncRemoved'))
+        props.view.state.storageFailed === true
+          ? t('popup_notStored')
+          : (props.notice ??
+            (props.view.state.syncNotice === undefined ? undefined : t('popup_syncRemoved')))
       }
       onRoute={onRoute}
       onLock={lock}

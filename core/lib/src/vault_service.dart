@@ -69,6 +69,7 @@ import 'platform.dart';
 import 'pwned.dart';
 import 'qr.dart';
 import 'session_seal.dart';
+import 'storage_area.dart';
 import 'views.dart';
 
 part 'vault_history.dart';
@@ -200,19 +201,23 @@ String comparableSecret(String secret) => normalizeSecret(secret).replaceAll('='
 
 /// The vault.
 class VaultService {
-  VaultService._(this.platform, this.data, this.store, this.registry, this.vault);
+  VaultService._(this.platform, this.data, this.storage, this.store, this.registry, this.vault);
 
   /// Opens the browser's storage and what the core reads from it.
   static Future<VaultService> start(CorePlatform platform, CoreData data) async {
-    final store = await KeyValueStore.open(platform.storage);
+    final storage = OrderedPreferences(platform.storage);
+    final store = await KeyValueStore.open(storage);
     final registry = VaultRegistry(store);
     // An erase of the vault that the browser stopped in the middle of is finished before anything reads it
     registry.finishCutShortErase();
-    return VaultService._(platform, data, store, registry, VaultStore(store, registry, clock: platform.clock));
+    return VaultService._(platform, data, storage, store, registry, VaultStore(store, registry, clock: platform.clock));
   }
 
   final CorePlatform platform;
   final CoreData data;
+
+  /// What [store] writes through, which says whether a write was refused.
+  final OrderedPreferences storage;
   final KeyValueStore store;
   final VaultRegistry registry;
   final VaultStore vault;
