@@ -100,16 +100,16 @@ class SiteMatcher {
 
   /// What a rule that fills may take [host] to be under: null when [host] is itself a public suffix, under which anyone may
   /// open a site (`pythonanywhere.com`), so what is saved on such a host fills there and nowhere under it.
-  String? _owned(String host) => fillingDomain(host, suffixes: suffixes);
+  String? owned(String host) => fillingDomain(host, suffixes: suffixes);
 
   /// Whether [rule] fills on the [page].
-  bool _fills(WebsiteRule rule, Page page) => fillsOn(rule, page.address, registrable: _owned, isShared: isSharedHost);
+  bool _fills(WebsiteRule rule, Page page) => fillsOn(rule, page.address, registrable: owned, isShared: isSharedHost);
 
   /// Whether a domain a code's service is known under ([autofillDomains]) fills on [page]: a `=host` only there, any other on
   /// its registrable domain and the hosts under it.
   bool _domainFills(String domain, Page page) {
     if (domain.startsWith('=')) return page.host == domain.substring(1);
-    final base = _owned(domain);
+    final base = owned(domain);
     if (base == null) return page.host == domain || page.host == 'www.$domain';
     return page.host == base || page.host.endsWith('.$base');
   }
