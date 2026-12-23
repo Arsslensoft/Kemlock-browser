@@ -202,7 +202,7 @@ void main() {
     }
     final logins = core.vault.lists.logins;
     expect([for (final login in logins) ...?login.websites], isEmpty);
-    expect([for (final login in logins) ...?login.uris?.map((rule) => rule.uri)], ['http://nas:5000', 'http://[fd00::1]']);
+    expect([for (final login in logins) ...?login.uris?.map((rule) => rule.uri)], ['http://nas:5000', '[fd00::1]']);
     Future<Object?> offered(String address) async => ((await core.call('match', [address]))! as Map<String, Object?>)['logins'];
 
     expect(await offered('http://nas:5000/admin'), [logins.first.id]);
