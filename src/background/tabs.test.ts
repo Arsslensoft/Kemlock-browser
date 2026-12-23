@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installChromeMock, type ChromeMock } from './test/chrome-mock'
 import {
-  maxAllChars,
+  maxAllBytes,
   maxFramesPerTab,
-  maxTabChars,
+  maxTabBytes,
   TabStore,
   type FrameRecord,
   type PendingLogin,
@@ -105,9 +105,25 @@ describe('TabStore', () => {
         for (let id = 1; id <= 10; id += 1) s.frames[id] = big
       })
     const kept = JSON.stringify(mock.session.get('kemlock_tabs'))
-    expect(kept.length).toBeLessThanOrEqual(maxAllChars + 1024)
-    expect(JSON.stringify(await tabs.get(1)).length).toBeLessThanOrEqual(maxTabChars)
+    expect(kept.length).toBeLessThanOrEqual(maxAllBytes + 1024)
+    expect(JSON.stringify(await tabs.get(1)).length).toBeLessThanOrEqual(maxTabBytes)
     expect((await tabs.get(20)).frames[0]).toBeDefined()
+  })
+
+  it('weighs many short values as the browser does, not by their length as JSON', async () => {
+    const tabs = new TabStore()
+    const many: FrameRecord = {
+      ...frame,
+      fields: Array.from({ length: 1500 }, (_, i) => ({ id: `f${i}`, kind: 'newPassword' })),
+    }
+    // Far under the cap as characters, and over it as values held in memory
+    expect(JSON.stringify(many).length).toBeLessThan(maxTabBytes / 4)
+    await tabs.update(1, (s) => {
+      s.frames[0] = frame
+      s.frames[1] = many
+    })
+    expect((await tabs.get(1)).frames[1]).toBeUndefined()
+    expect((await tabs.get(1)).frames[0]).toEqual(frame)
   })
 
   it('caps tracked frames per tab while preserving frame 0 (KB-6)', async () => {
