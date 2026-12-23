@@ -413,6 +413,34 @@ describe('the menu frame', () => {
     c.closeMenu(false)
   })
 
+  it('keeps the Escape that dismisses the list from the page', async () => {
+    document.body.innerHTML = signIn
+    const c = make()
+    await c.scan()
+    await c.handle({ kind: 'openMenu', fieldId: 'f1' })
+    expect(c.menuOpen).toBe(true)
+    const press = (type: 'keydown' | 'keyup', repeat = false) => {
+      const event = {
+        isTrusted: true,
+        type,
+        key: 'Escape',
+        repeat,
+        preventDefault: vi.fn(),
+        stopImmediatePropagation: vi.fn(),
+      }
+      c.escaped(event as unknown as KeyboardEvent)
+      return event.stopImmediatePropagation.mock.calls.length > 0
+    }
+    expect(press('keydown')).toBe(true)
+    expect(c.menuOpen).toBe(false)
+    // Held down, then let go: the page sees nothing of it
+    expect(press('keydown', true)).toBe(true)
+    expect(press('keyup')).toBe(true)
+    // With no list up, the next one is the page's
+    expect(press('keydown')).toBe(false)
+    expect(press('keyup')).toBe(false)
+  })
+
   it('leaves the down arrow alone when buttons are off', async () => {
     buttons = false
     document.body.innerHTML = signIn

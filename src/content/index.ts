@@ -118,12 +118,16 @@ function start(): void {
     guard((event: KeyboardEvent) => {
       controller.keyed(event)
       if (event.key === 'ArrowDown') controller.arrowDown(event)
-      else if (event.isTrusted && event.key === 'Escape' && controller.menuOpen) {
-        controller.closeMenu(true)
-      }
     }),
     true,
   )
+  // On the window, ahead of the page's listeners on the document and below it
+  for (const type of ['keydown', 'keyup'] as const)
+    window.addEventListener(
+      type,
+      guard((event: KeyboardEvent) => controller.escaped(event)),
+      true,
+    )
   doc.addEventListener(
     'pointerdown',
     guard((event: PointerEvent) => controller.pointerDown(event)),

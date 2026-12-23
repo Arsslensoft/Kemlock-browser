@@ -56,6 +56,7 @@ vi.mock('./controller', () => ({
     pressedPage = vi.fn(() => {
       if (made.current === this) made.heard.push('pressedPage')
     })
+    escaped = vi.fn()
     keyed = vi.fn(() => {
       if (made.current === this) made.heard.push('keyed')
     })

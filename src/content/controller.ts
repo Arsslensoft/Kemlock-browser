@@ -186,6 +186,8 @@ export class Controller {
   /** How long the last scan took to read the page. */
   private readMs = 0
   private bare = false
+  /** Whether the Escape that is held down dismissed the list. */
+  private escaping = false
   private placeQueued = false
   private frame: MenuFrame | null = null
   private prompt: MenuFrame | null = null
@@ -686,6 +688,29 @@ export class Controller {
     if (!event.isTrusted) return
     this.touched()
     if ((event as KeyboardEvent).key === 'Enter') this.enterPressed(event)
+  }
+
+  /**
+   * The Escape that dismisses the list is Kemlock's alone, its repeats and its release included: a page closes its own sign-in
+   * dialog on it, and what was typed there goes with it.
+   */
+  escaped(event: KeyboardEvent): void {
+    if (!event.isTrusted || event.key !== 'Escape') return
+    if (event.type === 'keydown') {
+      const dismisses = this.menuOpen
+      if (!dismisses && !(this.escaping && event.repeat)) {
+        this.escaping = false
+        return
+      }
+      this.escaping = true
+      this.touched()
+      if (dismisses) this.closeMenu(true)
+    } else {
+      if (!this.escaping) return
+      this.escaping = false
+    }
+    event.preventDefault()
+    event.stopImmediatePropagation()
   }
 
   /**
