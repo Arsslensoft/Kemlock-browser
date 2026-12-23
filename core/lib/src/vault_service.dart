@@ -1248,8 +1248,9 @@ class VaultService {
   /// This device's dismissals of findings about items it may only read, by login id, merged into the report. Never synced.
   Map<String, Map<String, HealthIgnoreEntry>> _deviceIgnores = {};
 
-  /// The estimator's score of each login's password, by a digest of what it was worked out from, so it is worked out once.
-  final Map<String, ({String key, int score})> _strengths = {};
+  /// The estimator's answer for each login's password, by a digest of what it was worked out from, so it is worked out once: the
+  /// report and the rows share it, and a save works out only what changed.
+  final Map<String, ({String key, StrengthResult result})> _strengths = {};
 
   StrengthData? _strengthData;
   ReportLists? _bundledLists;

@@ -404,7 +404,7 @@ extension VaultReports on VaultService {
       deviceIgnores: _deviceIgnores,
       account: accountOwner?.call(),
     );
-    _report = report(input, strength: strengthData);
+    _report = report(input, strength: strengthData, known: _known);
     _health = LoginHealth.of(_report);
     _healthKey = key;
     return _report;
@@ -842,7 +842,7 @@ extension VaultReports on VaultService {
       deviceIgnores: _deviceIgnores,
       account: accountOwner?.call(),
     );
-    final result = report(input, strength: strengthData);
+    final result = report(input, strength: strengthData, known: _known);
     final grouped = space_report.groupSpaceReport(input: input, result: result, criticalSites: criticalSites);
     final named = <String>{for (final finding in result.findings) ...finding.itemIds};
     final items = <String, Object?>{
@@ -865,12 +865,22 @@ extension VaultReports on VaultService {
     final inputs = reportUserInputs(
       ReportLogin(id: login.id, name: login.name, username: login.username ?? '', domains: _reportSites.domainsOf(login.rules)),
     );
+    return _estimate(login.id, password, inputs).score;
+  }
+
+  StrengthResult _estimate(String id, String password, List<String> inputs) {
     final key = sha256.convert(utf8.encode('$password\u0000${inputs.join('\u0000')}')).toString();
-    final held = _strengths[login.id];
-    if (held != null && held.key == key) return held.score;
-    final score = estimateStrength(password, userInputs: inputs, data: strengthData).score;
-    _strengths[login.id] = (key: key, score: score);
-    return score;
+    final held = _strengths[id];
+    if (held != null && held.key == key) return held.result;
+    final result = estimateStrength(password, userInputs: inputs, data: strengthData);
+    _strengths[id] = (key: key, result: result);
+    return result;
+  }
+
+  /// The estimate of [login] for the report, from the same cache the rows use: estimating is by far its slowest part.
+  StrengthResult? _known(ReportLogin login) {
+    final password = login.password;
+    return password == null || password.isEmpty ? null : _estimate(login.id, password, reportUserInputs(login));
   }
 
   /// The estimator's answer for any [password], for the meters of the generator and of a master password; needs no open vault.
