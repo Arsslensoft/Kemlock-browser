@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
 import 'package:kemlock_core/models/item_link.dart';
 import 'package:kemlock_core/models/login.dart';
+import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
 import 'package:kemlock_extension_core/src/storage_area.dart';
@@ -124,6 +125,35 @@ void main() {
 
     expect(await again.call('takeRenamedIds'), isEmpty);
     expect(await again.vault.pendingRenames(), isEmpty);
+  });
+
+  test('a rename the vault does not make leaves what is kept by that entry under its old id', () async {
+    final core = await startCore(MemoryArea());
+    await core.call('createVault', [password]);
+    const made = '11111111-1111-4111-8111-111111111111';
+    const unmade = '22222222-2222-4222-8222-222222222222';
+    const free = '44444444-4444-4444-8444-444444444444';
+    const taken = '55555555-5555-4555-8555-555555555555';
+    await core.vault.applySynced(
+      Lists(
+        logins: [
+          Login(id: made, name: 'Bank', username: 'sam', password: 'pw', addedAt: 1),
+          Login(id: unmade, name: 'Mail', username: 'sam', password: 'pw', addedAt: 1),
+        ],
+        // Another kind of entry under one of the new ids: the two can't be one
+        notes: [SecureNote(id: taken, title: 'In the way', text: '', addedAt: 1)],
+      ),
+    );
+    for (final id in [made, unmade]) {
+      await core.call('rememberPick', ['mail.example', id]);
+    }
+
+    await core.sync.spaces.renameVault({made: free, unmade: taken});
+
+    expect([for (final login in core.vault.lists.logins) login.id], unorderedEquals([free, unmade]));
+    expect(await core.call('picks', ['mail.example']), unorderedEquals([free, unmade]));
+    expect(await core.call('takeRenamedIds'), {made: free});
+    expect(await core.vault.pendingRenames(), isEmpty);
   });
 
   test('a move that meets a taken id renames the entry and what is kept by it, stored, and tells of it once', () async {

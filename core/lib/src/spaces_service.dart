@@ -70,7 +70,7 @@ import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_core/models/vault_entry.dart';
 import 'package:kemlock_core/models/vault_file.dart';
 import 'package:kemlock_core/models/vault_key.dart';
-import 'package:kemlock_core/vault/item_links.dart' show entriesOf, linkIdOf, needsNewIdToMove, relinkedAfterMove, withNewIds;
+import 'package:kemlock_core/vault/item_links.dart' show entriesOf, linkIdOf, needsNewIdToMove, relinkedAfterMove, renamesMade, withNewIds;
 import 'package:kemlock_core/vault/vault_store.dart' show VaultSession;
 
 import 'entry_names.dart';
@@ -608,6 +608,7 @@ class SpacesService {
     await _host.saveScopeStates();
     await _vault.store.flush();
     await _vault.expectRenames(newIds);
+    var made = const <String, String>{};
     await _vault.applyReshaped((held) {
       var next = held;
       for (final entry in kept) {
@@ -616,13 +617,16 @@ class SpacesService {
         if (now == null) continue;
         next = _relinkedAfterMove(next, listsWithEntry(next, now.inSpace(null) as VaultEntry<Object?>), now.id, from, null);
       }
-      next = renamedIn(next, newIds);
+      final (lists: renamedLists, ids: renames) = renamedIn(next, newIds);
+      next = renamedLists;
+      made = renames;
       for (final id in ids) {
         next = applyScope(next, id, const Lists());
       }
       return next;
     });
-    if (newIds.isNotEmpty) await renamed?.call(newIds);
+    await _forgetUnmade(newIds, made);
+    if (made.isNotEmpty) await renamed?.call(made);
     _heldFiles.clear();
     _rows = const [];
     await _vault.store.flush();
@@ -651,13 +655,26 @@ class SpacesService {
   Future<void> Function(Map<String, String> ids)? renamed;
 
   /// Puts the vault's entries under the ids [ids] maps to, what this browser keeps by id with them, and has the vault stored:
-  /// what a move to Kemlock Server asks when another owner holds an id there.
-  Future<void> renameVault(Map<String, String> ids) async {
+  /// what a move to Kemlock Server asks when another owner holds an id there. Answers the renames made ([renamedIn]).
+  Future<Map<String, String>> renameVault(Map<String, String> ids) async {
     await _vault.expectRenames(ids);
-    await _vault.applyReshaped((held) => renamedIn(held, ids));
+    var made = const <String, String>{};
+    await _vault.applyReshaped((held) {
+      final (:lists, ids: renames) = renamedIn(held, ids);
+      made = renames;
+      return lists;
+    });
     await _vault.store.flush();
-    await renamed?.call(ids);
+    await _forgetUnmade(ids, made);
+    if (made.isNotEmpty) await renamed?.call(made);
+    return made;
   }
+
+  /// Takes out of what was written down the renames of [asked] that were not [made].
+  Future<void> _forgetUnmade(Map<String, String> asked, Map<String, String> made) => _vault.renamesDone([
+    for (final id in asked.keys)
+      if (!made.containsKey(id)) id,
+  ]);
 
   /// Finishes the renames a stopped worker left: the entry is stored under its new id, and its pick, place, waiting files, draft,
   /// collection and what links to it may still name the old one. One whose old id is still held was never stored, and is
@@ -717,7 +734,10 @@ class SpacesService {
   ) async {
     final ids = await newIdsFor(scope, lists, taken);
     if (ids.isEmpty) return (lists: lists, extra: extra, ids: ids);
-    if (scope == null) return (lists: renamedIn(lists, ids), extra: extra, ids: ids);
+    final (lists: next, ids: made) = renamedIn(lists, ids);
+    _madeIds.addAll(made.values);
+    if (made.isEmpty) return (lists: lists, extra: extra, ids: made);
+    if (scope == null) return (lists: next, extra: extra, ids: made);
     // The hold says which collection each entry is in, which decides what of it is hidden. The old ids stay in it: the write
     // of these lists can still be dropped for a change made meanwhile
     if (_holds[scope] case final hold?) {
@@ -725,11 +745,11 @@ class SpacesService {
         chain: hold.chain,
         account: hold.account,
         // An entry held under its new id already keeps the collection it is in
-        collections: {for (final MapEntry(:key, :value) in ids.entries) value: ?hold.collections[key], ...hold.collections},
+        collections: {for (final MapEntry(:key, :value) in made.entries) value: ?hold.collections[key], ...hold.collections},
         compared: hold.compared,
       );
     }
-    return (lists: renamedIn(lists, ids), extra: spaceExtraWithNewIds(extra, ids), ids: ids);
+    return (lists: next, extra: spaceExtraWithNewIds(extra, made), ids: made);
   }
 
   /// A new id for each of [taken], the entries of [lists] (the whole vault) a run of [scope] left off because another owner
@@ -758,29 +778,35 @@ class SpacesService {
     final account = scope == null ? _host.kemlockTarget?.accountId : null;
     final owner = scope != null ? Owner.space(serverSpaceUuidOrNull(scope) ?? scope) : (account == null ? null : Owner.user(account));
     // A vault with no account has no server to refuse an id
-    final ids = owner == null ? {for (final id in movable) id: newUuid()} : kmRefusedIds(lists, movable, owner);
-    _madeIds.addAll(ids.values);
-    return ids;
+    return owner == null ? {for (final id in movable) id: newUuid()} : kmRefusedIds(lists, movable, owner);
   }
 
   /// [lists] with each entry of [ids] under its new id, its files held here to go up again, and what names it following, but for
-  /// an entry this account may not edit.
-  Lists renamedIn(Lists lists, Map<String, String> ids) => withNewIds(
-    [
+  /// an entry this account may not edit. `ids` answers the renames made (`renamesMade`): one that would lose something is not, and
+  /// what is kept by entry id follows these alone.
+  ({Lists lists, Map<String, String> ids}) renamedIn(Lists lists, Map<String, String> ids) {
+    final made = renamesMade(lists, ids);
+    // An entry's server files are named under its old id: of those that take a new one, the files held here go up again. Joining
+    // compares files without the server file each names, so this changes none of what is made
+    final next = [
       for (final entry in entriesOf(lists))
-        if (ids.containsKey(entry.id)) _unnamedIfHeld(entry),
-    ].fold(lists, listsWithEntry),
-    ids,
-    now: _millis,
-    mayWrite: (entry) {
-      try {
-        requireEdit(entry.spaceId, entry.id);
-        return true;
-      } on CoreFailure {
-        return false;
-      }
-    },
-  );
+        if (made.containsKey(entry.id)) _unnamedIfHeld(entry),
+    ].fold(lists, listsWithEntry);
+    final renamedLists = withNewIds(
+      next,
+      made,
+      now: _millis,
+      mayWrite: (entry) {
+        try {
+          requireEdit(entry.spaceId, entry.id);
+          return true;
+        } on CoreFailure {
+          return false;
+        }
+      },
+    );
+    return (lists: renamedLists, ids: made);
+  }
 
   /// What the last run of each space stopped on, by space id.
   Map<String, String> get problems => _problems;
@@ -1823,7 +1849,8 @@ class SpacesService {
       if (now == null) throw const CoreFailure(CoreFailure.notFound, 'no such item');
       if ((now.space ?? '') != (from ?? '')) throw const CoreFailure(CoreFailure.stale, 'the item is not where it was');
       final moved = _relinkedAfterMove(held, move(held), id, from, target);
-      return newId == id ? moved : renamedIn(moved, {id: newId});
+      // Nothing holds the new id, so the rename is made (`renamesMade`), and what follows it below may
+      return newId == id ? moved : renamedIn(moved, {id: newId}).lists;
     });
     if (newId != id) await renamed?.call({id: newId});
     return newId;
@@ -2090,8 +2117,8 @@ class SpacesService {
           },
           // An id the server refused: the entry has its new one here before the move sends it
           applyNewIds: (ids) async {
-            await renameVault(ids);
-            sent.removeAll(ids.keys);
+            final made = await renameVault(ids);
+            sent.removeAll(made.keys);
           },
           save: _saveDavSpace,
           now: () => _millis,
