@@ -180,5 +180,41 @@ void main() {
       expect({for (final account in core.vault.lists.accounts) account.issuer}, {'Held', 'Orbit'});
       expect(core.vault.lists.accounts.firstWhere((account) => account.id == added['id']).spaceId, readOnly);
     });
+
+    test('counts the item of a space it may not change, when replacing the codes would unlink it', () async {
+      final from = await startCore(MemoryArea());
+      await from.call('createVault', [password]);
+      await from.call('addCode', ['otpauth://totp/Orbit:sam@orbit.test?secret=JBSWY3DPEHPK3PXP&issuer=Orbit']);
+      final exported = await object(from, 'transferExport', [
+        {'format': 'plain', 'password': password},
+      ]);
+
+      final code = await object(core, 'addCode', ['otpauth://totp/Held:kim@held.test?secret=JBSWY3DPEHPK3PXB&issuer=Held', null, null]);
+      final saved = await object(core, 'saveLogin', [
+        null,
+        {'name': 'Held', 'username': 'kim', 'password': 'pw', 'websites': <String>[]},
+      ]);
+      await core.call('linkCode', [code['id'], saved['id']]);
+      await core.vault.saveChanged(
+        (lists) => Lists(
+          accounts: lists.accounts,
+          logins: [for (final login in lists.logins) login.inSpace(readOnly)],
+        ),
+      );
+      core.vault.editGuard = (space, id) {
+        if (space == readOnly) throw const CoreFailure('space_readOnly', 'a space where this account may not edit');
+      };
+
+      final opened = await object(core, 'transferOpen', [base64.encode(utf8.encode(exported['text']! as String))]);
+      final token = opened['token']! as String;
+      await object(core, 'transferPreview', [token]);
+      final applied = await object(core, 'transferApply', [
+        token,
+        {'mode': 'replace'},
+      ]);
+
+      expect(applied['skipped'], 1);
+      expect(core.vault.lists.logins.single.accountId, code['id']);
+    });
   });
 }
