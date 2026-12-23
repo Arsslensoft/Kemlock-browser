@@ -137,8 +137,7 @@ describe('signInVisible', () => {
       { 'clip-path': 'polygon(0px 0px, 100% 0px, 100% 90%, 0px 100%)' },
       { 'mask-image': 'linear-gradient(rgb(0, 0, 0), rgba(0, 0, 0, 0))' },
       {
-        'mask-image':
-          'linear-gradient(to right, rgb(0, 0, 0) calc(100% - 20px), rgba(0, 0, 0, 0))',
+        'mask-image': 'linear-gradient(to right, rgb(0, 0, 0) calc(100% - 20px), rgba(0, 0, 0, 0))',
       },
       { 'mask-image': 'radial-gradient(rgb(0, 0, 0), rgba(0, 0, 0, 0))' },
     ] as Record<string, string>[])
