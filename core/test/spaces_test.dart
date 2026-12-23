@@ -328,6 +328,28 @@ void main() {
     expect(await ids(), unorderedEquals([at.shared, at.own]));
   });
 
+  test('signing out takes the kept space keys out of every cache it leaves', () async {
+    await threePlaces();
+    // A space this browser knows nothing else of: its keys were replaced before its first run here
+    const unknown = '44444444-4444-4444-8444-444444444444';
+    await core.vault.vault.saveEncryptedValue(
+      spaceCacheKey(unknown),
+      KmCache(
+        cursor: '7',
+        extra: {
+          'reportKeys': {'1': 'a2V5'},
+        },
+      ).toJson(),
+      core.vault.session!,
+    );
+
+    expect(await core.call('signOut', ['leave']), isNull);
+
+    final left = KmCache.fromJson(await core.vault.vault.loadEncryptedValue(spaceCacheKey(unknown), core.vault.session!));
+    expect(left.cursor, '7');
+    expect(left.extra, isNot(contains('reportKeys')));
+  });
+
   test('what the server holds as it is here goes without a question', () async {
     final at = await threePlaces();
     final login = core.vault.lists.logins.singleWhere((login) => login.id == at.server);

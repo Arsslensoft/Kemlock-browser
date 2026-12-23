@@ -583,11 +583,29 @@ class SpacesService {
     }
   }
 
+  /// Takes the space keys kept to seal report settings again (core's `reportKeys`, in a space's cache) out of every cache on this
+  /// browser: a moved WebDAV space keeps its cache, and so does a space whose keys were replaced before its first run here.
+  Future<void> _forgetKeptKeys() async {
+    final session = _vault.requireSession();
+    for (final key in _vault.store.storedKeys()) {
+      if (!key.startsWith(spaceCacheKey(''))) continue;
+      try {
+        final cache = await _vault.vault.loadEncryptedValue(key, session);
+        if (cache is! Map<String, Object?> || !cache.containsKey('reportKeys')) continue;
+        await _vault.vault.saveEncryptedValue(key, {...cache}..remove('reportKeys'), session);
+      } catch (_) {
+        // A cache that can't be read gives its keys to nobody, and one that can't be written must not stop a sign-out
+      }
+    }
+    await _vault.store.flush();
+  }
+
   /// Takes the server's spaces off this browser, as signing out does: their items stay in the space, and here they could be
   /// neither opened nor removed without the account. The anchors stay, so a later sign-in checks each chain against what was
   /// compared. A WebDAV space is left as it is, moved or not. With [keepUnsent] what the server was never sent goes into the
   /// person's own vault instead of away: the caller has asked ([unsentServerItems]).
   Future<void> forgetServerSpaces({bool keepUnsent = false}) async {
+    await _forgetKeptKeys();
     final ids = _accountSpaces();
     if (ids.isEmpty) return;
     // What the server may hold gets a new id: its own stays the space's item on the server, which the next account is refused
