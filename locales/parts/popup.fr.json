@@ -111,6 +111,7 @@
   "popup_lockAfter60": "1 heure",
   "popup_lockNow": "Verrouiller maintenant",
   "popup_lockOnSleep": "Verrouiller à la mise en veille de l’ordinateur",
+  "popup_lockOnSleepOnly": "Ce navigateur n’indique pas quand l’écran se verrouille. Verrouiller l’écran seul laisse le coffre ouvert jusqu’à la fin du délai d’inactivité.",
   "popup_locked": "Verrouillé. Saisissez le mot de passe de ce navigateur pour ouvrir votre coffre.",
   "popup_locksAfter": "Verrouillage après {time} d’inactivité",
   "popup_loginFilledOn": "Identifiant rempli sur {site}",

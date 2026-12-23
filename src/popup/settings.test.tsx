@@ -100,6 +100,18 @@ describe('the settings', () => {
     expect(selectOf(root, 'Lock after')!.value).toBe('15')
   })
 
+  it('says a locked screen locks nothing where the browser never reports one', async () => {
+    const note = message('en', 'popup_lockOnSleepOnly')
+    const api = (globalThis as unknown as { chrome: { idle?: unknown } }).chrome
+    setUp()
+    // Firefox's idle API: the event is there, the list of states is not
+    api.idle = { onStateChanged: { addListener: () => {} } }
+    expect((await openSettings()).textContent).toContain(note)
+    unmountAll()
+    api.idle = { onStateChanged: { addListener: () => {} }, IdleState: { LOCKED: 'locked' } }
+    expect((await openSettings()).textContent).not.toContain(note)
+  })
+
   it('saves each switch', async () => {
     setUp()
     const root = await openSettings()

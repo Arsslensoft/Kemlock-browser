@@ -8,7 +8,7 @@ const fn = () => undefined
 const fullChrome = () => ({
   offscreen: { createDocument: fn },
   runtime: { getContexts: fn },
-  idle: { onStateChanged: { addListener: fn } },
+  idle: { onStateChanged: { addListener: fn }, IdleState: { LOCKED: 'locked' } },
   identity: { launchWebAuthFlow: fn, getRedirectURL: fn },
   contextMenus: { create: fn, onClicked: { addListener: fn } },
   commands: { onCommand: { addListener: fn } },
@@ -36,6 +36,7 @@ const safari = () => ({
 const nothing = {
   offscreen: false,
   idle: false,
+  idleReportsLocked: false,
   identity: false,
   contextMenus: false,
   commands: false,
@@ -50,6 +51,7 @@ describe('detect', () => {
     expect(detect(fullChrome())).toEqual({
       offscreen: true,
       idle: true,
+      idleReportsLocked: true,
       identity: true,
       contextMenus: true,
       commands: true,
@@ -60,10 +62,16 @@ describe('detect', () => {
     })
   })
 
+  it('knows the idle API of Firefox never says the screen is locked', () => {
+    const firefox = { idle: { onStateChanged: { addListener: fn } } }
+    expect(detect(firefox)).toMatchObject({ idle: true, idleReportsLocked: false })
+  })
+
   it('finds what Safari lacks: offscreen, idle, identity and the session access level', () => {
     expect(detect(safari())).toEqual({
       offscreen: false,
       idle: false,
+      idleReportsLocked: false,
       identity: false,
       contextMenus: true,
       commands: false,

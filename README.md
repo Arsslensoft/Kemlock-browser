@@ -138,7 +138,8 @@ one (below). To load a build unzipped:
   keep the login. Turn them off in Settings.
 - The icon is grey while locked, azure while unlocked, counts the matches of the site in front, shows an
   orange "!" on a look-alike site and an orange dot while sync is stopped. The vault locks after 1, 5
-  (the default), 15 or 60 idle minutes and when the computer sleeps or its screen locks.
+  (the default), 15 or 60 idle minutes and when the computer sleeps or its screen locks (Firefox doesn't say when the screen locks, so there the
+  vault locks on sleep and idle time only).
 
 **Kemlock Server and single sign-on.** The master password, a second step, a passkey and an approval
 from another device work with any Kemlock Server. Single sign-on (SSO) does not, until the server
@@ -240,7 +241,7 @@ Premium check.
 | `storage`                                 | The sealed vault, the sync state and the settings, in the extension's own storage, and the unlocked keys in its memory-only session one.                                                                              |
 | `unlimitedStorage`                        | A large vault passes the 10 MB the storage above is otherwise limited to.                                                                                                                                             |
 | `alarms`                                  | The idle auto-lock, and sync every five minutes while the vault is open.                                                                                                                                              |
-| `idle`                                    | Lock the vault when the computer sleeps or its screen locks (Settings can turn it off).                                                                                                                               |
+| `idle`                                    | Lock the vault when the computer sleeps or its screen locks (Settings can turn it off). Firefox doesn't report a locked screen.                                                                                       |
 | `contextMenus`                            | The right-click menu: Fill login, Fill code, New password, and "Add MFA code to Kemlock" on an image.                                                                                                                 |
 | `activeTab`                               | Fill, and read a setup QR code, in the tab in front when you ask from the popup or the right-click menu, with no standing access to it.                                                                               |
 | `scripting`                               | Put the content script in that tab for that use, and register it for all sites when you grant them.                                                                                                                   |

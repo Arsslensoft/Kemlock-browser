@@ -11,6 +11,8 @@ export interface Capabilities {
   offscreen: boolean
   /** `chrome.idle`: the system's idle state, whose `locked` is a locked screen. Safari has none. */
   idle: boolean
+  /** The idle state can be `locked`: the browser tells when the screen locks. Firefox's knows only active and idle. */
+  idleReportsLocked: boolean
   /** `chrome.identity.launchWebAuthFlow`: the browser's sign-in window, which single sign-on and passkeys ride on. Safari has none. */
   identity: boolean
   /** `chrome.contextMenus`: the right-click menu. Safari on iOS has none. */
@@ -50,6 +52,9 @@ export function detect(api: unknown = (globalThis as { chrome?: unknown }).chrom
     offscreen:
       hasFunction(api, 'offscreen', 'createDocument') && hasFunction(api, 'runtime', 'getContexts'),
     idle: hasFunction(api, 'idle', 'onStateChanged', 'addListener'),
+    idleReportsLocked:
+      (api as { idle?: { IdleState?: { LOCKED?: unknown } } | null } | undefined)?.idle?.IdleState
+        ?.LOCKED === 'locked',
     identity:
       hasFunction(api, 'identity', 'launchWebAuthFlow') &&
       hasFunction(api, 'identity', 'getRedirectURL'),

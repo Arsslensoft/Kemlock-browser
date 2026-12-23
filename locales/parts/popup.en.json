@@ -111,6 +111,7 @@
   "popup_lockAfter60": "1 hour",
   "popup_lockNow": "Lock now",
   "popup_lockOnSleep": "Lock when the computer sleeps",
+  "popup_lockOnSleepOnly": "This browser doesn’t say when the screen locks. Locking the screen alone leaves the vault open until the idle time passes.",
   "popup_locked": "Locked. Type this browser’s password to open your vault.",
   "popup_locksAfter": "Locks after {time} idle",
   "popup_loginFilledOn": "Login filled on {site}",
