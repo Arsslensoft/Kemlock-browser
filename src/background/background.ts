@@ -262,8 +262,9 @@ export class Background {
   private async opened(): Promise<void> {
     await this.d.vault.opened()
     const settings = await this.d.core.settings()
-    await mirrorPrefs(settings)
-    await mirrorPasskeyPrefs(settings)
+    // Copies in the clear for the content scripts: a full disk keeps the ones of before, and the vault open
+    await mirrorPrefs(settings).catch(() => undefined)
+    await mirrorPasskeyPrefs(settings).catch(() => undefined)
     await syncPasskeyScripts().catch(() => false)
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
     if (tab?.id !== undefined) void this.refreshBadge(tab.id)

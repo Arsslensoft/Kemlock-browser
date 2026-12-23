@@ -204,7 +204,12 @@ export class VaultSession {
       await chrome.storage.local.remove(neverKey)
       return
     }
-    await chrome.storage.local.set({ [neverKey]: { blob, wrapped } satisfies NeverCopy })
+    try {
+      await chrome.storage.local.set({ [neverKey]: { blob, wrapped } satisfies NeverCopy })
+    } catch {
+      // A full disk: the vault stays open, without a copy that outlives the browser
+      await chrome.storage.local.remove(neverKey)
+    }
     await chrome.storage.session.set({ [sessionSealKeyName]: key, [sessionKey]: blob })
   }
 
