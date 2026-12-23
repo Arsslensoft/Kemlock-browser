@@ -14,6 +14,7 @@ import 'package:http/http.dart' as http;
 import 'package:kemlock_core/core/ids.dart';
 import 'package:kemlock_core/crypto/account/bundle.dart';
 import 'package:kemlock_core/crypto/account/encoding.dart' show CorruptedException, MalformedException, uuidBytes;
+import 'package:kemlock_core/crypto/account/sig2.dart' show SigSuite;
 import 'package:kemlock_core/crypto/bytes.dart' show b64;
 import 'package:kemlock_core/features/reports/change_password_requests.dart';
 import 'package:kemlock_core/features/reports/space_report_access.dart';
@@ -934,6 +935,8 @@ class SpacesService {
       keyVersion: account.keyVersion,
       kx1PublicKey: account.kx1PublicKey,
       sig1PublicKey: account.sig1PublicKey,
+      // The account's own suite: a sig2 key is not a sig1 one
+      sigSuite: SigSuite.fromPublicKeyLength(account.sig1PublicKey.length),
     );
     final built = await buildCreateSpace(
       account: account.accountId,
@@ -947,7 +950,7 @@ class SpacesService {
     );
     final SignedChainEntry signed;
     try {
-      signed = await signChainEntry(built.action.entry, account.sig1PrivateKey);
+      signed = await signChainEntry(built.action.entry, account.sig1PrivateKey, suite: bundle.sigSuite);
       await SpaceChainClient(connection: connection, server: connection.server, space: space).append(built.action.request(signed));
     } finally {
       built.spaceKey.fillRange(0, built.spaceKey.length, 0);
