@@ -80,17 +80,108 @@ function filtered(value: string, light: Light): boolean {
 }
 
 /**
- * Whether a mask on a box lets too little through to read what is under it: every colour clear, or straight gradients that are
- * each mostly so. An image, or a gradient of a shape not measured here, is taken to show it.
+ * Whether a mask on a box lets too little through to read what is under it: every layer, laid out by its size, position and
+ * repeat, covers little of the box with anything opaque. An image, or a gradient of a shape not measured here, is taken to
+ * show what it covers.
  */
-const masksAway = (value: string, box: Box): boolean => {
-  if (value.includes('url(')) return false
-  const colors = value.match(/transparent|(?:rgba?|hsla?)\([^)]*\)|#[0-9a-f]+/gi) ?? []
-  if (colors.length > 0 && colors.every(isClear)) return true
-  return topLevel(value).every((layer) => {
-    const mean = meanAlpha(layer, box)
-    return mean !== null && mean < leastFieldOpacity
+const masksAway = (value: string, box: Box, style: CSSStyleDeclaration): boolean => {
+  const read = (name: string) =>
+    topLevel(
+      style.getPropertyValue(`mask-${name}`) || style.getPropertyValue(`-webkit-mask-${name}`),
+    )
+  const sizes = read('size')
+  const positions = read('position')
+  const repeats = read('repeat')
+  return topLevel(value).every((layer, i) => {
+    const { tile, share } = laid(
+      sizes[i % sizes.length]!,
+      positions[i % positions.length]!,
+      repeats[i % repeats.length]!,
+      box,
+    )
+    return share === 0 || share * shows(layer, tile) < leastFieldOpacity
   })
+}
+
+/** How much of its tile a mask layer shows, from 0 to 1. */
+function shows(layer: string, tile: Box): number {
+  if (layer.includes('url(')) return 1
+  const colors = layer.match(/transparent|(?:rgba?|hsla?)\([^)]*\)|#[0-9a-f]+/gi) ?? []
+  if (colors.length > 0 && colors.every(isClear)) return 0
+  return meanAlpha(layer, tile) ?? discShare(layer, tile) ?? 1
+}
+
+/** A length of a mask's size or position in pixels, a percentage being of [of]; null for anything else. */
+const lengthIn = (part: string, of: number): number | null => {
+  const read = /^(-?[\d.]+)(px|%)?$/.exec(part)
+  if (read === null) return null
+  return read[2] === '%' ? (Number(read[1]) / 100) * of : Number(read[1])
+}
+
+/** The tile a mask layer is drawn as, and the share of [box] its tiles cover. A size not read here is taken to be the box. */
+function laid(
+  size: string,
+  position: string,
+  repeat: string,
+  box: Box,
+): { tile: Box; share: number } {
+  const [w = 'auto', h = 'auto'] = size.trim().split(/\s+/).filter(Boolean)
+  const tile = {
+    ...box,
+    width: lengthIn(w, box.width) ?? box.width,
+    height: lengthIn(h, box.height) ?? box.height,
+  }
+  const words = repeat.trim().split(/\s+/).filter(Boolean)
+  const [x = 'repeat', y = x] =
+    words[0] === 'repeat-x'
+      ? ['repeat', 'no-repeat']
+      : words[0] === 'repeat-y'
+        ? ['no-repeat', 'repeat']
+        : words
+  const [left = '0%', top = '0%'] = position.trim().split(/\s+/).filter(Boolean)
+  const along = (repeats: string, length: number, at: string, full: number): number => {
+    if (length <= 0) return 0
+    if (repeats !== 'no-repeat') return 1
+    // A percentage places the tile within what it leaves free
+    const from = lengthIn(at, full - length) ?? 0
+    return Math.max(0, Math.min(from + length, full) - Math.max(from, 0)) / full
+  }
+  return {
+    tile,
+    share: along(x, tile.width, left, box.width) * along(y, tile.height, top, box.height),
+  }
+}
+
+/**
+ * How much of [box] a radial gradient shows, where that is plain: nothing before its far corner, or only a disc of a radius
+ * given in pixels, outside which it is clear. Null for any other.
+ */
+function discShare(layer: string, box: Box): number | null {
+  const inside = /^radial-gradient\((.*)\)$/s.exec(layer)?.[1]
+  if (inside === undefined) return null
+  const parts = topLevel(inside)
+  const shape = /^(transparent|rgba?\(|hsla?\(|#)/i.test(parts[0] ?? '') ? '' : parts.shift()!
+  const stops = parts.map((part) => {
+    const read = /^(transparent|(?:rgba?|hsla?)\([^)]*\)|#[0-9a-f]+|[a-z]+)\s*(.*)$/i.exec(part)
+    return { alpha: alphaOf(read?.[1] ?? part), at: (read?.[2] ?? '').split(/\s+/)[0]! }
+  })
+  const last = stops[stops.length - 1]
+  if (last === undefined) return null
+  // Clear as far as the far corner, where a gradient of no other size ends
+  const opaque = stops.findIndex((stop) => stop.alpha > 0)
+  if (
+    opaque > 0 &&
+    !/closest|farthest-side|\d/.test(shape.split(/\bat\b/)[0]!) &&
+    stops.slice(0, opaque + 1).some((stop) => /%$/.test(stop.at) && Number.parseFloat(stop.at) >= 100)
+  )
+    return 0
+  if (last.alpha > 0) return null
+  const given = /(?:^|\s)([\d.]+)px(?=\s|$)/.exec(shape.split(/\bat\b/)[0]!)
+  let radius = given === null ? null : Number(given[1])
+  if (radius === null && shape === '' && stops.every((stop) => /^([\d.]+px|0)?$/.test(stop.at)))
+    radius = Math.max(0, ...stops.map((stop) => Number.parseFloat(stop.at) || 0)) || null
+  if (radius === null) return null
+  return Math.min(1, (Math.PI * radius * radius) / (box.width * box.height))
 }
 
 /** [list] cut at its commas, those inside parentheses left alone. */
@@ -239,7 +330,7 @@ function seen(element: Element, geometry: Geometry, signIn: boolean): boolean {
       if (!none(clip) || !none(filter) || !none(mask)) return false
     } else {
       if (!none(filter) && !filtered(filter, light)) return false
-      if (!none(mask) && masksAway(mask, geometry.rect(at))) return false
+      if (!none(mask) && masksAway(mask, geometry.rect(at), style)) return false
       if (!none(clip) && !wholeBox(clip)) clipped = true
     }
     if (at !== element) {

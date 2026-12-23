@@ -140,6 +140,14 @@ describe('signInVisible', () => {
         'mask-image': 'linear-gradient(to right, rgb(0, 0, 0) calc(100% - 20px), rgba(0, 0, 0, 0))',
       },
       { 'mask-image': 'radial-gradient(rgb(0, 0, 0), rgba(0, 0, 0, 0))' },
+      // A tile repeated over the whole box, or one that is most of it
+      { 'mask-image': 'linear-gradient(rgb(0, 0, 0), rgb(0, 0, 0))', 'mask-size': '4px 4px' },
+      {
+        'mask-image': 'linear-gradient(rgb(0, 0, 0), rgb(0, 0, 0))',
+        'mask-size': '90% 100%',
+        'mask-repeat': 'no-repeat',
+        'mask-position': '50% 50%',
+      },
     ] as Record<string, string>[])
       expect(under(rule), JSON.stringify(rule)).toBe(true)
   })
@@ -156,6 +164,22 @@ describe('signInVisible', () => {
       // Each step alone is mild; together they leave nothing to read
       { filter: 'brightness(0.6) brightness(0.6) brightness(0.6)' },
       { filter: 'contrast(0.6) contrast(0.6)' },
+      // A dot of an opaque mask, or a tile pushed off the box
+      {
+        'mask-image': 'linear-gradient(rgb(0, 0, 0), rgb(0, 0, 0))',
+        'mask-size': '1px 1px',
+        'mask-repeat': 'no-repeat',
+      },
+      {
+        'mask-image': 'url("dot.svg")',
+        'mask-size': '100% 100%',
+        'mask-repeat': 'no-repeat',
+        'mask-position': '9999px 0px',
+      },
+      // A radial gradient that shows a dot, or nothing inside its far corner
+      { 'mask-image': 'radial-gradient(circle 1px, rgb(0, 0, 0) 100%, rgba(0, 0, 0, 0))' },
+      { 'mask-image': 'radial-gradient(rgb(0, 0, 0) 1px, rgba(0, 0, 0, 0) 1px)' },
+      { 'mask-image': 'radial-gradient(rgba(0, 0, 0, 0) 100%, rgb(0, 0, 0) 100%)' },
       // Clear but for a sliver
       { 'mask-image': 'linear-gradient(rgba(0, 0, 0, 0) 99%, rgb(0, 0, 0) 99%)' },
       {
