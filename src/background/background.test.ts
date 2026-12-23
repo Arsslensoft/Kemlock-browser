@@ -1858,6 +1858,20 @@ describe('what the popup asks besides', () => {
     expect(await left()).toBe(1)
   })
 
+  it('does not use a second code for “Mark used” long after the copy', async () => {
+    const left = async () => (await h.ok<{ left: number }[]>({ kind: 'backupCodes' }))[0].left
+    await h.ok({ kind: 'copy', what: 'backupCode', id: 'orbit' })
+    await vi.advanceTimersByTimeAsync(90_000)
+    expect(await h.ok({ kind: 'useBackupCode', serviceId: 'orbit' })).toEqual({
+      alreadyMarked: true,
+    })
+    expect(await left()).toBe(2)
+    expect(await h.ok({ kind: 'useBackupCode', serviceId: 'orbit' })).toEqual({
+      alreadyMarked: false,
+    })
+    expect(await left()).toBe(1)
+  })
+
   it('lists the sites a login was picked for, and forgets one', async () => {
     const [login] = await logins()
     await report(h, 'https://id.orbitauth.net/login', loginFields)

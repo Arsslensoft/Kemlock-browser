@@ -1322,8 +1322,11 @@ export interface PageApi
   // Added by popup
   /** The code each id will show once its current one ends (the popup asks in a code's last 5 seconds). */
   nextCodes(args: { ids: string[] }): Promise<LiveCode[]>
-  /** Marks the next unused backup code used; `copy({what:'backupCode'})` copies that same code. */
-  useBackupCode(args: { serviceId: string }): Promise<void>
+  /**
+   * Marks the next unused backup code used; `copy({what:'backupCode'})` copies that same code. `alreadyMarked`: the code
+   * that was copied is the one, so no other was marked.
+   */
+  useBackupCode(args: { serviceId: string }): Promise<{ alreadyMarked: boolean } | undefined>
   /** The sites a login was picked for with "Always suggest here" (sealed in the vault), and forgetting one. */
   rememberedSites(args: { loginId: string; token?: string }): Promise<string[]>
   forgetSite(args: { loginId: string; host: string }): Promise<void>
