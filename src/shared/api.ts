@@ -161,7 +161,7 @@ export interface LoginSecret {
   password: string
 }
 
-export interface LoginInput extends ItemExtrasInput {
+export interface LoginInput extends ItemExtrasInput, EditBase<LoginInput> {
   name: string
   username: string
   password: string
@@ -364,6 +364,14 @@ export interface ItemExtras {
 export interface ItemExtrasInput {
   fields?: FieldInput[]
   links?: ItemRef[]
+  /** The rows and links the form opened with: only what differs from them is written over what the item holds now. */
+  fieldsBase?: FieldInput[]
+  linksBase?: ItemRef[]
+}
+
+/** What an edit form would have sent when it opened: a member equal to it is left as the item holds it at the save. */
+export interface EditBase<T> {
+  base?: T
 }
 
 /** How a login's website is matched: the app's `uriMatch` (absent, 0, 1, 2, 3, 4, 5). */
@@ -489,7 +497,7 @@ export interface NoteFull extends NoteView {
 }
 
 /** What the browser edits of a note. A missing `pinned` or `tags` leaves them as they are. */
-export interface NoteInput extends ItemExtrasInput {
+export interface NoteInput extends ItemExtrasInput, EditBase<NoteInput> {
   title: string
   text: string
   pinned?: boolean
@@ -529,7 +537,7 @@ export interface CardFull extends CardView {
 }
 
 /** What the browser edits of a card; a field left out is cleared, except `tags` and `pinned`, which stay. */
-export interface CardInput extends ItemExtrasInput {
+export interface CardInput extends ItemExtrasInput, EditBase<CardInput> {
   name: string
   cardholder?: string
   /** Digits, which may be written with spaces and dashes. */
@@ -623,7 +631,7 @@ export interface IdentityDocumentInput {
  * What the browser edits of an identity; a detail left out is cleared, except `tags` and `pinned`, which stay. Without
  * `documents` they stay as they are; with it, a document the list leaves out is removed.
  */
-export interface IdentityInput extends ItemExtrasInput {
+export interface IdentityInput extends ItemExtrasInput, EditBase<IdentityInput> {
   name: string
   title?: string
   givenName?: string

@@ -476,6 +476,12 @@ function IdentityForm(props: {
 }) {
   const language = uiLanguage()
   const [draft, setDraft] = useState<IdentityDraft>(() => draftOf(props.initial, language))
+  // What the form would send as it opened, so a save writes only what was changed here
+  const [opened] = useState(() => {
+    if (props.initial === undefined) return undefined
+    const made = inputOf(draftOf(props.initial, language))
+    return 'input' in made ? made.input : undefined
+  })
   const [next, setNext] = useState(() => (props.initial?.documents.length ?? 0) + 1)
   const [shown, setShown] = useState<Record<number, boolean>>({})
   const [error, setError] = useState<string | undefined>()
@@ -508,7 +514,11 @@ function IdentityForm(props: {
     try {
       const saved = await ask('saveIdentity', {
         id: props.id,
-        input: { ...made.input, ...extras.members() },
+        input: {
+          ...made.input,
+          ...(opened === undefined ? {} : { base: opened }),
+          ...extras.members(),
+        },
       })
       await props.vault.reload()
       props.onSaved(saved.id)

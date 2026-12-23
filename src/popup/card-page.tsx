@@ -329,6 +329,12 @@ function CardForm(props: {
   onSaved: (id: string) => void
 }) {
   const [draft, setDraft] = useState<CardDraft>(() => draftOf(props.initial))
+  // What the form would send as it opened, so a save writes only what was changed here
+  const [opened] = useState(() => {
+    if (props.initial === undefined) return undefined
+    const made = inputOf(draftOf(props.initial))
+    return 'input' in made ? made.input : undefined
+  })
   const [showCode, setShowCode] = useState(false)
   const [showPin, setShowPin] = useState(false)
   const [error, setError] = useState<string | undefined>()
@@ -367,7 +373,11 @@ function CardForm(props: {
     try {
       const saved = await ask('saveCard', {
         id: props.id,
-        input: { ...made.input, ...extras.members() },
+        input: {
+          ...made.input,
+          ...(opened === undefined ? {} : { base: opened }),
+          ...extras.members(),
+        },
       })
       await props.vault.reload()
       props.onSaved(saved.id)

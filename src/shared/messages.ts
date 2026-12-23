@@ -326,10 +326,17 @@ const websiteRule = obj({ uri: req(text(2000)), match: req(oneOf(...matchRules))
 const itemExtras = {
   fields: opt(list(fieldInput, maxFieldRows)),
   links: opt(list(itemRef, maxLinks)),
+  // What the form opened with, so only what the person changed is written
+  fieldsBase: opt(list(fieldInput, maxFieldRows)),
+  linksBase: opt(list(itemRef, maxLinks)),
 }
 // Added by item format (end)
 
-const loginInput = obj({
+/** An input with, when a form edits an item, what that form would have sent when it opened. */
+const withBase = (members: Record<string, Field>) =>
+  obj({ ...members, base: opt(obj(members)) })
+
+const loginInput = withBase({
   name: req(text(512)),
   username: req(text(1024)),
   password: req(password),
@@ -345,7 +352,7 @@ const loginInput = obj({
 const optText = (max: number) => opt(text(max))
 const tagList = opt(list(text(100, 1), 50))
 
-const noteInput = obj({
+const noteInput = withBase({
   title: req(text(512)),
   text: req(text(10_000)),
   pinned: opt(bool),
@@ -382,7 +389,7 @@ const fileInput = obj({
 const itemFileChunk = text(1_398_104)
 // Added by item format (end)
 
-const cardInput = obj({
+const cardInput = withBase({
   name: req(text(512)),
   cardholder: optText(256),
   number: optText(64),
@@ -418,7 +425,7 @@ const identityDocumentInput = obj({
   expiresOn: optText(32),
 })
 
-const identityInput = obj({
+const identityInput = withBase({
   name: req(text(512)),
   title: optText(256),
   givenName: optText(512),

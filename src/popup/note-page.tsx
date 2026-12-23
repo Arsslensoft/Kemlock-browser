@@ -295,6 +295,8 @@ export function EditNote(props: {
     () => (props.id === null ? Promise.resolve(undefined) : ask('revealNote', { id: props.id })),
     [props.id],
   )
+  // The note as the form started from it: a sync may change `note` while the form is open
+  const [opened] = useState(() => note)
   const [title, setTitle] = useState<string | undefined>()
   const [text, setText] = useState<string | undefined>()
   const [pinned, setPinned] = useState<boolean | undefined>()
@@ -330,9 +332,19 @@ export function EditNote(props: {
     setBusy(true)
     setError(undefined)
     try {
+      const input = { title: shownTitle.trim(), text: shownText, pinned: shownPin }
+      // What was not typed here is not written over what the note holds by now
+      const base =
+        opened === undefined
+          ? undefined
+          : {
+              title: title === undefined ? input.title : opened.title.trim(),
+              text: full.value?.text ?? '',
+              pinned: pinned === undefined ? input.pinned : (opened.pinned ?? false),
+            }
       const saved = await ask('saveNote', {
         id: props.id,
-        input: { title: shownTitle.trim(), text: shownText, pinned: shownPin, ...extras.members() },
+        input: { ...input, ...(base === undefined ? {} : { base }), ...extras.members() },
       })
       await vault.reload()
       props.onSaved(saved.id)

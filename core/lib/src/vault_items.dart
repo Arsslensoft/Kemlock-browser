@@ -124,8 +124,9 @@ extension VaultItems on VaultService {
     if (text.length > noteTextLimit) throw const CoreFailure(CoreFailure.invalid, 'the note is too long');
     final current = id == null ? null : _find(live.notes, id, 'note');
     // Looked at once now, so a bad row is refused before anything is written; the edit itself is made on the note the write holds
-    applyFields(current?.fields ?? const [], input['fields']);
+    editFields(current?.fields ?? const [], input);
     final refs = input.containsKey('links') ? parseRefs(input['links']) : null;
+    final changed = changedMembers(input);
     final SecureNote saved;
     if (current == null) {
       final tags = asStrings(input['tags']);
@@ -143,12 +144,12 @@ extension VaultItems on VaultService {
       editGuard?.call(current.spaceId, current.id);
       // The members a run or an upload writes meanwhile (the files a note names, a link) are the held note's, never the copy read above
       SecureNote edit(SecureNote held) {
-        final fields = applyFields(held.fields, input['fields']);
+        final fields = editFields(held.fields, input);
         return held.copyWith(
-          title: title,
-          text: text,
-          tags: _tagChange(input['tags']),
-          pinned: _pinChange(input['pinned']),
+          title: changed('title') ? title : null,
+          text: changed('text') ? text : null,
+          tags: changed('tags') ? _tagChange(input['tags']) : keep,
+          pinned: changed('pinned') ? _pinChange(input['pinned']) : keep,
           fields: identical(fields, held.fields) ? null : fields,
         );
       }
@@ -156,7 +157,7 @@ extension VaultItems on VaultService {
       saved = edit(current);
       await _saveNotes((held) => [for (final note in held) note.id == id ? edit(note) : note]);
     }
-    final failures = refs == null ? const <String>[] : await VaultLinks(this).setLinksOf('note', saved.id, refs);
+    final failures = refs == null ? const <String>[] : await VaultLinks(this).setLinksOf('note', saved.id, VaultLinks(this).rebaseLinks('note', saved.id, refs, input['linksBase']));
     final stored = _find(live.notes, saved.id, 'note');
     return {..._noteView(stored, live.notes.indexOf(stored)), if (failures.isNotEmpty) 'linkFailures': failures};
   }
@@ -225,7 +226,8 @@ extension VaultItems on VaultService {
     final note = _line(input['note'], 'the note');
     final before = id == null ? null : _find(live.cards, id, 'card');
     // Looked at once now, so a bad row is refused before anything is written; an edit is made on the card the write holds
-    final fields = applyFields(before?.fields ?? const [], input['fields']);
+    final fields = editFields(before?.fields ?? const [], input);
+    final changed = changedMembers(input);
     final refs = input.containsKey('links') ? parseRefs(input['links']) : null;
     final PaymentCard saved;
     if (id == null) {
@@ -255,21 +257,23 @@ extension VaultItems on VaultService {
       editGuard?.call(current.spaceId, id);
       // The members another write changes meanwhile (links, custom fields, files, a source) are the held card's, never the copy read above
       PaymentCard edit(PaymentCard held) {
-        final heldFields = applyFields(held.fields, input['fields']);
+        final heldFields = editFields(held.fields, input);
+        // What the person didn't change stays as the card holds it now
+        Object? edited(String member, Object? value) => changed(member) ? value ?? unset : keep;
         return held.copyWith(
-          name: name,
-          cardholder: holder ?? unset,
-          number: digits.isEmpty ? unset : digits,
-          brand: brand ?? unset,
-          expMonth: expMonth ?? unset,
-          expYear: expYear ?? unset,
-          code: code.isEmpty ? unset : code,
-          pin: pin.isEmpty ? unset : pin,
-          validFromMonth: fromMonth ?? unset,
-          validFromYear: fromYear ?? unset,
-          note: note ?? unset,
-          tags: _tagChange(input['tags']),
-          pinned: _pinChange(input['pinned']),
+          name: changed('name') ? name : null,
+          cardholder: edited('cardholder', holder),
+          number: edited('number', digits.isEmpty ? null : digits),
+          brand: edited('brand', brand),
+          expMonth: edited('expMonth', expMonth),
+          expYear: edited('expYear', expYear),
+          code: edited('code', code.isEmpty ? null : code),
+          pin: edited('pin', pin.isEmpty ? null : pin),
+          validFromMonth: edited('validFromMonth', fromMonth),
+          validFromYear: edited('validFromYear', fromYear),
+          note: edited('note', note),
+          tags: changed('tags') ? _tagChange(input['tags']) : keep,
+          pinned: changed('pinned') ? _pinChange(input['pinned']) : keep,
           fields: identical(heldFields, held.fields) ? null : heldFields,
         );
       }
@@ -281,7 +285,7 @@ extension VaultItems on VaultService {
         return [for (final card in held) card.id == id ? edit(card) : card];
       });
     }
-    final failures = refs == null ? const <String>[] : await VaultLinks(this).setLinksOf('card', saved.id, refs);
+    final failures = refs == null ? const <String>[] : await VaultLinks(this).setLinksOf('card', saved.id, VaultLinks(this).rebaseLinks('card', saved.id, refs, input['linksBase']));
     final stored = _find(live.cards, saved.id, 'card');
     final index = live.cards.indexOf(stored);
     return {..._cardView(stored, index, platform.clock()), if (failures.isNotEmpty) 'linkFailures': failures};
@@ -396,6 +400,45 @@ extension VaultItems on VaultService {
     return documents;
   }
 
+  /// The address [input] asks for: each line of it the person didn't change is the one [current] holds now.
+  Object? _rebasedAddress(Map<String, Object?> input, IdentityAddress? current) {
+    final address = input['address'];
+    final base = input['base'];
+    if (address is! Map<String, Object?> || base is! Map<String, Object?>) return address;
+    final opened = base['address'];
+    final changed = changedMembers({...address, 'base': opened is Map<String, Object?> ? opened : const <String, Object?>{}});
+    return <String, Object?>{
+      'lines': changed('lines') ? address['lines'] : current?.lines,
+      'city': changed('city') ? address['city'] : current?.city,
+      'region': changed('region') ? address['region'] : current?.region,
+      'postalCode': changed('postalCode') ? address['postalCode'] : current?.postalCode,
+      'country': changed('country') ? address['country'] : current?.country,
+    };
+  }
+
+  /// The documents [input] asks for, document by document: one the person didn't change stays as [current] holds it, one
+  /// added elsewhere stays, and only one the person removed goes.
+  List<IdentityDocument>? _rebasedDocuments(Map<String, Object?> input, List<IdentityDocument>? current) {
+    final rows = input['documents'];
+    final made = _documentsOf(rows, current);
+    final base = input['base'];
+    if (made == null || rows is! List<Object?> || base is! Map<String, Object?>) return made;
+    Map<String, Map<String, Object?>> byId(Object? list) => {
+      for (final row in (list is List<Object?> ? list : const <Object?>[]).whereType<Map<String, Object?>>())
+        if (row['id'] case final String id) id: row,
+    };
+    final opened = byId(base['documents']);
+    final asked = byId(rows);
+    final held = {for (final document in current ?? const <IdentityDocument>[]) document.id: document};
+    return [
+      for (final (index, document) in made.indexed)
+        if (rows[index] case final Map<String, Object?> row)
+          if (opened[row['id']] case final was? when jsonEncode(row) == jsonEncode(was)) ?held[row['id']] else document,
+      for (final document in current ?? const <IdentityDocument>[])
+        if (!opened.containsKey(document.id) && !asked.containsKey(document.id)) document,
+    ];
+  }
+
   /// Saves an identity: a new one when [id] is null, else the fields the browser edits. It needs a name and one more detail,
   /// as in the app.
   Future<Map<String, Object?>> saveIdentity(String? id, Map<String, Object?> input) async {
@@ -446,26 +489,28 @@ extension VaultItems on VaultService {
     } else {
       // The members a run, a link or an upload writes meanwhile (links, custom fields, the address keys of a later version) are the held
       // identity's, never the copy read above
+      final changed = changedMembers(input);
       Identity edit(Identity held) {
-        final address = _addressOf(input['address'], held.address);
-        final documents = _documentsOf(input['documents'], held.documents);
-        final fields = applyFields(held.fields, input['fields']);
+        final address = _addressOf(_rebasedAddress(input, held.address), held.address);
+        final documents = _rebasedDocuments(input, held.documents);
+        final fields = editFields(held.fields, input);
+        Object? edited(String member, Object? value) => changed(member) ? value ?? unset : keep;
         final next = held.copyWith(
-          name: name,
-          title: title ?? unset,
-          givenName: given ?? unset,
-          middleName: middle ?? unset,
-          familyName: family ?? unset,
-          company: company ?? unset,
-          email: email ?? unset,
-          phone: phone ?? unset,
-          username: username ?? unset,
-          birthDate: birth ?? unset,
+          name: changed('name') ? name : null,
+          title: edited('title', title),
+          givenName: edited('givenName', given),
+          middleName: edited('middleName', middle),
+          familyName: edited('familyName', family),
+          company: edited('company', company),
+          email: edited('email', email),
+          phone: edited('phone', phone),
+          username: edited('username', username),
+          birthDate: edited('birthDate', birth),
           address: address ?? unset,
           documents: documents == null || documents.isEmpty ? unset : documents,
-          note: note ?? unset,
-          tags: _tagChange(input['tags']),
-          pinned: _pinChange(input['pinned']),
+          note: edited('note', note),
+          tags: changed('tags') ? _tagChange(input['tags']) : keep,
+          pinned: changed('pinned') ? _pinChange(input['pinned']) : keep,
           fields: identical(fields, held.fields) ? null : fields,
         );
         if (!next.isComplete) throw const CoreFailure(CoreFailure.invalid, 'an identity needs a detail besides its name');
@@ -482,7 +527,7 @@ extension VaultItems on VaultService {
         return [for (final identity in held) identity.id == id ? edit(identity) : identity];
       });
     }
-    final failures = refs == null ? const <String>[] : await VaultLinks(this).setLinksOf('identity', saved.id, refs);
+    final failures = refs == null ? const <String>[] : await VaultLinks(this).setLinksOf('identity', saved.id, VaultLinks(this).rebaseLinks('identity', saved.id, refs, input['linksBase']));
     final stored = _find(live.identities, saved.id, 'identity');
     final index = live.identities.indexOf(stored);
     return {..._identityView(stored, index, platform.clock()), if (failures.isNotEmpty) 'linkFailures': failures};

@@ -1297,7 +1297,8 @@ class VaultService {
     // Websites with a rule each win over the plain hosts when the input has them; the rest of what the login holds there is kept
     final existing = id == null ? null : _login(id);
     final rules = input['websiteRules'] == null ? null : readRules(input['websiteRules'], existing?.rules ?? const []);
-    final fields = applyFields(existing?.fields ?? const [], input['fields']);
+    final fields = editFields(existing?.fields ?? const [], input);
+    final changed = changedMembers(input);
     final refs = input.containsKey('links') ? parseRefs(input['links']) : null;
     final Login saved;
     if (id == null) {
@@ -1325,13 +1326,15 @@ class VaultService {
       // website a sync brought) is not put back by the copy read above. What the form sends back as it was given changed nothing, and is
       // decided against the copy the form was built from: the password, the website rules and the plain websites then stay the held
       // login's, byte for byte, and only what the person changed is written
-      final passwordChanged = input['keepPassword'] != true && password != (current.password ?? '');
-      final websitesChanged = rules != null
-          ? !sameRules(rules, current.rules)
-          : jsonEncode(websites) != jsonEncode(current.websites ?? const <String>[]);
+      final passwordChanged = input['keepPassword'] != true && changed('password') && password != (current.password ?? '');
+      final websitesChanged =
+          (changed('websites') || changed('websiteRules')) &&
+          (rules != null
+              ? !sameRules(rules, current.rules)
+              : jsonEncode(websites) != jsonEncode(current.websites ?? const <String>[]));
       Login edit(Login held) {
         final heldPassword = passwordChanged ? password : (held.password ?? '');
-        final heldFields = applyFields(held.fields, input['fields']);
+        final heldFields = editFields(held.fields, input);
         Object? hosts = keep;
         Object? uris = keep;
         if (websitesChanged) {
@@ -1344,12 +1347,12 @@ class VaultService {
           }
         }
         final next = held.copyWith(
-          name: name,
-          username: username.isEmpty ? unset : username,
+          name: changed('name') ? name : null,
+          username: !changed('username') ? keep : (username.isEmpty ? unset : username),
           websites: hosts,
           uris: uris,
-          note: note == null || note.isEmpty ? unset : note,
-          tags: tags == null ? keep : (tags.isEmpty ? unset : tags),
+          note: !changed('note') ? keep : (note == null || note.isEmpty ? unset : note),
+          tags: !changed('tags') || tags == null ? keep : (tags.isEmpty ? unset : tags),
           fields: identical(heldFields, held.fields) ? null : heldFields,
         );
         // A changed password keeps the one it replaces among the previous passwords
@@ -1380,7 +1383,7 @@ class VaultService {
         await store.flush();
       });
     }
-    final failures = refs == null ? const <String>[] : await VaultLinks(this).setLinksOf('login', saved.id, refs);
+    final failures = refs == null ? const <String>[] : await VaultLinks(this).setLinksOf('login', saved.id, VaultLinks(this).rebaseLinks('login', saved.id, refs, input['linksBase']));
     final index = live.logins.indexWhere((login) => login.id == saved.id);
     // Deleted since the write: the person is told so, not handed a view of nothing
     if (index < 0) throw const CoreFailure(CoreFailure.notFound, 'no such login');

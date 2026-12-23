@@ -729,8 +729,16 @@ export interface ItemExtras {
   loading: boolean
   /** What is wrong with the fields, if anything; the page shows it and does not save. */
   problem: string | undefined
-  /** The members a save sends: only what the person changed, so what they left alone is never rewritten. */
-  members: () => { fields?: FieldInput[]; links?: ItemRef[] }
+  /**
+   * The members a save sends: only what the person changed, so what they left alone is never rewritten, each with what the form
+   * opened with, so a field or a link another device added meanwhile stays.
+   */
+  members: () => {
+    fields?: FieldInput[]
+    fieldsBase?: FieldInput[]
+    links?: ItemRef[]
+    linksBase?: ItemRef[]
+  }
   /**
    * Starts over from what was saved: the fields of the saved view, nothing changed, the links read again. A page that stays open after
    * a save calls it, or its next save would send the rows it already wrote a second time.
@@ -748,6 +756,8 @@ export function useItemExtras(
   views: FieldView[] | undefined,
 ): ItemExtras {
   const [fields, setFields] = useState<FieldInput[]>(() => inputsOf(views))
+  const [fieldsBase, setFieldsBase] = useState<FieldInput[]>(() => inputsOf(views))
+  const linksBase = useRef<ItemRef[]>([])
   const [fieldsChanged, setFieldsChanged] = useState(false)
   const [links, setLinks] = useState<ItemRef[]>([])
   const [linksRead, setLinksRead] = useState(item === null)
@@ -765,7 +775,10 @@ export function useItemExtras(
     ask('linkedItems', { ref: item }).then(
       (linked) => {
         if (!alive) return
-        if (!linksChanged.current) setLinks(linked.map((view) => view.ref))
+        if (!linksChanged.current) {
+          linksBase.current = linked.map((view) => view.ref)
+          setLinks(linksBase.current)
+        }
         setLinksFailed(false)
         setLinksRead(true)
       },
@@ -804,11 +817,12 @@ export function useItemExtras(
     loading: !linksRead,
     problem: fieldsProblem(fields),
     members: () => ({
-      ...(fieldsChanged ? { fields } : {}),
-      ...(linksTouched ? { links } : {}),
+      ...(fieldsChanged ? { fields, fieldsBase } : {}),
+      ...(linksTouched ? { links, linksBase: linksBase.current } : {}),
     }),
     reset: (next) => {
       setFields(inputsOf(next))
+      setFieldsBase(inputsOf(next))
       setFieldsChanged(false)
       linksChanged.current = false
       setLinksTouched(false)

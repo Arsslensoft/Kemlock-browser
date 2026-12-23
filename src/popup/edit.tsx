@@ -1,5 +1,5 @@
 // Editing a login in the browser, or starting one from a recently generated password.
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import type { LoginInput } from '../shared/api'
 import {
   Button,
@@ -41,6 +41,9 @@ export function EditLogin(props: {
 }) {
   const { vault } = props
   const login = props.id === null ? undefined : vault.logins.find((item) => item.id === props.id)
+  // The login as the form started from it: a sync may change `login` while the form is open
+  const [opened] = useState(() => login)
+  const openedPassword = useRef('')
   const [name, setName] = useState(login?.name ?? props.prefill?.name ?? '')
   const [username, setUsername] = useState(login?.username ?? '')
   const [password, setPassword] = useState(props.prefill?.password ?? '')
@@ -79,6 +82,7 @@ export function EditLogin(props: {
     ask('showPassword', { id: login.id }).then(
       (current) => {
         if (!alive) return
+        openedPassword.current = current
         setPassword(current)
         setLoaded(true)
       },
@@ -125,6 +129,39 @@ export function EditLogin(props: {
     }
   }
 
+  /** What a save sends for these values of the form. */
+  const inputFrom = (form: {
+    name: string
+    username: string
+    password: string
+    sites: SiteRow[]
+    note: string
+  }): LoginInput => {
+    const rules = siteRulesOf(form.sites)
+    return {
+      name:
+        form.name.trim() !== ''
+          ? form.name.trim()
+          : rules[0] !== undefined
+            ? hostOf(rules[0].uri)
+            : form.username.trim(),
+      username: form.username.trim(),
+      password: hidden ? '' : form.password,
+      ...(hidden ? { keepPassword: true } : {}),
+      // Websites nobody changed are not sent again (the login keeps its rules as they are); changed ones go as rules, and a regular
+      // expression is no address to match a host with: only the rules carry it
+      ...(opened !== undefined && sameSites(form.sites, opened)
+        ? { websites: opened.websites }
+        : {
+            websites: rules.filter((rule) => rule.match !== 'regex').map((rule) => rule.uri),
+            websiteRules: rules,
+          }),
+      note: form.note.trim() === '' ? undefined : form.note,
+      // The vault's tags are shown, never changed: they go back as they came.
+      tags: opened?.tags,
+    }
+  }
+
   const save = async () => {
     const rules = siteRulesOf(sites)
     if (username.trim() === '' && password === '' && !hidden) {
@@ -137,26 +174,18 @@ export function EditLogin(props: {
       return
     }
     const input: LoginInput = {
-      name:
-        name.trim() !== ''
-          ? name.trim()
-          : rules[0] !== undefined
-            ? hostOf(rules[0].uri)
-            : username.trim(),
-      username: username.trim(),
-      password: hidden ? '' : password,
-      ...(hidden ? { keepPassword: true } : {}),
-      // Websites nobody changed are not sent again (the login keeps its rules as they are); changed ones go as rules, and a regular
-      // expression is no address to match a host with: only the rules carry it
-      ...(login !== undefined && sameSites(sites, login)
-        ? { websites: login.websites }
+      ...inputFrom({ name, username, password, sites, note }),
+      ...(opened === undefined
+        ? {}
         : {
-            websites: rules.filter((rule) => rule.match !== 'regex').map((rule) => rule.uri),
-            websiteRules: rules,
+            base: inputFrom({
+              name: opened.name,
+              username: opened.username,
+              password: openedPassword.current,
+              sites: siteRowsOf(opened),
+              note: opened.note ?? '',
+            }),
           }),
-      note: note.trim() === '' ? undefined : note,
-      // The vault's tags are shown, never changed: they go back as they came.
-      tags: login?.tags,
       ...extras.members(),
     }
     setBusy(true)
@@ -165,8 +194,9 @@ export function EditLogin(props: {
       const saved = await ask('saveLogin', { id: props.id, input })
       if (props.id === null && space !== '')
         await ask('moveItem', { itemKind: 'login', id: saved.id, space })
+      // A code link nobody changed here is left as it is now
       const before = login?.codeId ?? ''
-      if (before !== codeId) {
+      if ((opened?.codeId ?? '') !== codeId && before !== codeId) {
         if (before !== '') await ask('linkCode', { codeId: before, loginId: null })
         if (codeId !== '') await ask('linkCode', { codeId, loginId: saved.id })
       }

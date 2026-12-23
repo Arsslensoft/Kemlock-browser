@@ -789,7 +789,12 @@ describe('a note’s edit page', () => {
     await submit(root.querySelector('form'))
     expect(background.of('saveNote')[0]?.args).toEqual({
       id: 'n1',
-      input: { title: 'Wi-Fi 2', text: 'hello', pinned: false },
+      input: {
+        title: 'Wi-Fi 2',
+        text: 'hello',
+        pinned: false,
+        base: { title: 'Wi-Fi', text: 'hello', pinned: false },
+      },
     })
 
     await click(button(root, t('extras_addField')))
