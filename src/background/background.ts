@@ -263,6 +263,8 @@ export class Background {
     await mirrorPrefs(settings).catch(() => undefined)
     await mirrorPasskeyPrefs(settings).catch(() => undefined)
     await syncPasskeyScripts().catch(() => false)
+    // A contact may have asked for access while the vault was locked: not waited for, the server may be slow
+    void this.account.checkRecovery().catch(() => undefined)
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
     if (tab?.id !== undefined) void this.refreshBadge(tab.id)
     // The fields whose lists were closed for the lock, or that asked the person to unlock, show the logins on their next selection

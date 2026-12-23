@@ -127,7 +127,8 @@ export class AccountManager {
   /* ------------------------------------------------------------------------------------------- */
 
   async alarm(name: string): Promise<void> {
-    if (name === approvalsAlarm) await this.check()
+    // The alarm also stands in for a nudge that never came: the browser was closed or locked when a contact asked
+    if (name === approvalsAlarm) await Promise.all([this.check(), this.checkRecovery()])
   }
 
   /** The requests that are open now, or none when the vault is locked, doesn't sync with Kemlock Server, or the server can't be asked. */
@@ -234,23 +235,28 @@ export class AccountManager {
       const seen = new Set(
         Array.isArray(stored) ? stored.filter((id) => typeof id === 'string') : [],
       )
+      // A notice that couldn't be shown is not marked as told: the next look tries it again
+      const told = new Set([...asked.keys()].filter((id) => seen.has(id)))
       for (const [id, grant] of asked) {
         if (seen.has(id)) continue
-        await chrome.notifications
-          ?.create(`${recoveryPrefix}${id}`, {
+        try {
+          await chrome.notifications?.create(`${recoveryPrefix}${id}`, {
             type: 'basic',
             iconUrl: chrome.runtime.getURL('icons/kemlock-128.png'),
             title: message('account_recovery_notice_title'),
             message: message('account_recovery_notice_body', grant.granteeEmail),
             priority: 2,
           })
-          .catch(() => undefined)
+          told.add(id)
+        } catch {
+          // Refused by the browser
+        }
       }
       for (const id of seen) {
         if (!asked.has(id))
           await chrome.notifications?.clear(`${recoveryPrefix}${id}`).catch(() => undefined)
       }
-      await chrome.storage.session.set({ [recoverySeenKey]: [...asked.keys()] })
+      await chrome.storage.session.set({ [recoverySeenKey]: [...told] })
     })
   }
 

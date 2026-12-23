@@ -214,6 +214,35 @@ describe('the approval watcher', () => {
     expect(h.mock.createdTabs).toHaveLength(1)
   })
 
+  it('shows a request made before this browser looked, at the next alarm, and again after a notice that failed', async () => {
+    await signIn()
+    h.core.accounts.state.trusted = [
+      {
+        grant: {
+          id: 'g2',
+          grantorId: 'me',
+          granteeEmail: 'ada@example.com',
+          granteeId: 'u2',
+          kind: 'view',
+          waitDays: 7,
+          state: 'recovery-initiated',
+          recoveryInitiatedAt: '2026-12-01T10:00:00Z',
+          dueAt: null,
+          createdAt: '2026-11-01T10:00:00Z',
+        },
+        grantorEmail: null,
+        hasKeys: true,
+      },
+    ]
+    const create = vi.spyOn(chrome.notifications, 'create')
+    create.mockRejectedValueOnce(new Error('refused') as never)
+    await h.bg.onAlarm({ name: approvalsAlarm })
+    expect(notice()).toEqual([])
+    await h.bg.onAlarm({ name: approvalsAlarm })
+    expect(notice()).toEqual(['kemlock-recovery:g2:2026-12-01T10:00:00Z'])
+    create.mockRestore()
+  })
+
   it('shows a contact’s request for access when the server nudges, once for each time they ask', async () => {
     await signIn()
     const grant = {
