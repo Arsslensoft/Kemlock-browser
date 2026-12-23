@@ -568,18 +568,29 @@ class SpacesService {
   /// Whether a space's last run stopped on older data: its server was restored from a backup.
   bool get anyRestored => _problems.values.contains(SyncProblem.kemlockOlder.name);
 
-  /// Takes what the server serves now as the base of each space that stopped so, as the app does: its cache goes, and the
-  /// next run reads the space again and sends what this browser holds that is newer. False when none had stopped.
-  bool forgetRestored() {
-    final stopped = [
+  /// Takes what the server serves now as the base of each space that stopped so, as the app does: only the deletions of its
+  /// cache stay, and the next run reads the space again, sends what this browser holds that is newer and deletes again what it
+  /// saw deleted. False when none had stopped.
+  Future<bool> forgetRestored() async {
+    final session = _vault.requireSession();
+    // The list is stored too: a worker started since has not run any space yet
+    final stored = await _vault.vault.loadEncryptedValue(keySpacesOlder, session);
+    final stopped = <String>{
+      if (stored is List<Object?>) ...stored.whereType<String>(),
       for (final MapEntry(:key, :value) in _problems.entries)
         if (value == SyncProblem.kemlockOlder.name) key,
-    ];
+    };
     for (final id in stopped) {
       final moved = _host.syncSettings.spaces.where((space) => space.id == id).firstOrNull?.onServer;
-      _vault.vault.removeEncryptedValue(spaceCacheKey(moved?.uuid ?? id));
+      final key = spaceCacheKey(moved?.uuid ?? id);
+      final cache = await _vault.vault.loadEncryptedValue(key, session);
+      if (cache != null) {
+        await _vault.vault.saveEncryptedValue(key, spaceCacheForRestored(KmCache.fromJson(cache), now: _millis).toJson(), session);
+      }
       _problems.remove(id);
     }
+    _vault.vault.removeEncryptedValue(keySpacesOlder);
+    await _vault.store.flush();
     return stopped.isNotEmpty;
   }
 
@@ -2233,6 +2244,18 @@ class SpacesService {
         _problems[key] = value;
       }
     }
+    // Kept for a worker started before the next run; a run that reached no space says nothing of them
+    if (problems.isNotEmpty) {
+      final older = [
+        for (final MapEntry(:key, :value) in _problems.entries)
+          if (value == SyncProblem.kemlockOlder.name) key,
+      ];
+      if (older.isEmpty) {
+        _vault.vault.removeEncryptedValue(keySpacesOlder);
+      } else {
+        await _vault.vault.saveEncryptedValue(keySpacesOlder, older, session);
+      }
+    }
     for (final key in learned) {
       _host.scopeStates[key] = keepingMoves(states[key]!, started: started[key], held: _host.scopeStates[key]);
     }
@@ -2354,6 +2377,9 @@ ScopeState keepingMoves(ScopeState learned, {ScopeState? started, ScopeState? he
     extra: withSpaceCollections(learned.extra, {...spaceCollectionsOf(learned.extra), ...moved}),
   );
 }
+
+/// Where this browser keeps the spaces whose last run stopped on a restored server.
+const keySpacesOlder = 'kemlock_spaces_older';
 
 /// Where this browser keeps what it took off on the server's word lately.
 const keySpaceDrops = 'kemlock_space_drops';

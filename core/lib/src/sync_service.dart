@@ -1201,7 +1201,7 @@ class SyncService implements SpacesHost {
       // The scope's state stays as it is: what was deleted here and not sent yet, and what the backup brought back, are
       // deleted again from it. The vault's record is forgotten when the vault stopped, or no space did
       final vaultStopped = _status[kemlockScope]?.problem == SyncProblem.kemlockOlder;
-      final spacesStopped = spaces.forgetRestored();
+      final spacesStopped = await spaces.forgetRestored();
       if (vaultStopped || !spacesStopped) await _kmHost().acceptRestored();
       _acceptRestored = false;
     }

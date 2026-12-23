@@ -20,7 +20,7 @@ import 'package:kemlock_core/vault/vault_store.dart' show VaultSession;
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
 import 'package:kemlock_extension_core/src/platform.dart';
-import 'package:kemlock_extension_core/src/spaces_service.dart' show kmAnchorsOf, spaceCacheKey;
+import 'package:kemlock_extension_core/src/spaces_service.dart' show keySpacesOlder, kmAnchorsOf, spaceCacheKey;
 import 'package:kemlock_extension_core/src/storage_area.dart';
 import 'package:test/test.dart';
 
@@ -274,13 +274,35 @@ void main() {
 
   Future<List<Object?>> ids() async => [for (final login in await list(core, 'logins')) login['id']];
 
-  test('a space that stopped on a restored server offers its copy, and taking it forgets the space’s record', () async {
+  test('a space that stopped on a restored server offers its copy, and taking it keeps only what was deleted here', () async {
     await useKemlock();
-    await core.vault.vault.saveEncryptedValue(spaceCacheKey(serverSpace), KmCache(cursor: '7').toJson(), core.vault.session!);
+    const gone = '5c3e4d1a-7b9c-4e2f-8a1d-6f0e9c8b7a65';
+    await core.vault.vault.saveEncryptedValue(
+      spaceCacheKey(serverSpace),
+      KmCache(
+        cursor: '7',
+        extra: {
+          kmRestoredDeletionsKey: {gone: 5},
+        },
+      ).toJson(),
+      core.vault.session!,
+    );
     core.sync.spaces.problems[serverSpace] = 'kemlockOlder';
     expect(core.sync.status(), containsPair('problem', 'kemlockOlder'));
     await core.sync.acceptRestored();
-    expect(await core.vault.vault.loadEncryptedValue(spaceCacheKey(serverSpace), core.vault.session!), isNull);
+    final left = KmCache.fromJson(await core.vault.vault.loadEncryptedValue(spaceCacheKey(serverSpace), core.vault.session!));
+    expect(left.cursor, isNull);
+    expect(left.restoredDeletions, {gone: 5});
+  });
+
+  test('a worker started since a space stopped still takes the space’s copy, not the vault’s', () async {
+    await useKemlock();
+    await core.vault.vault.saveEncryptedValue(spaceCacheKey(serverSpace), KmCache(cursor: '7').toJson(), core.vault.session!);
+    await core.vault.vault.saveEncryptedValue(keySpacesOlder, [serverSpace], core.vault.session!);
+    await core.sync.acceptRestored();
+    final left = KmCache.fromJson(await core.vault.vault.loadEncryptedValue(spaceCacheKey(serverSpace), core.vault.session!));
+    expect(left.cursor, isNull);
+    expect(await core.vault.vault.loadEncryptedValue(keySpacesOlder, core.vault.session!), isNull);
   });
 
   test('signing out with a shared item never sent takes nothing, and says where it is', () async {
