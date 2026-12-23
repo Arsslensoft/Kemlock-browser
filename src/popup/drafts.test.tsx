@@ -155,6 +155,41 @@ describe('a form the popup closed on', () => {
     expect(input(root, t('popup_fieldPassword'))?.value).toBe('current-pw')
   })
 
+  it('puts a typed custom field over the login as it is by now', async () => {
+    const field = (index: number, name: string, value: string) => ({
+      index,
+      name,
+      kind: 'text' as const,
+      value,
+      editable: true,
+    })
+    const account = field(0, 'Account', '123')
+    background.reset(handlers({ logins: [{ ...orbit, fields: [account] }] }))
+    let root = await openPopup()
+    await click(button(root, 'Logins 1'))
+    await click(button(root, 'Open Orbit'))
+    await click(button(root, t('popup_edit')))
+    await change(input(root, t('extras_fieldValueN', '1')), '456')
+    await vi.waitFor(() => expect(kept()).toBeDefined())
+
+    // Another device added a field meanwhile
+    const now = [account, field(1, 'Branch', 'north')]
+    background.reset(handlers({ logins: [{ ...orbit, fields: now }] }))
+    root = await reopen()
+    await vi.waitFor(() => expect(text(root)).toContain(t('popup_draftLogin')))
+    await click(button(root, t('popup_draftContinue')))
+    await submit(root.querySelector('form'))
+    expect(background.of('saveLogin')[0]?.args).toMatchObject({
+      input: {
+        fields: [
+          { name: 'Account', value: '456' },
+          { name: 'Branch', value: 'north' },
+        ],
+        fieldsBase: [{ name: 'Account' }, { name: 'Branch' }],
+      },
+    })
+  })
+
   it('is not offered for an entry that is gone', async () => {
     const root = await editNote()
     await change(input(root, t('items_fieldTitle')), 'Other')
