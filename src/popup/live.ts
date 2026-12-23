@@ -40,7 +40,8 @@ export function useLiveCodes(ids: string[]): Live {
     let stopped = false
     let running = false
     const tick = async () => {
-      if (running) return
+      // A page nobody sees shows no codes: it asks again once it is in front
+      if (running || document.visibilityState === 'hidden') return
       running = true
       try {
         const live = await ask('liveCodes', { ids: wanted })

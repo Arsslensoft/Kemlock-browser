@@ -310,6 +310,13 @@ describe('what the vault holds', () => {
     expect(live.expiresAt).toBe((counter + 1) * 30_000)
   })
 
+  it('does not count a page that shows live codes as use of the vault', async () => {
+    const [code] = await codes()
+    const used = vi.spyOn(h.bg['d'].autoLock, 'used')
+    await h.ok({ kind: 'liveCodes', ids: [code.id] })
+    expect(used).not.toHaveBeenCalled()
+  })
+
   it('saves, deletes and counts a change towards the next sync', async () => {
     await h.ok(
       { kind: 'signInKemlock', server: 'https://k.example', email: 'a@b.c', password: 'p' },

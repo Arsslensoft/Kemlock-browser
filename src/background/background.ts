@@ -551,7 +551,7 @@ export class Background {
       liveCodes: async ({ ids }, sender) => {
         this.check(sender, pages)
         await this.needOpen()
-        await this.touch()
+        // No touch: a page that shows codes asks every second, which is not the person using Kemlock
         return core.liveCodes(ids, now())
       },
       nextHotp: async ({ id }, sender) => {
