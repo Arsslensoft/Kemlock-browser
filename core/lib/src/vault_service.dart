@@ -1585,7 +1585,7 @@ class VaultService {
   });
 
   /// Moves what this browser keeps by entry id, besides the entries, to the ids [ids] maps to: the picks of "Always suggest
-  /// here", the order of the logins and this device's dismissals.
+  /// here", the order of the logins and this device's dismissals, with the ids a `reused` one says its group had.
   Future<void> renameKept(Map<String, String> ids) => _locked(() async {
     final session = requireSession();
     String to(String id) => ids[id] ?? id;
@@ -1604,10 +1604,18 @@ class VaultService {
       await vault.saveEncryptedValue(keyExtensionLoginOrder, next, session);
       _loginOrder = next;
     }
-    if (_deviceIgnores.keys.any(ids.containsKey)) {
+    bool namesOne(Map<String, HealthIgnoreEntry> found) => found[FindingKind.reused]?.context.split(',').any(ids.containsKey) ?? false;
+    if (_deviceIgnores.keys.any(ids.containsKey) || _deviceIgnores.values.any(namesOne)) {
+      // The ids of the group, sorted, each once, as the report engine writes them
+      HealthIgnoreEntry group(HealthIgnoreEntry held) =>
+          HealthIgnoreEntry(at: held.at, context: ({for (final id in held.context.split(',')) to(id)}.toList()..sort()).join(','));
       _deviceIgnores = {
         for (final MapEntry(:key, :value) in _deviceIgnores.entries)
-          if (!_deviceIgnores.containsKey(ids[key])) to(key): value,
+          if (!_deviceIgnores.containsKey(ids[key]))
+            to(key): {
+              for (final MapEntry(key: kind, value: ignore) in value.entries)
+                kind: kind == FindingKind.reused && namesOne(value) ? group(ignore) : ignore,
+            },
       };
       await VaultReports(this)._storeDeviceIgnores(session);
     }

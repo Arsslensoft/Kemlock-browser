@@ -10,7 +10,7 @@ import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
 import 'package:kemlock_extension_core/src/storage_area.dart';
-import 'package:kemlock_extension_core/src/vault_service.dart' show comparableSecret;
+import 'package:kemlock_extension_core/src/vault_service.dart' show comparableSecret, keyExtensionReportIgnores;
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -111,6 +111,24 @@ void main() {
       await again.call('takeRenamedIds');
       expect(await again.vault.pendingRenames(), isEmpty);
     }
+  });
+
+  test('a dismissed reused finding kept on this device names the new ids', () async {
+    final area = MemoryArea();
+    final core = await startCore(area);
+    await core.call('createVault', [password]);
+    Map<String, Object?> dismissed(String context) => {
+      'held': {
+        'reused': {'at': 1, 'context': context},
+      },
+    };
+    await core.vault.vault.saveEncryptedValue(keyExtensionReportIgnores, dismissed('held,old'), core.vault.session!);
+    await core.call('lock');
+    await core.call('unlock', [password]);
+
+    await core.vault.renameKept({'old': 'new'});
+
+    expect(await core.vault.vault.loadEncryptedValue(keyExtensionReportIgnores, core.vault.session!), dismissed('held,new'));
   });
 
   test('a rename written down whose entry was never stored is forgotten at the next unlock', () async {
