@@ -198,8 +198,10 @@ describe('what the popup asks before it fills', () => {
       ok: false,
       error: 'confirm',
     })
-    h.mock.tabReply = (sent) =>
-      (sent.message as { kind: string }).kind === 'frameVisible' ? { ok: true } : undefined
+    h.mock.tabReply = (sent) => {
+      const { kind } = sent.message as { kind: string }
+      return kind === 'frameIndex' ? { at: 0 } : kind === 'frameVisible' ? { ok: true } : undefined
+    }
     await h.ok({ kind: 'fill', tabId: 7, cardId: card, frameId: 3, confirmed: true }, popup)
     expect(
       fills()

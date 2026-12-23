@@ -380,6 +380,18 @@ export function plainView(
   return { ok: true }
 }
 
+/**
+ * Whether the page has something drawn over a [frame] it embeds, which nothing inside the frame can see: a view transition, a
+ * popover or dialog of the page's, or a layer that lets presses through and paints over the frame's middle.
+ */
+export function coveredFrame(
+  frame: Element,
+  geometry: Geometry,
+  own: ReadonlySet<Element> = noElements,
+): boolean {
+  return inViewTransition(frame.ownerDocument) || coverOver(frame, geometry, own, true)
+}
+
 /** A click at [x], [y] (viewport pixels) counts only when the point is on [host] and it is in plain view. */
 export function plainAt(
   host: Element,

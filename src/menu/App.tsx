@@ -90,7 +90,15 @@ export function useGuarded(channel: Channel) {
         await action()
       } catch (error) {
         const word = error instanceof Error ? error.message : ''
-        setNotice(t(word === 'elsewhere' ? 'menu_elsewhere' : 'menu_fill_failed'))
+        setNotice(
+          t(
+            word === 'elsewhere'
+              ? 'menu_elsewhere'
+              : word === 'unverified'
+                ? 'items_errorUnverified'
+                : 'menu_fill_failed',
+          ),
+        )
       }
     },
     [channel],

@@ -61,8 +61,10 @@ const report = (url: string, fields: object[], frameId = 0) =>
 
 /** The top frame says whether it draws the frame in plain view. */
 const topSees = (ok: boolean) => {
-  h.mock.tabReply = (sent) =>
-    (sent.message as { kind: string }).kind === 'frameVisible' ? { ok } : undefined
+  h.mock.tabReply = (sent) => {
+    const { kind } = sent.message as { kind: string }
+    return kind === 'frameIndex' ? { at: 0 } : kind === 'frameVisible' ? { ok } : undefined
+  }
 }
 
 const fills = () =>
@@ -259,8 +261,9 @@ describe('the frame gate', () => {
     topSees(false)
     expect(await h.send(args, menuFrame)).toEqual({ ok: false, error: 'unverified' })
     h.mock.tabReply = (sent) => {
-      if ((sent.message as { kind: string }).kind === 'frameVisible')
-        throw new Error('no script there')
+      const { kind } = sent.message as { kind: string }
+      if (kind === 'frameIndex') return { at: 0 }
+      if (kind === 'frameVisible') throw new Error('no script there')
       return undefined
     }
     expect(await h.send(args, menuFrame)).toEqual({ ok: false, error: 'unverified' })

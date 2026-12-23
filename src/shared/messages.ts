@@ -100,10 +100,14 @@ export type ToContent =
   /** Added by passkeys: is this request still waiting in this frame? Answers `{ ok: true }` when it is. */
   | { kind: 'passkeyPing'; id: string }
   /**
-   * Asked of the top frame before a confirmed card or identity fill into a frame inside the page: is the frame `origin` drawn
-   * there, in plain view? The answer is `{ ok: true }` only when every iframe of that origin is.
+   * The three steps of asking the top frame about a frame inside the page, before a confirmed card or identity fill, or a picked
+   * login or code the site isn't offered, goes into it. The top frame says `token` to each of its iframes, only to those at
+   * `origin`; the frame to be filled says which of them it is (`{ at }`); the top frame says whether that iframe is drawn in
+   * plain view (`{ ok }`).
    */
-  | { kind: 'frameVisible'; origin: string }
+  | { kind: 'challengeFrames'; origin: string; token: string }
+  | { kind: 'frameIndex'; token: string }
+  | { kind: 'frameVisible'; origin: string; token: string; at: number }
   /** Added by fill: the field the person is in, as `contextTarget` answers for a right-click (a keyboard shortcut asks it). */
   | { kind: 'focusTarget' }
   /** Added by fill: the person hid Kemlock's button on this site; the frame takes its buttons away. */

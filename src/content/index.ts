@@ -72,6 +72,11 @@ function start(): void {
   })
 
   const options = { capture: true, passive: true } as const
+  window.addEventListener(
+    'message',
+    guard((event: MessageEvent) => controller.heardMessage(event)),
+    true,
+  )
   doc.addEventListener(
     'scroll',
     guard(() => controller.queuePlace()),

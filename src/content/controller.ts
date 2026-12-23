@@ -4,6 +4,7 @@
 // in through `Deps`, so the tests run it over a jsdom page with a stand-in background.
 
 import type { ContentApi, FormPart } from '../shared/api'
+import { shadowRootOf } from '../shared/capabilities'
 import type { FieldKind } from '../shared/messages'
 import { Badge } from './badge'
 import { readSent, sameSent, sendsForm, formOf, within, type Sent } from './capture'
@@ -14,7 +15,7 @@ import { CardCapture, IdentityCapture } from './form-capture'
 import { fillFormEntry, longestAlternative, mostAlternatives } from './form-fill'
 import { MenuFrame, type FrameMode } from './frame'
 import { findImage, imageDataUrl } from './image'
-import { pressableAt } from './gate'
+import { coveredFrame, pressableAt } from './gate'
 import { boundsOf, placeBadge, type Box } from './place'
 import { siteRulesOf } from './rules'
 import { strictlyVisible } from './strict'
@@ -32,7 +33,9 @@ export type Incoming =
   | { kind: 'promptOpen' }
   | { kind: 'passkeyPrompt'; token: string }
   | { kind: 'passkeyClose'; token: string }
-  | { kind: 'frameVisible'; origin: string }
+  | { kind: 'challengeFrames'; origin: string; token: string }
+  | { kind: 'frameIndex'; token: string }
+  | { kind: 'frameVisible'; origin: string; token: string; at: number }
   | { kind: 'focusTarget' }
   | { kind: 'hideButtons' }
   | { kind: 'imageData'; src: string }
@@ -86,6 +89,9 @@ const scanDelayMs = 150
 const sameSendMs = 3_000
 /** After a fill, or after the menu hands the focus back to its field, the focus and input events that follow are ours: they open nothing. */
 const quietMs = 500
+/** How long a frame waits for the top frame's challenge, and how many it keeps. */
+const challengeWaitMs = 500
+const mostChallenges = 8
 /** How long after a field or the window loses the focus to look where it went: into the menu's frame, or away. */
 const blurCheckMs = 100
 /** A trusted press or key makes a focus in the next second the person's. */
@@ -131,6 +137,11 @@ export class Controller {
   /** Until when the focus and input events of what we just did open nothing. */
   private quietUntil = 0
   private filledAt = 0
+  /** Which of the top frame's iframes this frame was said to be, by the challenge's token, and who waits for one. */
+  private readonly challenges = new Map<string, number>()
+  private readonly challengeWaits = new Map<string, () => void>()
+  /** In the top frame: the iframes the last challenge went to, in the order it numbered them. */
+  private challenged: { token: string; frames: HTMLIFrameElement[] } | null = null
   /** When the person last pressed or typed in this document: the page can't make a focus the person's. */
   private interactedAt = 0
   /** How many lists opened by themselves in this document since the person last pressed or typed, so a page's focus loop stops at a few. */
@@ -942,75 +953,94 @@ export class Controller {
         if (this.cardToken !== null && token === this.cardToken) this.prompt?.close(false)
         return { ok: true }
       }
+      case 'challengeFrames': {
+        const { origin, token } = message as { origin?: unknown; token?: unknown }
+        if (!this.deps.isTop || typeof origin !== 'string' || typeof token !== 'string')
+          return { ok: false }
+        return { ok: this.challengeFrames(origin, token) }
+      }
+      case 'frameIndex': {
+        const { token } = message as { token?: unknown }
+        if (this.deps.isTop || typeof token !== 'string') return { at: null }
+        return this.frameIndex(token).then((at) => ({ at }))
+      }
       case 'frameVisible': {
-        const { origin } = message as { origin?: unknown }
-        return { ok: this.deps.isTop && typeof origin === 'string' && this.frameVisible(origin) }
+        const { token, at } = message as { token?: unknown; at?: unknown }
+        return {
+          ok:
+            this.deps.isTop &&
+            typeof token === 'string' &&
+            typeof at === 'number' &&
+            this.frameVisible(token, at),
+        }
       }
       default:
         return undefined
     }
   }
 
-  /** Whether [frame]'s live document is cross-origin with this document (throws on cross-origin access). */
-  private liveFrameOrigin(frame: HTMLIFrameElement): {
-    threw: boolean
-    cross: boolean
-    origin: string | null
-  } {
-    const win = frame.contentWindow
-    if (win === null) return { threw: false, cross: false, origin: null }
-    try {
-      const href = win.location.href
-      if (href === '' || href === 'about:blank' || href === 'about:srcdoc')
-        return { threw: false, cross: false, origin: null }
-      const url = new URL(href)
-      if (url.protocol !== 'https:' && url.protocol !== 'http:')
-        return { threw: false, cross: false, origin: null }
-      return { threw: false, cross: url.origin !== this.deps.origin, origin: url.origin }
-    } catch {
-      return { threw: true, cross: true, origin: null }
-    }
-  }
-
   /**
-   * Whether the iframes of [origin] in this document are all in plain view, AND the page has no
-   * hidden cross-origin or redirectable iframe that could host [origin] behind a visible decoy.
+   * Says [token] to every iframe of this document, so the one to be filled can tell which it is. Only a document of [origin]
+   * gets it, so neither the page nor a frame of another site can answer in its place.
    */
-  private frameVisible(origin: string): boolean {
-    let targetOrigin: string
+  private challengeFrames(origin: string, token: string): boolean {
     try {
       const parsed = new URL(origin)
       if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || parsed.origin !== origin)
         return false
-      targetOrigin = parsed.origin
     } catch {
       return false
     }
     const frames = iframesOf(this.doc)
-    let hasCandidate = false
-    for (const frame of frames) {
-      const live = this.liveFrameOrigin(frame)
-      const rawSrc = frame.getAttribute('src')
-      let staticOrigin: string | null = null
-      if (rawSrc !== null && rawSrc.trim() !== '') {
-        try {
-          const parsed = new URL(rawSrc, this.doc.baseURI)
-          if (parsed.protocol === 'https:' || parsed.protocol === 'http:')
-            staticOrigin = parsed.origin
-        } catch {
-          staticOrigin = null
-        }
-      }
-      const sameOriginOnly =
-        !live.cross &&
-        staticOrigin !== null &&
-        staticOrigin === this.deps.origin &&
-        targetOrigin !== this.deps.origin
-      if (!sameOriginOnly && !strictlyVisible(frame, this.geometry)) return false
-      if (live.origin === targetOrigin || staticOrigin === targetOrigin || live.threw)
-        hasCandidate = true
+    this.challenged = { token, frames }
+    frames.forEach((frame, at) =>
+      frame.contentWindow?.postMessage({ kemlockFrame: token, at }, origin),
+    )
+    return frames.length > 0
+  }
+
+  /** A message of the page's window: the top frame's challenge, which says which of its iframes this frame is. */
+  heardMessage(event: MessageEvent): void {
+    if (this.deps.isTop || !event.isTrusted) return
+    const data = event.data as { kemlockFrame?: unknown; at?: unknown } | null
+    if (typeof data?.kemlockFrame !== 'string' || typeof data.at !== 'number') return
+    // The first one counts: the page reads the token from the same message, and could say another after it
+    if (this.challenges.has(data.kemlockFrame)) return
+    if (this.challenges.size >= mostChallenges)
+      this.challenges.delete(this.challenges.keys().next().value!)
+    this.challenges.set(data.kemlockFrame, data.at)
+    this.challengeWaits.get(data.kemlockFrame)?.()
+  }
+
+  /** Where the top frame's challenge of [token] said this frame is, waiting a moment for it; null when none came. */
+  private async frameIndex(token: string): Promise<number | null> {
+    if (!this.challenges.has(token)) {
+      await new Promise<void>((done) => {
+        const timer = setTimeout(done, challengeWaitMs)
+        this.challengeWaits.set(token, () => {
+          clearTimeout(timer)
+          done()
+        })
+      })
+      this.challengeWaits.delete(token)
     }
-    return hasCandidate
+    const at = this.challenges.get(token) ?? null
+    this.challenges.delete(token)
+    return at
+  }
+
+  /** Whether the iframe the challenge of [token] went to as number [at] is in plain view, with nothing of the page's over it. */
+  private frameVisible(token: string, at: number): boolean {
+    const challenged = this.challenged
+    if (challenged === null || challenged.token !== token) return false
+    this.challenged = null
+    const frame = challenged.frames[at]
+    return (
+      frame !== undefined &&
+      frame.isConnected &&
+      strictlyVisible(frame, this.geometry) &&
+      !coveredFrame(frame, this.geometry, this.ownHosts)
+    )
   }
 
   /** Where the field of the last menu is, when it is still on the page. */
@@ -1228,7 +1258,9 @@ function customEntries(raw: unknown): CustomEntry[] {
 /** Every iframe of [root], inside open shadow roots too. */
 function iframesOf(root: Document | ShadowRoot): HTMLIFrameElement[] {
   const out: HTMLIFrameElement[] = Array.from(root.querySelectorAll('iframe'))
-  for (const element of Array.from(root.querySelectorAll('*')))
-    if (element.shadowRoot) out.push(...iframesOf(element.shadowRoot))
+  for (const element of Array.from(root.querySelectorAll('*'))) {
+    const shadow = shadowRootOf(element)
+    if (shadow !== null) out.push(...iframesOf(shadow))
+  }
   return out
 }
