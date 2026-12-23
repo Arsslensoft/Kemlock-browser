@@ -403,7 +403,8 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
 
   it('sees a click-through cover between the sample points of a frame, and not a small icon there', () => {
     const overlay = document.createElement('div')
-    overlay.style.cssText = 'position: fixed; pointer-events: none; background-color: white'
+    overlay.style.cssText =
+      'position: fixed; z-index: 2147483647; pointer-events: none; background-color: white'
     document.body.append(overlay)
     // Inside the frame, clear of its corners and its middle
     let over = { left: 120, top: 120, width: 80, height: 160 }
