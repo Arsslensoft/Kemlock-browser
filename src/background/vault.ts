@@ -141,7 +141,8 @@ export class VaultSession {
       }
       await this.dropNeverCopy()
     }
-    await chrome.storage.session.remove(sessionKey)
+    // The vault is locked from here, as after any lock: what a form kept of an entry goes too (shared/drafts.ts)
+    await chrome.storage.session.remove([sessionKey, ...draftStorageKeys])
     await this.toolbar.setIcon('locked')
   }
 

@@ -5,6 +5,7 @@ import type * as Send from './send'
 import type { NoteFull } from '../shared/api'
 import { ToastProvider } from '../shared/ui/components'
 import { App } from './app'
+import { dropDraft, keepDraft, readDraft } from '../shared/drafts'
 import { overNow } from './use-draft'
 import {
   background,
@@ -96,6 +97,27 @@ describe('a form the popup closed on', () => {
       input: { title: 'Wi-Fi upstairs', text: 'the password is hunter2' },
     })
     await vi.waitFor(() => expect(kept()).toBeUndefined())
+  })
+
+  it('is not kept where a content script could read the session', async () => {
+    const session = chrome.storage.session as unknown as { setAccessLevel: () => Promise<void> }
+    session.setAccessLevel = async () => {
+      throw new Error('refused')
+    }
+    const root = await editNote()
+    await change(input(root, t('items_fieldTitle')), 'Other')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(kept()).toBeUndefined()
+  })
+
+  it('keeps the forms of two windows apart, and drops one at a time', async () => {
+    await keepDraft({ form: 'note', id: 'n1', values: { title: 'one' } })
+    await keepDraft({ form: 'login', id: 'l1', values: { name: 'two' } })
+    expect((await readDraft())?.values).toEqual({ name: 'two' })
+    await dropDraft('login', 'l1')
+    expect((await readDraft())?.values).toEqual({ title: 'one' })
+    await dropDraft('note', 'n1')
+    expect(kept()).toBeUndefined()
   })
 
   it('goes with Cancel and with Discard', async () => {

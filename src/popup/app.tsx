@@ -148,7 +148,7 @@ function Unlocked(props: {
         },
         onDiscard: () => {
           setKept(null)
-          void dropDraft()
+          void dropDraft(form, id)
         },
       },
     }

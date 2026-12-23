@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { CoreApi } from '../shared/api'
 import type { AutoLock } from './autolock'
 import { installChromeMock, type ChromeMock } from './test/chrome-mock'
+import { draftStorageKeys } from '../shared/drafts'
 import { neverKey, sessionKey, VaultSession } from './vault'
 import { newSessionSealKey, sessionSealKeyName } from './core/session-key'
 import { wrapperOver, type WrapKeyStore } from './core/never-key'
@@ -92,6 +93,14 @@ function sessionOver(core: ReturnType<typeof stubCore>, store: WrapKeyStore = me
 }
 
 describe('never lock', () => {
+  it('drops what a form kept when the worker starts and the vault stays locked', async () => {
+    const core = stubCore(10)
+    core.unlocked = false
+    for (const key of draftStorageKeys) mock.session.set(key, 'kept')
+    await sessionOver(core).restore()
+    for (const key of draftStorageKeys) expect(mock.session.has(key)).toBe(false)
+  })
+
   it('keeps one blob on this device when the vault opens, with its key wrapped, and in the session too', async () => {
     const core = stubCore(-1)
     const { store, held } = memoryStore()

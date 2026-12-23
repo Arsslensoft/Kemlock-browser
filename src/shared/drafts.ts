@@ -1,9 +1,13 @@
 // A form left half filled when the popup closes: what was typed is kept, sealed, in `storage.session` until it is saved,
-// cancelled or the vault locks (the background removes it with the session then). The browser keeps that storage in memory
-// and gives it to the extension's own pages alone.
+// cancelled or the vault locks (the background removes it with the session then). The key lies beside it, so it is kept only
+// where the browser holds that storage to the extension's own pages: a draft may hold a password.
+
+import { limitSessionToTrusted } from './capabilities'
 
 const draftName = 'kemlock_draft'
 const keyName = 'kemlock_draft_key'
+/** The forms kept at once: windows can each be in one. */
+const limit = 5
 
 /** What a lock removes. */
 export const draftStorageKeys = [draftName, keyName]
@@ -14,7 +18,10 @@ export interface FormDraft {
   form: DraftForm
   /** The entry the form changes, or null for a new one. */
   id: string | null
-  /** What was changed in the form, by field: the rest comes from the entry as it is when the form opens again. */
+  /**
+   * What was changed in the form, by field, each list with what it held as the form opened (`fieldsBase` and the like): the
+   * rest comes from the entry as it is when the form opens again.
+   */
   values: Record<string, unknown>
 }
 
@@ -39,42 +46,61 @@ const fromBase64 = (text: string): Uint8Array<ArrayBuffer> =>
 const importKey = (raw: Uint8Array<ArrayBuffer>) =>
   crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt'])
 
+/** The forms kept, the one typed in last at the end; none when there is nothing this can read. */
+async function readAll(): Promise<FormDraft[]> {
+  const stored = await chrome.storage.session.get([draftName, keyName])
+  const held = stored[keyName] as unknown
+  const sealed = stored[draftName] as { iv?: unknown; data?: unknown } | undefined
+  if (typeof held !== 'string' || typeof sealed?.iv !== 'string') return []
+  if (typeof sealed.data !== 'string') return []
+  const plain = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: fromBase64(sealed.iv) },
+    await importKey(fromBase64(held)),
+    fromBase64(sealed.data),
+  )
+  const list = JSON.parse(new TextDecoder().decode(plain)) as unknown
+  return Array.isArray(list) ? (list as FormDraft[]) : []
+}
+
+async function writeAll(list: FormDraft[]): Promise<void> {
+  if (list.length === 0) {
+    await chrome.storage.session.remove(draftStorageKeys)
+    return
+  }
+  const held = (await chrome.storage.session.get(keyName))[keyName] as unknown
+  const raw =
+    typeof held === 'string' ? fromBase64(held) : crypto.getRandomValues(new Uint8Array(32))
+  const iv = crypto.getRandomValues(new Uint8Array(12))
+  const sealed = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    await importKey(raw),
+    new TextEncoder().encode(JSON.stringify(list)),
+  )
+  await chrome.storage.session.set({
+    [keyName]: toBase64(raw),
+    [draftName]: { iv: toBase64(iv), data: toBase64(new Uint8Array(sealed)) },
+  })
+}
+
+const others = (list: FormDraft[], form: DraftForm, id: string | null): FormDraft[] =>
+  list.filter((draft) => draft.form !== form || draft.id !== id)
+
 export function keepDraft(draft: FormDraft): Promise<void> {
   return serial(async () => {
-    const held = (await chrome.storage.session.get(keyName))[keyName] as unknown
-    const raw =
-      typeof held === 'string' ? fromBase64(held) : crypto.getRandomValues(new Uint8Array(32))
-    const iv = crypto.getRandomValues(new Uint8Array(12))
-    const sealed = await crypto.subtle.encrypt(
-      { name: 'AES-GCM', iv },
-      await importKey(raw),
-      new TextEncoder().encode(JSON.stringify(draft)),
-    )
-    await chrome.storage.session.set({
-      [keyName]: toBase64(raw),
-      [draftName]: { iv: toBase64(iv), data: toBase64(new Uint8Array(sealed)) },
-    })
+    // Where a content script could read the session (Safari), nothing of a form is put there
+    if (!(await limitSessionToTrusted())) return
+    const list = await readAll().catch(() => [])
+    await writeAll([...others(list, draft.form, draft.id), draft].slice(-limit))
   }, undefined)
 }
 
+/** The form typed in last. */
 export function readDraft(): Promise<FormDraft | null> {
-  return serial<FormDraft | null>(async () => {
-    const stored = await chrome.storage.session.get([draftName, keyName])
-    const held = stored[keyName] as unknown
-    const sealed = stored[draftName] as { iv?: unknown; data?: unknown } | undefined
-    if (typeof held !== 'string' || typeof sealed?.iv !== 'string') return null
-    if (typeof sealed.data !== 'string') return null
-    const plain = await crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: fromBase64(sealed.iv) },
-      await importKey(fromBase64(held)),
-      fromBase64(sealed.data),
-    )
-    return JSON.parse(new TextDecoder().decode(plain)) as FormDraft
-  }, null)
+  return serial<FormDraft | null>(async () => (await readAll()).at(-1) ?? null, null)
 }
 
-export function dropDraft(): Promise<void> {
+export function dropDraft(form: DraftForm, id: string | null): Promise<void> {
   return serial(async () => {
-    await chrome.storage.session.remove(draftStorageKeys)
+    await writeAll(others(await readAll(), form, id))
   }, undefined)
 }

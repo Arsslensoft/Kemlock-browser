@@ -52,19 +52,26 @@ export function overNow<T>(
  */
 export function useDraft(form: DraftForm, id: string | null, changes: object): () => void {
   const text = JSON.stringify(changes)
-  const state = useRef({ wrote: false, done: false })
+  // The entry the draft is kept under: a new entry gets an id once a save made it
+  const state = useRef<{ wrote?: { id: string | null }; done: boolean }>({ done: false })
+  const drop = () => {
+    const { wrote } = state.current
+    if (wrote === undefined) return
+    delete state.current.wrote
+    void dropDraft(form, wrote.id)
+  }
   useEffect(() => {
     if (state.current.done) return
     if (text !== '{}') {
-      state.current.wrote = true
+      if (state.current.wrote !== undefined && state.current.wrote.id !== id) drop()
+      state.current.wrote = { id }
       void keepDraft({ form, id, values: JSON.parse(text) as Record<string, unknown> })
-    } else if (state.current.wrote) {
-      state.current.wrote = false
-      void dropDraft()
+    } else {
+      drop()
     }
   }, [form, id, text])
   return () => {
     state.current.done = true
-    if (state.current.wrote) void dropDraft()
+    drop()
   }
 }
