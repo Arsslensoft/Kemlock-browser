@@ -58,7 +58,12 @@ export function DuplicatesPage(props: {
         return
       }
       setEditedUndo(undefined)
-      say(t(result === 'undone' ? 'tools_mergeUndone' : 'tools_mergeUndoFailed'))
+      const said = {
+        undone: 'tools_mergeUndone',
+        moved: 'tools_mergeUndoMoved',
+        unavailable: 'tools_mergeUndoFailed',
+      } as const
+      say(t(said[result]))
       await Promise.all([found.reload(), props.vault.reload()])
     } catch (error) {
       say(toolsError(error))

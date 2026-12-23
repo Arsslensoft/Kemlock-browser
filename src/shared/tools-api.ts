@@ -127,9 +127,9 @@ export interface MergeDone {
 
 /**
  * What Undo merge did: `undone`; `edited` when the item that stayed was changed after the merge, which putting it back would lose
- * (nothing was changed; ask again with `overwrite`); `unavailable` when there is no such merge, or it is past its 30 days.
+ * (nothing was changed; ask again with `overwrite`); `moved` when an item of the merge is in another space now; `unavailable` when there is no such merge, or it is past its 30 days.
  */
-export type UndoResult = 'undone' | 'edited' | 'unavailable'
+export type UndoResult = 'undone' | 'edited' | 'moved' | 'unavailable'
 
 /* Breaches */
 

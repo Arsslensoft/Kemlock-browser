@@ -521,13 +521,16 @@ void main() {
       expect((left.name, left.spaceId), ('Theirs', space));
     });
 
-    test('refuses Undo where an item of the merge is a space’s by now', () async {
-      final (_, _, record) = await merged();
+    test('says an item of the merge was moved to a space, and undoes it once that is moved back', () async {
+      final (a, b, record) = await merged();
       await core.vault.applySynced(Lists(logins: [core.vault.lists.logins.single.inSpace(space)]));
 
-      expect(await core.call('duplicateUndo', [record]), 'unavailable');
+      expect(await core.call('duplicateUndo', [record]), 'moved');
 
       expect(core.vault.lists.logins.single.spaceId, space);
+      await core.vault.applySynced(Lists(logins: [core.vault.lists.logins.single.inSpace(null)]));
+      expect(await core.call('duplicateUndo', [record]), 'undone');
+      expect({for (final login in core.vault.lists.logins) login.id}, {a, b});
     });
 
     test('does not undo a merge that removed a file the server holds, which its next run deletes', () async {
