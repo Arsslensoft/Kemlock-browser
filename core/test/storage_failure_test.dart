@@ -156,4 +156,16 @@ void main() {
       expect(area.values, isNot(contains('backmycodes_vault_config')));
     });
   });
+
+  test('a vault the browser could not store is not left half made', () async {
+    final area = FullArea()..full.add('backmycodes_vault_config');
+    final core = await startCore(area);
+    await expectLater(core.call('createVault', [password]), failure(CoreFailure.notStored));
+    expect(await object(core, 'state'), allOf(containsPair('exists', false), containsPair('unlocked', false)));
+
+    area.full.clear();
+    await core.call('createVault', [password]);
+    final again = await startCore(MemoryArea(area.values));
+    expect(await object(again, 'unlock', [password]), containsPair('ok', true));
+  });
 }

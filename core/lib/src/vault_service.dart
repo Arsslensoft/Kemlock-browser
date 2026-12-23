@@ -504,8 +504,16 @@ class VaultService {
   Future<void> createVault(String password) async {
     if (vault.isVaultSetup()) throw const CoreFailure(CoreFailure.exists);
     if (password.isEmpty) throw const CoreFailure(CoreFailure.invalid, 'the password is empty');
-    final session = await vault.setupVault(password);
-    await store.flush();
+    final VaultSession session;
+    try {
+      session = await vault.setupVault(password);
+      await store.flush();
+    } on StorageWriteError {
+      // Nothing half made stays: there was no vault before, and it is made again once there is room
+      vault.wipeVault();
+      await _flushIfItCan();
+      rethrow;
+    }
     await _open(session);
     await passkeyUnlock.passwordUsed();
   }
