@@ -124,6 +124,14 @@
   "setup_approval_waiting": "Waiting for approval...",
   "setup_approval_cancel": "Cancel",
 
+  "setup_compare_title": "Compare the fingerprint",
+  "setup_compare_lead": "On the device that approved this browser, open your account's fingerprint (with its devices). The two must show the same numbers. If they don't, someone else gave this browser its keys.",
+  "setup_compare_label": "The fingerprint of the keys this browser received",
+  "setup_compare_type": "The last five digits, as the other device shows them",
+  "setup_compare_match": "They match",
+  "setup_compare_differ": "They don't match",
+  "setup_compare_checking": "Checking...",
+
   "setup_master_title": "Open your account's key",
   "setup_master_lead": "No signed-in device is here to approve this browser, so your master password opens the account's key. It isn't stored.",
 

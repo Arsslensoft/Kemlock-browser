@@ -1,7 +1,9 @@
 // What every call of the account's own routes has: a connection to the server with the session's tokens, the opened account, and the
 // words an approval is shown in. The connection renews the access token and seals each new session before it is used (KmConnection).
 import 'package:kemlock_core/core/public_suffix_list.dart';
+import 'package:kemlock_core/crypto/account/bundle.dart' show KeyBundle;
 import 'package:kemlock_core/crypto/account/encoding.dart';
+import 'package:kemlock_core/crypto/account/sig2.dart' show SigSuite;
 import 'package:kemlock_core/features/sync/kemlock/km_account.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_approvals.dart';
@@ -48,6 +50,19 @@ bool _carriesProof(Object? body) {
   if (proof is Map<String, Object?>) return proof.isNotEmpty;
   return false;
 }
+
+/// The 60 digits of [account]'s own public-key bundle, worked out from the keys it holds and never taken from the server: what
+/// the two devices of an approval each show.
+String fingerprintOfAccount(KmAccount account) => KeyBundle(
+  accountId: uuidBytes(account.accountId),
+  keyVersion: account.keyVersion,
+  kx1PublicKey: account.kx1PublicKey,
+  sig1PublicKey: account.sig1PublicKey,
+  sigSuite: SigSuite.fromPublicKeyLength(account.sig1PublicKey.length),
+).fingerprintDigits;
+
+/// Whether [typed] is the last group of [fingerprint].
+bool isLastGroup(String fingerprint, String typed) => typed.replaceAll(RegExp(r'\s'), '') == fingerprint.split(' ').last;
 
 /// A time as the pages take it: epoch milliseconds, or null.
 int? millis(DateTime? time) => time?.millisecondsSinceEpoch;

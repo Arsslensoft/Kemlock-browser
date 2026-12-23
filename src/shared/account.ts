@@ -225,6 +225,8 @@ export interface AccountOps {
   devices: { args: None; result: { devices: DeviceView[] } }
   signOutDevice: { args: { deviceId: string }; result: None }
   approvals: { args: None; result: { approvals: ApprovalView[] } }
+  /** The account's own fingerprint, which a new device compares after this one approved it. */
+  fingerprint: { args: None; result: { fingerprint: string } }
   approve: { args: { id: string }; result: None }
   deny: { args: { id: string }; result: None }
 
@@ -371,6 +373,7 @@ const specs: { [K in AccountOp]: Record<string, Field> } = {
   devices: {},
   signOutDevice: { deviceId: req(id) },
   approvals: {},
+  fingerprint: {},
   approve: { id: req(id) },
   deny: { id: req(id) },
   emergency: {},

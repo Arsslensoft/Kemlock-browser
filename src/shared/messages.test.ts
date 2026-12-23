@@ -223,6 +223,8 @@ describe('parsePageMessage', () => {
     for (const answer of [
       { step: 'second', method: 'authenticator', code: '123456', remember: true },
       { step: 'approval', requestId: 'r1' },
+      { step: 'compare', lastGroup: '67890' },
+      { step: 'rejectCompare' },
       { step: 'masterPassword', password: 'pw' },
       { step: 'passphrase', passphrase: 'pp' },
       { step: 'firstSync', go: true },

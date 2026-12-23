@@ -8,6 +8,7 @@ import { AccessScreen, AddressScreen, FormScreen, PlaceScreen } from './placeScr
 import { ask } from './send'
 import {
   ApprovalScreen,
+  CompareScreen,
   FirstSyncScreen,
   MasterPasswordScreen,
   PassphraseScreen,
@@ -90,6 +91,8 @@ function Step({ state, dispatch }: { state: FlowState; dispatch: Dispatch }) {
       return <SecondScreen {...props} />
     case 'approval':
       return <ApprovalScreen {...props} />
+    case 'compare':
+      return <CompareScreen {...props} />
     case 'masterPassword':
       return <MasterPasswordScreen {...props} />
     case 'passphrase':

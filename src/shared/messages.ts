@@ -477,6 +477,10 @@ const stepAnswer: Parser<StepAnswer> = (value) => {
       })
     case 'approval':
       return spec('approval', { requestId: req(id) })
+    case 'compare':
+      return spec('compare', { lastGroup: req(text(16)) })
+    case 'rejectCompare':
+      return spec('rejectCompare', {})
     case 'masterPassword':
       return spec('masterPassword', { password: req(password) })
     case 'passphrase':

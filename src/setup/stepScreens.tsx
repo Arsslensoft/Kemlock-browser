@@ -275,6 +275,68 @@ export function ApprovalScreen({ state, dispatch }: Props) {
   )
 }
 
+/** How many digits the person types: the fingerprint's last group. */
+const groupDigits = 5
+
+/**
+ * After an approval: the fingerprint of the keys this browser received. The last group is left out, so it can only be typed from
+ * the approving device's screen, which shows the account's own; nothing is saved until it matches.
+ */
+export function CompareScreen({ state, dispatch }: Props) {
+  const screen = state.screen
+  const groups = screen.name === 'compare' ? screen.fingerprint.split(' ') : []
+  const [typed, setTyped] = useState('')
+  const [busy, run] = useBusy(dispatch)
+  const digits = typed.replace(/\s+/g, '')
+
+  const submit = (event: Event) => {
+    event.preventDefault()
+    if (busy || digits.length !== groupDigits) return
+    void run(async () => {
+      await answer(dispatch, { step: 'compare', lastGroup: digits })
+    })
+  }
+
+  const differ = () =>
+    void run(async () => {
+      await answer(dispatch, { step: 'rejectCompare' })
+    })
+
+  return (
+    <Frame title={t('setup_compare_title')} lead={t('setup_compare_lead')} error={state.error}>
+      <div class="words-block">
+        <span id="fingerprint-label" class="legend">
+          {t('setup_compare_label')}
+        </span>
+        <p class="mono fingerprint" aria-labelledby="fingerprint-label">
+          {[...groups.slice(0, -1), '.....'].join(' ')}
+        </p>
+      </div>
+      <form onSubmit={submit} noValidate>
+        <Field
+          label={t('setup_compare_type')}
+          value={typed}
+          onInput={setTyped}
+          inputMode="numeric"
+          code
+          autoComplete="off"
+          disabled={busy}
+          required
+        />
+        {busy ? <Status>{t('setup_compare_checking')}</Status> : null}
+        <Actions>
+          <button type="submit" class="primary" disabled={busy || digits.length !== groupDigits}>
+            {t('setup_compare_match')}
+          </button>
+          <button type="button" class="secondary" disabled={busy} onClick={differ}>
+            {t('setup_compare_differ')}
+          </button>
+        </Actions>
+      </form>
+    </Frame>
+  )
+}
+
 /** Kemlock Server: the account's key opens with the master password (no trusted device). */
 export function MasterPasswordScreen({ state, dispatch }: Props) {
   const [password, setPassword] = useState('')

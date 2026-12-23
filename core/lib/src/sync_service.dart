@@ -52,6 +52,7 @@ import 'package:kemlock_core/features/sync/webdav.dart';
 import 'package:kemlock_core/vault/attachment_blob_store.dart';
 import 'package:kemlock_core/vault/vault_store.dart';
 
+import 'account/account_context.dart' show fingerprintOfAccount, isLastGroup;
 import 'account/kit.dart' show openKitRoot;
 import 'account/kit_pieces.dart' show PieceError;
 import 'account/register.dart';
@@ -201,11 +202,30 @@ class _PendingKemlock extends _Pending {
   KmSecondStep? second;
   _Approval? approval;
 
+  /// What an approval opened, held until the person has compared its fingerprint: nothing of it is saved before.
+  KmSignedIn? compare;
+
   @override
   void close() {
     approval?.close();
     signIn.close();
-    client.close();
+    final held = compare;
+    compare = null;
+    if (held == null) {
+      client.close();
+    } else {
+      // Signed in and never confirmed: the session ends, and nothing of the account is kept
+      held.account?.wipeSecrets();
+      unawaited(endSession(held.session).whenComplete(client.close));
+    }
+  }
+
+  Future<void> endSession(KmSession session) async {
+    try {
+      await signIn.auth.signOutDevice(server, session.tokens.access, session.deviceId);
+    } catch (_) {
+      // A server that can't be asked keeps a session whose tokens this browser has thrown away
+    }
   }
 }
 
@@ -681,12 +701,32 @@ class SyncService implements SpacesHost {
         pending.approval?.close();
         pending.approval = null;
         return _afterKemlock(pending, await pending.signIn.password(pending.email, answer['password'] as String? ?? ''));
+      case 'compare':
+        final held = pending.compare;
+        if (held == null) throw _noStep;
+        // The last group as the approving device shows it: without it, the root key may be one a server made
+        if (!isLastGroup(fingerprintOfAccount(held.account!), answer['lastGroup'] as String? ?? '')) return _refuseCompare();
+        pending.compare = null;
+        return _finishKemlock(pending, held.session, held.account!);
+      case 'rejectCompare':
+        if (pending.compare == null) throw _noStep;
+        return _refuseCompare();
       case 'approval':
+        if (pending.compare case final held?) return _compareStep(held);
         final approval = pending.approval;
         if (approval == null) return _openKemlock(pending);
         return _pollApproval(pending, approval);
     }
     throw _noStep;
+  }
+
+  /// The account an approval opened, shown by its fingerprint for the person to compare with the approving device's.
+  Map<String, Object?> _compareStep(KmSignedIn held) => {'step': 'compare', 'fingerprint': fingerprintOfAccount(held.account!)};
+
+  /// The fingerprints differ: the sign-in is dropped, its session ended, and nothing was saved.
+  Map<String, Object?> _refuseCompare() {
+    _dropPending();
+    return {'step': 'error', 'problem': 'approvalMismatch'};
   }
 
   /// One look at the request: the five words again while nobody has answered, the account once approved.
@@ -711,7 +751,8 @@ class SyncService implements SpacesHost {
         final signed = await _openApproved(pending, approval, sealed, poll.accountId ?? pending.signed?.session.userId);
         pending.approval = null;
         approval.close();
-        return _finishKemlock(pending, signed.session, signed.account!);
+        pending.compare = signed;
+        return _compareStep(signed);
       case 'denied':
         approval.close();
         pending.approval = null;
@@ -744,8 +785,17 @@ class SyncService implements SpacesHost {
       final grant = await pending.signIn.auth.deviceVerify(pending.server, challenge);
       final step = await pending.signIn.continueWith(KmSignInAnswer(grant: grant));
       final signed = step as KmSignedIn;
-      final opened = await pending.signIn.openWithRoot(signed.session, root);
-      return KmSignedIn(session: signed.session, account: opened);
+      try {
+        // The box is bound to an account id the server named: the session has to be that account's
+        if (signed.session.userId != account) {
+          throw const KmSignInError(KmSignInIssue.unreadable, detail: 'the approval is for another account');
+        }
+        final opened = await pending.signIn.openWithRoot(signed.session, root);
+        return KmSignedIn(session: signed.session, account: opened);
+      } catch (_) {
+        await pending.endSession(signed.session);
+        rethrow;
+      }
     } finally {
       wipe(root);
     }

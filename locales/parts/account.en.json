@@ -420,5 +420,8 @@
   "account_breach_proofBody": "Your server wants the address of your account proven first. It mails you a code.",
   "account_breach_proofGo": "Confirm the code",
   "account_breach_none": "{email} is in no known breach.",
-  "account_breach_found": "{email} was found in known breaches: {count}."
+  "account_breach_found": "{email} was found in known breaches: {count}.",
+  "sync_problem_approvalMismatch": "The fingerprints didn't match, so nothing was saved and this browser was signed out. If they really differ, someone may be interfering with your server: don't try again until you know why.",
+  "account_fingerprint_title": "Your account's fingerprint",
+  "account_fingerprint_lead": "A device you approve shows these numbers. Check that they match, and type the last group there."
 }

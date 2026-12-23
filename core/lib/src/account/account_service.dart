@@ -121,6 +121,8 @@ class AccountService {
         return _withAccount(listDevices);
       case 'signOutDevice':
         return _withAccount((c) => signOutDevice(c, _text(a, 'deviceId')));
+      case 'fingerprint':
+        return _withAccount((c) async => <String, Object?>{'fingerprint': fingerprintOfAccount(c.account)});
       case 'approvals':
         return _withAccount(listApprovals);
       case 'approve':

@@ -283,6 +283,11 @@ export class FakeAccount {
       }
       case 'approvals':
         return { approvals: state.approvals.map((a) => ({ ...a })) }
+      case 'fingerprint':
+        return {
+          fingerprint:
+            '11111 22222 33333 44444 55555 66666 77777 88888 99999 00000 12345 67890',
+        }
       case 'approve': {
         const approval = state.approvals.find((a) => a.id === request.id)
         if (approval === undefined) throw new FakeAccountError('notFound')
