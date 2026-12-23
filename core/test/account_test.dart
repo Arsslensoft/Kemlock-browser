@@ -455,7 +455,13 @@ void main() {
         return emergencyKey(_context(grantee, server.client), 'g1');
       }
 
-      expect(await release(sealed), {'grantorId': grantor.accountId, 'kind': 'takeover', 'opens': true});
+      expect(await release(sealed), {
+        'grantorId': grantor.accountId,
+        'kind': 'takeover',
+        'opens': true,
+        // Where the contact views the vault
+        'server': _server.toString(),
+      });
       await expectLater(release(wrong), _failure('unreadable'));
     });
 
@@ -467,8 +473,8 @@ void main() {
       server.routes['POST /kem/v1/emergency/grants'] = (_) => _json({'id': 'g1', 'state': 'invited'}, 201);
       server.routes['DELETE /kem/v1/emergency/grants/g1'] = (_) => http.Response('', 204);
       final c = _context(grantor, server.client);
-      await emergencyInvite(c, ' ada@example.com ', 'takeover', 30);
-      expect(server.sent('POST /kem/v1/emergency/grants'), {'email': 'ada@example.com', 'kind': 'takeover', 'waitDays': 30});
+      await emergencyInvite(c, ' ada@example.com ', 'view', 30);
+      expect(server.sent('POST /kem/v1/emergency/grants'), {'email': 'ada@example.com', 'kind': 'view', 'waitDays': 30});
       await expectLater(emergencyInvite(c, 'a@b.c', 'owner', 7), _failure(CoreFailure.invalid));
       await expectLater(emergencyInvite(c, 'a@b.c', 'view', 91), _failure(CoreFailure.invalid));
       expect(((await emergencyStep(c, 'g1', 'reject'))! as Map<String, Object?>)['state'], 'reject');

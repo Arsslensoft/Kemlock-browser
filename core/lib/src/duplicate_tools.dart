@@ -264,7 +264,10 @@ class DuplicateTools {
         if (field.id == fieldId) choices = choices.withPick(field, itemId);
       }
     }
-    final now = vault.nowMs;
+    // The date the item that stays is saved with: a change is dated after the copy it is made on, which may be ahead of this clock,
+    // and Undo takes an item dated past the record's time for one edited since
+    final before = choices.kept.item;
+    final now = before is VaultEntry<Object?> ? changeStamp(vault.nowMs, before.changedAt) : vault.nowMs;
     final result = choices.merged(now);
     final gone = choices.removed;
     final goneIds = {for (final entry in gone) entry.id};
@@ -305,6 +308,8 @@ class DuplicateTools {
     }
 
     try {
+      // The record is in storage before an item of the group is touched
+      await vault.store.flush();
       // Checked and built on the lists the write holds once it has the lock, so that what is checked is what is saved: an item
       // changed, deleted or relinked since the check (by a save or a sync that went first) makes the merge stale, and nothing is
       // written. Stamped with the record's own time, which is how Undo tells an edit made since from the merge itself

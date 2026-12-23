@@ -80,7 +80,8 @@ void main() {
       expect((await list(core, 'codes')).single['tags'], ['Work', 'Café', 'x' * 24]);
       final account = core.vault.lists.accounts.single;
       expect(account.tags, ['Work', 'Café', 'x' * 24]);
-      expect(account.updatedAt, now);
+      // A change is dated after the copy it was made on, which the same clock time gave it
+      expect(account.updatedAt, now + 1);
       // The app's storage: the same value after a new start
       final again = await startCore(MemoryArea(area.values));
       await again.call('unlock', [password]);
@@ -155,7 +156,7 @@ void main() {
       ]);
       expect((await list(core, 'passkeys')).single['tags'], ['Work']);
       expect(core.vault.lists.passkeys.single.tags, ['Work']);
-      expect(core.vault.lists.passkeys.single.updatedAt, now);
+      expect(core.vault.lists.passkeys.single.updatedAt, now + 1);
       expect(await list(core, 'tags'), [
         {'name': 'Work', 'count': 2},
       ]);
@@ -238,7 +239,7 @@ void main() {
       expect(stored.firstWhere((x) => x.id == c).order, 0);
       expect(stored.firstWhere((x) => x.id == a).order, 1);
       expect(stored.firstWhere((x) => x.id == b).order, isNull);
-      expect(stored.firstWhere((x) => x.id == c).updatedAt, now);
+      expect(stored.firstWhere((x) => x.id == c).updatedAt, now + 1);
     });
 
     test('logins are ordered in this browser only: sealed, kept across a lock, never in the login itself', () async {
@@ -322,7 +323,7 @@ void main() {
       expect(await core.call('addBackupCodes', [id, 'bbbb2222\ncccc3333']), {'added': 1, 'duplicates': 1});
       expect((await object(core, 'backupDetail', [id]))['codes'], hasLength(3));
       expect(await object(core, 'removeBackupCode', [id, 0, 'aaaa1111']), containsPair('total', 2));
-      expect(core.vault.lists.backupServices.single.updatedAt, now);
+      expect(core.vault.lists.backupServices.single.updatedAt, now + 2);
       await core.call('deleteBackupService', [id]);
       expect(await list(core, 'backupCodes'), isEmpty);
       await expectLater(core.call('backupDetail', [id]), failure(CoreFailure.notFound));
@@ -427,7 +428,7 @@ void main() {
       // The password that wasn't kept is among the previous passwords, and the kept one is the other login's
       expect(left.single['previousPasswords'], 1);
       expect((await object(core, 'revealLogin', [a]))['password'], 'Newer-secret-88');
-      expect(core.vault.lists.logins.single.updatedAt, now);
+      expect(core.vault.lists.logins.single.updatedAt, now + 1);
       // The merge's record is kept sealed, with Undo
       final view = await object(core, 'duplicates');
       expect((view['records']! as List<Object?>).single, containsPair('count', 1));
@@ -727,7 +728,7 @@ void main() {
         <String>[],
       ]);
       expect(core.vault.lists.accounts.firstWhere((a) => a.id == code).breachesDismissed, ['OrbitCloud']);
-      expect(core.vault.lists.accounts.firstWhere((a) => a.id == code).updatedAt, now);
+      expect(core.vault.lists.accounts.firstWhere((a) => a.id == code).updatedAt, now + 1);
       view = await object(core, 'breaches');
       // The backup codes still have it
       expect(((view['alerts']! as List<Object?>).single! as Map<String, Object?>)['entries'], hasLength(1));

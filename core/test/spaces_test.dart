@@ -215,6 +215,8 @@ void main() {
       for (final id in ids) {
         await syncing.call('deleteLogin', [id]);
       }
+      // Trashed entries stay in the file: only deleting them for good removes anything
+      await syncing.call('deleteFromTrash', [ids]);
       expect((await object(syncing, 'syncNow'))['problem'], 'removals');
 
       file.onGet = () async => throw http.ClientException('unreachable');
