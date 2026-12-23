@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { keepDraft, readDraft } from '../shared/drafts'
 import { FakeCore } from './core/fake'
 import { approvalsAlarm } from './account'
 import { SyncScheduler, syncAlarm, syncSoonAlarm } from './sync'
@@ -25,6 +26,13 @@ afterEach(() => {
 })
 
 describe('SyncScheduler', () => {
+  it('moves a form kept under an old id when the vault opens again after the worker stopped', async () => {
+    await keepDraft({ form: 'login', id: 'l1', values: { name: 'Orbit' } })
+    Object.assign(core, { takeRenamedIds: async () => ({ l1: 'l9' }) })
+    await sync.restored()
+    await vi.waitFor(async () => expect(await readDraft()).toMatchObject({ id: 'l9' }))
+  })
+
   it('syncs on opening and every five minutes while unlocked, and not once locked', async () => {
     await sync.opened()
     await sync.idle()

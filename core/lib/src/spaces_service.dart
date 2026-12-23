@@ -604,6 +604,7 @@ class SpacesService {
     }
     await _host.saveScopeStates();
     await _vault.store.flush();
+    await _vault.expectRenames(newIds);
     await _vault.applyReshaped((held) {
       var next = held;
       for (final entry in kept) {
@@ -649,8 +650,39 @@ class SpacesService {
   /// Puts the vault's entries under the ids [ids] maps to, what this browser keeps by id with them, and has the vault stored:
   /// what a move to Kemlock Server asks when another owner holds an id there.
   Future<void> renameVault(Map<String, String> ids) async {
+    await _vault.expectRenames(ids);
     await _vault.applyReshaped((held) => renamedIn(held, ids));
     await _vault.store.flush();
+    await renamed?.call(ids);
+  }
+
+  /// Finishes the renames a stopped worker left: the entry is stored under its new id, and its pick, place, waiting files, draft
+  /// and collection still name the old one. One whose old id is still held was never stored, and is forgotten.
+  Future<void> finishRenames() async {
+    final written = await _vault.pendingRenames();
+    if (written.isEmpty) return;
+    final held = {for (final entry in entriesOf(_vault.lists)) entry.id};
+    final ids = <String, String>{};
+    for (final from in written.keys) {
+      if (held.contains(from)) continue;
+      final seen = {from};
+      for (var to = written[from]; to != null && seen.add(to); to = written[to]) {
+        if (held.contains(to)) {
+          ids[from] = to;
+          break;
+        }
+      }
+    }
+    await _vault.renamesDone([
+      for (final from in written.keys)
+        if (!ids.containsKey(from)) from,
+    ]);
+    if (ids.isEmpty) return;
+    for (final MapEntry(:key, value: state) in [..._host.scopeStates.entries]) {
+      if (!spaceCollectionsOf(state.extra).keys.any(ids.containsKey)) continue;
+      _host.scopeStates[key] = ScopeState(known: state.known, lastSyncAt: state.lastSyncAt, extra: spaceExtraWithNewIds(state.extra, ids));
+    }
+    await _host.saveScopeStates();
     await renamed?.call(ids);
   }
 
@@ -1771,6 +1803,7 @@ class SpacesService {
       final files = lists.notes.where((note) => note.id == id).expand((note) => note.files).toList();
       if (files.isNotEmpty) await bringFiles?.call(from, files);
     }
+    if (newId != id) await _vault.expectRenames({id: newId});
     await _vault.saveChanged((held) {
       // The entry may have gone, or moved, while the waits above went on: then there is nothing to move, and nothing is written
       final now = find(liveListsOf(held));
@@ -2478,6 +2511,7 @@ class SpacesService {
       await _host.saveScopeStates();
       await _vault.store.flush();
     }
+    await _vault.expectRenames(taken);
     // The vault's write lock checks the revision again once this has its turn: a save ahead of it makes the run out of date too
     if (!sameLists(lists, _vault.lists) && !await _vault.applySynced(lists, ifRevision: revision)) {
       _host.scopeStates.addAll(before);

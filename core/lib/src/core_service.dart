@@ -339,6 +339,14 @@ class CoreService {
       sync.unload();
       loaded = false;
     }
+    // A worker stopped between storing an entry under its new id and following it: finished before a run takes its files for lost
+    if (loaded) {
+      try {
+        await sync.spaces.finishRenames();
+      } catch (_) {
+        // What is left stays written down for the next unlock: the vault opens
+      }
+    }
     // What was trashed 30 days ago goes when the vault opens, in silence, but only where nothing syncs: a vault that syncs is purged
     // after a sync merged, since another device may have restored an item that is due here (TH-C1)
     if (loaded && !sync.syncsAnywhere) await vault.purgeIfDue();
@@ -661,6 +669,7 @@ class CoreService {
       case 'takeRenamedIds':
         final taken = {..._renamedIds};
         _renamedIds.clear();
+        if (taken.isNotEmpty && vault.session != null) await vault.renamesDone(taken.keys);
         return taken;
       case 'syncNow':
         return sync.syncNow();

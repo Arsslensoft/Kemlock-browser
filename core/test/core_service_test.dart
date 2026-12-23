@@ -50,6 +50,49 @@ void main() {
     ]);
   });
 
+  test('a worker stopped before what an id keeps followed it finishes at the next unlock', () async {
+    final area = MemoryArea();
+    final core = await startCore(area);
+    await core.call('createVault', [password]);
+    final saved = (await core.call('saveLogin', [
+          null,
+          {'name': 'Mail', 'username': 'sam', 'password': 'pw-1'},
+        ]))!
+        as Map<String, Object?>;
+    final old = saved['id']! as String;
+    const next = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+    await core.call('rememberPick', ['mail.example', old]);
+    // The lists are stored, and the worker stops
+    core.sync.spaces.renamed = (_) async => throw StateError('stopped');
+    await expectLater(core.sync.spaces.renameVault({old: next}), throwsStateError);
+
+    final again = await startCore(area);
+    await again.call('unlock', [password]);
+
+    expect(await again.call('picks', ['mail.example']), [next]);
+    expect(await again.call('takeRenamedIds'), {old: next});
+    expect(await again.vault.pendingRenames(), isEmpty);
+  });
+
+  test('a rename written down whose entry was never stored is forgotten at the next unlock', () async {
+    final area = MemoryArea();
+    final core = await startCore(area);
+    await core.call('createVault', [password]);
+    final saved = (await core.call('saveLogin', [
+          null,
+          {'name': 'Mail', 'username': 'sam', 'password': 'pw-1'},
+        ]))!
+        as Map<String, Object?>;
+    final old = saved['id']! as String;
+    await core.vault.expectRenames({old: '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'});
+
+    final again = await startCore(area);
+    await again.call('unlock', [password]);
+
+    expect(await again.call('takeRenamedIds'), isEmpty);
+    expect(await again.vault.pendingRenames(), isEmpty);
+  });
+
   test('a move that meets a taken id renames the entry and what is kept by it, stored, and tells of it once', () async {
     final area = MemoryArea();
     final core = await startCore(area);

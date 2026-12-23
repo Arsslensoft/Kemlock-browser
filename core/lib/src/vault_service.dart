@@ -123,6 +123,11 @@ const keyExtensionPendingFiles = 'backmycodes_extension_pending_files';
 /// (it sorts them by name), and a key of its own on a login would be a format change, so the order stays in the extension.
 const keyExtensionLoginOrder = 'backmycodes_extension_login_order';
 
+/// The new ids entries are being given, `{old: new}`, sealed in the vault and never synced: written before the lists that hold the
+/// new ones are stored, and taken out once the worker has taken them (`takeRenamedIds`), so that a worker stopped in between
+/// finishes at the next unlock what is kept by an entry's id.
+const keyExtensionPendingRenames = 'backmycodes_extension_pending_renames';
+
 /// [held] followed by [next], old id to new: an id renamed twice goes from the first to the last, and one that got its old id back
 /// is not renamed. Nothing in the answer needs following further.
 Map<String, String> composedRenames(Map<String, String> held, Map<String, String> next) => {
@@ -1553,6 +1558,42 @@ class VaultService {
 
   /// Moves what this browser keeps by entry id, besides the entries, to the ids [ids] maps to: the picks of "Always suggest
   /// here", the order of the logins and this device's dismissals.
+  Future<Map<String, String>> pendingRenames() async {
+    final held = await vault.loadEncryptedValue(keyExtensionPendingRenames, requireSession());
+    return {
+      if (held is Map<String, Object?>)
+        for (final MapEntry(:key, :value) in held.entries)
+          if (value is String) key: value,
+    };
+  }
+
+  /// Writes [ids] down, before the lists that hold the new ids are stored (`keyExtensionPendingRenames`). Each step is kept as
+  /// it is: the lists of the last one may never be stored.
+  Future<void> expectRenames(Map<String, String> ids) async {
+    if (ids.isEmpty) return;
+    await _changeRenames((held) => held.addAll(ids));
+  }
+
+  /// Forgets the renames of [ids], which are done with.
+  Future<void> renamesDone(Iterable<String> ids) async {
+    if (ids.isEmpty) return;
+    await _changeRenames((held) => ids.forEach(held.remove));
+  }
+
+  Future<void> _changeRenames(void Function(Map<String, String> held) change) => _locked(() async {
+    final session = requireSession();
+    final held = await pendingRenames();
+    final next = {...held};
+    change(next);
+    if (next.length == held.length && next.entries.every((entry) => held[entry.key] == entry.value)) return;
+    if (next.isEmpty) {
+      vault.removeEncryptedValue(keyExtensionPendingRenames);
+    } else {
+      await vault.saveEncryptedValue(keyExtensionPendingRenames, next, session);
+    }
+    await store.flush();
+  });
+
   Future<void> renameKept(Map<String, String> ids) => _locked(() async {
     final session = requireSession();
     String to(String id) => ids[id] ?? id;
