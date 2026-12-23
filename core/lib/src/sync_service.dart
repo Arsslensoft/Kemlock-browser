@@ -7,6 +7,7 @@ import 'dart:math' show max;
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:kemlock_core/core/storage/key_value_store.dart' show StorageWriteError, storagePrefix;
 import 'package:kemlock_core/crypto/account/bundle.dart' show KeyBundle;
 import 'package:kemlock_core/crypto/account/encoding.dart';
 import 'package:kemlock_core/crypto/account/kx1.dart';
@@ -142,6 +143,27 @@ class SealedValues implements KmVaultValues {
 
   @override
   void remove(String key) => vault.removeEncryptedValue(key);
+}
+
+/// Holds back a renewal of the session while [stores] says this browser can't keep one. Renewing spends the stored token: a
+/// worker stopped before the new one is stored would be left with a spent token, which the server takes once more for a minute
+/// only, and after that ends the session.
+class RenewsOnlyWhenStored extends http.BaseClient {
+  RenewsOnlyWhenStored(this._inner, this.stores);
+
+  final http.Client _inner;
+  final Future<bool> Function() stores;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final renews = request is http.Request && request.url.path.endsWith('/auth/token') && request.body.contains('"refresh_token"');
+    // Not a network error, which would send the sync looking for another server
+    if (renews && !await stores()) throw const KmError(KmProblem.server, message: 'the browser has no room to keep a renewed session');
+    return _inner.send(request);
+  }
+
+  @override
+  void close() => _inner.close();
 }
 
 /// The hardware's side of "Trust this phone", which a browser has none of: nothing is trusted, so an account opens by an
@@ -1036,9 +1058,23 @@ class SyncService implements SpacesHost {
     return key == null ? null : _dpops[tag] = KmDpop(key, clock: _clock);
   }
 
+  /// Whether this browser's storage takes a write now, one of about the size a session is.
+  Future<bool> storesWrites() async {
+    const probe = '${storagePrefix}storage_probe';
+    try {
+      _vault.store.setItem(probe, 'x' * 8192);
+      await _vault.store.flush();
+      return true;
+    } on StorageWriteError {
+      return false;
+    } finally {
+      _vault.store.removeItem(probe);
+    }
+  }
+
   KmHost _kmHost() => _kemlock ??= KmHost(
     values: SealedValues(_store, _vault.requireSession()),
-    clientFor: _vault.platform.clientFor,
+    clientFor: (pin) => RenewsOnlyWhenStored(_vault.platform.clientFor(pin), storesWrites),
     proofsFor: _proofsFor,
     // The files waiting to go up; a run fetches none (`fetchMissing: false`: they are opened on demand)
     fileStore: pendingFiles,

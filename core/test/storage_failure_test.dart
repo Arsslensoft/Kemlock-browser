@@ -1,9 +1,13 @@
 import 'dart:convert';
 
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_api.dart' show KmError;
 import 'package:kemlock_core/models/trash.dart';
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
 import 'package:kemlock_extension_core/src/storage_area.dart';
+import 'package:kemlock_extension_core/src/sync_service.dart' show RenewsOnlyWhenStored;
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -46,6 +50,33 @@ Future<Map<String, Object?>> object(CoreService core, String method, [List<Objec
 Future<List<Object?>> logins(CoreService core) async => (await core.call('logins'))! as List<Object?>;
 
 void main() {
+  test('a session is not renewed while the browser can’t store the new token', () async {
+    final area = FullDisk();
+    final core = await startCore(area);
+    await core.call('createVault', [password]);
+    final sent = <String>[];
+    final client = RenewsOnlyWhenStored(
+      MockClient((request) async {
+        sent.add(request.body);
+        return http.Response('{}', 200);
+      }),
+      core.sync.storesWrites,
+    );
+    final url = Uri.parse('https://kem.example.co/kem/v1/auth/token');
+    const renewal = '{"grantType":"refresh_token","refreshToken":"t"}';
+    area.full = true;
+
+    // The server would spend the stored token for one this browser would lose with the worker
+    await expectLater(client.post(url, body: renewal), throwsA(isA<KmError>()));
+    expect(sent, isEmpty);
+
+    area.full = false;
+    await client.post(url, body: renewal);
+    expect(sent, [renewal]);
+    // Nothing of the probe is left
+    expect(area.values.keys.where((key) => key.endsWith('storage_probe')), isEmpty);
+  });
+
   test('nothing written after a refused write reaches storage before it', () async {
     final area = FullArea()..full.add('items');
     final storage = OrderedPreferences(AreaPreferences(area));
