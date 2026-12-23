@@ -464,7 +464,7 @@ describe('the save prompt', () => {
     await vi.waitFor(() => expect(shown()).toContain(en.menu_save_title))
     expect(shown()).toContain('harbornotes.app')
     expect(shown()).toContain('sam')
-    button(en.menu_save).click()
+    press(button(en.menu_save))
     await vi.waitFor(() => expect(sent('answerSave')).toHaveLength(1))
     expect(sent('answerSave')[0]).toEqual({
       kind: 'answerSave',
@@ -493,7 +493,7 @@ describe('the save prompt', () => {
     channel.permit.mockResolvedValue({ ok: false, why: 'covered' })
     mount(prompt)
     await vi.waitFor(() => expect(shown()).toContain(en.menu_save_title))
-    button(en.menu_save).click()
+    press(button(en.menu_save))
     await vi.waitFor(() => expect(shown()).toContain(en.menu_gate_covered))
     expect(sent('answerSave')).toEqual([])
   })
@@ -503,7 +503,7 @@ describe('the save prompt', () => {
     handlers.answerSave = () => undefined
     mount(prompt)
     await vi.waitFor(() => expect(shown()).toContain(en.menu_save_title))
-    button(en.menu_never).click()
+    press(button(en.menu_never))
     await vi.waitFor(() => expect(sent('answerSave')).toHaveLength(1))
     expect(sent('answerSave')[0]).toEqual({
       kind: 'answerSave',
@@ -522,7 +522,7 @@ describe('the save prompt', () => {
     await vi.waitFor(() => expect(shown()).toContain(en.menu_save_title))
     button(en.menu_not_now).click()
     await vi.waitFor(() => expect(shown()).toContain(en.menu_gate_covered))
-    button(en.menu_never).click()
+    press(button(en.menu_never))
     await vi.waitFor(() => expect(channel.permit).toHaveBeenCalledTimes(2))
     expect(sent('answerSave')).toEqual([])
     expect(channel.close).not.toHaveBeenCalled()
@@ -542,6 +542,23 @@ describe('the save prompt', () => {
       token: 'tok',
     })
     expect(channel.permit).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes no key for an answer until the person has moved into the prompt', async () => {
+    handlers.pendingSave = (): PendingSave => ({ site: 'harbornotes.app', username: 'sam' })
+    handlers.answerSave = () => undefined
+    mount(prompt)
+    await vi.waitFor(() => expect(shown()).toContain(en.menu_save_title))
+    // Enter pressed while typing in the page, which the prompt took
+    keyed(button(en.menu_save))
+    keyed(button(en.menu_never))
+    await vi.waitFor(() => expect(shown()).toContain(en.menu_save_click))
+    expect(sent('answerSave')).toEqual([])
+    expect(channel.permit).not.toHaveBeenCalled()
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    keyed(button(en.menu_save))
+    await vi.waitFor(() => expect(sent('answerSave')).toHaveLength(1))
   })
 
   it('closes itself when nothing is pending or no token was given', async () => {

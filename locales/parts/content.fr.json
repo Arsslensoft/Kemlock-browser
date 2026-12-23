@@ -46,6 +46,7 @@
   "menu_gate_covered": "Un élément de la page recouvre le menu de Kemlock, il a donc ignoré ce clic.",
   "menu_gate_hidden": "Le menu de Kemlock est caché ou hors de vue, il a donc ignoré ce clic.",
   "menu_save_title": "Enregistrer dans Kemlock ?",
+  "menu_save_click": "Cliquez sur un bouton pour répondre.",
   "menu_update_title": "Mettre à jour dans Kemlock ?",
   "menu_update_text": "L'ancien mot de passe reste dans les mots de passe précédents.",
   "menu_save_site": "Site",

@@ -982,6 +982,16 @@ function Suggestions({ channel, init, view }: AppProps & { view: MenuView }) {
 function SavePrompt({ channel, init }: AppProps) {
   const [pending, setPending] = useState<PendingSave | null | undefined>(undefined)
   const { notice, guarded } = useGuarded(channel)
+  // The prompt appears by itself: a key answers it only once the person has moved into it with Tab or an arrow key
+  const keyboard = useRef(false)
+  const [pointerOnly, setPointerOnly] = useState(false)
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (['Tab', 'ArrowDown', 'ArrowUp'].includes(event.key)) keyboard.current = true
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [])
 
   useEffect(() => {
     const token = init.token ?? ''
@@ -1001,6 +1011,12 @@ function SavePrompt({ channel, init }: AppProps) {
 
   if (pending === undefined || pending === null) return <p class="muted">{t('menu_loading')}</p>
   const update = pending.updateOf !== undefined
+  // Whether this click is one the person may not have meant: a key pressed while they were typing somewhere else
+  const stray = (event: MouseEvent) => {
+    if (event.detail !== 0 || keyboard.current) return false
+    setPointerOnly(true)
+    return true
+  }
   const answer = async (save: boolean, never = false) => {
     // Which offer this answers: a tab may hold a login, a card and an identity
     await ask('answerSave', {
@@ -1041,9 +1057,9 @@ function SavePrompt({ channel, init }: AppProps) {
         <dd>{t('menu_save_vault_name')}</dd>
       </dl>
       {update ? <p class="muted">{t('menu_update_text')}</p> : null}
-      {notice !== null ? (
+      {notice !== null || pointerOnly ? (
         <p class="notice" role="alert">
-          {notice}
+          {notice ?? t('menu_save_click')}
         </p>
       ) : null}
       <div class="buttons">
@@ -1060,7 +1076,9 @@ function SavePrompt({ channel, init }: AppProps) {
           type="button"
           class="primary"
           data-row
-          onClick={(event) => void guarded(pressOf(event), () => answer(true))}
+          onClick={(event) => {
+            if (!stray(event)) void guarded(pressOf(event), () => answer(true))
+          }}
         >
           {update ? t('menu_update') : t('menu_save')}
         </button>
@@ -1069,11 +1087,12 @@ function SavePrompt({ channel, init }: AppProps) {
         <button
           type="button"
           class="link"
-          onClick={(event) =>
-            void guarded(pressOf(event), () =>
-              answer(false, true).catch(() => channel.close(false)),
-            )
-          }
+          onClick={(event) => {
+            if (!stray(event))
+              void guarded(pressOf(event), () =>
+                answer(false, true).catch(() => channel.close(false)),
+              )
+          }}
         >
           {t('menu_never')}
         </button>

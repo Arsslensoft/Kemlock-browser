@@ -46,6 +46,7 @@
   "menu_gate_covered": "Something on the page covers Kemlock's menu, so it ignored that click.",
   "menu_gate_hidden": "Kemlock's menu is hidden or out of view, so it ignored that click.",
   "menu_save_title": "Save to Kemlock?",
+  "menu_save_click": "Click a button to answer.",
   "menu_update_title": "Update in Kemlock?",
   "menu_update_text": "The old password stays under Previous passwords.",
   "menu_save_site": "Site",
