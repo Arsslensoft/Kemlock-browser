@@ -191,6 +191,24 @@ export interface SpaceView {
   canInvite: boolean
   canLeave: boolean
   onlyOwner: boolean
+  /** Members a restore of the server brought back: nothing is written until each is removed again or kept. */
+  returned?: { id: string; name: string }[]
+}
+
+/**
+ * What accepting the chain of a server restored from a backup would change. `head` names what was read, and only that is
+ * accepted.
+ */
+export interface SpaceRestoreView {
+  head: string
+  /** False: the lists may not name everything, and the whole member list has to be checked. */
+  complete: boolean
+  returning: string[]
+  widened: string[]
+  missing: string[]
+  keysRolledBack: boolean
+  /** Only a confirmed member of the server's copy accepts it. */
+  canAccept: boolean
 }
 
 /** What a person compares before a space holds anything here (first contact). */
@@ -207,6 +225,10 @@ export interface SpaceContactView {
   candidates: { id: string; name: string }[]
   /** The chain records another key for this account than the one this browser holds: not the space it seems. */
   ownKeyMismatch: boolean
+  /** The server was restored: a fingerprint is compared again. */
+  restored?: boolean
+  /** With `restored`, alone in the space: the fingerprint is this account's own, as the space records it. */
+  own?: boolean
   members: number
   accountRecovery: boolean
 }
@@ -254,6 +276,9 @@ export const spacePageKinds = [
   'space',
   'spaceContact',
   'spaceTrust',
+  'spaceRestorePreview',
+  'spaceRestoreAccept',
+  'spaceKeepReturned',
   'spaceAnswer',
   'spaceMake',
   'spaceLeave',
@@ -287,6 +312,9 @@ declare module './api' {
     space?(id: string): Promise<SpaceView>
     spaceContact?(id: string, person?: string): Promise<SpaceContactView>
     spaceTrust?(id: string, person?: string, digits?: string): Promise<void>
+    spaceRestorePreview?(id: string): Promise<SpaceRestoreView>
+    spaceRestoreAccept?(id: string, head: string): Promise<void>
+    spaceKeepReturned?(id: string, member: string): Promise<void>
     spaceAnswer?(id: string, accept: boolean): Promise<void>
     spaceMake?(name: string): Promise<{ id: string }>
     spaceLeave?(id: string): Promise<void>
@@ -339,6 +367,9 @@ declare module './api' {
     spaceContact(args: { id: string; person?: string }): Promise<SpaceContactView>
     /** The digits matched: stores the space's anchor as compared. `digits` is what the screen showed. */
     spaceTrust(args: { id: string; person?: string; digits?: string }): Promise<void>
+    spaceRestorePreview(args: { id: string }): Promise<SpaceRestoreView>
+    spaceRestoreAccept(args: { id: string; head: string }): Promise<void>
+    spaceKeepReturned(args: { id: string; member: string }): Promise<void>
     spaceAnswer(args: { id: string; accept: boolean }): Promise<void>
     spaceMake(args: { name: string }): Promise<{ id: string }>
     spaceLeave(args: { id: string }): Promise<void>

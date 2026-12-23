@@ -864,3 +864,89 @@ describe('items of a space', () => {
     expect(button(root, 'Delete login')).toBeNull()
   })
 })
+
+describe('a space whose server was restored from a backup', () => {
+  const preview = {
+    head: 'aGVhZA',
+    complete: false,
+    returning: ['Theo (u2)'],
+    widened: [],
+    missing: [],
+    keysRolledBack: true,
+    canAccept: true,
+  }
+  const open = async (handlers: Parameters<typeof background.set>[0]) => {
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([row({ status: 'cantBeChecked', problem: 'spaceRolledBack' })]),
+      spaceRestorePreview: () => preview,
+      ...handlers,
+    })
+    const root = await openPopup()
+    await openList(root)
+    await click([...root.querySelectorAll<HTMLElement>('.item-main')][0] ?? null)
+    return root
+  }
+  const rolledBack = () => {
+    throw new Error('space_sync_rolledBack')
+  }
+
+  it('shows what accepting would change, and accepts only what was read, after a second yes', async () => {
+    let accepted = false
+    const accept = vi.fn(() => {
+      accepted = true
+    })
+    const root = await open({
+      space: () => (accepted ? spaceView({ compared: false }) : rolledBack()),
+      spaceRestoreAccept: accept as never,
+    })
+    expect(text(root)).toContain('Removed before, and back in the space: Theo (u2)')
+    expect(text(root)).toContain('can’t list everything that changed')
+    expect(text(root)).toContain('Keys that were replaced since')
+
+    await click(button(root, 'Accept the server’s copy'))
+    expect(accept).not.toHaveBeenCalled()
+    await click([...root.querySelectorAll<HTMLButtonElement>('.confirm .btn.danger')][0] ?? null)
+    expect(accept).toHaveBeenCalledWith({ id: 's1', head: 'aGVhZA' })
+    expect(button(root, 'Accept the server’s copy')).toBeNull()
+  })
+
+  it('reads the copy again when it changed, and accepts nothing by itself', async () => {
+    let reads = 0
+    const accept = vi.fn(() => {
+      throw new Error('space_restore_changed')
+    })
+    const root = await open({
+      space: rolledBack,
+      spaceRestorePreview: () => ({ ...preview, head: `head${++reads}` }),
+      spaceRestoreAccept: accept as never,
+    })
+    await click(button(root, 'Accept the server’s copy'))
+    await click([...root.querySelectorAll<HTMLButtonElement>('.confirm .btn.danger')][0] ?? null)
+    expect(accept).toHaveBeenCalledOnce()
+    expect(reads).toBe(2)
+    expect(text(root)).toContain('changed while you were reading')
+  })
+
+  it('offers no acceptance to someone who is not a confirmed member of the copy', async () => {
+    const root = await open({
+      space: rolledBack,
+      spaceRestorePreview: () => ({ ...preview, canAccept: false }),
+    })
+    expect(text(root)).toContain('not a confirmed member of the server’s copy')
+    expect(button(root, 'Accept the server’s copy')).toBeNull()
+  })
+
+  it('asks about a member a restore brought back, and keeps them only on request', async () => {
+    const keep = vi.fn()
+    const root = await open({
+      spaces: () => listing([row()]),
+      space: () => spaceView({ returned: [{ id: 'u2', name: 'Theo' }] }),
+      spaceKeepReturned: keep as never,
+    })
+    expect(text(root)).toContain('Theo had been removed and is back')
+    expect(keep).not.toHaveBeenCalled()
+    await click(button(root, 'Keep in the space'))
+    expect(keep).toHaveBeenCalledWith({ id: 's1', member: 'u2' })
+  })
+})

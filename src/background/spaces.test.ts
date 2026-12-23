@@ -241,3 +241,37 @@ describe('a password a grant hides', () => {
     await expect(refuseHidden(coreWith({}), 'l1')).resolves.toBeUndefined()
   })
 })
+
+describe('a space whose server was restored', () => {
+  it('is read, accepted by the head that was read, and its returned members kept, only by those requests', async () => {
+    const spaceRestorePreview = vi.fn(async () => ({ head: 'aGVhZA' }))
+    const spaceRestoreAccept = vi.fn(async () => undefined)
+    const spaceKeepReturned = vi.fn(async () => undefined)
+    const shared = steps()
+    const handlers = handlersOf(
+      coreWith({
+        spaceRestorePreview: spaceRestorePreview as never,
+        spaceRestoreAccept,
+        spaceKeepReturned,
+      }),
+      shared,
+    )
+    expect(await route({ kind: 'spaceRestorePreview', id: 's1' }, popup, self, handlers)).toEqual({
+      ok: true,
+      value: { head: 'aGVhZA' },
+    })
+    expect(shared.changed).not.toHaveBeenCalled()
+    for (const message of [
+      { kind: 'spaceRestoreAccept', id: 's1', head: 'aGVhZA' },
+      { kind: 'spaceKeepReturned', id: 's1', member: 'u2' },
+    ]) {
+      expect(await route(message, popup, self, handlers)).toEqual({ ok: true, value: undefined })
+    }
+    expect(spaceRestoreAccept).toHaveBeenCalledWith('s1', 'aGVhZA')
+    expect(spaceKeepReturned).toHaveBeenCalledWith('s1', 'u2')
+    // Nothing is accepted without naming what was read
+    expect(
+      await route({ kind: 'spaceRestoreAccept', id: 's1' }, popup, self, handlers),
+    ).toMatchObject({ ok: false })
+  })
+})

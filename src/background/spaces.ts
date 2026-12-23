@@ -72,6 +72,18 @@ export function spacePageHandlers(d: Pick<Deps, 'core'>, steps: SpaceSteps): Imp
       await write(sender)
       await done(core.spaceTrust?.(id, person, digits))
     },
+    spaceRestorePreview: async ({ id }, sender) => {
+      await read(sender)
+      return need(core.spaceRestorePreview?.(id))
+    },
+    spaceRestoreAccept: async ({ id, head }, sender) => {
+      await write(sender)
+      await done(core.spaceRestoreAccept?.(id, head))
+    },
+    spaceKeepReturned: async ({ id, member }, sender) => {
+      await write(sender)
+      await done(core.spaceKeepReturned?.(id, member))
+    },
     spaceAnswer: async ({ id, accept }, sender) => {
       await write(sender)
       await done(core.spaceAnswer?.(id, accept))

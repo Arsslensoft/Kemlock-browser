@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kemlock_core/features/spaces/space_bridge.dart';
 import 'package:kemlock_core/features/spaces/space_head_store.dart';
+import 'package:kemlock_core/features/spaces/space_restore.dart' show ChainRestore;
 import 'package:kemlock_core/features/sync/kemlock/km_cache.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
 import 'package:kemlock_core/features/sync/sync.dart';
@@ -46,6 +47,9 @@ class HeldAnchors implements SpaceAnchorStorage {
 
   @override
   Future<SpaceAnchors> load(VaultSession session) async => held;
+
+  @override
+  Future<void> restore(String space, ChainRestore restore, VaultSession session) async => held = held.restoring(space, restore);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

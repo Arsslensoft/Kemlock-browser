@@ -13,7 +13,7 @@
 import 'package:http/http.dart' as http;
 import 'package:kemlock_core/core/ids.dart';
 import 'package:kemlock_core/crypto/account/bundle.dart';
-import 'package:kemlock_core/crypto/account/encoding.dart' show CorruptedException, MalformedException, uuidBytes;
+import 'package:kemlock_core/crypto/account/encoding.dart' show CorruptedException, MalformedException, b64urlEncode, uuidBytes;
 import 'package:kemlock_core/crypto/account/sig2.dart' show SigSuite;
 import 'package:kemlock_core/crypto/bytes.dart' show b64;
 import 'package:kemlock_core/features/reports/change_password_requests.dart';
@@ -29,9 +29,11 @@ import 'package:kemlock_core/features/spaces/space_keys.dart' show SpaceKeyring;
 import 'package:kemlock_core/features/spaces/space_move.dart';
 import 'package:kemlock_core/features/spaces/space_mover.dart';
 import 'package:kemlock_core/features/spaces/space_passkey_access.dart';
+import 'package:kemlock_core/features/spaces/space_manifest.dart' show SpaceManifestProblem;
 import 'package:kemlock_core/features/spaces/space_records.dart';
 import 'package:kemlock_core/features/spaces/space_replace.dart' show KeyReplacementError, KeyReplacementProblem;
 import 'package:kemlock_core/features/spaces/space_report_store.dart';
+import 'package:kemlock_core/features/spaces/space_restore.dart' show SpaceRestoreError, SpaceRestorePreview;
 import 'package:kemlock_core/features/spaces/space_scope.dart';
 import 'package:kemlock_core/features/spaces/space_state.dart';
 import 'package:kemlock_core/features/spaces/space_verify.dart' show ChainAnchor;
@@ -210,6 +212,7 @@ class SpacesService {
     _requests.clear();
     _rows = const [];
     _gone.clear();
+    _restoreReviews.clear();
     _listProblem = null;
   }
 
@@ -284,6 +287,11 @@ class SpacesService {
     final known = _holds[space]?.collections ?? spaceCollectionsOf(_host.scopeStates[space]?.extra ?? const {});
     _holds[space] = SpaceHold(chain: chain, account: account, collections: collections ?? known, compared: true);
   }
+
+  /// The name a space's row words a failed run by.
+  String _problemName(Object error) => error is SpaceSyncError && error.manifest == SpaceManifestProblem.formerSigner
+      ? 'spaceFormerSigner'
+      : problemOf(error).name;
 
   /// A failure of the engine as the failure the popup words (`space.*`): what a person can act on keeps its name.
   Future<T> _wrap<T>(Future<T> Function() body) async {
@@ -615,8 +623,13 @@ class SpacesService {
                 name = null;
               }
             }
-          } on SpaceSyncError {
+          } on SpaceSyncError catch (error) {
             state = null;
+            // Its page is where the server's restored copy is read and accepted, not the first contact screen
+            if (error.issue == SpaceSyncIssue.rolledBack) {
+              compared = true;
+              _problems[listed.id] = _problemName(error);
+            }
           }
           if (name != null) _names[listed.id] = name;
           final me = state?.member(account.accountId);
@@ -958,7 +971,12 @@ class SpacesService {
     final onlyOwner = me.isConfirmed && me.role == SpaceRole.owner && state.confirmedOwners == 1;
     // What a key replacement that stopped left under an old key, and this browser can write again
     final leftUnderOld = confirmed ? await sync.itemsUnderOldKey(state) : 0;
+    // Members a restore brought back, for whom nothing is written until each is removed again or kept
+    final returned = compared ? await sync.returnedMembers(state) : const <String>{};
     return {
+      'returned': [
+        for (final member in returned) {'id': member, 'name': named(member)},
+      ],
       'id': id,
       'name': name ?? _shortId(id),
       'status': _status(state, account.accountId, accepted: accepted, compared: compared),
@@ -1026,6 +1044,9 @@ class SpacesService {
       'name': _knownName(id) ?? _shortId(id),
       'kind': first.kind.name,
       'invited': state.member(account.accountId)?.status == MemberStatus.invited,
+      'restored': read.restored,
+      // Alone in a restored space, what is compared is this account's own fingerprint as the space records it
+      'own': first.person == account.accountId,
       'person': ?first.person,
       'personName': ?(first.person == null ? null : named(first.person!)),
       'digits': ?first.bundle?.fingerprintDigits,
@@ -1039,7 +1060,61 @@ class SpacesService {
     };
   });
 
-  Future<({SpaceState state, FirstContact first, ChainAnchor? anchor, bool ownKeyMismatch})> _readContact(
+  // ─── A server restored from a backup ────────────────────────────────
+
+  /// What was read of each restored space, so that only that can be accepted.
+  final _restoreReviews = <String, SpaceRestorePreview>{};
+
+  /// What accepting the server's shorter chain of [id] would change, for the person to read. Nothing is stored.
+  Future<Map<String, Object?>> restorePreview(String id) => _run((connection, account) async {
+    _requireServerSpace(id);
+    final preview = await _sync(id, connection, account).restorePreview();
+    _restoreReviews[id] = preview;
+    var names = const <String, String>{};
+    try {
+      names = (await SpaceMembersClient(connection: connection, server: connection.server, space: id).read(preview.state)).names;
+    } catch (_) {
+      names = const {};
+    }
+    // The names are the server's: the start of the id stands beside each
+    List<String> named(Set<String> members) => [
+      for (final member in members) names[member] == null ? _shortId(member) : '${names[member]} (${_shortId(member)})',
+    ];
+    final me = preview.state.member(account.accountId);
+    return {
+      'head': b64urlEncode(preview.head),
+      'complete': preview.complete,
+      'returning': named(preview.returning),
+      'widened': named(preview.widened),
+      'missing': named(preview.missing),
+      'keysRolledBack': preview.keysRolledBack,
+      'canAccept': me != null && me.inSpace && me.isConfirmed,
+    };
+  });
+
+  /// Accepts the chain the person read, named by its [head]: the space is then compared again before anything of it moves.
+  Future<void> acceptRestore(String id, String head) => _run((connection, account) async {
+    _requireServerSpace(id);
+    final reviewed = _restoreReviews[id];
+    if (reviewed == null || b64urlEncode(reviewed.head) != head) throw const CoreFailure('space_restore_changed', 'read it again');
+    final me = reviewed.state.member(account.accountId);
+    if (me == null || !me.inSpace || !me.isConfirmed) throw const CoreFailure('space_restore_notMember', '');
+    await _sync(id, connection, account).acceptRestoredChain(reviewed);
+    _restoreReviews.remove(id);
+    _problems.remove(id);
+    _holds.remove(id);
+  });
+
+  /// Writes go on although a restore brought [member] back: the person chose to keep them.
+  Future<void> keepReturned(String id, String member) => _run((connection, account) async {
+    _requireServerSpace(id);
+    final sync = _sync(id, connection, account);
+    if (!await sync.isCompared()) throw const CoreFailure('space_notCompared', 'compare the fingerprint first');
+    await sync.keepReturned({member});
+    _problems.remove(id);
+  });
+
+  Future<({SpaceState state, FirstContact first, ChainAnchor? anchor, bool ownKeyMismatch, bool restored})> _readContact(
     KmConnection connection,
     KmAccount account,
     String id, {
@@ -1050,7 +1125,9 @@ class SpacesService {
     final state = contact.state;
     final me = state.member(account.accountId);
     if (me == null || !me.inSpace) throw const CoreFailure('space_action_cantApply', 'not in the space');
-    final FirstContact first;
+    // After a restore a fingerprint is compared whatever first contact would skip
+    final restored = await sync.awaitsRestoreComparison();
+    FirstContact first;
     if (person != null) {
       first = compareWith(
         state: state,
@@ -1068,7 +1145,8 @@ class SpacesService {
       final own = await _host.ownBundle();
       ownKeyMismatch = own == null || !confirmRecordsOwnBundle(state, account.accountId, own);
     }
-    return (state: state, first: first, anchor: contact.anchor, ownKeyMismatch: ownKeyMismatch);
+    if (restored) first = restoredContact(first, state, contact.records, account.accountId);
+    return (state: state, first: first, anchor: contact.anchor, ownKeyMismatch: ownKeyMismatch, restored: restored);
   }
 
   /// The digits matched (or there was nothing to compare): stores the space's anchor as compared. [digits] is what the screen
@@ -1080,9 +1158,10 @@ class SpacesService {
     final first = read.first;
     final anchor = read.anchor;
     if (anchor == null) throw const CoreFailure('space_invalid', 'the chain gives no anchor');
+    if (read.ownKeyMismatch) throw const CoreFailure('space_ownKey', 'the chain records another key for this account');
     switch (first.kind) {
       case ContactKind.creator || ContactKind.vouched:
-        if (read.ownKeyMismatch) throw const CoreFailure('space_ownKey', 'the chain records another key for this account');
+        break;
       case ContactKind.compare:
         final bundle = first.bundle;
         if (!first.canCompare || bundle == null || digits == null || bundle.fingerprintDigits != digits) {
@@ -1091,7 +1170,7 @@ class SpacesService {
       case ContactKind.pickOwner:
         throw const CoreFailure('space_invalid', 'an Owner to compare with has to be picked first');
     }
-    await _sync(id, connection, account).rememberAnchor(anchor);
+    await _sync(id, connection, account).rememberAnchor(anchor, comparedAfterRestore: read.restored && first.kind == ContactKind.compare);
   });
 
   /// Accepts or declines the invitation to [id]. Accepting waits for first contact: nothing is accepted from a chain no one compared.
@@ -2187,6 +2266,23 @@ Lists takeMovedSpace(Lists held, String id, Lists start, Lists merged, {required
     files: merged.files,
   );
   return applyScope(held, id, mergeScope(here, [...start.ids], server, now: now).doc);
+}
+
+/// What [account] compares after a restore, where first contact gave [first]. A comparison is made even where first contact
+/// would skip it: with an Owner, or else another confirmed member, or, alone in the space, of the account's own fingerprint as
+/// the space records it. [chain] is the verified chain [state] comes from. As the phone does.
+FirstContact restoredContact(FirstContact first, SpaceState state, List<SignedChainEntry> chain, String account) {
+  if (first.kind != ContactKind.creator && first.kind != ContactKind.vouched) return first;
+  final others = [
+    for (final member in state.confirmedMembers)
+      if (member.id != account) member,
+  ];
+  if (others.isEmpty) return compareWith(state: state, chain: chain, person: account, admittedAt: 0);
+  final owners = [
+    for (final member in others)
+      if (member.role == SpaceRole.owner) member,
+  ];
+  return FirstContact(kind: ContactKind.pickOwner, admittedAt: 0, candidates: [for (final member in owners.isEmpty ? others : owners) member.id]);
 }
 
 /// [learned], the scope state a run worked out from [started], with the entries moved to another collection while it ran ([held]

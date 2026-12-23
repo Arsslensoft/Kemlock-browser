@@ -179,6 +179,9 @@ class CoreService {
     'space',
     'spaceContact',
     'spaceTrust',
+    'spaceRestorePreview',
+    'spaceRestoreAccept',
+    'spaceKeepReturned',
     'spaceAnswer',
     'spaceMake',
     'spaceLeave',
@@ -355,6 +358,14 @@ class CoreService {
         return spaces.contact(_string(args, 0), person: _optionalString(args, 1));
       case 'spaceTrust':
         await spaces.trust(_string(args, 0), person: _optionalString(args, 1), digits: _optionalString(args, 2));
+        return null;
+      case 'spaceRestorePreview':
+        return spaces.restorePreview(_string(args, 0));
+      case 'spaceRestoreAccept':
+        await spaces.acceptRestore(_string(args, 0), _string(args, 1));
+        return null;
+      case 'spaceKeepReturned':
+        await spaces.keepReturned(_string(args, 0), _string(args, 1));
         return null;
       case 'spaceAnswer':
         await spaces.answer(_string(args, 0), accept: args.length > 1 && args[1] == true);

@@ -31,6 +31,7 @@ import type { Route } from './route'
 import { RowList } from './rows'
 import { ask } from './send'
 import { Digits } from './space-contact'
+import { RestoreReview } from './space-restore'
 import { MissingFileChoice } from './missing-file'
 import { kindOrder, kindText, memberText, problemText, roleText, spaceError } from './spaces-ui'
 
@@ -66,11 +67,16 @@ export function SpacePage(props: {
   onRoute: (route: Route) => void
   onContact: () => void
 }) {
+  // The server's copy ends before what this browser saw: it is read, and accepted or not, before anything else
+  const [restored, setRestored] = useState(false)
   const loaded = useLoad<SpaceView | undefined>(async () => {
     if (props.dav) return undefined
     try {
-      return await ask('space', { id: props.id })
+      const space = await ask('space', { id: props.id })
+      setRestored(false)
+      return space
     } catch (error) {
+      setRestored(error instanceof Error && error.message === 'space_sync_rolledBack')
       throw new Error(spaceError(error), { cause: error })
     }
   }, [props.id, props.dav])
@@ -253,7 +259,11 @@ export function SpacePage(props: {
         </div>
       )}
       <div class="body tight space-page">
-        {loaded.error !== undefined && <Notice kind="error">{loaded.error}</Notice>}
+        {restored ? (
+          <RestoreReview id={props.id} onAccepted={() => void loaded.reload()} />
+        ) : (
+          loaded.error !== undefined && <Notice kind="error">{loaded.error}</Notice>
+        )}
         {davRow.value?.row?.canRestartFile === true && (
           <>
             <Notice kind="warn">{problemText('missing')}</Notice>
@@ -302,6 +312,21 @@ export function SpacePage(props: {
                 </Button>
               </div>
             )}
+            {(view.returned ?? []).map((member) => (
+              <Notice key={member.id} kind="warn">
+                <p>{t('spaces_returned', member.name)}</p>
+                <div class="actions start">
+                  <Button
+                    busy={busy}
+                    onClick={() =>
+                      void act(() => ask('spaceKeepReturned', { id: props.id, member: member.id }))
+                    }
+                  >
+                    {t('spaces_returnedKeep')}
+                  </Button>
+                </div>
+              </Notice>
+            ))}
             {view.accountRecovery && <Notice>{t('spaces_recoveryNotice')}</Notice>}
           </>
         )}
