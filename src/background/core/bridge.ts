@@ -313,7 +313,6 @@ const answersNothing = new Set<string>([
   'spaceGrant',
   'spaceKeepHeld',
   'spaceDeleteHeld',
-  'moveItem',
   'leaveDavSpace',
   'moveDavSpace',
   'closeDavCopy',

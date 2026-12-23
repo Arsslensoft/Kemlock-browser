@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kemlock_core/crypto/attachment_core.dart' show kma1Length;
+import 'package:kemlock_core/features/sync/kemlock/km_api.dart' show KmError, KmProblem;
 import 'package:kemlock_core/features/sync/kemlock/km_cache.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_files.dart' show kmServerFileId;
 import 'package:kemlock_core/features/sync/kemlock/km_host.dart';
@@ -90,11 +91,12 @@ class _Host extends KmHost {
   _Host() : super(values: _NoValues(), clientFor: (_) => MockClient((_) async => http.Response('', 404)), proofsFor: (_) async => null);
 
   final asked = <int?>[];
+  Object? refusal;
 
   @override
   Future<KmPushResult> pushEntry(KemlockTarget target, KmEntry entry, {int? now, int? lastSyncAt}) async {
     asked.add(lastSyncAt);
-    throw StateError('nothing goes up');
+    throw refusal ?? StateError('nothing goes up');
   }
 }
 
@@ -102,6 +104,15 @@ class _Sync extends SyncService {
   _Sync(super.vault);
 
   final host = _Host();
+
+  /// What a run does, when one is asked for.
+  Future<void> Function()? onSync;
+
+  @override
+  Future<Map<String, Object?>> syncNow() async {
+    await onSync?.call();
+    return const {};
+  }
 
   @override
   ({KmHost host, KemlockTarget target})? get kemlockPlace => (
@@ -204,6 +215,37 @@ void main() {
         failure(CoreFailure.failed),
       );
       expect(sync.host.asked, [1234]);
+    });
+
+    test('of an item whose id another owner holds runs a sync, and follows the item to the id it takes there', () async {
+      await core.vault.applySynced(
+        Lists(
+          notes: [SecureNote(id: 'n1', title: 'Passport', text: '', addedAt: 1)],
+        ),
+      );
+      final sync = _Sync(core.vault)..host.refusal = const KmError(KmProblem.server, status: 409, slug: 'already-exists');
+      final files = ItemFiles(core.vault, sync);
+      // What the run does with such an item: a new id, under which it writes it and sends its file
+      sync.onSync = () async {
+        final note = core.vault.lists.notes.single;
+        final sent = [for (final file in note.files) NoteAttachment.fromJson({...file.toJson(), 'kemlockFile': 'server-1'})];
+        await core.vault.applySynced(Lists(notes: [SecureNote.fromJson({...note.copyWith(attachments: sent).toJson(), 'id': 'n2'})]));
+        await files.renameItems({'n1': 'n2'});
+      };
+      final staged = (await files.call('stageItemFile', [piece(10), null]))! as Map<String, Object?>;
+
+      final answer =
+          (await files.call('addAttachments', [
+                'n1',
+                [
+                  {'handle': staged['handle'], 'name': 'a.pdf', 'type': 'application/pdf'},
+                ],
+              ]))!
+              as Map<String, Object?>;
+
+      expect(answer['id'], 'n2');
+      expect(answer['failed'], isNull);
+      expect(core.vault.lists.notes.single.files, hasLength(1));
     });
   });
 

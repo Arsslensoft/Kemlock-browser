@@ -17,6 +17,7 @@ import { t } from '../shared/ui/i18n'
 import { Icon } from '../shared/ui/icons'
 import type { Vault } from './data'
 import type { Route } from './route'
+import { moveItem } from './move'
 import { ask } from './send'
 import { SpaceContact } from './space-contact'
 import { SpacePage } from './space-page'
@@ -472,7 +473,8 @@ export function SpaceDetail(props: {
   kind: 'login' | 'code' | 'backupCodes' | 'passkey'
   id: string
   space: SpaceNote | undefined
-  onMoved: () => void
+  /** With the id the item has now, which a move to another owner may change. */
+  onMoved: (id: string) => void
   /** Said, as a warning, once the person picks a space to move the item into (a passkey: who can then sign in as them). */
   intoSpaceWarning?: string
 }) {
@@ -491,13 +493,13 @@ export function SpaceDetail(props: {
   const move = async () => {
     setBusy(true)
     try {
-      await ask('moveItem', {
+      const id = await moveItem({
         itemKind: props.kind,
         id: props.id,
         space: target === '' ? null : target,
       })
       setOpen(false)
-      props.onMoved()
+      props.onMoved(id)
     } catch (error) {
       say(spaceError(error))
     } finally {
@@ -523,7 +525,7 @@ export function SpaceDetail(props: {
           id={props.id}
           space={props.space}
           collection={props.space.collection}
-          onMoved={props.onMoved}
+          onMoved={() => props.onMoved(props.id)}
           {...(props.intoSpaceWarning === undefined
             ? {}
             : { intoSpaceWarning: props.intoSpaceWarning })}

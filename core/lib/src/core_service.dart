@@ -70,6 +70,10 @@ class CoreService {
     sync.spaces
       ..bringFiles = itemFiles.bringHere
       ..holdFiles = itemFiles.holdWhatCanBe
+      ..renamed = (ids) async {
+        await vault.renameKept(ids);
+        await itemFiles.renameItems(ids);
+      }
       ..dropFiles = itemFiles.dropHere;
     customFields = CustomFieldDefs(sync);
     // A file that never went up is taken out once a run has merged, and the admin's fields are read again after one
@@ -410,7 +414,7 @@ class CoreService {
         vault.requireSession();
         return spaces.ownFingerprint();
       case 'moveItem':
-        await spaces.moveItem(_string(args, 0), _string(args, 1), _optionalString(args, 2), collection: _optionalString(args, 3));
+        return spaces.moveItem(_string(args, 0), _string(args, 1), _optionalString(args, 2), collection: _optionalString(args, 3));
         return null;
       case 'hiddenLoginIds':
         vault.requireSession();

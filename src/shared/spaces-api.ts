@@ -372,13 +372,16 @@ declare module './api' {
     spaceDeleteHeld?(id: string, item: string): Promise<void>
     /** This account's own fingerprint (12 groups of 5 digits), for the other side's comparison. */
     ownFingerprint?(): Promise<string | null>
-    /** Puts an entry in a space (null: the vault's own), in one of its collections. */
+    /**
+     * Puts an entry in a space (null: the vault's own), in one of its collections. Answers the id it has now: between the vault
+     * and a server space it may take a new one.
+     */
     moveItem?(
       kind: SpaceItemKind,
       id: string,
       space: string | null,
       collection?: string,
-    ): Promise<void>
+    ): Promise<string>
     /** The logins whose password is hidden from this account: nothing may show or copy it. */
     hiddenLoginIds?(): Promise<string[]>
     joinDavSpace?(join: DavSpaceJoin): Promise<{ id: string; name: string }>
@@ -442,7 +445,7 @@ declare module './api' {
       id: string
       space: string | null
       collection?: string
-    }): Promise<void>
+    }): Promise<string>
     syncSpaces(): Promise<SpacesView>
     joinDavSpace(args: DavSpaceJoin): Promise<{ id: string; name: string }>
     leaveDavSpace(args: { id: string }): Promise<void>

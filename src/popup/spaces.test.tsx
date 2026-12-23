@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { h } from 'preact'
+import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Send from './send'
 import type { LoginView } from '../shared/api'
@@ -778,6 +779,45 @@ describe('items of a space', () => {
     expect(text(root)).toContain('hidden by this space')
     expect(root.querySelector('[aria-label^="Show the password"]')).toBeNull()
     expect(button(root, 'Copy the password of Orbit Cloud')).toBeNull()
+  })
+
+  it('goes on with a login under the id a move to another owner gave it', async () => {
+    let logins: LoginView[] = [login({ id: 'l3', name: 'Mail' })]
+    const move = vi.fn(async () => {
+      logins = [
+        login({
+          id: 'l9',
+          name: 'Mail',
+          space: { id: 's1', name: 'Example Co', canEdit: true },
+        }),
+      ]
+      return 'l9'
+    })
+    background.reset({
+      ...unlockedHandlers(world()),
+      logins: (() => logins) as never,
+      spaces: () => listing([row()]),
+      space: () => spaceView(),
+      moveItem: move as never,
+    })
+    const root = await openPopup()
+    await click(button(root, 'Logins 1'))
+    await click(button(root, 'Open Mail'))
+    await click(button(root, 'Move'))
+    const select = root.querySelector<HTMLSelectElement>('.space-move select')!
+    await act(() => {
+      select.value = 's1'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await click(
+      [...root.querySelectorAll<HTMLButtonElement>('.space-move button')].find(
+        (b) => b.textContent?.trim() === 'Move',
+      ) ?? null,
+    )
+    expect(move).toHaveBeenCalledWith({ itemKind: 'login', id: 'l3', space: 's1' })
+    // The page is the same login's still, not the one that says it is gone
+    expect(text(root)).not.toContain(message('en', 'popup_loginGone', []))
+    expect(text(root)).toContain('Example Co')
   })
 
   describe('between the collections of its space (SP-L1)', () => {

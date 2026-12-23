@@ -30,6 +30,7 @@ import {
 import { t } from '../shared/ui/i18n'
 import type { Vault } from './data'
 import type { Route } from './route'
+import { moveItem } from './move'
 import { RowList } from './rows'
 import { ask } from './send'
 import { Digits } from './space-contact'
@@ -360,7 +361,7 @@ export function SpacePage(props: {
               }
               onOut={(item) =>
                 void act(
-                  () => ask('moveItem', { itemKind: item.kind, id: item.id, space: null }),
+                  () => moveItem({ itemKind: item.kind, id: item.id, space: null }),
                   t('spaces_movedOut'),
                 )
               }
@@ -391,7 +392,7 @@ export function SpacePage(props: {
                 onMove={(kind, id, collection) =>
                   void act(
                     () =>
-                      ask('moveItem', {
+                      moveItem({
                         itemKind: kind,
                         id,
                         space: props.id,

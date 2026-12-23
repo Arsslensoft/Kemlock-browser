@@ -58,6 +58,11 @@ function Unlocked(props: {
   const [choice, setChoice] = useState(0)
   const route = stack[stack.length - 1] ?? { name: 'home' }
   const go = (next: Route) => setStack((previous) => [...previous, next])
+  // A move gave the item of a page a new id: the pages on the old one go on under it, wherever the person is by now
+  const follow = (from: string, next: Route) =>
+    setStack((previous) =>
+      previous.map((at) => (at.name === next.name && 'id' in at && at.id === from ? next : at)),
+    )
   const back = () =>
     setStack((previous) => (previous.length > 1 ? previous.slice(0, -1) : previous))
   const { tab } = props.view
@@ -181,9 +186,28 @@ function Unlocked(props: {
 
     switch (route.name) {
       case 'login':
-        return <LoginPage id={route.id} vault={vault} tab={tab} onBack={back} onRoute={go} />
+        return (
+          <LoginPage
+            key={route.id}
+            id={route.id}
+            vault={vault}
+            tab={tab}
+            onBack={back}
+            onRoute={go}
+            onMoved={(id) => follow(route.id, { name: 'login', id })}
+          />
+        )
       case 'passkey':
-        return <PasskeyPage id={route.id} vault={vault} onBack={back} onRoute={go} />
+        return (
+          <PasskeyPage
+            key={route.id}
+            id={route.id}
+            vault={vault}
+            onBack={back}
+            onRoute={go}
+            onMoved={(id) => follow(route.id, { name: 'passkey', id })}
+          />
+        )
       case 'edit':
         return (
           <EditLogin

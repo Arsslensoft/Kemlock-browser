@@ -67,7 +67,7 @@ import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_core/models/vault_entry.dart';
 import 'package:kemlock_core/models/vault_file.dart';
 import 'package:kemlock_core/models/vault_key.dart';
-import 'package:kemlock_core/vault/item_links.dart' show entriesOf, linkIdOf, relinkedAfterMove;
+import 'package:kemlock_core/vault/item_links.dart' show entriesOf, linkIdOf, needsNewIdToMove, relinkedAfterMove, withNewIds;
 import 'package:kemlock_core/vault/vault_store.dart' show VaultSession;
 
 import 'entry_names.dart';
@@ -575,52 +575,38 @@ class SpacesService {
   Future<void> forgetServerSpaces({bool keepUnsent = false}) async {
     final ids = _accountSpaces();
     if (ids.isEmpty) return;
-    // What the server may hold gets a new id: under its own it is the space's item still, which the next account's server
-    // refuses, and with it everything sent in the same request
-    final kept = [
-      if (keepUnsent)
-        for (final found in (await _unsent()).values)
-          for (final entry in found.keep) (entry: entry, newId: found.sent.contains(entry.id) ? newUuid() : null),
-    ];
+    // What the server may hold gets a new id: its own stays the space's item on the server, which the next account is refused
+    final kept = <VaultEntry<Object?>>[];
+    final newIds = <String, String>{};
+    if (keepUnsent) {
+      for (final found in (await _unsent()).values) {
+        kept.addAll(found.keep);
+        for (final id in found.sent) {
+          if (needsNewIdToMove(id)) newIds[id] = newUuid();
+        }
+      }
+    }
     // What a run knew of each space goes first: items taken off while it is kept would read as deleted for everyone
     for (final id in ids) {
       _dropSpace(id);
     }
     await _host.saveScopeStates();
     await _vault.store.flush();
-    final owner = _vault.accountOwner?.call();
     await _vault.applyReshaped((held) {
       var next = held;
-      for (final (:entry, :newId) in kept) {
+      for (final entry in kept) {
         final from = entry.spaceId;
         final now = entriesOf(next).where((e) => e.id == entry.id && e.spaceId == from).firstOrNull;
         if (now == null) continue;
-        if (newId == null) {
-          next = _relinkedAfterMove(next, listsWithEntry(next, now.inSpace(null) as VaultEntry<Object?>), now.id, from, null);
-          continue;
-        }
-        final copy = _copyOf(now.inSpace(null) as VaultEntry<Object?>, newId);
-        next = _replaced(next, now.id, copy);
-        // What named it by its old ids names it by the new one: links, a code's login, a login's code
-        for (final other in relinkedAfterMove(
-          next,
-          oldLinkId: linkIdOf(now, account: owner),
-          newLinkId: linkIdOf(copy, account: owner),
-          now: _millis,
-        )) {
-          next = listsWithEntry(next, other);
-        }
-        if (copy is OtpAccount) {
-          for (final login in next.logins.where((login) => login.accountId == now.id).toList()) {
-            next = listsWithEntry(next, login.copyWith(accountId: copy.id));
-          }
-        }
+        next = _relinkedAfterMove(next, listsWithEntry(next, now.inSpace(null) as VaultEntry<Object?>), now.id, from, null);
       }
+      next = renamedIn(next, newIds);
       for (final id in ids) {
         next = applyScope(next, id, const Lists());
       }
       return next;
     });
+    if (newIds.isNotEmpty) await renamed?.call(newIds);
     _heldFiles.clear();
     _rows = const [];
     await _vault.store.flush();
@@ -632,54 +618,99 @@ class SpacesService {
     _ => const [],
   };
 
-  /// [entry] as another item, under [id]. A file whose bytes are held here ([holdKeptFiles]) no longer names the server's
-  /// copy, which is the old item's: it goes up again under the new one.
-  VaultEntry<Object?> _copyOf(VaultEntry<Object?> entry, String id) {
-    final json = {...entry.toJson(), 'id': id};
+  /// [entry] as it takes a new id: a file whose bytes are held here ([holdKeptFiles]) no longer names the server's copy,
+  /// which is the old item's, so that it goes up again under the new one.
+  VaultEntry<Object?> _unnamedIfHeld(VaultEntry<Object?> entry) {
     NoteAttachment moved(NoteAttachment file) => _heldFiles.contains(file.id) ? kmUnnamedFile(file) : file;
-    switch (entry) {
-      case Login():
-        return Login.fromJson(json);
-      case OtpAccount():
-        return OtpAccount.fromJson(json);
-      case BackupService():
-        return BackupService.fromJson(json);
-      case VaultKey():
-        return VaultKey.fromJson(json);
-      case Passkey():
-        return Passkey.fromJson(json);
-      case PaymentCard():
-        return PaymentCard.fromJson(json);
-      case Identity():
-        return Identity.fromJson(json);
-      case SecureNote():
-        final note = SecureNote.fromJson(json);
-        return note.files.isEmpty ? note : note.copyWith(attachments: [for (final file in note.files) moved(file)]);
-      case VaultFile():
-        final item = VaultFile.fromJson(json);
-        return item.copyWith(file: moved(item.file));
-      default:
-        return entry;
-    }
+    return switch (entry) {
+      final SecureNote note when note.files.isNotEmpty => note.copyWith(attachments: [for (final file in note.files) moved(file)]),
+      final VaultFile item => item.copyWith(file: moved(item.file)),
+      _ => entry,
+    };
   }
 
-  /// [lists] with [next] in the place of the entry of its kind that has the id [id].
-  Lists _replaced(Lists lists, String id, VaultEntry<Object?> next) {
-    List<T> put<T extends VaultEntry<T>>(List<T> list, T item) => [for (final held in list) held.id == id ? item : held];
-    return Lists(
-      accounts: next is OtpAccount ? put(lists.accounts, next) : lists.accounts,
-      backupServices: next is BackupService ? put(lists.backupServices, next) : lists.backupServices,
-      keys: next is VaultKey ? put(lists.keys, next) : lists.keys,
-      notes: next is SecureNote ? put(lists.notes, next) : lists.notes,
-      passkeys: next is Passkey ? put(lists.passkeys, next) : lists.passkeys,
-      keyAccounts: lists.keyAccounts,
-      contacts: lists.contacts,
-      logins: next is Login ? put(lists.logins, next) : lists.logins,
-      cards: next is PaymentCard ? put(lists.cards, next) : lists.cards,
-      identities: next is Identity ? put(lists.identities, next) : lists.identities,
-      files: next is VaultFile ? put(lists.files, next) : lists.files,
-    );
+  // ─── New ids ────────────────────────────────────────────────────────
+
+  /// Moves what this browser keeps by entry id, besides the entries, to new ids (set by the core service).
+  Future<void> Function(Map<String, String> ids)? renamed;
+
+  /// The ids [newIdsFor] made since [startSync].
+  final Set<String> _madeIds = {};
+
+  void startSync() => _madeIds.clear();
+
+  /// [lists] and the state [extra] of the space [scope] (null: the vault's own) once the entries [taken], whose ids the server
+  /// holds for another owner, have new ones ([newIdsFor]). An entry stays in its collection: under an id the space says
+  /// nothing of it would go to the first one, which more members may read.
+  Future<({Lists lists, Map<String, Object?> extra, Map<String, String> ids})> withIdsTaken(
+    String? scope,
+    Lists lists,
+    Map<String, Object?> extra,
+    Iterable<String> taken,
+  ) async {
+    final ids = await newIdsFor(lists, taken);
+    if (ids.isEmpty) return (lists: lists, extra: extra, ids: ids);
+    if (scope == null) return (lists: renamedIn(lists, ids), extra: extra, ids: ids);
+    // The hold says which collection each entry is in, which decides what of it is hidden. The old ids stay in it: the write
+    // of these lists can still be dropped for a change made meanwhile
+    if (_holds[scope] case final hold?) {
+      _holds[scope] = SpaceHold(
+        chain: hold.chain,
+        account: hold.account,
+        collections: {
+          ...hold.collections,
+          for (final MapEntry(:key, :value) in ids.entries)
+            if (hold.collections[key] case final at?) value: at,
+        },
+        compared: hold.compared,
+      );
+    }
+    return (lists: renamedIn(lists, ids), extra: spaceExtraWithNewIds(extra, ids), ids: ids);
   }
+
+  /// A new id for each of [taken], the entries of [lists] a run left off because another owner holds their id on the server.
+  /// The new item can't name the old one's server files, so their bytes are held here first, to go up again: an entry with a
+  /// file that can't be had keeps its id, and its names, for a later run. One that got its id this sync is left as it is: a
+  /// server that refuses every id would otherwise have it renamed without end.
+  Future<Map<String, String>> newIdsFor(Lists lists, Iterable<String> taken) async {
+    final ids = <String, String>{};
+    for (final id in taken) {
+      if (_madeIds.contains(id)) continue;
+      final entry = entriesOf(lists).where((entry) => entry.id == id).firstOrNull;
+      if (entry == null) continue;
+      final named = [
+        for (final file in _filesOf(entry))
+          if (kmServerFileId(file) != null) file,
+      ];
+      if (named.isNotEmpty) {
+        final held = await holdFiles?.call(entry, named) ?? const <String>{};
+        if (held.length < named.length) continue;
+        _heldFiles.addAll(held);
+      }
+      ids[id] = newUuid();
+    }
+    _madeIds.addAll(ids.values);
+    return ids;
+  }
+
+  /// [lists] with each entry of [ids] under its new id, its files held here to go up again, and what names it following, but for
+  /// an entry this account may not edit.
+  Lists renamedIn(Lists lists, Map<String, String> ids) => withNewIds(
+    [
+      for (final entry in entriesOf(lists))
+        if (ids.containsKey(entry.id)) _unnamedIfHeld(entry),
+    ].fold(lists, listsWithEntry),
+    ids,
+    now: _millis,
+    mayWrite: (entry) {
+      try {
+        requireEdit(entry.spaceId, entry.id);
+        return true;
+      } on CoreFailure {
+        return false;
+      }
+    },
+  );
 
   /// What the last run of each space stopped on, by space id.
   Map<String, String> get problems => _problems;
@@ -1603,7 +1634,7 @@ class SpacesService {
 
   /// Puts the entry [id] of [kind] in the space [space] (null: the vault's own), in [collection] when it is a server space's. When
   /// the entry is in [space] already, only [collection] changes (`_recollect`). Needs edit where the entry is, and where it goes.
-  Future<void> moveItem(String kind, String id, String? space, {String? collection}) async {
+  Future<String> moveItem(String kind, String id, String? space, {String? collection}) async {
     _vault.requireSession();
     final target = space == null || space.isEmpty ? null : space;
     // Where the entry is now, and how it moves: the move is made on the lists the write holds once it has the lock, never on a copy
@@ -1643,8 +1674,12 @@ class SpacesService {
     if ((from ?? '') == (target ?? '')) {
       // Another collection of the space the entry is in: it stays where it is, with its password and key as hidden as they were
       if (target != null && collection != null) await _recollect(kind, id, target, collection);
-      return;
+      return id;
     }
+    // Between the vault and a server space, or two of them, the item changes owner on the server, which keeps a UUID id for the
+    // owner that first wrote it: it goes under a new one, and the old one is deleted where it was
+    final changesOwner = (from != null && !_plainDav(from)) || (target != null && !_plainDav(target));
+    final newId = changesOwner && needsNewIdToMove(id) ? newUuid() : id;
     // The server keeps a file under one item's id, and the browser holds no file's bytes to send again under the new owner's: a note
     // with files on the server stays where it is (the app moves such a note, which sends them again)
     if (kind == 'note' && lists.notes.any((note) => note.id == id && note.files.any((file) => kmServerFileId(file) != null))) {
@@ -1688,9 +1723,17 @@ class SpacesService {
         _host.scopeStates[target] = ScopeState(
           known: held.known,
           lastSyncAt: held.lastSyncAt,
-          extra: withSpaceCollections(held.extra, {...spaceCollectionsOf(held.extra), id: chosen}),
+          extra: withSpaceCollections(held.extra, {...spaceCollectionsOf(held.extra), newId: chosen}),
         );
         await _host.saveScopeStates();
+        // And for this session, until the run says it: what may be done with the item, and what of it is hidden, is the
+        // chosen collection's, not the first one's
+        _holds[target] = SpaceHold(
+          chain: hold.chain,
+          account: hold.account,
+          collections: {...hold.collections, newId: chosen},
+          compared: hold.compared,
+        );
       }
     }
     // A note's files that only the folder it comes from holds are fetched before it goes into a WebDAV space, whose run would name them in
@@ -1704,8 +1747,11 @@ class SpacesService {
       final now = find(liveListsOf(held));
       if (now == null) throw const CoreFailure(CoreFailure.notFound, 'no such item');
       if ((now.space ?? '') != (from ?? '')) throw const CoreFailure(CoreFailure.stale, 'the item is not where it was');
-      return _relinkedAfterMove(held, move(held), id, from, target);
+      final moved = _relinkedAfterMove(held, move(held), id, from, target);
+      return newId == id ? moved : renamedIn(moved, {id: newId});
     });
+    if (newId != id) await renamed?.call({id: newId});
+    return newId;
   }
 
   /// Puts the entry [id] of [kind], which is in the server space [space], in its collection [collection] (SP-L1; the web vault's
@@ -2075,6 +2121,8 @@ class SpacesService {
     final states = {..._host.scopeStates};
     final started = {...states};
     final learned = <String>{};
+    // The new ids of the entries whose own another owner holds on the server
+    final taken = <String, String>{};
     final now = _millis;
     final problems = <String, String?>{};
     final restartable = <String>{};
@@ -2101,7 +2149,10 @@ class SpacesService {
         final keptOut = heldElsewhere(lists, key, result.doc);
         lists = applyScope(lists, key, result.doc);
         final known = keptOut.isEmpty ? result.known : [...result.known.where((id) => !keptOut.contains(id))];
-        states[key] = ScopeState(known: known, lastSyncAt: now, extra: result.state);
+        final renamedNow = await withIdsTaken(key, lists, result.state, result.takenIds);
+        lists = renamedNow.lists;
+        taken.addAll(renamedNow.ids);
+        states[key] = ScopeState(known: known, lastSyncAt: now, extra: renamedNow.extra);
         learned.add(key);
         final failure = result.failure;
         problems[key] = failure == null ? null : _problemName(failure);
@@ -2133,7 +2184,14 @@ class SpacesService {
             }
           }
           if (name != null) _names[id] = name;
-          return (doc: run.doc, known: run.known, state: {...run.state, 'name': ?name}, skipped: run.skipped, failure: null);
+          return (
+            doc: run.doc,
+            known: run.known,
+            state: {...run.state, 'name': ?name},
+            skipped: run.skipped,
+            takenIds: run.takenIds,
+            failure: null,
+          );
         });
 
     List<ListedSpace>? listed;
@@ -2186,7 +2244,7 @@ class SpacesService {
             if (readOnly) {
               // A bridged space whose server can't be asked: the file is read and never written, since the copy may be closed
               final read = await readWebDavOnce(dav, space.target, local, state, now);
-              return (doc: read.doc, known: read.known, state: read.state, skipped: 0, failure: null);
+              return (doc: read.doc, known: read.known, state: read.state, skipped: 0, takenIds: const <String>[], failure: null);
             }
             final restart = restartFiles?.remove(space.id) ?? false;
             final PersonalRun run;
@@ -2204,7 +2262,7 @@ class SpacesService {
               if (error.problem == SyncFileProblem.missing) restartable.add(space.id);
               rethrow;
             }
-            return (doc: run.doc, known: run.known, state: run.state, skipped: 0, failure: null);
+            return (doc: run.doc, known: run.known, state: run.state, skipped: 0, takenIds: const <String>[], failure: null);
           }
 
           // The server space and the file together; [writeFile] false merges the file in once and writes it no more
@@ -2221,12 +2279,19 @@ class SpacesService {
               allowMissingFile: writeFile && (restartFiles?.remove(space.id) ?? false),
               server: (entries, kept) async {
                 final run = await server(uuid!, rescopedTo(entries, uuid), kept, joining: !writeFile, bridged: true, asSpace: space.id);
-                return (doc: run.doc, known: run.known, state: run.state, skipped: run.skipped);
+                return (doc: run.doc, known: run.known, state: run.state, skipped: run.skipped, takenIds: run.takenIds);
               },
             );
             if (run.failure case SyncFileError(problem: SyncFileProblem.missing) when writeFile) restartable.add(space.id);
             told(run.signal, run.reason);
-            return (doc: run.doc, known: run.known, state: run.state, skipped: run.skipped, failure: run.failure);
+            return (
+              doc: run.doc,
+              known: run.known,
+              state: run.state,
+              skipped: run.skipped,
+              takenIds: run.takenIds,
+              failure: run.failure,
+            );
           }
 
           // A moved space that no longer syncs its file: the server space alone, under the WebDAV id here
@@ -2246,9 +2311,9 @@ class SpacesService {
             if (got.signal == BridgeSignal.gone) {
               // This account isn't a confirmed member: the empty answer deletes nothing here, and the entries and the ids the scope
               // knew stay as they were
-              return (doc: listsAsDoc(local), known: state.known, state: state.extra, skipped: 0, failure: null);
+              return (doc: listsAsDoc(local), known: state.known, state: state.extra, skipped: 0, takenIds: const <String>[], failure: null);
             }
-            return (doc: run.doc, known: run.known, state: got.state, skipped: run.skipped, failure: null);
+            return (doc: run.doc, known: run.known, state: got.state, skipped: run.skipped, takenIds: run.takenIds, failure: null);
           }
 
           switch (bridgeStepFor(note, listed: isListed, serverUp: serverUp)) {
@@ -2322,7 +2387,14 @@ class SpacesService {
             }
             if (name != null) _names[space.id] = name;
             final kept = takeBridgeSignal(run.state).state;
-            return (doc: run.doc, known: run.known, state: {...kept, 'name': ?name}, skipped: run.skipped, failure: null);
+            return (
+              doc: run.doc,
+              known: run.known,
+              state: {...kept, 'name': ?name},
+              skipped: run.skipped,
+              takenIds: run.takenIds,
+              failure: null,
+            );
           });
           return result;
         });
@@ -2418,7 +2490,9 @@ class SpacesService {
     lastRunClean = problems.values.every((problem) => problem == null);
     // A request whose login's password changed since is taken back (a `DELETE` an edit missed), now that the logins are the run's
     await clearRequestsByDate();
-    return false;
+    if (taken.isNotEmpty) await renamed?.call(taken);
+    // The entries under new ids are still to be sent
+    return taken.isNotEmpty;
   }
 
   /// The Owner of the server space [uuid], as the person is shown it, when it may be offered to merge a WebDAV space into; null when it
@@ -2466,7 +2540,14 @@ class SpacesService {
 
 /// What one scope's run gives back: the merged document, what the scope held, its state, how many items were left alone, and the
 /// failure of one side of a bridged run that the other side went on without.
-typedef _ScopeRun = ({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped, Object? failure});
+typedef _ScopeRun = ({
+  SyncDoc doc,
+  List<String> known,
+  Map<String, Object?> state,
+  int skipped,
+  List<String> takenIds,
+  Object? failure,
+});
 
 /// [held] once the move of the WebDAV space [id] is done: [merged], what the server holds, in place of the space's entries.
 /// [start] is what the move read of them. An entry added, changed or deleted here since then isn't in [merged], so it is merged

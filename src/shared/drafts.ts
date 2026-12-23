@@ -99,6 +99,18 @@ export function readDraft(): Promise<FormDraft | null> {
   return serial<FormDraft | null>(async () => (await readAll()).at(-1) ?? null, null)
 }
 
+/** The entry [from] has the id [to] from here on (a move to another owner): what a form keeps of it, or names it by, follows. */
+export function renameDraft(from: string, to: string): Promise<void> {
+  return serial(async () => {
+    const list = await readAll()
+    if (list.length === 0) return
+    const renamed = JSON.parse(JSON.stringify(list), (_key, value: unknown) =>
+      value === from ? to : value,
+    ) as FormDraft[]
+    await writeAll(renamed)
+  }, undefined)
+}
+
 export function dropDraft(form: DraftForm, id: string | null): Promise<void> {
   return serial(async () => {
     await writeAll(others(await readAll(), form, id))

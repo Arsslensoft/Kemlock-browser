@@ -47,6 +47,8 @@ export function LoginPage(props: {
   tab: TabView | undefined
   onBack: () => void
   onRoute: (route: Route) => void
+  /** A move gave the login a new id: the page goes on under it. */
+  onMoved: (id: string) => void
 }) {
   const { vault, tab } = props
   const login = vault.logins.find((candidate) => candidate.id === props.id)
@@ -207,7 +209,11 @@ export function LoginPage(props: {
             kind="login"
             id={login.id}
             space={login.space}
-            onMoved={() => void vault.reload()}
+            onMoved={(id) =>
+              void vault.reload().then(() => {
+                if (id !== login.id) props.onMoved(id)
+              })
+            }
           />
         </Group>
         {login.note !== undefined && login.note.trim() !== '' && (

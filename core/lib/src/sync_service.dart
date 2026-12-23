@@ -1176,6 +1176,8 @@ class SyncService implements SpacesHost {
   Future<void> _runLoop() async {
     _running = true;
     try {
+      // Each entry gets a new id at most once a sync (`SpacesService.newIdsFor`)
+      spaces.startSync();
       // A sync asked for while the work after the merge runs is told it is done when this ends, so it goes round once more
       do {
         _merged = false;
@@ -1222,7 +1224,12 @@ class SyncService implements SpacesHost {
       _acceptRestored = false;
     }
     final String key;
-    final Future<({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped})> Function(Lists, ScopeState, int) run;
+    final Future<({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped, List<String> takenIds})> Function(
+      Lists,
+      ScopeState,
+      int,
+    )
+    run;
     http.Client? client;
     var restart = false;
     // The person's answer to the removal guard, as this run was given it
@@ -1247,7 +1254,7 @@ class SyncService implements SpacesHost {
           files: filesOn(dav),
           allowMissingFile: restart,
         );
-        return (doc: result.doc, known: result.known, state: {...result.state, lostKey: lost}, skipped: 0);
+        return (doc: result.doc, known: result.known, state: {...result.state, lostKey: lost}, skipped: 0, takenIds: const <String>[]);
       };
     } else {
       // No scope of its own: nothing of the vault's own entries to carry
@@ -1263,7 +1270,7 @@ class SyncService implements SpacesHost {
       final held = deletedAt.isEmpty
           ? state
           : ScopeState(known: state.known, lastSyncAt: state.lastSyncAt, extra: state.extra, deletedAt: deletedAt);
-      final ({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped}) result;
+      final ({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped, List<String> takenIds}) result;
       try {
         result = await run(scopeLists(lists, null), held, _clock().millisecondsSinceEpoch);
       } catch (error) {
@@ -1289,6 +1296,9 @@ class SyncService implements SpacesHost {
       }
       final keptOut = heldElsewhere(lists, null, result.doc);
       lists = applyScope(lists, null, result.doc);
+      // What the server holds the id of for another owner was not sent: it takes a new one, and goes with the next pass
+      final (lists: renamedLists, ids: renames, extra: _) = await spaces.withIdsTaken(null, lists, const {}, result.takenIds);
+      lists = renamedLists;
       final at = _clock().millisecondsSinceEpoch;
       final known = keptOut.isEmpty ? result.known : [...result.known.where((id) => !keptOut.contains(id))];
       // The vault's write lock checks the revision again once this has its turn: a save ahead of it makes the run out of date too
@@ -1304,6 +1314,10 @@ class SyncService implements SpacesHost {
       _status[key] = ScopeStatus(lastSyncAt: at);
       if (restart) _restartFiles.remove(key);
       _merged = true;
+      if (renames.isNotEmpty) {
+        await spaces.renamed?.call(renames);
+        _again = true;
+      }
       return !keeping;
     } finally {
       // An answer is for the removals the person was shown: the run it was given to takes it along, whether it went through or
@@ -1345,7 +1359,7 @@ class SyncService implements SpacesHost {
   /// A folder's run that keeps everything ("Keep" after the removal guard): what the file's deletions and this browser's
   /// own missing entries would take off either side stays, and comes back from the other, as the servers' engines do with
   /// `RemovalChoice.keep`. The merge is `syncScope`'s, with the file's tombstones left out and no entry counted as known.
-  Future<({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped})> _keepFolder(
+  Future<({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped, List<String> takenIds})> _keepFolder(
     WebDav dav,
     SyncTarget target,
     Lists local,
@@ -1396,6 +1410,7 @@ class SyncService implements SpacesHost {
           lostKey: lostLately(state.extra, now).map((run) => [run.at, run.count]).toList(),
         },
         skipped: 0,
+        takenIds: const <String>[],
       );
     }
   }

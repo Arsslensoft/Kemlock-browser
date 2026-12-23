@@ -152,7 +152,7 @@ export function spacePageHandlers(d: Pick<Deps, 'core'>, steps: SpaceSteps): Imp
     },
     moveItem: async ({ itemKind, id, space, collection }, sender) => {
       await write(sender)
-      await done(core.moveItem?.(itemKind, id, space, collection))
+      return done(core.moveItem?.(itemKind, id, space, collection))
     },
     syncSpaces: async (_message, sender) => {
       await read(sender)

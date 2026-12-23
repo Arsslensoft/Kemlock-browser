@@ -1535,6 +1535,29 @@ class VaultService {
     await store.flush();
   });
 
+  /// Moves what this browser keeps by entry id, besides the entries, to the ids [ids] maps to: the picks of "Always suggest
+  /// here", the order of the logins and this device's dismissals.
+  Future<void> renameKept(Map<String, String> ids) => _locked(() async {
+    final session = requireSession();
+    String to(String id) => ids[id] ?? id;
+    if (_picks.values.any((picked) => picked.any(ids.containsKey))) {
+      final next = {for (final MapEntry(:key, :value) in _picks.entries) key: [for (final id in value) to(id)]};
+      await vault.saveEncryptedValue(keyExtensionPicks, next, session);
+      _picks = next;
+    }
+    if (_loginOrder.any(ids.containsKey)) {
+      final next = [for (final id in _loginOrder) to(id)];
+      await vault.saveEncryptedValue(keyExtensionLoginOrder, next, session);
+      _loginOrder = next;
+    }
+    if (_deviceIgnores.keys.any(ids.containsKey)) {
+      _deviceIgnores = {for (final MapEntry(:key, :value) in _deviceIgnores.entries) to(key): value};
+      await VaultReports(this)._storeDeviceIgnores(session);
+    }
+    _revision++;
+    await store.flush();
+  });
+
   // ─── "Always suggest here" ────────────────────────────────────────────
 
   /// Saves the picks [build] makes from the ones held when the write has the lock.

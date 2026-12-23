@@ -5,7 +5,7 @@ import type * as Send from './send'
 import type { NoteFull } from '../shared/api'
 import { ToastProvider } from '../shared/ui/components'
 import { App } from './app'
-import { dropDraft, keepDraft, readDraft } from '../shared/drafts'
+import { dropDraft, keepDraft, readDraft, renameDraft } from '../shared/drafts'
 import { overNow } from './use-draft'
 import {
   background,
@@ -200,6 +200,20 @@ describe('a form the popup closed on', () => {
     // Read, and still nothing to offer
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(text(again)).not.toContain(t('popup_draftNote'))
+  })
+})
+
+describe('a draft of an item that takes a new id', () => {
+  it('follows it, with what it names it by', async () => {
+    await keepDraft({ form: 'login', id: 'l1', values: { name: 'Orbit', accountId: 'l1' } })
+
+    await renameDraft('l1', 'l9')
+
+    expect(await readDraft()).toEqual({
+      form: 'login',
+      id: 'l9',
+      values: { name: 'Orbit', accountId: 'l9' },
+    })
   })
 })
 

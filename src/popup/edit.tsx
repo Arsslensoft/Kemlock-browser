@@ -249,11 +249,14 @@ export function EditLogin(props: {
     try {
       // A new login that was saved but not placed is the one a second try changes, not another copy
       const saved = await ask('saveLogin', { id: props.id ?? created.current, input })
+      // Placing it in a space may give it a new id
+      let id = saved.id
       if (props.id === null) {
-        created.current = saved.id
+        created.current = id
         if (space !== placed.current) {
           const target = space === '' ? null : space
-          await ask('moveItem', { itemKind: 'login', id: saved.id, space: target })
+          id = await moveItem({ itemKind: 'login', id, space: target })
+          created.current = id
           placed.current = space
         }
       }
@@ -261,11 +264,11 @@ export function EditLogin(props: {
       const before = login?.codeId ?? ''
       if ((opened?.codeId ?? '') !== codeId && before !== codeId) {
         if (before !== '') await ask('linkCode', { codeId: before, loginId: null })
-        if (codeId !== '') await ask('linkCode', { codeId, loginId: saved.id })
+        if (codeId !== '') await ask('linkCode', { codeId, loginId: id })
       }
       endDraft()
       await vault.reload()
-      props.onSaved(saved.id)
+      props.onSaved(id)
     } catch (failure) {
       // Held in the vault until the browser takes it: typing it again would make it twice
       if (failure instanceof Error && failure.message === 'notStored') endDraft()
