@@ -9,7 +9,10 @@ import 'package:http/testing.dart';
 import 'package:kemlock_core/crypto/attachment_core.dart' show kma1Length;
 import 'package:kemlock_core/features/sync/kemlock/km_cache.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_files.dart' show kmServerFileId;
+import 'package:kemlock_core/features/sync/kemlock/km_host.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_kinds.dart' show KmEntry;
 import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_push.dart' show KmPushResult;
 import 'package:kemlock_core/features/sync/kemlock/km_session.dart' show keyKemlockCache;
 import 'package:kemlock_core/features/sync/sync.dart' show ScopeState, SyncTarget, kemlockScope;
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
@@ -22,6 +25,7 @@ import 'package:kemlock_extension_core/src/failure.dart';
 import 'package:kemlock_extension_core/src/item_files.dart';
 import 'package:kemlock_extension_core/src/platform.dart' show CoreData;
 import 'package:kemlock_extension_core/src/storage_area.dart';
+import 'package:kemlock_extension_core/src/sync_service.dart';
 import 'package:kemlock_extension_core/src/vault_service.dart' show keyExtensionPendingFiles;
 import 'package:test/test.dart';
 
@@ -68,6 +72,47 @@ NoteAttachment attachment(String id, {bool onServer = false}) => NoteAttachment(
   extra: onServer ? {'kemlockFile': 'server-$id'} : const {},
 );
 
+class _NoValues implements KmVaultValues {
+  @override
+  Future<Object?> load(String key) async => null;
+
+  @override
+  Future<void> save(String key, Object? value) async {}
+
+  @override
+  void remove(String key) {}
+}
+
+/// Records what a write of one item was told, and lets nothing go up.
+class _Host extends KmHost {
+  _Host() : super(values: _NoValues(), clientFor: (_) => MockClient((_) async => http.Response('', 404)), proofsFor: (_) async => null);
+
+  final asked = <int?>[];
+
+  @override
+  Future<KmPushResult> pushEntry(KemlockTarget target, KmEntry entry, {int? now, int? lastSyncAt}) async {
+    asked.add(lastSyncAt);
+    throw StateError('nothing goes up');
+  }
+}
+
+class _Sync extends SyncService {
+  _Sync(super.vault);
+
+  final host = _Host();
+
+  @override
+  ({KmHost host, KemlockTarget target})? get kemlockPlace => (
+    host: host,
+    target: const KemlockTarget(
+      accountId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      email: 'sam@example.co',
+      servers: [KemlockServer(url: 'https://kem.example.co', role: KemlockServer.home)],
+      deviceId: 'device',
+    ),
+  );
+}
+
 void main() {
   late MemoryArea area;
   late CoreService core;
@@ -95,6 +140,26 @@ void main() {
       core.sync.scopeStates[kemlockScope] = const ScopeState(known: ['deleted-here'], lastSyncAt: 4);
       await core.sync.acceptRestored();
       expect(core.sync.scopeStates[kemlockScope]!.known, ['deleted-here']);
+    });
+  });
+
+  group('a file written outside a sync', () {
+    test('is told when this browser last synced, which dates what was deleted elsewhere since', () async {
+      await core.vault.applySynced(Lists(notes: [SecureNote(id: 'n1', title: 'Passport', text: '', addedAt: 1)]));
+      final sync = _Sync(core.vault);
+      sync.scopeStates[kemlockScope] = const ScopeState(known: [], lastSyncAt: 1234);
+      final files = ItemFiles(core.vault, sync);
+      final staged = (await files.call('stageItemFile', [piece(10), null]))! as Map<String, Object?>;
+      await expectLater(
+        files.call('addAttachments', [
+          'n1',
+          [
+            {'handle': staged['handle'], 'name': 'a.pdf', 'type': 'application/pdf'},
+          ],
+        ]),
+        failure(CoreFailure.failed),
+      );
+      expect(sync.host.asked, [1234]);
     });
   });
 

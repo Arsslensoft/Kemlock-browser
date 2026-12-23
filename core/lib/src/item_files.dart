@@ -39,6 +39,7 @@ import 'package:kemlock_core/features/sync/kemlock/km_failover.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_files.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_kinds.dart' show KmEntry, KmKind;
 import 'package:kemlock_core/features/sync/kemlock/km_session.dart' show keyKemlockCache;
+import 'package:kemlock_core/features/sync/sync.dart' show kemlockScope;
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
 import 'package:kemlock_core/features/sync/webdav.dart' show DavError, WebDav;
 import 'package:kemlock_core/models/json.dart';
@@ -638,7 +639,9 @@ class ItemFiles {
     final KmEntry sent = (kind: kind == 'note' ? KmKind.note : KmKind.file, json: _jsonOf(entry));
     final Map<String, NoteAttachment> named;
     try {
-      final result = await place.host.pushEntry(place.target, sent, now: _vault.nowMs);
+      // The last run's time dates what was read then: without it a browser long away would send again what was deleted elsewhere
+      final lastSyncAt = _sync.scopeStates[kemlockScope]?.lastSyncAt;
+      final result = await place.host.pushEntry(place.target, sent, now: _vault.nowMs, lastSyncAt: lastSyncAt);
       named = {
         for (final file in kmAttachmentsOf(result.entry))
           if (ids.contains(file.id) && kmServerFileId(file) != null) file.id: file,
