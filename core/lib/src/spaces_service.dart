@@ -1922,13 +1922,18 @@ class SpacesService {
     final startNotes = {for (final space in settings.spaces) space.id: space.onServer};
 
     /// Runs one scope; true when it went through with nothing of it failing on either side (a bridged run's failed side is a failure).
-    Future<bool> scope(String key, Future<_ScopeRun> Function(Lists, ScopeState) sync) async {
+    Future<bool> scope(String key, Future<_ScopeRun?> Function(Lists, ScopeState) sync) async {
       try {
         final held = states[key] ?? const ScopeState(known: []);
         final result = await sync(
           scopeLists(lists, key),
           deletedAt.isEmpty ? held : ScopeState(known: held.known, lastSyncAt: held.lastSyncAt, extra: held.extra, deletedAt: deletedAt),
         );
+        // Nothing of the space was run: its entries and its state stay as they were
+        if (result == null) {
+          problems[key] = null;
+          return false;
+        }
         // What the document holds under the id of an entry kept in another scope stays out of this one, and out of what it held
         final keptOut = heldElsewhere(lists, key, result.doc);
         lists = applyScope(lists, key, result.doc);
@@ -2062,7 +2067,7 @@ class SpacesService {
           }
 
           // A moved space that no longer syncs its file: the server space alone, under the WebDAV id here
-          Future<_ScopeRun> movedServer(Lists local, ScopeState state) async {
+          Future<_ScopeRun?> movedServer(Lists local, ScopeState state) async {
             final _ScopeRun run;
             try {
               run = await server(uuid!, rescopedTo(local, uuid), state, bridged: true, asSpace: space.id);
@@ -2073,9 +2078,11 @@ class SpacesService {
             }
             final got = takeBridgeSignal(run.state);
             told(got.signal, got.reason);
-            if (got.signal == BridgeSignal.gone || got.signal == BridgeSignal.uncompared) {
-              // This account isn't a confirmed member, or no fingerprint was compared for the space: the empty answer deletes nothing
-              // here, and the entries and the ids the scope knew stay as they were
+            // No fingerprint was compared for the space: the empty answer is no state of it
+            if (got.signal == BridgeSignal.uncompared) return null;
+            if (got.signal == BridgeSignal.gone) {
+              // This account isn't a confirmed member: the empty answer deletes nothing here, and the entries and the ids the scope
+              // knew stay as they were
               return (doc: listsAsDoc(local), known: state.known, state: state.extra, skipped: 0, failure: null);
             }
             return (doc: run.doc, known: run.known, state: got.state, skipped: run.skipped, failure: null);
@@ -2122,9 +2129,16 @@ class SpacesService {
         if (!taken.add(space.id)) continue;
         // Not through [_wrap]: what the run throws is what the space's problem is named from
         await scope(space.id, (local, state) async {
-          final result = await _host.withAccount((connection, account) async {
+          final result = await _host.withAccount<_ScopeRun?>((connection, account) async {
             final syncer = _sync(space.id, connection, account);
+            // A restore the person accepted waits for its fingerprint: nothing of the space runs, and nothing is editable, until then
+            if (await syncer.awaitsRestoreComparison()) {
+              _holds.remove(space.id);
+              return null;
+            }
             final run = await syncer.sync(local, state, now: now, choice: choice);
+            // No fingerprint was compared for the space: the run answers with nothing, which is not what the space holds
+            if (takeBridgeSignal(run.state).signal == BridgeSignal.uncompared) return null;
             // The change-password requests of the space, for the banners: read once the space is confirmed, and never a reason to fail
             if (run.confirmed) {
               final found = await _readPasswordRequests(space.id, connection);

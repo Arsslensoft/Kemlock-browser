@@ -116,6 +116,21 @@ void main() {
     spaces = SpacesService(core.vault, host);
   });
 
+  test('a restored space is not run between accepting it and comparing its fingerprint, and keeps its items', () async {
+    host.listed = [
+      {
+        'space': {'id': space},
+        'member': {'state': 'confirmed', 'acceptedAt': 1},
+      },
+    ];
+    await host.anchors.restore(space, ChainRestore(seq: 1, link: Uint8List(32), at: 1), core.vault.session!);
+    await spaces.runAll();
+    expect(core.vault.lists.notes.single.id, noteId);
+    expect(host.scopeStates[space]!.known, [noteId]);
+    expect(host.scopeStates[space]!.lastSyncAt, 10);
+    expect(spaces.problems, isEmpty);
+  });
+
   test('an item the server never had stays when its space is no longer listed', () async {
     await spaces.runAll();
     expect(core.vault.lists.notes.single.id, noteId);
