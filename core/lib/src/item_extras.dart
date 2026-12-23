@@ -267,11 +267,14 @@ final _scheme = RegExp(r'^([a-z][a-z0-9+.-]*):', caseSensitive: false);
 final _hostPort = RegExp(r'^([a-z0-9.-]+):\d{1,5}(?:[/?#].*)?$', caseSensitive: false);
 const _schemes = {'http', 'https', 'androidapp', 'iosapp'};
 
-/// Whether [text] is a host with a port (`localhost:8080`, `example.com:8443/path`) and not a scheme that looks like one
-/// (`javascript:1/alert(1)`): the host must be `localhost` or hold a dot.
+/// Schemes that run or read something, which a name of one label and a port must never be taken for.
+const _noHosts = {'about', 'blob', 'data', 'file', 'javascript', 'vbscript'};
+
+/// Whether [text] is a host with a port (`localhost:8080`, `nas:5000`, `example.com:8443/path`) and not a scheme that looks like
+/// one (`javascript:1/alert(1)`): the host is `localhost`, holds a dot, or is a name of one label the core takes with a port.
 bool _isHostPort(String text) {
   final host = _hostPort.firstMatch(text)?.group(1)?.toLowerCase();
-  return host != null && (host == 'localhost' || host.contains('.'));
+  return host != null && !_noHosts.contains(host) && (host == 'localhost' || host.contains('.') || normaliseWebsite(text) != null);
 }
 
 /// What a website the person typed may be, as the web vault's form holds it: a host, a web address, a host with a port or an app's
@@ -295,7 +298,7 @@ void _checkWebsite(String text) {
 
 /// What a website's text is kept as for its rule: a host for the default, base domain, host and never rules (an app's package name
 /// stays as typed), the address for starts-with and exact, the pattern for a regular expression, which must compile.
-String _ruleUri(String text, String name) {
+String _ruleUri(String text, String name, bool Function(String word)? isSuffix) {
   if (name == 'regex') {
     if (patternRefusal(text) != null) throw _invalid('a regular expression does not compile');
     return text;
@@ -305,14 +308,16 @@ String _ruleUri(String text, String name) {
   final scheme = _scheme.firstMatch(text)?.group(1)?.toLowerCase();
   if (scheme == 'androidapp' || scheme == 'iosapp') return text;
   // A Host rule compares the host with its `www.` and its port, so both are kept, as the apps keep them
-  final host = name == 'host' ? websiteInput(WebsiteMatch.host, text).uri : normaliseWebsite(text);
+  var host = websiteInput(name == 'host' ? WebsiteMatch.host : null, text, isSuffix: isSuffix).uri;
+  // A Host rule keeps no scheme, without which a name of one label doesn't read as a host again
+  if (host != null && normaliseWebsite(host) == null) host = text;
   return host ?? (throw _invalid('a website is not a host'));
 }
 
 /// The websites of [input] (`WebsiteRuleView`s) as rules, built on those [current] holds: a row that names a website and rule the item
 /// has is that rule as it is, and one that only changes a rule's match keeps what else the rule held (its checksum). A blank row
 /// is left out. Refuses a scheme that isn't a web or app one, an expression that doesn't compile, and more than 50 websites.
-List<WebsiteRule> readRules(Object? input, List<WebsiteRule> current) {
+List<WebsiteRule> readRules(Object? input, List<WebsiteRule> current, {bool Function(String word)? isSuffix}) {
   if (input is! List<Object?>) throw _invalid('the websites are not a list');
   // An item that holds more than the limit already (an import made it) may be saved with the ones it has
   if (input.length > websiteRulesMax && input.length > current.length) throw _invalid('too many websites');
@@ -335,7 +340,7 @@ List<WebsiteRule> readRules(Object? input, List<WebsiteRule> current) {
       continue;
     }
     if (text.length > websiteUriMax) throw _invalid('a website is too long');
-    final uri = _ruleUri(text, name);
+    final uri = _ruleUri(text, name, isSuffix);
     final alike = [
       for (final (i, rule) in current.indexed)
         if (!used.contains(i) && rule.uri == uri) i,
@@ -354,19 +359,48 @@ List<WebsiteRule> readRules(Object? input, List<WebsiteRule> current) {
 bool sameRules(List<WebsiteRule> rules, List<WebsiteRule> current) =>
     _sameJson([for (final rule in rules) rule.toJson()], [for (final rule in current) rule.toJson()]);
 
-/// The hosts [input], a list of websites typed for a code or backup codes, names: each as `normaliseWebsite` keeps it, once; one that
-/// isn't a host is left out.
-List<String> readHosts(Object? input) {
+/// The websites a view lists for [rules]: the host of each that fills on one, and the address as it is held for one `websites`
+/// lists no host of (a name of one label, an IPv6 address, a value nothing reads), so that saving the form again keeps it.
+List<String> shownSites(Iterable<WebsiteRule> rules) => [
+  for (final rule in rules)
+    if (rule.fillsOnHost) rule.host ?? rule.uri,
+];
+
+bool _names(WebsiteRule rule, String site) => rule.uri == site || rule.host == site;
+
+/// The websites [typed] (hosts, as a view lists them) as `WebsiteRuleView`s on the rules [current] holds: a rule still named keeps
+/// its match, and one that fills on no host, which the list never showed, stays.
+List<Map<String, Object?>> rowsOfSites(List<String> typed, List<WebsiteRule> current) => [
+  for (final rule in current)
+    if (!rule.fillsOnHost || typed.any((site) => _names(rule, site))) {'uri': rule.uri, 'match': ruleName(rule.match)},
+  for (final site in typed)
+    if (!current.any((rule) => _names(rule, site))) {'uri': site, 'match': 'default'},
+];
+
+/// The websites [input], a list typed for a code or backup codes, as the item's members hold them. One the item holds in
+/// [current] stays as it is, whether or not it reads as a host; a new one that doesn't is left out.
+Websites readSites(Object? input, List<WebsiteRule> current, {bool Function(String word)? isSuffix}) {
   if (input is! List<Object?>) throw _invalid('the websites are not a list');
-  if (input.length > websiteRulesMax) throw _invalid('too many websites');
-  final hosts = <String>[];
+  if (input.length > websiteRulesMax && input.length > current.length) throw _invalid('too many websites');
+  // A regular expression or a "never" rule is not in the list the form holds, and stays
+  final rules = <WebsiteRule>[...current.where((held) => !held.fillsOnHost)];
   for (final site in input) {
     if (site is! String) throw _invalid('a website is not text');
-    if (site.length > websiteUriMax) throw _invalid('a website is too long');
-    final host = normaliseWebsite(site);
-    if (host != null && !hosts.contains(host)) hosts.add(host);
+    var rule = current.where((held) => _names(held, site)).firstOrNull;
+    if (rule == null) {
+      if (site.length > websiteUriMax) throw _invalid('a website is too long');
+      final uri = websiteInput(null, site, isSuffix: isSuffix).uri;
+      if (uri != null) rule = current.where((held) => held.uri == uri).firstOrNull ?? WebsiteRule(uri);
+    }
+    if (rule != null && !rules.any((other) => other.uri == rule!.uri)) rules.add(rule);
   }
-  return hosts;
+  return websitesOf(rules);
+}
+
+/// Whether [site] is a website that `uris` alone holds: a name of one label or an IPv6 address.
+bool isOwnAddress(String site) {
+  final host = normaliseWebsite(site);
+  return host != null && WebsiteRule(host).host == null;
 }
 
 // ─── Links ──────────────────────────────────────────────────────────────────────────────────────

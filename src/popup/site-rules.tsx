@@ -72,14 +72,19 @@ export function sameSites(
 const scheme = /^([a-z][a-z0-9+.-]*):/i
 /** `localhost:8080`, `intranet.local:8443/app`: a host and a port, which the scheme test takes for a scheme. */
 const hostPort = /^([a-z0-9.-]+):\d{1,5}(?:[/?#].*)?$/i
+/** Words that lead an address which is no host, so `javascript:1` is no host `javascript` with a port. */
+const noHosts = [
+  ...['about', 'blob', 'data', 'file', 'geo', 'javascript', 'mailto', 'otpauth'],
+  ...['sip', 'sms', 'tel', 'urn', 'vbscript'],
+]
 /** The schemes a website may use: the web, and the package names the phone apps write. */
 const schemes = ['http', 'https', 'androidapp', 'iosapp']
 
 /**
  * What is wrong with a row, if anything. A blank row is not wrong (it is dropped when saved). An address is a host
  * (`github.com`), a web address or an app's package name; a regular expression has to be one. Anything else, such as
- * `javascript:`, is refused. The scheme is looked at first: `host:port` passes only for `localhost` or a dotted host, so
- * `javascript:1/alert(1)` is no host with a port.
+ * `javascript:`, is refused. The scheme is looked at first: `host:port` passes only where the word before the colon is no
+ * such scheme, so `javascript:1/alert(1)` is no host with a port.
  */
 export function siteProblem(row: SiteRow): string | undefined {
   const text = row.uri.trim()
@@ -95,11 +100,10 @@ export function siteProblem(row: SiteRow): string | undefined {
   const found = scheme.exec(text)?.[1]?.toLowerCase()
   if (found === undefined) return /\s/.test(text) ? t('extras_siteBad') : undefined
   if (!schemes.includes(found)) {
-    // `localhost:8080` looks like a scheme and is a host with a port; `javascript:1/alert(1)` has no such host
+    // `localhost:8080` and `nas:5000` look like a scheme and are a host with a port; `javascript:1/alert(1)` has no such host.
+    // The core has the last word on a name of one label
     const host = hostPort.exec(text)?.[1]?.toLowerCase()
-    return host !== undefined && (host === 'localhost' || host.includes('.'))
-      ? undefined
-      : t('extras_siteBad')
+    return host !== undefined && !noHosts.includes(host) ? undefined : t('extras_siteBad')
   }
   if (found === 'http' || found === 'https') {
     try {

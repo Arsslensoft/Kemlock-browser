@@ -150,6 +150,16 @@ type UsedBackup = Record<string, { code: string; at: number; copied: boolean }>
 const autoFilledKey = 'kemlock_autofilled'
 const unknownMatch = (site: string): SiteMatch => ({ site, logins: [], codes: [] })
 
+/**
+ * The website a saved login is given: the host, and for a name of one label or an IPv6 address the page's origin, since such a
+ * host is read as one only with its scheme or port.
+ */
+function savedSite(pending: { host: string; address: string }): string {
+  const { host, address } = pending
+  const own = host.startsWith('[') || (host !== 'localhost' && !host.includes('.'))
+  return own ? new URL(address).origin : host
+}
+
 export class Background {
   readonly handlers: Handlers
   private readonly filler: Filler
@@ -1630,7 +1640,7 @@ export class Background {
         name: pending.host.replace(/^www\./, ''),
         username: pending.username,
         password: pending.password,
-        websites: [pending.host],
+        websites: [savedSite(pending)],
         fromAutofill: true,
       })
     } else {

@@ -129,6 +129,7 @@ describe('an image that holds an MFA code', () => {
     ])
       await click({ srcUrl: `http://${host}/qr.png` })
     expect(fetcher).not.toHaveBeenCalled()
+    expect(isPrivateHost('nas')).toBe(true)
     expect(isPrivateHost('cdn.example.net')).toBe(false)
     expect(isPrivateHost('8.8.8.8')).toBe(false)
     expect(isPrivateHost('172.32.0.1')).toBe(false)

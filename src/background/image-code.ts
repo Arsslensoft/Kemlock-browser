@@ -57,6 +57,8 @@ export function isPrivateHost(host: string): boolean {
   if (
     name === '' ||
     name === 'localhost' ||
+    // A name of one label is one a local network resolves (`nas`)
+    (!name.includes('.') && !name.includes(':')) ||
     /\.(?:localhost|local|internal|lan|home|corp|intranet)$/.test(name)
   )
     return true

@@ -263,8 +263,8 @@ extension VaultLinks on VaultService {
       if (input.containsKey('note')) next = next.copyWith(note: _textOf(input['note'], 'the note', max: noteTextLimit) ?? unset);
       if (input['pinned'] is bool) next = next.copyWith(pinned: input['pinned'] == true ? true : unset);
       if (input.containsKey('websites') && !lent) {
-        final hosts = readHosts(input['websites']);
-        next = next.copyWith(websites: hosts.isEmpty ? unset : hosts);
+        final sites = readSites(input['websites'], next.rules, isSuffix: _readSuffixes()?.isListed);
+        next = next.copyWith(websites: sites.websites ?? unset, uris: sites.uris ?? unset);
       }
       final fields = editFields(next.fields, input);
       return identical(fields, next.fields) ? next : next.copyWith(fields: fields);
@@ -290,8 +290,8 @@ extension VaultLinks on VaultService {
       if (input.containsKey('name')) next = next.copyWith(name: _textOf(input['name'], 'the name') ?? unset);
       if (input.containsKey('note')) next = next.copyWith(note: _textOf(input['note'], 'the note', max: noteTextLimit) ?? unset);
       if (input.containsKey('websites')) {
-        final hosts = readHosts(input['websites']);
-        next = next.copyWith(websites: hosts.isEmpty ? unset : hosts);
+        final sites = readSites(input['websites'], next.rules, isSuffix: _readSuffixes()?.isListed);
+        next = next.copyWith(websites: sites.websites ?? unset, uris: sites.uris ?? unset);
       }
       final fields = editFields(next.fields, input);
       return identical(fields, next.fields) ? next : next.copyWith(fields: fields);

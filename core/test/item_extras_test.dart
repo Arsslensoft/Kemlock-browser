@@ -292,7 +292,34 @@ void main() {
     });
 
     test('hosts typed for a code are normalised, once each, and not hosts are left out', () {
-      expect(readHosts(['https://www.Example.co/x', 'example.co', 'not a host', 'github.com']), ['example.co', 'github.com']);
+      final sites = readSites(['https://www.Example.co/x', 'example.co', 'not a host', 'github.com'], const []);
+      expect((sites.websites, sites.uris), (['example.co', 'github.com'], null));
+    });
+
+    test('a name of one label and an IPv6 address are typed with a scheme or port, and `uris` alone holds them', () {
+      final rules = readRules([
+        {'uri': 'http://nas', 'match': 'default'},
+        {'uri': 'nas:5000', 'match': 'default'},
+        {'uri': '[fd00::1]:8443', 'match': 'host'},
+      ], const []);
+      expect(rules.map((r) => r.uri), ['http://nas', 'nas:5000', '[fd00::1]:8443']);
+      expect(rules.map((r) => r.host), [null, null, null]);
+      expect(readRules([{'uri': 'http://nas', 'match': 'host'}], const []).single.uri, 'http://nas');
+      for (final bad in ['nas', 'javascript:1/alert(1)', 'vbscript:1']) {
+        expect(
+          () => readRules([{'uri': bad, 'match': 'default'}], const []),
+          throwsA(isA<CoreFailure>()),
+          reason: bad,
+        );
+      }
+    });
+
+    test('saving a code’s websites again keeps what no host is read from, and what the list never shows', () {
+      final held = [WebsiteRule('intranet'), WebsiteRule('http://nas'), WebsiteRule('.*\\.example', match: WebsiteMatch.regularExpression)];
+      expect(shownSites(held), ['intranet', 'http://nas']);
+      final sites = readSites(shownSites(held), held);
+      expect(sites.uris!.map((r) => r.uri), ['.*\\.example', 'intranet', 'http://nas']);
+      expect(sites.websites, anyOf(isNull, isEmpty));
     });
   });
 

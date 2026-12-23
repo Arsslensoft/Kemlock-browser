@@ -26,7 +26,7 @@ import 'package:kemlock_core/features/spaces/space_chain.dart';
 import 'package:kemlock_core/features/spaces/space_chain_client.dart';
 import 'package:kemlock_core/features/spaces/space_head_store.dart';
 import 'package:kemlock_core/features/spaces/space_keys.dart' show SpaceKeyring;
-import 'package:kemlock_core/features/spaces/space_manifest.dart' show SpaceManifestProblem;
+import 'package:kemlock_core/features/spaces/space_manifest.dart' show SpaceManifestCrypto, SpaceManifestProblem;
 import 'package:kemlock_core/features/spaces/space_move.dart';
 import 'package:kemlock_core/features/spaces/space_mover.dart';
 import 'package:kemlock_core/features/spaces/space_passkey_access.dart';
@@ -247,6 +247,14 @@ class SpacesService {
   /// The engine for [space]. [asSpace] is the id the device keeps the space's entries under when it isn't the server's (a WebDAV space
   /// that moved keeps its WebDAV id): the chains the run verifies are reported under it. [joining] and [bridged] are the moved
   /// space's flags (`KmSpaceSync.joining`, `KmSpaceSync.carriesClosure`).
+  /// Stands in for the checks of a space chain's and manifest's signatures, in tests only; null for the real ones.
+  ({
+    ChainCrypto chain,
+    SpaceManifestCrypto manifest,
+    Future<SignedChainEntry> Function(SpaceChainEntry entry, Uint8List key) signRecord,
+  })?
+  testCrypto;
+
   KmSpaceSync _sync(
     String space,
     KmConnection connection,
@@ -284,6 +292,9 @@ class SpacesService {
         await anchors.remember(id, anchor, session, afterFence: afterFence, compared: compared);
         await _vault.store.flush();
       },
+      chainCrypto: testCrypto?.chain ?? const RealChainCrypto(),
+      manifestCrypto: testCrypto?.manifest,
+      signRecord: testCrypto?.signRecord,
       clock: () => DateTime.fromMillisecondsSinceEpoch(_millis),
       onChain: asSpace == null ? report : (_, who, chain, {collections}) => report(asSpace, who, chain, collections: collections),
       onComparedChain: asSpace == null
