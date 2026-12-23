@@ -195,10 +195,7 @@ export class Background {
     // The live socket nudges a sync (and a look at the approvals) at once; the alarms stay as the floor
     this.live = new LiveManager({
       upgrade: async () => (await d.core.liveUpgrade?.()) ?? null,
-      onSync: async () => {
-        await d.sync.run()
-        await d.sync.showIcon()
-      },
+      onSync: () => this.onSyncNudge(),
       onApproval: () => this.account.check(),
       capable: () => detect().liveHeaders && d.core.liveUpgrade !== undefined,
       now: () => d.now(),
@@ -1782,6 +1779,14 @@ export class Background {
     await createMenus()
     await syncContentScripts()
     await syncPasskeyScripts().catch(() => false)
+  }
+
+  /** The server's live socket says something changed: a sync, and a look at whether a contact has asked for access. */
+  async onSyncNudge(): Promise<void> {
+    await Promise.all([
+      this.d.sync.run().then(() => this.d.sync.showIcon()),
+      this.account.checkRecovery(),
+    ])
   }
 
   async onAlarm(alarm: { name: string }): Promise<void> {

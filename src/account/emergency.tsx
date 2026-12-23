@@ -229,6 +229,9 @@ export function EmergencyPanel() {
             hint={t('account_emergency_emailHint')}
           />
           <p class="muted small">{t('account_emergency_viewOnly')}</p>
+          {overview.value?.mailConfigured === false ? (
+            <Notice kind="warn">{t('account_emergency_noMail')}</Notice>
+          ) : null}
           <TextField
             label={t('account_emergency_wait')}
             value={wait}

@@ -52,6 +52,8 @@ export interface FakeAccountState {
   approvals: ApprovalView[]
   trusted: GrantView[]
   grantors: GrantView[]
+  /** Whether the server sends email; left out, as an older server does. */
+  mailConfigured?: boolean
   kit: KitRecord | null
   methods: { method: TwoStepMethod; enabled: boolean }[]
   recoveryCode: string | null
@@ -307,6 +309,7 @@ export class FakeAccount {
         return {
           trusted: structuredClone(state.trusted),
           grantors: structuredClone(state.grantors),
+          ...(state.mailConfigured === undefined ? {} : { mailConfigured: state.mailConfigured }),
         }
       case 'emergencyInvite': {
         if (state.trusted.some((v) => v.grant.granteeEmail === request.email))

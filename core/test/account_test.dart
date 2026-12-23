@@ -375,6 +375,15 @@ void main() {
       expect((trusted['grant']! as Map<String, Object?>)['state'], 'accepted');
     });
 
+    test('passes on that the server sends no email, and says nothing for an older server', () async {
+      final server = serverWith(await view(grantee));
+      final older = (await emergencyOverview(_context(grantor, server.client)))! as Map<String, Object?>;
+      expect(older.containsKey('mailConfigured'), isFalse);
+      server.routes['GET /kem/v1/emergency'] = (_) => _json({'trustedContacts': <Object?>[], 'grantors': <Object?>[], 'mailConfigured': false});
+      final overview = (await emergencyOverview(_context(grantor, server.client)))! as Map<String, Object?>;
+      expect(overview['mailConfigured'], isFalse);
+    });
+
     test('seals the root key to the contact\'s kx1 key, bound to their account, after their fingerprint is shown', () async {
       final server = serverWith(await view(grantee));
       final c = _context(grantor, server.client);

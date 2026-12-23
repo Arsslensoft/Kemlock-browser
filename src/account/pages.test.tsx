@@ -312,6 +312,18 @@ describe('emergency access', () => {
   })
 })
 
+describe('emergency access without mail', () => {
+  it('says where a contact is set up that only signed-in devices will tell of a request', async () => {
+    await open('emergency')
+    await click('Add a contact')
+    expect(text()).not.toContain('sends no email')
+    fake.state.mailConfigured = false
+    await reopen('emergency')
+    await click('Add a contact')
+    expect(text()).toContain('Only your signed-in devices will tell you')
+  })
+})
+
 describe('the Recovery Kit', () => {
   it('is made, shown once, and kept only after a piece is typed back', async () => {
     await open('recovery')

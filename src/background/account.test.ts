@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AccountRequest, ApprovalView, DeviceView } from '../shared/account'
+import type { AccountRequest, ApprovalView, DeviceView, GrantView } from '../shared/account'
 import { AccountManager, approvalsAlarm } from './account'
 import { content, harness, popup, setup, start, useClock, type Harness } from './test/harness'
 
@@ -203,6 +203,40 @@ describe('the approval watcher', () => {
     // Another extension's notification, or none of its own, opens nothing
     await h.bg.onNotificationClicked('other')
     expect(h.mock.createdTabs).toHaveLength(1)
+  })
+
+  it('shows a contact’s request for access when the server nudges, once for each time they ask', async () => {
+    await signIn()
+    const grant = {
+      id: 'g1',
+      grantorId: 'me',
+      granteeEmail: 'ada@example.com',
+      granteeId: 'u2',
+      kind: 'view' as const,
+      waitDays: 7,
+      state: 'recovery-initiated' as GrantView['grant']['state'],
+      recoveryInitiatedAt: 1000 as number | null,
+      dueAt: null,
+      createdAt: 1,
+    }
+    h.core.accounts.state.trusted = [{ grant, grantorEmail: null, hasKeys: true }]
+    await h.bg.onSyncNudge()
+    expect(notice()).toEqual(['kemlock-recovery:g1:1000'])
+    expect(h.mock.notifications.get('kemlock-recovery:g1:1000')).toMatchObject({
+      title: 'account_recovery_notice_title',
+    })
+    h.mock.notifications.clear()
+    await h.bg.onSyncNudge()
+    expect(notice()).toEqual([])
+    // Refused, then asked again: told of again
+    grant.state = 'confirmed'
+    await h.bg.onSyncNudge()
+    grant.state = 'recovery-initiated'
+    grant.recoveryInitiatedAt = 2000
+    await h.bg.onSyncNudge()
+    expect(notice()).toEqual(['kemlock-recovery:g1:2000'])
+    await h.bg.onNotificationClicked('kemlock-recovery:g1:2000')
+    expect(h.mock.createdTabs).toEqual([AccountManager.pageUrl('emergency')])
   })
 
   it('refuses to approve a request whose words differ', async () => {

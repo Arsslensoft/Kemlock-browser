@@ -49,7 +49,12 @@ Future<Object?> emergencyOverview(AccountContext c) async {
     if (overview[name] case final List<Object?> list)
       for (final view in list) _view(view),
   ];
-  return {'trusted': views('trustedContacts'), 'grantors': views('grantors')};
+  return {
+    'trusted': views('trustedContacts'),
+    'grantors': views('grantors'),
+    // Absent on an older server
+    if (overview['mailConfigured'] case final bool mail) 'mailConfigured': mail,
+  };
 }
 
 /// Names a contact and a wait of 1 to 90 days. [kind] is `view`: taking an account over is not offered, and a `takeover` grant made

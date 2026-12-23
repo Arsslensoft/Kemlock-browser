@@ -230,7 +230,11 @@ export interface AccountOps {
   approve: { args: { id: string }; result: None }
   deny: { args: { id: string }; result: None }
 
-  emergency: { args: None; result: { trusted: GrantView[]; grantors: GrantView[] } }
+  emergency: {
+    args: None
+    /** `mailConfigured` false: the server sends no email, so only signed-in devices tell of a request (absent: older server). */
+    result: { trusted: GrantView[]; grantors: GrantView[]; mailConfigured?: boolean }
+  }
   emergencyInvite: {
     args: { email: string; kind: 'view'; waitDays: number }
     result: EmergencyGrant

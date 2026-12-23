@@ -77,6 +77,9 @@
   "account_kind_amethystora": "Amethystora Vault",
   "account_kind_other": "Autre appareil",
 
+  "account_emergency_noMail": "Ce serveur n’envoie aucun e-mail. Seuls vos appareils connectés vous avertiront quand ce contact demandera l’accès.",
+  "account_recovery_notice_title": "Un contact d’urgence demande l’accès",
+  "account_recovery_notice_body": "{email} a demandé l’accès à votre compte. Ouvrez Kemlock pour refuser ou approuver.",
   "account_notice_title": "Un appareil veut se connecter à Kemlock",
   "account_notice_body": "{device} demande à se connecter à votre compte. Ouvrez Kemlock pour l'approuver ou le refuser.",
 
