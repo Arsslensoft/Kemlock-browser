@@ -6,11 +6,14 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:kemlock_core/crypto/account/encoding.dart' show Owner;
+import 'package:kemlock_core/crypto/account/legacy_ids.dart' show itemUuid;
 import 'package:kemlock_core/crypto/attachment_core.dart' show kma1Length;
 import 'package:kemlock_core/features/import/importers.dart' show parseGoogleMigration;
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
 import 'package:kemlock_core/models/backup_service.dart';
 import 'package:kemlock_core/models/login.dart';
+import 'package:kemlock_core/models/otp_account.dart';
 import 'package:kemlock_core/models/passkey.dart';
 import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_core/models/trash.dart' show TrashableItem;
@@ -749,6 +752,37 @@ void main() {
   });
 
   group('exporting', () {
+    test('puts a code tied by the account’s item id into its login’s entry', () async {
+      final core = await vaultWithItems();
+      final owner = Owner.user('11111111-2222-4333-8444-555555555555');
+      core.vault.accountOwner = () => owner;
+      await core.vault.applySynced(
+        Lists(
+          logins: const [Login(id: 'acc-1', name: 'GitHub', username: 'octocat', password: 'pw', addedAt: 1)],
+          accounts: [
+            OtpAccount(
+              id: 'code-1',
+              issuer: 'GitHub',
+              label: 'octocat',
+              secret: 'JBSWY3DPEHPK3PXP',
+              linkedLoginId: itemUuid('acc-1', owner),
+              addedAt: 1,
+            ),
+          ],
+        ),
+      );
+      final cxf = await object(core, 'transferExport', [
+        {
+          'format': 'cxf',
+          'password': password,
+          'kinds': ['logins', 'codes'],
+        },
+      ]);
+      final written = jsonDecode(cxf['text']! as String) as Map<String, Object?>;
+      final accounts = (written['accounts']! as List<Object?>).cast<Map<String, Object?>>();
+      expect(accounts.single['items'], hasLength(1));
+    });
+
     late CoreService core;
 
     setUp(() async {
