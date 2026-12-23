@@ -395,6 +395,8 @@ void main() {
         aad: uuidBytes(grantee.accountId),
       );
       expect(root, grantor.rootKey);
+      // Which root key is in the box
+      expect((server.sent('POST /kem/v1/emergency/grants/g1/confirm')! as Map<String, Object?>)['keyVersion'], grantor.keyVersion);
     });
 
     test('seals nothing when the fingerprint is not the one that was shown, or the keys are not the contact\'s', () async {

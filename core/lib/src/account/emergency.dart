@@ -121,7 +121,9 @@ Future<Object?> emergencyConfirm(AccountContext c, String id, String fingerprint
     context: SealContext.emergencyAccess,
     aad: found.bundle.accountId,
   );
-  return _grant(await c.call('POST', '$_grants/$path/confirm', body: {'sealedKey': b64urlEncode(sealed)}));
+  // The version says which root key is in the box: the server refuses one that a rotation has replaced
+  final body = {'sealedKey': b64urlEncode(sealed), 'keyVersion': c.account.keyVersion};
+  return _grant(await c.call('POST', '$_grants/$path/confirm', body: body));
 }
 
 /// The contact's side once a request is approved: fetches the sealed key and opens it with this account's key, to say it opens. The key
