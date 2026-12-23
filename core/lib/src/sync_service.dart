@@ -1283,6 +1283,9 @@ class SyncService implements SpacesHost {
         _again = outOfDate = true;
         return false;
       }
+      // The entries are on disk before the state that says they were taken: with the state alone, the next run would read the
+      // ones that never got there as deletions. A full disk ends the run here, with its own problem
+      await _vault.store.flush();
       _states[key] = ScopeState(known: known, lastSyncAt: at, extra: result.state);
       await _saveStates();
       _status[key] = ScopeStatus(lastSyncAt: at);

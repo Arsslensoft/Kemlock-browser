@@ -2165,6 +2165,8 @@ class SpacesService {
       await _host.saveScopeStates();
       return true;
     }
+    // The entries are on disk before the states that say they were taken
+    await _vault.store.flush();
     if (taken > 0) {
       await _vault.vault.saveEncryptedValue(keySpaceDrops, [
         for (final (at, count) in [...drops, (_millis, taken)]) [at, count],
