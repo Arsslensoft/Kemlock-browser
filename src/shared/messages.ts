@@ -488,7 +488,7 @@ const stepAnswer: Parser<StepAnswer> = (value) => {
     case 'approval':
       return spec('approval', { requestId: req(id) })
     case 'compare':
-      return spec('compare', { lastGroup: req(text(16)) })
+      return spec('compare', { groups: req(list(text(16), 2)) })
     case 'rejectCompare':
       return spec('rejectCompare', {})
     case 'masterPassword':

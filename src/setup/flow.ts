@@ -24,7 +24,7 @@ export type Screen =
   | { name: 'form' }
   | { name: 'second'; methods: SecondMethod[]; unsupported: string[] }
   | { name: 'approval'; phrase: string[]; requestId: string }
-  | { name: 'compare'; fingerprint: string }
+  | { name: 'compare'; fingerprint: string; asked: number[] }
   | { name: 'masterPassword' }
   /** Kemlock Server: making an account (account/accountScreens.tsx). */
   | { name: 'register' }
@@ -155,7 +155,7 @@ function stepped(state: FlowState, step: SignInStep): FlowState {
         return state
       return withScreen(state, { name: 'approval', phrase: step.phrase, requestId: step.requestId })
     case 'compare':
-      return withScreen(state, { name: 'compare', fingerprint: step.fingerprint })
+      return withScreen(state, { name: 'compare', fingerprint: step.fingerprint, asked: step.asked })
     case 'masterPassword':
       return withScreen(state, { name: 'masterPassword' })
     case 'move':

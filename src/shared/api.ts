@@ -785,8 +785,11 @@ export type SignInStep =
     }
   /** Kemlock Server: approve from another device, which shows these five words. */
   | { step: 'approval'; phrase: string[]; requestId: string }
-  /** Kemlock Server, after an approval: the account's fingerprint, to compare with the approving device's before anything is kept. */
-  | { step: 'compare'; fingerprint: string }
+  /**
+   * Kemlock Server, after an approval: the account's fingerprint, to compare with the approving device's before anything is
+   * kept. The two groups [asked] names (from 1) are left out of it: the person types them.
+   */
+  | { step: 'compare'; fingerprint: string; asked: number[] }
   /** Kemlock Server: the account key opens with the master password (no trusted device). */
   | { step: 'masterPassword' }
   /** A WebDAV folder asks for the sync passphrase. */
@@ -1205,8 +1208,8 @@ export interface LiveUpgrade {
 export type StepAnswer =
   | { step: 'second'; method: SecondMethod; code: string; remember: boolean }
   | { step: 'approval'; requestId: string }
-  /** The last group of the fingerprint, typed as the approving device shows it. */
-  | { step: 'compare'; lastGroup: string }
+  /** The asked groups of the fingerprint, in order, typed as the approving device shows them. */
+  | { step: 'compare'; groups: string[] }
   | { step: 'rejectCompare' }
   | { step: 'masterPassword'; password: string }
   | { step: 'passphrase'; passphrase: string }

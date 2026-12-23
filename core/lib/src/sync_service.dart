@@ -9,10 +9,8 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:kemlock_core/crypto/account/bundle.dart' show KeyBundle;
 import 'package:kemlock_core/crypto/account/encoding.dart';
-import 'package:kemlock_core/crypto/account/keys.dart';
 import 'package:kemlock_core/crypto/account/kx1.dart';
 import 'package:kemlock_core/crypto/account/prf_wrap.dart' show prfEvalInput;
-import 'package:kemlock_core/crypto/account/sealed_box.dart';
 import 'package:kemlock_core/crypto/bytes.dart';
 import 'package:kemlock_core/features/duplicates/duplicate_normalise.dart' show SiteResolver;
 import 'package:kemlock_core/features/spaces/space_bridge.dart' show SpaceOnServerNote;
@@ -52,7 +50,7 @@ import 'package:kemlock_core/features/sync/webdav.dart';
 import 'package:kemlock_core/vault/attachment_blob_store.dart';
 import 'package:kemlock_core/vault/vault_store.dart';
 
-import 'account/account_context.dart' show fingerprintOfAccount, isLastGroup;
+import 'account/account_context.dart' show maskedFingerprint;
 import 'account/kit.dart' show openKitRoot;
 import 'account/kit_pieces.dart' show PieceError;
 import 'account/register.dart';
@@ -192,7 +190,7 @@ class _PendingKemlock extends _Pending {
   _Approval? approval;
 
   /// What an approval opened, held until the person has compared its fingerprint: nothing of it is saved before.
-  KmSignedIn? compare;
+  KmApprovalCompare? compare;
 
   /// A sign-in with another account, held until the person has said what becomes of the shared items not sent yet.
   KmSignedIn? leaving;
@@ -201,15 +199,18 @@ class _PendingKemlock extends _Pending {
   void close() {
     approval?.close();
     signIn.close();
-    final held = compare ?? leaving;
+    final compared = compare;
+    final held = leaving;
     compare = null;
     leaving = null;
-    if (held == null) {
-      client.close();
-    } else {
-      // Signed in and never confirmed: the session ends, and nothing of the account is kept
+    // Signed in and never confirmed: the session ends, and nothing of the account is kept
+    if (compared != null) {
+      unawaited(compared.reject().whenComplete(client.close));
+    } else if (held != null) {
       held.account?.wipeSecrets();
       unawaited(endSession(held.session).whenComplete(client.close));
+    } else {
+      client.close();
     }
   }
 
@@ -747,10 +748,20 @@ class SyncService implements SpacesHost {
       case 'compare':
         final held = pending.compare;
         if (held == null) throw _noStep;
-        // The last group as the approving device shows it: without it, the root key may be one a server made
-        if (!isLastGroup(fingerprintOfAccount(held.account!), answer['lastGroup'] as String? ?? '')) return _refuseCompare();
+        // The two groups core picked, as the approving device shows them: without them, the root key may be one a server
+        // made. One answer only
+        final KmSignedIn signed;
+        try {
+          signed = await held.confirm([
+            for (final group in answer['groups'] as List<Object?>? ?? const []) (group as String).replaceAll(RegExp(r'\s'), ''),
+          ]);
+        } on KmApprovalError {
+          // The session ended with the answer
+          pending.compare = null;
+          return _refuseCompare();
+        }
         pending.compare = null;
-        return _finishKemlock(pending, held.session, held.account!);
+        return _finishKemlock(pending, signed.session, signed.account!);
       case 'rejectCompare':
         if (pending.compare == null) throw _noStep;
         return _refuseCompare();
@@ -763,8 +774,13 @@ class SyncService implements SpacesHost {
     throw _noStep;
   }
 
-  /// The account an approval opened, shown by its fingerprint for the person to compare with the approving device's.
-  Map<String, Object?> _compareStep(KmSignedIn held) => {'step': 'compare', 'fingerprint': fingerprintOfAccount(held.account!)};
+  /// The account an approval opened, shown by its fingerprint for the person to compare with the approving device's. The
+  /// two groups to type are left out of it, so the page never holds the answer.
+  Map<String, Object?> _compareStep(KmApprovalCompare compare) => {
+    'step': 'compare',
+    'fingerprint': maskedFingerprint(compare.fingerprint, compare.asked),
+    'asked': compare.asked,
+  };
 
   /// The fingerprints differ: the sign-in is dropped, its session ended, and nothing was saved.
   Map<String, Object?> _refuseCompare() {
@@ -791,11 +807,17 @@ class SyncService implements SpacesHost {
       case 'approved':
         final sealed = poll.sealedKey;
         if (sealed == null) throw const KmSignInError(KmSignInIssue.unreadable, detail: 'approved with no key');
-        final signed = await _openApproved(pending, approval, sealed, poll.accountId ?? pending.signed?.session.userId);
+        final compare = await kmOpenApproval(
+          pending.signIn,
+          requestId: approval.ticket.id,
+          privateKey: approval.privateKey,
+          sealedKey: sealed,
+          accountId: poll.accountId ?? pending.signed?.session.userId,
+        );
         pending.approval = null;
         approval.close();
-        pending.compare = signed;
-        return _compareStep(signed);
+        pending.compare = compare;
+        return _compareStep(compare);
       case 'denied':
         approval.close();
         pending.approval = null;
@@ -806,42 +828,6 @@ class SyncService implements SpacesHost {
         return {'step': 'error', 'problem': 'approvalExpired'};
     }
     return {'step': 'approval', 'phrase': approval.phrase.split(' '), 'requestId': approval.ticket.id};
-  }
-
-  /// The approved answer opens with the one-time key, the device key signs in for the approved request, and the account opens
-  /// from the root key (the steps of `KmApprovalFlow`, which waits instead of answering once).
-  Future<KmSignedIn> _openApproved(_PendingKemlock pending, _Approval approval, Uint8List sealed, String? account) async {
-    if (account == null || !isUuidText(account)) {
-      throw const KmSignInError(KmSignInIssue.unreadable, detail: 'the approval is bound to an account this browser doesn’t know');
-    }
-    final Uint8List root;
-    try {
-      root = await openBox(sealed, approval.privateKey, context: SealContext.deviceApproval, aad: approvalAad(account, approval.ticket.id));
-    } on MalformedException catch (e) {
-      throw KmSignInError(KmSignInIssue.unreadable, detail: e.message);
-    } on CorruptedException {
-      throw const KmSignInError(KmSignInIssue.unreadable, detail: 'the approval doesn’t open with this browser’s key');
-    }
-    try {
-      if (root.length != rootKeyLength) throw const KmSignInError(KmSignInIssue.unreadable, detail: 'the approved key is the wrong size');
-      final challenge = await pending.signIn.auth.deviceChallenge(pending.server, approval.ticket.id);
-      final grant = await pending.signIn.auth.deviceVerify(pending.server, challenge);
-      final step = await pending.signIn.continueWith(KmSignInAnswer(grant: grant));
-      final signed = step as KmSignedIn;
-      try {
-        // The box is bound to an account id the server named: the session has to be that account's
-        if (signed.session.userId != account) {
-          throw const KmSignInError(KmSignInIssue.unreadable, detail: 'the approval is for another account');
-        }
-        final opened = await pending.signIn.openWithRoot(signed.session, root);
-        return KmSignedIn(session: signed.session, account: opened);
-      } catch (_) {
-        await pending.endSession(signed.session);
-        rethrow;
-      }
-    } finally {
-      wipe(root);
-    }
   }
 
   Future<Map<String, Object?>> _finishKemlock(_PendingKemlock pending, KmSession session, KmAccount account, {String? spaceItems}) async {

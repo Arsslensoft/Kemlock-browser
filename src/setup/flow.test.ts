@@ -191,8 +191,8 @@ describe('sign-in steps', () => {
 
   it('compares the fingerprint after an approval, and goes back to the form when it differs', () => {
     const waiting = run([step({ step: 'approval', phrase: [], requestId: 'r1' })], atForm)
-    const compared = run([step({ step: 'compare', fingerprint: '11111 22222' })], waiting)
-    expect(compared.screen).toEqual({ name: 'compare', fingerprint: '11111 22222' })
+    const compared = run([step({ step: 'compare', fingerprint: '11111 .....', asked: [2] })], waiting)
+    expect(compared.screen).toEqual({ name: 'compare', fingerprint: '11111 .....', asked: [2] })
     const refused = run([step({ step: 'error', problem: 'approvalMismatch' })], compared)
     expect(refused.screen).toEqual({ name: 'form' })
     expect(refused.error).toEqual({ problem: 'approvalMismatch' })

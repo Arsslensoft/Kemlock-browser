@@ -235,6 +235,7 @@ const stepAnswer = fc.oneof(
   }),
   rec({ step: fc.constant('approval'), requestId: short(1) }),
   rec({ step: fc.constant('masterPassword'), password: free }),
+  rec({ step: fc.constant('compare'), groups: fc.array(short(1), { maxLength: 2 }) }),
   rec({ step: fc.constant('passphrase'), passphrase: free }),
   rec({ step: fc.constant('firstSync'), go: fc.boolean() }),
   rec({ step: fc.constant('unsent'), choice: fc.constantFrom('keep', 'leave', 'stay') }),

@@ -1,6 +1,6 @@
 // A sign-in to Kemlock Server, up to where it needs a server that answers: what it may touch before it is done.
 import 'package:kemlock_core/features/sync/kemlock/km_session.dart' show keyKemlockSession;
-import 'package:kemlock_extension_core/src/account/account_context.dart' show isLastGroup;
+import 'package:kemlock_extension_core/src/account/account_context.dart' show maskedFingerprint;
 import 'package:kemlock_extension_core/src/storage_area.dart';
 import 'package:kemlock_extension_core/src/sync_service.dart';
 import 'package:test/test.dart';
@@ -29,11 +29,9 @@ void main() {
     expect(keys.keys[tag], same(inUse));
   });
 
-  test('a fingerprint is confirmed by its last group alone', () {
+  test('the groups of a fingerprint that are asked for are left out of what the page is given', () {
     const fingerprint = '11111 22222 33333 44444 55555 66666 77777 88888 99999 00000 12345 67890';
-    expect(isLastGroup(fingerprint, '67890'), isTrue);
-    expect(isLastGroup(fingerprint, ' 678 90 '), isTrue);
-    expect(isLastGroup(fingerprint, '12345'), isFalse);
-    expect(isLastGroup(fingerprint, ''), isFalse);
+    expect(maskedFingerprint(fingerprint, [1, 12]), '..... 22222 33333 44444 55555 66666 77777 88888 99999 00000 12345 .....');
+    expect(maskedFingerprint(fingerprint, [4, 9]), '11111 22222 33333 ..... 55555 66666 77777 88888 ..... 00000 12345 67890');
   });
 }

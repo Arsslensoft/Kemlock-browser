@@ -74,8 +74,11 @@ String fingerprintOfAccount(KmAccount account) => KeyBundle(
   sigSuite: SigSuite.fromPublicKeyLength(account.sig1PublicKey.length),
 ).fingerprintDigits;
 
-/// Whether [typed] is the last group of [fingerprint].
-bool isLastGroup(String fingerprint, String typed) => typed.replaceAll(RegExp(r'\s'), '') == fingerprint.split(' ').last;
+/// [fingerprint] with the groups [asked] names (from 1) left out, for the person to type from the other device.
+String maskedFingerprint(String fingerprint, List<int> asked) {
+  final groups = fingerprint.split(' ');
+  return [for (final (i, group) in groups.indexed) asked.contains(i + 1) ? '.....' : group].join(' ');
+}
 
 /// A time as the pages take it: epoch milliseconds, or null.
 int? millis(DateTime? time) => time?.millisecondsSinceEpoch;

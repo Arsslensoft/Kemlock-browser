@@ -302,26 +302,27 @@ describe('WebDAV', () => {
 })
 
 describe('Kemlock Server', () => {
-  it('keeps nothing of an approval until the fingerprint’s last group is typed', async () => {
+  it('keeps nothing of an approval until the two hidden groups of the fingerprint are typed', async () => {
     await open()
     await toForm('Kemlock Server', 'https://km.example')
     handlers.signInKemlock = () => ({
       step: 'compare',
-      fingerprint: '11111 22222 33333 44444 55555 66666 77777 88888 99999 00000 12345 67890',
+      fingerprint: '11111 22222 33333 ..... 55555 66666 77777 88888 ..... 00000 12345 67890',
+      asked: [4, 9],
     })
     await type('Email', 'me@km.example')
     await type('Master password', 'pw')
     await click('Sign in')
     expect(heading()).toBe('Compare the fingerprint')
-    // The last group is only on the approving device
-    expect(container.textContent).toContain('12345 .....')
-    expect(container.textContent).not.toContain('67890')
+    expect(container.textContent).toContain('33333 ..... 55555')
+    expect(container.textContent).toContain('Type groups 4 and 9 from your other device.')
 
     handlers.answerStep = () => ({ step: 'firstSync', adds: 4, removes: 0 })
-    await type('The last five digits, as the other device shows them', '67890')
+    await type('Group 4', '44444')
+    await type('Group 9', '99999')
     await click('They match')
     expect(vi.mocked(ask)).toHaveBeenCalledWith('answerStep', {
-      answer: { step: 'compare', lastGroup: '67890' },
+      answer: { step: 'compare', groups: ['44444', '99999'] },
     })
   })
 

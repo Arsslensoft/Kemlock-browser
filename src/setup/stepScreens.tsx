@@ -279,22 +279,21 @@ export function ApprovalScreen({ state, dispatch }: Props) {
 /** How many digits the person types: the fingerprint's last group. */
 const groupDigits = 5
 
-/**
- * After an approval: the fingerprint of the keys this browser received. The last group is left out, so it can only be typed from
- * the approving device's screen, which shows the account's own; nothing is saved until it matches.
- */
+/** After an approval: the person types the two groups of the fingerprint that are hidden here, from the other device. */
 export function CompareScreen({ state, dispatch }: Props) {
   const screen = state.screen
   const groups = screen.name === 'compare' ? screen.fingerprint.split(' ') : []
-  const [typed, setTyped] = useState('')
+  const asked = screen.name === 'compare' ? screen.asked : []
+  const [typed, setTyped] = useState<string[]>([])
   const [busy, run] = useBusy(dispatch)
-  const digits = typed.replace(/\s+/g, '')
+  const digits = asked.map((_, index) => (typed[index] ?? '').replace(/\s+/g, ''))
+  const complete = digits.every((group) => group.length === groupDigits)
 
   const submit = (event: Event) => {
     event.preventDefault()
-    if (busy || digits.length !== groupDigits) return
+    if (busy || !complete) return
     void run(async () => {
-      await answer(dispatch, { step: 'compare', lastGroup: digits })
+      await answer(dispatch, { step: 'compare', groups: digits })
     })
   }
 
@@ -310,23 +309,29 @@ export function CompareScreen({ state, dispatch }: Props) {
           {t('setup_compare_label')}
         </span>
         <p class="mono fingerprint" aria-labelledby="fingerprint-label">
-          {[...groups.slice(0, -1), '.....'].join(' ')}
+          {groups.join(' ')}
         </p>
       </div>
       <form onSubmit={submit} noValidate>
-        <Field
-          label={t('setup_compare_type')}
-          value={typed}
-          onInput={setTyped}
-          inputMode="numeric"
-          code
-          autoComplete="off"
-          disabled={busy}
-          required
-        />
+        <p class="hint">{t('setup_compare_type', asked[0] ?? 0, asked[1] ?? 0)}</p>
+        {asked.map((number, index) => (
+          <Field
+            key={number}
+            label={t('setup_compare_group', number)}
+            value={typed[index] ?? ''}
+            onInput={(value) =>
+              setTyped((before) => asked.map((_, at) => (at === index ? value : (before[at] ?? ''))))
+            }
+            inputMode="numeric"
+            code
+            autoComplete="off"
+            disabled={busy}
+            required
+          />
+        ))}
         {busy ? <Status>{t('setup_compare_checking')}</Status> : null}
         <Actions>
-          <button type="submit" class="primary" disabled={busy || digits.length !== groupDigits}>
+          <button type="submit" class="primary" disabled={busy || !complete}>
             {t('setup_compare_match')}
           </button>
           <button type="button" class="secondary" disabled={busy} onClick={differ}>

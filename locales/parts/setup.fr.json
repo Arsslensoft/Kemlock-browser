@@ -126,9 +126,10 @@
   "setup_approval_cancel": "Annuler",
 
   "setup_compare_title": "Comparer l'empreinte",
-  "setup_compare_lead": "Sur l'appareil qui a approuvé ce navigateur, ouvrez l'empreinte de votre compte (avec ses appareils). Les deux doivent afficher les mêmes chiffres. Sinon, quelqu'un d'autre a donné ses clés à ce navigateur.",
+  "setup_compare_lead": "Sur l'appareil qui a approuvé ce navigateur, ouvrez l'empreinte de votre compte (avec ses appareils). Il doit afficher les douze mêmes groupes ; les deux qui sont masqués ici, saisissez-les depuis cet appareil. Si quelque chose diffère, quelqu'un d'autre a donné ses clés à ce navigateur.",
   "setup_compare_label": "L'empreinte des clés reçues par ce navigateur",
-  "setup_compare_type": "Les cinq derniers chiffres, tels que l'autre appareil les affiche",
+  "setup_compare_type": "Saisissez les groupes {first} et {second} depuis votre autre appareil.",
+  "setup_compare_group": "Groupe {number}",
   "setup_compare_match": "Ils correspondent",
   "setup_compare_differ": "Ils diffèrent",
   "setup_compare_checking": "Vérification...",
