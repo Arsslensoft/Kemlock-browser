@@ -1267,10 +1267,13 @@ class SpacesService {
   /// The space's entries of every kind, its state, its cache and its anchor go; the vault's own and other spaces' stay.
   Future<void> _forget(String id) async {
     final session = _vault.requireSession();
-    await _vault.applyReshaped((held) => applyScope(held, id, const Lists()));
+    // What a run knew goes first, and is stored before the items go: taken off while it is kept, they would read as deleted
+    // here, and for everyone, should the space come back
     _host.scopeStates.remove(id);
     await _host.saveScopeStates();
     _vault.vault.removeEncryptedValue(spaceCacheKey(id));
+    await _vault.store.flush();
+    await _vault.applyReshaped((held) => applyScope(held, id, const Lists()));
     final held = await _host.anchors.load(session);
     await _host.anchors.save(held.forgetting(id), session);
     await _vault.store.flush();
@@ -1719,6 +1722,10 @@ class SpacesService {
     final settings = _host.syncSettings;
     final space = settings.spaces.where((s) => s.id == id).firstOrNull;
     if (space == null) throw const CoreFailure(CoreFailure.notFound, 'no such space');
+    // The same order as a server space's: what a run knew, then the items
+    _host.scopeStates.remove(id);
+    await _host.saveScopeStates();
+    await _vault.store.flush();
     await _vault.applyReshaped((held) => applyScope(held, id, const Lists()));
     await _host.saveSyncSettings(
       settings.copyWith(
@@ -1728,8 +1735,6 @@ class SpacesService {
         ],
       ),
     );
-    _host.scopeStates.remove(id);
-    await _host.saveScopeStates();
     _problems.remove(id);
   }
 
