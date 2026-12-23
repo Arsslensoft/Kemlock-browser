@@ -71,7 +71,8 @@ describe('the account strings', () => {
       name.startsWith('setup_method_recoveryCode') ||
       // Asked for as `sync_problem_${problem}`, for the problems the account adds: by the popup, and by the setup tab
       name === 'sync_problem_moveUnfinished' ||
-      name === 'sync_problem_approvalMismatch'
+      name === 'sync_problem_approvalMismatch' ||
+      name === 'sync_problem_challengeExpired'
     expect(Object.keys(en).filter((name) => !wanted(name))).toEqual([])
   })
 
