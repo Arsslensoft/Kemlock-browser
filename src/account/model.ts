@@ -17,13 +17,14 @@ export function daysLeft(dueAt: string | null, now: number): number | null {
 }
 
 /**
- * The wait is over and access still needs a warning to reach the owner. A server that says nothing of it counts as told.
+ * The wait is over, or in its last day, and no warning has reached the owner: access opens a day after one does,
+ * not when the wait ends. A server that says nothing of it counts as told.
  */
 export function awaitsWarning(
   grant: Pick<EmergencyGrant, 'dueAt' | 'ownerTold'>,
   now: number,
 ): boolean {
-  return grant.ownerTold === false && daysLeft(grant.dueAt, now) === 0
+  return grant.ownerTold === false && (daysLeft(grant.dueAt, now) ?? 2) <= 1
 }
 
 /** How long ago, in the coarsest whole unit that isn't zero, in the names Intl.RelativeTimeFormat takes. */
