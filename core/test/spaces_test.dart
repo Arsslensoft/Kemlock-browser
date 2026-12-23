@@ -345,30 +345,33 @@ void main() {
   });
 
   test('an item kept that the server holds gets another id, so the space’s own stays apart from it', () async {
-    final at = await threePlaces();
-    final login = core.vault.lists.logins.singleWhere((login) => login.id == at.server);
+    await threePlaces();
+    // A note: the password of a login of a space not checked this session is hidden, and it would not be kept at all
+    const id = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+    final note = SecureNote(id: id, title: 'plans', text: 'changed here', spaceId: serverSpace, addedAt: 1);
+    await core.vault.saveChanged((lists) => Lists(logins: lists.logins, notes: [note]));
     await core.vault.vault.saveEncryptedValue(
       spaceCacheKey(serverSpace),
       KmCache(
         items: {
           // What the server holds is older than what is here: the change was never sent
-          at.server: KmCachedItem(
+          id: KmCachedItem(
             revision: 1,
-            kind: 'login',
+            kind: 'note',
             keyVersion: 1,
             hash: 'hash',
-            entry: {...login.toJson(), 'addedAt': 1, 'updatedAt': 1},
-            entryId: at.server,
+            entry: {...note.toJson(), 'text': '', 'updatedAt': 1},
+            entryId: id,
           ),
         },
       ).toJson(),
       core.vault.session!,
     );
     expect(await core.call('signOut', ['keep']), isNull);
-    final kept = core.vault.lists.logins.singleWhere((login) => login.name == 'docs');
-    expect(kept.id, isNot(at.server));
+    final kept = core.vault.lists.notes.single;
+    expect(kept.id, isNot(id));
     expect(kept.spaceId, isNull);
-    expect(kept.password, login.password);
+    expect(kept.text, 'changed here');
   });
 
   test('a shared note whose file never went up is not sent, though its text was', () async {

@@ -2,6 +2,7 @@
 // alone until a restored space was compared, and what it takes off when the server stops naming a space.
 import 'dart:typed_data';
 
+import 'package:kemlock_core/crypto/account/sig1.dart' show Sig1;
 import 'package:kemlock_core/features/spaces/space_head_store.dart';
 import 'package:kemlock_core/features/spaces/space_restore.dart' show ChainRestore;
 import 'package:kemlock_core/features/sync/kemlock/km_account.dart';
@@ -62,7 +63,8 @@ class _Account implements KmAccount {
   String get accountId => 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
   @override
-  Uint8List get sig1PublicKey => Uint8List(32);
+  // The length tells the signature suite, which the space's engine reads when it is made
+  Uint8List get sig1PublicKey => Uint8List(Sig1.publicKeyLength);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -123,6 +125,19 @@ void main() {
     spaces = SpacesService(core.vault, host);
   });
 
+  /// The cache of a run that sent the note as it is here now: saving it stamped it, so the server's copy is the stamped one.
+  Future<void> serverHoldsTheNote() async {
+    final sent = core.vault.lists.notes.single;
+    await core.vault.vault.saveEncryptedValue(
+      spaceCacheKey(space),
+      KmCache(
+        items: {noteId: KmCachedItem(revision: 1, kind: 'note', keyVersion: 1, hash: 'hash', entry: sent.toJson(), entryId: noteId)},
+      ).toJson(),
+      core.vault.session!,
+    );
+    host.scopeStates[space] = ScopeState(known: const [noteId], lastSyncAt: sent.changedAt);
+  }
+
   test('a restored space is not run between accepting it and comparing its fingerprint, and keeps its items', () async {
     host.listed = [
       {
@@ -145,13 +160,7 @@ void main() {
   });
 
   test('an item the server holds goes with its space, and the space’s state goes first', () async {
-    await core.vault.vault.saveEncryptedValue(
-      spaceCacheKey(space),
-      KmCache(
-        items: {noteId: KmCachedItem(revision: 1, kind: 'note', keyVersion: 1, hash: 'hash', entry: note.toJson(), entryId: noteId)},
-      ).toJson(),
-      core.vault.session!,
-    );
+    await serverHoldsTheNote();
     await spaces.runAll();
     expect(core.vault.lists.notes, isEmpty);
     expect(host.scopeStates, isEmpty);
@@ -164,13 +173,7 @@ void main() {
     await core.vault.vault.saveEncryptedValue(keySpaceDrops, [
       [1700000000000, 100000],
     ], core.vault.session!);
-    await core.vault.vault.saveEncryptedValue(
-      spaceCacheKey(space),
-      KmCache(
-        items: {noteId: KmCachedItem(revision: 1, kind: 'note', keyVersion: 1, hash: 'hash', entry: note.toJson(), entryId: noteId)},
-      ).toJson(),
-      core.vault.session!,
-    );
+    await serverHoldsTheNote();
     await spaces.runAll();
     expect(core.vault.lists.notes.single.id, noteId);
 
