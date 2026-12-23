@@ -123,6 +123,16 @@ const keyExtensionPendingFiles = 'backmycodes_extension_pending_files';
 /// (it sorts them by name), and a key of its own on a login would be a format change, so the order stays in the extension.
 const keyExtensionLoginOrder = 'backmycodes_extension_login_order';
 
+/// The new ids entries are being given, `{old: new}`, sealed in the vault and never synced: written before the lists that hold the
+/// new ones are stored, and taken out once the worker has taken them (`takeRenamedIds`), so that a worker stopped in between
+/// finishes at the next unlock what is kept by an entry's id.
+const keyExtensionPendingRenames = 'backmycodes_extension_pending_renames';
+
+/// [held] followed by [next], old id to new: an id renamed twice goes from the first to the last, and one that got its old id back
+/// is not renamed. Nothing in the answer needs following further.
+Map<String, String> composedRenames(Map<String, String> held, Map<String, String> next) =>
+    {for (final MapEntry(:key, :value) in held.entries) key: next[value] ?? value, ...next}..removeWhere((from, to) => from == to);
+
 /// The extension's settings, as `Settings` in src/shared/api.ts, with their defaults (browser-vault and browser-popup specs).
 Map<String, Object?> defaultSettings() => {
   'autoLockMinutes': 5,
@@ -1184,12 +1194,7 @@ class VaultService {
       }
     }
     final sites = website == null ? null : readSites([website], const [], isSuffix: _readSuffixes()?.isListed);
-    final account = parsed.copyWith(
-      id: newUuid(),
-      addedAt: nowMs,
-      websites: sites?.websites ?? keep,
-      uris: sites?.uris ?? keep,
-    );
+    final account = parsed.copyWith(id: newUuid(), addedAt: nowMs, websites: sites?.websites ?? keep, uris: sites?.uris ?? keep);
     await _saveAccounts((held) => [...held, account]);
     if (linkTo != null) await linkCode(account.id, linkTo);
     return _codeView(_account(account.id), live.accounts.length - 1);
@@ -1379,9 +1384,7 @@ class VaultService {
     // Websites with a rule each win over the plain hosts when the input has them; the rest of what the login holds there is kept
     final existing = id == null ? null : _login(id);
     // A name of one label and an IPv6 address are held by `uris` alone, so websites that have one are written as rules
-    final ruleInput =
-        input['websiteRules'] ??
-        (typed.any(isOwnAddress) ? rowsOfSites(typed, existing?.rules ?? const []) : null);
+    final ruleInput = input['websiteRules'] ?? (typed.any(isOwnAddress) ? rowsOfSites(typed, existing?.rules ?? const []) : null);
     final rules = ruleInput == null ? null : readRules(ruleInput, existing?.rules ?? const [], isSuffix: isSuffix);
     final fields = editFields(existing?.fields ?? const [], input);
     final changed = changedMembers(input);
@@ -1544,25 +1547,68 @@ class VaultService {
     await store.flush();
   });
 
+  /// The renames written down and not yet done with (`keyExtensionPendingRenames`), old id to new.
+  Future<Map<String, String>> pendingRenames() async {
+    final held = await vault.loadEncryptedValue(keyExtensionPendingRenames, requireSession());
+    return {
+      if (held is Map<String, Object?>)
+        for (final MapEntry(:key, :value) in held.entries)
+          if (value is String) key: value,
+    };
+  }
+
+  /// Writes [ids] down, before the lists that hold the new ids are stored (`keyExtensionPendingRenames`). Each step is kept as
+  /// it is: the lists of the last one may never be stored.
+  Future<void> expectRenames(Map<String, String> ids) async {
+    if (ids.isEmpty) return;
+    await _changeRenames((held) => held.addAll(ids));
+  }
+
+  /// Forgets the renames of [ids], which are done with.
+  Future<void> renamesDone(Iterable<String> ids) async {
+    if (ids.isEmpty) return;
+    await _changeRenames((held) => ids.forEach(held.remove));
+  }
+
+  Future<void> _changeRenames(void Function(Map<String, String> held) change) => _locked(() async {
+    final session = requireSession();
+    final held = await pendingRenames();
+    final next = {...held};
+    change(next);
+    if (next.length == held.length && next.entries.every((entry) => held[entry.key] == entry.value)) return;
+    if (next.isEmpty) {
+      vault.removeEncryptedValue(keyExtensionPendingRenames);
+    } else {
+      await vault.saveEncryptedValue(keyExtensionPendingRenames, next, session);
+    }
+    await store.flush();
+  });
+
   /// Moves what this browser keeps by entry id, besides the entries, to the ids [ids] maps to: the picks of "Always suggest
   /// here", the order of the logins and this device's dismissals.
   Future<void> renameKept(Map<String, String> ids) => _locked(() async {
     final session = requireSession();
     String to(String id) => ids[id] ?? id;
+    // Two entries joined under one id keep what was kept of the one that had it
+    List<String> renamed(List<String> held) => [
+      for (final id in held)
+        if (!held.contains(ids[id])) to(id),
+    ];
     if (_picks.values.any((picked) => picked.any(ids.containsKey))) {
-      final next = {
-        for (final MapEntry(:key, :value) in _picks.entries) key: [for (final id in value) to(id)],
-      };
+      final next = {for (final MapEntry(:key, :value) in _picks.entries) key: renamed(value)};
       await vault.saveEncryptedValue(keyExtensionPicks, next, session);
       _picks = next;
     }
     if (_loginOrder.any(ids.containsKey)) {
-      final next = [for (final id in _loginOrder) to(id)];
+      final next = renamed(_loginOrder);
       await vault.saveEncryptedValue(keyExtensionLoginOrder, next, session);
       _loginOrder = next;
     }
     if (_deviceIgnores.keys.any(ids.containsKey)) {
-      _deviceIgnores = {for (final MapEntry(:key, :value) in _deviceIgnores.entries) to(key): value};
+      _deviceIgnores = {
+        for (final MapEntry(:key, :value) in _deviceIgnores.entries)
+          if (!_deviceIgnores.containsKey(ids[key])) to(key): value,
+      };
       await VaultReports(this)._storeDeviceIgnores(session);
     }
     _revision++;

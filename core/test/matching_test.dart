@@ -37,6 +37,21 @@ void main() {
     });
   });
 
+  test('an address, or a name of one label, is a site of its own whole', () {
+    for (final (address, site) in [
+      ('http://192.168.1.20:8080/admin', '192.168.1.20'),
+      ('http://10.0.1.20/', '10.0.1.20'),
+      ('http://nas:5000/', 'nas'),
+      ('http://[fd00::1]/', 'fd00::1'),
+    ]) {
+      expect(at(address).site, site, reason: address);
+    }
+    final device = login('device', const [], uris: [WebsiteRule('192.168.1.20')]);
+    expect(at('http://192.168.1.20/', logins: [device]).logins, ['device']);
+    // Two devices whose addresses end alike are two sites, which a sign-in in two steps is never joined over
+    expect(at('http://10.0.1.20/', logins: [device]).site, isNot(at('http://192.168.1.20/', logins: [device]).site));
+  });
+
   group('the index of the vault', () {
     test('is built again for lists that changed', () {
       final first = [

@@ -12,6 +12,7 @@ import {
   button,
   change,
   click,
+  code,
   input,
   installChrome,
   login,
@@ -120,6 +121,49 @@ describe('a form the popup closed on', () => {
     expect(kept()).toBeUndefined()
   })
 
+  it('holds the recovery codes pasted in, until they are saved or cancelled', async () => {
+    const typing = {
+      ...handlers({ codes: [code()] }),
+      parseBackupCodes: ((args: { text: string }) =>
+        args.text.split(/\s+/).filter((part) => part !== '')) as never,
+      addBackupService: (() => ({ serviceId: 's9', issuer: 'Google' })) as never,
+    }
+    background.reset(typing)
+    const addCodes = async (root: HTMLElement) => {
+      await click(button(root, 'MFA codes 1'))
+      await click(root.querySelector('button.link-card'))
+      await click(button(root, t('tools_addServiceCodes')))
+      await change(input(root, t('tools_serviceName')), 'Google')
+      await change(input(root, t('tools_backupCodes')), 'abcd-1234')
+      await vi.waitFor(() => expect(kept()).toBeDefined())
+    }
+    const resume = async () => {
+      const root = await reopen()
+      await vi.waitFor(() => expect(text(root)).toContain(t('popup_draftBackup')))
+      await click(button(root, t('popup_draftContinue')))
+      expect(input(root, t('tools_serviceName'))?.value).toBe('Google')
+      expect(input(root, t('tools_backupCodes'))?.value).toBe('abcd-1234')
+      return root
+    }
+
+    await addCodes(await openPopup())
+    expect(JSON.stringify(browser.session)).not.toContain('abcd-1234')
+    let root = await resume()
+    await click(button(root, t('popup_cancel')))
+    await vi.waitFor(() => expect(kept()).toBeUndefined())
+
+    await addCodes(await reopen())
+    root = await resume()
+    // The button counts the codes, once the core has read them
+    await vi.waitFor(() => expect(button(root, t('tools_saveCodes', '1'))).not.toBeNull())
+    await submit(root.querySelector('form'))
+    expect(background.of('addBackupService')[0]?.args).toEqual({
+      name: 'Google',
+      text: 'abcd-1234',
+    })
+    await vi.waitFor(() => expect(kept()).toBeUndefined())
+  })
+
   it('goes with Cancel and with Discard', async () => {
     let root = await editNote()
     await change(input(root, t('items_fieldTitle')), 'Other')
@@ -214,6 +258,15 @@ describe('a draft of an item that takes a new id', () => {
       id: 'l9',
       values: { name: 'Orbit', accountId: 'l9' },
     })
+  })
+
+  it('gives way to the form of the entry it is joined with', async () => {
+    await keepDraft({ form: 'login', id: 'l9', values: { name: 'Held' } })
+    await keepDraft({ form: 'login', id: 'l1', values: { name: 'Orbit' } })
+
+    await renameDraft('l1', 'l9')
+
+    expect(await readDraft()).toEqual({ form: 'login', id: 'l9', values: { name: 'Held' } })
   })
 })
 

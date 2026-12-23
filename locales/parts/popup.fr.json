@@ -266,6 +266,7 @@
   "popup_draftNote": "Vous avez laissé une note à moitié remplie.",
   "popup_draftCard": "Vous avez laissé une carte à moitié remplie.",
   "popup_draftIdentity": "Vous avez laissé une identité à moitié remplie.",
+  "popup_draftBackup": "Vous avez laissé des codes de récupération à moitié remplis.",
   "popup_draftContinue": "Continuer",
   "popup_draftDiscard": "Abandonner",
   "popup_notStored": "Votre disque est plein : le navigateur n’a pas pu enregistrer vos derniers changements, qui risquent d’être perdus. Libérez de l’espace disque, puis vérifiez-les.",

@@ -95,8 +95,11 @@ class SiteMatcher {
   /// The 2FA directory, for the domains of a code's service.
   final TwoFactorDirectory? directory;
 
-  /// The part of [host] a site owns.
-  String registrable(String host) => suffixes?.registrableDomain(host) ?? host;
+  /// The part of [host] a site owns. An IPv4 address is its own whole: the list's default rule would call its last two numbers
+  /// a domain, which two devices of a home network may share.
+  String registrable(String host) => _ipv4.hasMatch(host) ? host : suffixes?.registrableDomain(host) ?? host;
+
+  static final _ipv4 = RegExp(r'^\d{1,3}(?:\.\d{1,3}){3}$');
 
   /// What a rule that fills may take [host] to be under: null when [host] is itself a public suffix, under which anyone may
   /// open a site (`pythonanywhere.com`), so what is saved on such a host fills there and nowhere under it.

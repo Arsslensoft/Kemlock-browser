@@ -10,10 +10,12 @@
 // The account's keys are open for one request at a time (`SpacesHost.withAccount`, which wipes them when it returns), so
 // nothing here keeps them. What the app keeps beside Kemlock-core (the listing, invitation, members, first-contact and fingerprint
 // code of `mobile/lib/features/spaces`) is copied in `spaces/`, until the app moves it to Kemlock-core.
+import 'dart:typed_data';
+
 import 'package:http/http.dart' as http;
 import 'package:kemlock_core/core/ids.dart';
 import 'package:kemlock_core/crypto/account/bundle.dart';
-import 'package:kemlock_core/crypto/account/encoding.dart' show CorruptedException, MalformedException, b64urlEncode, uuidBytes;
+import 'package:kemlock_core/crypto/account/encoding.dart' show CorruptedException, MalformedException, Owner, b64urlEncode, uuidBytes;
 import 'package:kemlock_core/crypto/account/sig2.dart' show SigSuite;
 import 'package:kemlock_core/crypto/bytes.dart' show b64;
 import 'package:kemlock_core/features/reports/change_password_requests.dart';
@@ -45,6 +47,7 @@ import 'package:kemlock_core/features/sync/kemlock/km_failover.dart' show KmHome
 import 'package:kemlock_core/features/sync/kemlock/km_files.dart' show KmFileStore, KmFiles, kmServerFileId, kmUnnamedFile, kmUnsentFilesOf;
 import 'package:kemlock_core/features/sync/kemlock/km_kinds.dart' show kmDocOf;
 import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_move.dart' show kmRefusedIds;
 import 'package:kemlock_core/features/sync/kemlock/km_space_reports_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_sync.dart' show KmAnchors;
 import 'package:kemlock_core/features/sync/removal_guard.dart' show RemovalChoice;
@@ -67,7 +70,7 @@ import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_core/models/vault_entry.dart';
 import 'package:kemlock_core/models/vault_file.dart';
 import 'package:kemlock_core/models/vault_key.dart';
-import 'package:kemlock_core/vault/item_links.dart' show entriesOf, linkIdOf, needsNewIdToMove, relinkedAfterMove, withNewIds;
+import 'package:kemlock_core/vault/item_links.dart' show entriesOf, linkIdOf, needsNewIdToMove, relinkedAfterMove, renamesMade, withNewIds;
 import 'package:kemlock_core/vault/vault_store.dart' show VaultSession;
 
 import 'entry_names.dart';
@@ -151,6 +154,14 @@ class SpaceHold {
   final bool compared;
 }
 
+/// Stands in for the checks of a space chain's and manifest's signatures, which a test gives a [SpacesService]; the real ones
+/// otherwise.
+typedef SpaceChecks = ({
+  ChainCrypto chain,
+  SpaceManifestCrypto manifest,
+  Future<SignedChainEntry> Function(SpaceChainEntry entry, Uint8List key) signRecord,
+});
+
 /// What a space holds here that its server doesn't (`SpacesService._unsent`).
 typedef _Unsent = ({List<VaultEntry<Object?>> keep, Set<String> sent, Set<String> held});
 
@@ -158,10 +169,11 @@ typedef _Unsent = ({List<VaultEntry<Object?>> keep, Set<String> sent, Set<String
 typedef _Item = ({String id, String kind, String name});
 
 class SpacesService {
-  SpacesService(this._vault, this._host);
+  SpacesService(this._vault, this._host, {this._testCrypto});
 
   final VaultService _vault;
   final SpacesHost _host;
+  final SpaceChecks? _testCrypto;
 
   /// Brings the sealed [files] of an entry of [space] (null: the vault's own) into this browser's store, from where they are kept
   /// (item_files.dart `bringHere`). A WebDAV space's run uploads files from the store and never fetches them, so a note that moves into
@@ -247,14 +259,6 @@ class SpacesService {
   /// The engine for [space]. [asSpace] is the id the device keeps the space's entries under when it isn't the server's (a WebDAV space
   /// that moved keeps its WebDAV id): the chains the run verifies are reported under it. [joining] and [bridged] are the moved
   /// space's flags (`KmSpaceSync.joining`, `KmSpaceSync.carriesClosure`).
-  /// Stands in for the checks of a space chain's and manifest's signatures, in tests only; null for the real ones.
-  ({
-    ChainCrypto chain,
-    SpaceManifestCrypto manifest,
-    Future<SignedChainEntry> Function(SpaceChainEntry entry, Uint8List key) signRecord,
-  })?
-  testCrypto;
-
   KmSpaceSync _sync(
     String space,
     KmConnection connection,
@@ -292,9 +296,9 @@ class SpacesService {
         await anchors.remember(id, anchor, session, afterFence: afterFence, compared: compared);
         await _vault.store.flush();
       },
-      chainCrypto: testCrypto?.chain ?? const RealChainCrypto(),
-      manifestCrypto: testCrypto?.manifest,
-      signRecord: testCrypto?.signRecord,
+      chainCrypto: _testCrypto?.chain ?? const RealChainCrypto(),
+      manifestCrypto: _testCrypto?.manifest,
+      signRecord: _testCrypto?.signRecord,
       clock: () => DateTime.fromMillisecondsSinceEpoch(_millis),
       onChain: asSpace == null ? report : (_, who, chain, {collections}) => report(asSpace, who, chain, collections: collections),
       onComparedChain: asSpace == null
@@ -603,6 +607,8 @@ class SpacesService {
     }
     await _host.saveScopeStates();
     await _vault.store.flush();
+    await _vault.expectRenames(newIds);
+    var made = const <String, String>{};
     await _vault.applyReshaped((held) {
       var next = held;
       for (final entry in kept) {
@@ -611,13 +617,16 @@ class SpacesService {
         if (now == null) continue;
         next = _relinkedAfterMove(next, listsWithEntry(next, now.inSpace(null) as VaultEntry<Object?>), now.id, from, null);
       }
-      next = renamedIn(next, newIds);
+      final (lists: renamedLists, ids: renames) = renamedIn(next, newIds);
+      next = renamedLists;
+      made = renames;
       for (final id in ids) {
         next = applyScope(next, id, const Lists());
       }
       return next;
     });
-    if (newIds.isNotEmpty) await renamed?.call(newIds);
+    await _forgetUnmade(newIds, made);
+    if (made.isNotEmpty) await renamed?.call(made);
     _heldFiles.clear();
     _rows = const [];
     await _vault.store.flush();
@@ -646,10 +655,66 @@ class SpacesService {
   Future<void> Function(Map<String, String> ids)? renamed;
 
   /// Puts the vault's entries under the ids [ids] maps to, what this browser keeps by id with them, and has the vault stored:
-  /// what a move to Kemlock Server asks when another owner holds an id there.
-  Future<void> renameVault(Map<String, String> ids) async {
-    await _vault.applyReshaped((held) => renamedIn(held, ids));
+  /// what a move to Kemlock Server asks when another owner holds an id there. Answers the renames made ([renamedIn]).
+  Future<Map<String, String>> renameVault(Map<String, String> ids) async {
+    await _vault.expectRenames(ids);
+    var made = const <String, String>{};
+    await _vault.applyReshaped((held) {
+      final (:lists, ids: renames) = renamedIn(held, ids);
+      made = renames;
+      return lists;
+    });
     await _vault.store.flush();
+    await _forgetUnmade(ids, made);
+    if (made.isNotEmpty) await renamed?.call(made);
+    return made;
+  }
+
+  /// Takes out of what was written down the renames of [asked] that were not [made].
+  Future<void> _forgetUnmade(Map<String, String> asked, Map<String, String> made) => _vault.renamesDone([
+    for (final id in asked.keys)
+      if (!made.containsKey(id)) id,
+  ]);
+
+  /// Finishes the renames a stopped worker left: the entry is stored under its new id, and its pick, place, waiting files, draft,
+  /// collection and what links to it may still name the old one. One whose old id is still held was never stored, and is
+  /// forgotten, after what was stored before it and names the new id names the old one again.
+  Future<void> finishRenames() async {
+    final written = await _vault.pendingRenames();
+    if (written.isEmpty) return;
+    final held = {for (final entry in entriesOf(_vault.lists)) entry.id};
+    final ids = <String, String>{};
+    final unstored = <String, String>{};
+    for (final from in written.keys) {
+      if (held.contains(from)) {
+        final to = written[from]!;
+        if (!held.contains(to)) unstored[to] = from;
+        continue;
+      }
+      final seen = {from};
+      for (var to = written[from]; to != null && seen.add(to); to = written[to]) {
+        if (held.contains(to)) {
+          ids[from] = to;
+          break;
+        }
+      }
+    }
+    // The lists are stored one kind after another: what a stop left naming the other id. Before the names are forgotten, so that a
+    // stop here is mended at the next unlock. No space is checked yet, and only what the stopped write was making is finished
+    if (ids.isNotEmpty || unstored.isNotEmpty) {
+      await _vault.applyReshaped((lists) => withNewIds(lists, {...ids, ...unstored}, now: _millis));
+      await _vault.store.flush();
+    }
+    await _vault.renamesDone([
+      for (final from in written.keys)
+        if (!ids.containsKey(from)) from,
+    ]);
+    if (ids.isEmpty) return;
+    for (final MapEntry(:key, value: state) in _host.scopeStates.entries.toList()) {
+      if (!spaceCollectionsOf(state.extra).keys.any(ids.containsKey)) continue;
+      _host.scopeStates[key] = ScopeState(known: state.known, lastSyncAt: state.lastSyncAt, extra: spaceExtraWithNewIds(state.extra, ids));
+    }
+    await _host.saveScopeStates();
     await renamed?.call(ids);
   }
 
@@ -667,28 +732,33 @@ class SpacesService {
     Map<String, Object?> extra,
     Iterable<String> taken,
   ) async {
-    final ids = await newIdsFor(lists, taken);
+    final ids = await newIdsFor(scope, lists, taken);
     if (ids.isEmpty) return (lists: lists, extra: extra, ids: ids);
-    if (scope == null) return (lists: renamedIn(lists, ids), extra: extra, ids: ids);
+    final (lists: next, ids: made) = renamedIn(lists, ids);
+    _madeIds.addAll(made.values);
+    if (made.isEmpty) return (lists: lists, extra: extra, ids: made);
+    if (scope == null) return (lists: next, extra: extra, ids: made);
     // The hold says which collection each entry is in, which decides what of it is hidden. The old ids stay in it: the write
     // of these lists can still be dropped for a change made meanwhile
     if (_holds[scope] case final hold?) {
       _holds[scope] = SpaceHold(
         chain: hold.chain,
         account: hold.account,
-        collections: {...hold.collections, for (final MapEntry(:key, :value) in ids.entries) value: ?hold.collections[key]},
+        // An entry held under its new id already keeps the collection it is in
+        collections: {for (final MapEntry(:key, :value) in made.entries) value: ?hold.collections[key], ...hold.collections},
         compared: hold.compared,
       );
     }
-    return (lists: renamedIn(lists, ids), extra: spaceExtraWithNewIds(extra, ids), ids: ids);
+    return (lists: next, extra: spaceExtraWithNewIds(extra, made), ids: made);
   }
 
-  /// A new id for each of [taken], the entries of [lists] a run left off because another owner holds their id on the server.
+  /// A new id for each of [taken], the entries of [lists] (the whole vault) a run of [scope] left off because another owner
+  /// holds their id on the server: `kmRefusedIds`, the one every device that sees the refusal makes, so none makes a second copy.
   /// The new item can't name the old one's server files, so their bytes are held here first, to go up again: an entry with a
   /// file that can't be had keeps its id, and its names, for a later run. One that got its id this sync is left as it is: a
   /// server that refuses every id would otherwise have it renamed without end.
-  Future<Map<String, String>> newIdsFor(Lists lists, Iterable<String> taken) async {
-    final ids = <String, String>{};
+  Future<Map<String, String>> newIdsFor(String? scope, Lists lists, Iterable<String> taken) async {
+    final movable = <String>[];
     for (final id in taken) {
       if (_madeIds.contains(id)) continue;
       final entry = entriesOf(lists).where((entry) => entry.id == id).firstOrNull;
@@ -702,30 +772,41 @@ class SpacesService {
         if (held.length < named.length) continue;
         _heldFiles.addAll(held);
       }
-      ids[id] = newUuid();
+      movable.add(id);
     }
-    _madeIds.addAll(ids.values);
-    return ids;
+    if (movable.isEmpty) return const {};
+    final account = scope == null ? _host.kemlockTarget?.accountId : null;
+    final owner = scope != null ? Owner.space(serverSpaceUuidOrNull(scope) ?? scope) : (account == null ? null : Owner.user(account));
+    // A vault with no account has no server to refuse an id
+    return owner == null ? {for (final id in movable) id: newUuid()} : kmRefusedIds(lists, movable, owner);
   }
 
   /// [lists] with each entry of [ids] under its new id, its files held here to go up again, and what names it following, but for
-  /// an entry this account may not edit.
-  Lists renamedIn(Lists lists, Map<String, String> ids) => withNewIds(
-    [
+  /// an entry this account may not edit. `ids` answers the renames made (`renamesMade`): one that would lose something is not, and
+  /// what is kept by entry id follows these alone.
+  ({Lists lists, Map<String, String> ids}) renamedIn(Lists lists, Map<String, String> ids) {
+    final made = renamesMade(lists, ids);
+    // An entry's server files are named under its old id: of those that take a new one, the files held here go up again. Joining
+    // compares files without the server file each names, so this changes none of what is made
+    final next = [
       for (final entry in entriesOf(lists))
-        if (ids.containsKey(entry.id)) _unnamedIfHeld(entry),
-    ].fold(lists, listsWithEntry),
-    ids,
-    now: _millis,
-    mayWrite: (entry) {
-      try {
-        requireEdit(entry.spaceId, entry.id);
-        return true;
-      } on CoreFailure {
-        return false;
-      }
-    },
-  );
+        if (made.containsKey(entry.id)) _unnamedIfHeld(entry),
+    ].fold(lists, listsWithEntry);
+    final renamedLists = withNewIds(
+      next,
+      made,
+      now: _millis,
+      mayWrite: (entry) {
+        try {
+          requireEdit(entry.spaceId, entry.id);
+          return true;
+        } on CoreFailure {
+          return false;
+        }
+      },
+    );
+    return (lists: renamedLists, ids: made);
+  }
 
   /// What the last run of each space stopped on, by space id.
   Map<String, String> get problems => _problems;
@@ -1692,8 +1773,12 @@ class SpacesService {
       return id;
     }
     // Between the vault and a server space, or two of them, the item changes owner on the server, which keeps a UUID id for the
-    // owner that first wrote it: it goes under a new one, and the old one is deleted where it was
-    final changesOwner = (from != null && !_plainDav(from)) || (target != null && !_plainDav(target));
+    // owner that first wrote it: it goes under a new one, and the old one is deleted where it was. So does one between a vault
+    // that syncs to a server and a WebDAV space, which moves to the server under an owner of its own
+    final changesOwner =
+        (from != null && !_plainDav(from)) ||
+        (target != null && !_plainDav(target)) ||
+        (_host.kemlockTarget != null && (from == null || target == null));
     final newId = changesOwner && needsNewIdToMove(id) ? newUuid() : id;
     // The server keeps a file under one item's id, and the browser holds no file's bytes to send again under the new owner's: a note
     // with files on the server stays where it is (the app moves such a note, which sends them again)
@@ -1757,13 +1842,15 @@ class SpacesService {
       final files = lists.notes.where((note) => note.id == id).expand((note) => note.files).toList();
       if (files.isNotEmpty) await bringFiles?.call(from, files);
     }
+    if (newId != id) await _vault.expectRenames({id: newId});
     await _vault.saveChanged((held) {
       // The entry may have gone, or moved, while the waits above went on: then there is nothing to move, and nothing is written
       final now = find(liveListsOf(held));
       if (now == null) throw const CoreFailure(CoreFailure.notFound, 'no such item');
       if ((now.space ?? '') != (from ?? '')) throw const CoreFailure(CoreFailure.stale, 'the item is not where it was');
       final moved = _relinkedAfterMove(held, move(held), id, from, target);
-      return newId == id ? moved : renamedIn(moved, {id: newId});
+      // Nothing holds the new id, so the rename is made (`renamesMade`), and what follows it below may
+      return newId == id ? moved : renamedIn(moved, {id: newId}).lists;
     });
     if (newId != id) await renamed?.call({id: newId});
     return newId;
@@ -2012,34 +2099,42 @@ class SpacesService {
       throw const CoreFailure('space_move_exists', 'the space is on Kemlock Server already');
     }
     _moving.add(id);
-    // What the move reads and sends: what is added, changed or deleted here while it runs is not in it
-    final lists = _vault.lists;
-    final start = scopeLists(lists, id);
+    // The space's entries as the move last read them, and the ids it read in any round: what is added, changed or deleted here
+    // since is not in what it sent
+    var read = const Lists();
+    final sent = <String>{};
     var edited = false;
     try {
       await _wrap(
         () => moveWebDavSpace(
           space: space,
           mover: _mover(),
-          lists: lists,
+          currentLists: () {
+            final lists = _vault.lists;
+            read = scopeLists(lists, id);
+            sent.addAll(read.ids);
+            return lists;
+          },
+          // An id the server refused: the entry has its new one here before the move sends it
+          applyNewIds: (ids) async {
+            final made = await renameVault(ids);
+            sent.removeAll(made.keys);
+          },
           save: _saveDavSpace,
           now: () => _millis,
           // What the server holds after the move's run, which the read-back checked: this browser takes it, keeping what was
           // done here meanwhile
           applyMerged: (merged) => _vault.applyReshaped((held) {
-            edited = !sameLists(scopeLists(held, id), start);
-            return takeMovedSpace(held, id, start, merged, now: _millis);
+            final here = scopeLists(held, id);
+            edited = !sameLists(here, read) || !here.ids.toSet().containsAll(sent);
+            return takeMovedSpace(held, id, read, merged, now: _millis, known: sent);
           }),
         ),
       );
       if (edited) {
         // What the move sent counts as known, so the next run deletes on the server what was deleted here
         final state = _host.scopeStates[id] ?? const ScopeState(known: []);
-        _host.scopeStates[id] = ScopeState(
-          known: {...state.known, ...start.ids}.toList(),
-          lastSyncAt: state.lastSyncAt,
-          extra: state.extra,
-        );
+        _host.scopeStates[id] = ScopeState(known: {...state.known, ...sent}.toList(), lastSyncAt: state.lastSyncAt, extra: state.extra);
         await _host.saveScopeStates();
       }
     } finally {
@@ -2163,7 +2258,7 @@ class SpacesService {
         // What the document holds under the id of an entry kept in another scope stays out of this one, and out of what it held
         final keptOut = heldElsewhere(lists, key, result.doc);
         lists = applyScope(lists, key, result.doc);
-        final known = keptOut.isEmpty ? result.known : [...result.known.where((id) => !keptOut.contains(id))];
+        final known = knownOfScope(key, lists, result.known, held: held, keptOut: keptOut);
         final renamedNow = await withIdsTaken(key, lists, result.state, result.takenIds);
         lists = renamedNow.lists;
         taken.addAll(renamedNow.ids);
@@ -2452,6 +2547,7 @@ class SpacesService {
       await _host.saveScopeStates();
       await _vault.store.flush();
     }
+    await _vault.expectRenames(taken);
     // The vault's write lock checks the revision again once this has its turn: a save ahead of it makes the run out of date too
     if (!sameLists(lists, _vault.lists) && !await _vault.applySynced(lists, ifRevision: revision)) {
       _host.scopeStates.addAll(before);
@@ -2557,12 +2653,26 @@ class SpacesService {
 /// failure of one side of a bridged run that the other side went on without.
 typedef _ScopeRun = ({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped, List<String> takenIds, Object? failure});
 
+/// What a run may keep as [scope]'s own (null: the vault's) of [learned], the ids it says the scope holds: none of [keptOut]
+/// (`heldElsewhere`), and none this browser holds only outside the scope, however old the copy that came under it: the scope
+/// never held it here, and the next run would read its absence as a deletion for everyone. One [held] knew already is an entry
+/// moved out on purpose, whose deletion is still to be sent. [lists] is the vault with the run's answer in it.
+List<String> knownOfScope(String? scope, Lists lists, List<String> learned, {required ScopeState held, required Set<String> keptOut}) {
+  final outside = {...lists.ids}.difference({...scopeLists(lists, scope).ids});
+  return [
+    for (final id in learned)
+      if (!keptOut.contains(id) && (!outside.contains(id) || held.known.contains(id))) id,
+  ];
+}
+
 /// [held] once the move of the WebDAV space [id] is done: [merged], what the server holds, in place of the space's entries.
-/// [start] is what the move read of them. An entry added, changed or deleted here since then isn't in [merged], so it is merged
-/// back in, and the run after the move takes it to the server.
-Lists takeMovedSpace(Lists held, String id, Lists start, Lists merged, {required int now}) {
+/// [start] is what the move read of them, and [known] the ids it sent, when they are more than [start]'s: one an earlier round
+/// sent may be gone since. An entry added, changed or deleted here since then isn't in [merged], so it is merged back in, and the
+/// run after the move takes it to the server.
+Lists takeMovedSpace(Lists held, String id, Lists start, Lists merged, {required int now, Iterable<String>? known}) {
   final here = scopeLists(held, id);
-  if (sameLists(here, start)) return applyScope(held, id, merged);
+  final learned = [...known ?? start.ids];
+  if (sameLists(here, start) && here.ids.toSet().containsAll(learned)) return applyScope(held, id, merged);
   final server = SyncDoc(
     accounts: merged.accounts,
     backupServices: merged.backupServices,
@@ -2574,7 +2684,7 @@ Lists takeMovedSpace(Lists held, String id, Lists start, Lists merged, {required
     identities: merged.identities,
     files: merged.files,
   );
-  return applyScope(held, id, mergeScope(here, [...start.ids], server, now: now).doc);
+  return applyScope(held, id, mergeScope(here, learned, server, now: now).doc);
 }
 
 /// What [account] compares after a restore, where first contact gave [first]. A comparison is made even where first contact

@@ -308,7 +308,7 @@ String _ruleUri(String text, String name, bool Function(String word)? isSuffix) 
   final scheme = _scheme.firstMatch(text)?.group(1)?.toLowerCase();
   if (scheme == 'androidapp' || scheme == 'iosapp') return text;
   // A Host rule compares the host with its `www.` and its port, so both are kept, as the apps keep them
-  var host = websiteInput(name == 'host' ? WebsiteMatch.host : null, text, isSuffix: isSuffix).uri;
+  var host = websiteInput(name == 'host' ? WebsiteMatch.host : null, text, isSuffix: isSuffix).uri ?? oneLabelPage(text);
   // A Host rule keeps no scheme, without which a name of one label doesn't read as a host again
   if (host != null && normaliseWebsite(host) == null) host = text;
   return host ?? (throw _invalid('a website is not a host'));
@@ -389,7 +389,7 @@ Websites readSites(Object? input, List<WebsiteRule> current, {bool Function(Stri
     var rule = current.where((held) => _names(held, site)).firstOrNull;
     if (rule == null) {
       if (site.length > websiteUriMax) throw _invalid('a website is too long');
-      final uri = websiteInput(null, site, isSuffix: isSuffix).uri;
+      final uri = websiteInput(null, site, isSuffix: isSuffix).uri ?? oneLabelPage(site);
       if (uri != null) rule = current.where((held) => held.uri == uri).firstOrNull ?? WebsiteRule(uri);
     }
     if (rule != null && !rules.any((other) => other.uri == rule!.uri)) rules.add(rule);
@@ -400,8 +400,21 @@ Websites readSites(Object? input, List<WebsiteRule> current, {bool Function(Stri
 /// Whether [site] is a website that `uris` alone holds: a name of one label or an IPv6 address.
 bool isOwnAddress(String site) {
   final host = normaliseWebsite(site);
-  return host != null && WebsiteRule(host).host == null;
+  return host != null ? WebsiteRule(host).host == null : oneLabelPage(site) != null;
 }
+
+/// The scheme, host and port of [site] when it is the web address of a name of one label (`http://media`, `https://pi:8443/x`):
+/// a host the browser opened, whatever suffix or country code the name also is (`media`, `cloud`, `box`, `tv`). It fills on
+/// exactly that host. Null for anything else.
+String? oneLabelPage(String site) {
+  final uri = Uri.tryParse(site.trim());
+  if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) return null;
+  final host = uri.host;
+  return _oneLabel.hasMatch(host) && !_digits.hasMatch(host) && host != 'localhost' ? uri.origin : null;
+}
+
+final _oneLabel = RegExp(r'^[a-z0-9_-]+$');
+final _digits = RegExp(r'^\d+$');
 
 // ─── Links ──────────────────────────────────────────────────────────────────────────────────────
 

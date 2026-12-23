@@ -266,6 +266,7 @@
   "popup_draftNote": "You left a note half filled.",
   "popup_draftCard": "You left a card half filled.",
   "popup_draftIdentity": "You left an identity half filled.",
+  "popup_draftBackup": "You left recovery codes half filled.",
   "popup_draftContinue": "Continue",
   "popup_draftDiscard": "Discard",
   "popup_notStored": "Your disk is full, so the browser couldn’t store your latest changes, and they can be lost. Free some disk space, then check them.",

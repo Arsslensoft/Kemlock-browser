@@ -59,6 +59,14 @@ describe('an image that holds an MFA code', () => {
     expect(await take('link')).toEqual({ ok: true, value: null })
   })
 
+  it('keeps the address of a one-label page, whose name alone is read as no website', async () => {
+    await click({ srcUrl: fake(otpauth), pageUrl: 'http://nas:5000/two-factor' })
+    expect(await take('link')).toMatchObject({
+      ok: true,
+      value: { preview: { website: 'http://nas:5000' } },
+    })
+  })
+
   it('is fetched from an http address by the background, without cookies or a referrer', async () => {
     const bytes = new Uint8Array([137, 80, 78, 71])
     const fetcher = vi.fn(

@@ -1165,6 +1165,31 @@ describe('saving logins', () => {
     expect(h.mock.alarms.has('kemlock-sync-soon')).toBe(true)
   })
 
+  it('keeps a sent login whose save failed, and never passes a second press off as a save', async () => {
+    await report(h, url, loginFields)
+    await sent({ username: 'sam', password: 'Harbor-Pass-2026' })
+    const save = vi.spyOn(h.core, 'saveLogin').mockRejectedValue(new Error('full'))
+    expect(await h.send({ kind: 'answerSave', tabId: 7, save: true })).toMatchObject({ ok: false })
+    expect(await pending()).toEqual({ site: 'harbornotes.app', username: 'sam' })
+    expect(await h.send({ kind: 'answerSave', tabId: 7, save: true })).toMatchObject({ ok: false })
+    expect(save).toHaveBeenCalledTimes(2)
+    save.mockRestore()
+    await h.ok({ kind: 'answerSave', tabId: 7, save: true })
+    expect((await logins()).filter((l) => l.username === 'sam')).toHaveLength(1)
+    expect(await pending()).toBeNull()
+  })
+
+  it('saves a sent login once however often Save is pressed meanwhile', async () => {
+    await report(h, url, loginFields)
+    await sent({ username: 'sam', password: 'Harbor-Pass-2026' })
+    const save = vi.spyOn(h.core, 'saveLogin')
+    await Promise.all([
+      h.ok({ kind: 'answerSave', tabId: 7, save: true }),
+      h.ok({ kind: 'answerSave', tabId: 7, save: true }),
+    ])
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
   it('takes the new password of a form that changes one', async () => {
     await sent({ username: 'sam', password: 'old-one', newPassword: 'Brand-New-Pass-9' })
     await h.ok({ kind: 'answerSave', tabId: 7, save: true })

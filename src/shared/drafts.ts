@@ -12,7 +12,7 @@ const limit = 5
 /** What a lock removes. */
 export const draftStorageKeys = [draftName, keyName]
 
-export type DraftForm = 'login' | 'note' | 'card' | 'identity'
+export type DraftForm = 'login' | 'note' | 'card' | 'identity' | 'backup'
 
 export interface FormDraft {
   form: DraftForm
@@ -104,7 +104,12 @@ export function renameDraft(from: string, to: string): Promise<void> {
   return serial(async () => {
     const list = await readAll()
     if (list.length === 0) return
-    const renamed = JSON.parse(JSON.stringify(list), (_key, value: unknown) =>
+    // Two entries joined under one id keep the form of the one that had it
+    const kept = list.filter(
+      (draft) =>
+        draft.id !== from || !list.some((other) => other.form === draft.form && other.id === to),
+    )
+    const renamed = JSON.parse(JSON.stringify(kept), (_key, value: unknown) =>
       value === from ? to : value,
     ) as FormDraft[]
     await writeAll(renamed)

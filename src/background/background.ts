@@ -66,7 +66,7 @@ import { frameAddress, type ContentSender, type ExtensionPage, type PageSender }
 import { sendsHandlers } from './sends'
 import { allSitesGranted, injectContentScript, syncContentScripts } from './site-access'
 import { refuseHidden, spacePageHandlers } from './spaces'
-import { hostOf, sameOrParentHost, siteMatch } from './site'
+import { hostOf, sameOrParentHost, siteMatch, websiteOf } from './site'
 import { SyncScheduler } from './sync'
 import {
   keepMs,
@@ -150,16 +150,6 @@ type UsedBackup = Record<string, { code: string; at: number; copied: boolean }>
 const autoFilledKey = 'kemlock_autofilled'
 const unknownMatch = (site: string): SiteMatch => ({ site, logins: [], codes: [] })
 
-/**
- * The website a saved login is given: the host, and for a name of one label or an IPv6 address the page's origin, since such a
- * host is read as one only with its scheme or port.
- */
-function savedSite(pending: { host: string; address: string }): string {
-  const { host, address } = pending
-  const own = host.startsWith('[') || (host !== 'localhost' && !host.includes('.'))
-  return own ? new URL(address).origin : host
-}
-
 export class Background {
   readonly handlers: Handlers
   private readonly filler: Filler
@@ -170,6 +160,8 @@ export class Background {
   private waiting: WaitingCommand | undefined
   /** The documents fill on page load has handled already: once each (`tabId:documentId`). */
   private readonly autoFilled = new Set<string>()
+  /** The answers to save prompts under way, by tab and kind of offer. */
+  private readonly answering = new Map<string, Promise<void>>()
   private autoFilledChain: Promise<unknown> = Promise.resolve()
   /** The account's own calls and its approval watcher (account.ts). */
   private readonly account: AccountManager
@@ -254,7 +246,7 @@ export class Background {
     }
     const link = await this.d.core.readQr(image)
     if (link === null || !link.toLowerCase().startsWith('otpauth://')) return null
-    return { link, host: tab.url === undefined ? null : hostOf(tab.url) }
+    return { link, host: tab.url === undefined ? null : websiteOf(tab.url) }
   }
 
   /** Kemlock was used: the idle time starts over (at most every few seconds). */
@@ -441,6 +433,64 @@ export class Background {
     if (grant === undefined) return
     if (grant.shown === undefined || grant.shown.kind !== kind || grant.shown.at !== sentAt)
       throw new BackgroundError('refused')
+  }
+
+  /**
+   * What the person said of the offer of [kind] the tab holds. The offer is let go only once that is done: after a save that
+   * failed it is still there, and the next press tries it again rather than find nothing and look like a save.
+   */
+  private async answerOffer(
+    tabId: number,
+    kind: 'login' | 'card' | 'identity',
+    grant: SavePromptGrant | undefined,
+    { save, never }: { save?: boolean; never?: boolean },
+  ): Promise<void> {
+    const { core, tabs, now } = this.d
+    const field = ({ login: 'pending', card: 'pendingCard', identity: 'pendingIdentity' } as const)[
+      kind
+    ]
+    // One sent while this was carried out keeps its own prompt
+    const letGo = (sentAt: number) =>
+      tabs.update(tabId, (state) => {
+        const held = state[field]
+        if (held !== undefined && held.at !== sentAt) return
+        delete state[field]
+        delete state.savePrompt
+      })
+    if (kind === 'card') {
+      const sent = (await tabs.get(tabId)).pendingCard
+      if (sent === undefined) return
+      this.refuseUnlessShown(grant, kind, sent.at)
+      const offered = (await offerForCard(core, sent, now())) !== null
+      if (offered && never === true) await neverOffer(core, sent.host)
+      if (offered && save) {
+        await this.needOpen()
+        await saveCard(core, sent)
+        await this.changed()
+      }
+      await letGo(sent.at)
+      return
+    }
+    if (kind === 'identity') {
+      const sent = (await tabs.get(tabId)).pendingIdentity
+      if (sent === undefined) return
+      this.refuseUnlessShown(grant, kind, sent.at)
+      const offered = (await offerForIdentity(core, sent, now())) !== null
+      if (offered && never === true) await neverOffer(core, sent.host)
+      if (offered && save) {
+        await this.needOpen()
+        await saveIdentityFrom(core, sent)
+        await this.changed()
+      }
+      await letGo(sent.at)
+      return
+    }
+    const pending = (await tabs.get(tabId)).pending
+    if (pending === undefined) return
+    this.refuseUnlessShown(grant, kind, pending.at)
+    if (never === true) await neverOffer(core, pending.host)
+    if (save) await this.save(pending)
+    await letGo(pending.at)
   }
 
   /**
@@ -988,49 +1038,18 @@ export class Background {
         this.check(sender, menuAndPopup)
         const grant = await this.authorizeSave(sender, tabId, token)
         // The answer says which offer it is for, and only that one is acted on
-        if (card === true) {
-          const sent = (await tabs.get(tabId)).pendingCard
-          if (sent === undefined) return
-          this.refuseUnlessShown(grant, 'card', sent.at)
-          const offered = (await offerForCard(core, sent, now())) !== null
-          await tabs.update(tabId, (state) => {
-            delete state.pendingCard
-            delete state.savePrompt
-          })
-          if (offered && never === true) await neverOffer(core, sent.host)
-          if (offered && save) {
-            await this.needOpen()
-            await saveCard(core, sent)
-            await this.changed()
-          }
-          return
+        const kind = card === true ? 'card' : identity === true ? 'identity' : 'login'
+        // A press while one is being carried out gets its outcome, and saves nothing twice
+        const key = `${tabId}:${kind}`
+        const running = this.answering.get(key)
+        if (running !== undefined) return running
+        const answer = this.answerOffer(tabId, kind, grant, { save, never })
+        this.answering.set(key, answer)
+        try {
+          await answer
+        } finally {
+          this.answering.delete(key)
         }
-        if (identity === true) {
-          const sent = (await tabs.get(tabId)).pendingIdentity
-          if (sent === undefined) return
-          this.refuseUnlessShown(grant, 'identity', sent.at)
-          const offered = (await offerForIdentity(core, sent, now())) !== null
-          await tabs.update(tabId, (state) => {
-            delete state.pendingIdentity
-            delete state.savePrompt
-          })
-          if (offered && never === true) await neverOffer(core, sent.host)
-          if (offered && save) {
-            await this.needOpen()
-            await saveIdentityFrom(core, sent)
-            await this.changed()
-          }
-          return
-        }
-        const pending = (await tabs.get(tabId)).pending
-        if (pending === undefined) return
-        this.refuseUnlessShown(grant, 'login', pending.at)
-        await tabs.update(tabId, (state) => {
-          delete state.pending
-          delete state.savePrompt
-        })
-        if (never === true) await neverOffer(core, pending.host)
-        if (save) await this.save(pending)
       },
 
       // Added by fill: the excluded sites, the popup's confirmation and an image's code (fill-handlers.ts)
@@ -1640,7 +1659,7 @@ export class Background {
         name: pending.host.replace(/^www\./, ''),
         username: pending.username,
         password: pending.password,
-        websites: [savedSite(pending)],
+        websites: [websiteOf(pending.address) ?? pending.host],
         fromAutofill: true,
       })
     } else {

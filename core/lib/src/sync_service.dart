@@ -546,14 +546,19 @@ class SyncService implements SpacesHost {
   }
 
   /// Runs a step, and says how it failed as the step it ends with. A sign-in's first step that fails ends it; an answer that
-  /// fails ([keep]: a wrong code, a wrong passphrase) leaves the sign-in waiting for another.
+  /// fails ([keep]: a wrong code, a wrong passphrase) leaves the sign-in waiting for another, unless the second step came too
+  /// late, which only a sign-in started again can pass.
   Future<Map<String, Object?>> _guard(Future<Map<String, Object?>> Function() step, {bool keep = false}) async {
     try {
       return await step();
     } on CoreFailure {
       rethrow;
     } catch (error) {
-      if (!keep) _dropPending();
+      final tooLate = switch (kmSignInFailure(error)) {
+        KmSignInError(issue: KmSignInIssue.challengeExpired) => true,
+        _ => false,
+      };
+      if (!keep || tooLate) _dropPending();
       return _errorStep(error);
     }
   }
@@ -1332,11 +1337,12 @@ class SyncService implements SpacesHost {
       }
       final keptOut = heldElsewhere(lists, null, result.doc);
       lists = applyScope(lists, null, result.doc);
+      final known = knownOfScope(null, lists, result.known, held: state, keptOut: keptOut);
       // What the server holds the id of for another owner was not sent: it takes a new one, and goes with the next pass
       final (lists: renamedLists, ids: renames, extra: _) = await spaces.withIdsTaken(null, lists, const {}, result.takenIds);
       lists = renamedLists;
       final at = _clock().millisecondsSinceEpoch;
-      final known = keptOut.isEmpty ? result.known : [...result.known.where((id) => !keptOut.contains(id))];
+      await _vault.expectRenames(renames);
       // The vault's write lock checks the revision again once this has its turn: a save ahead of it makes the run out of date too
       if (!sameLists(lists, _vault.lists) && !await _vault.applySynced(lists, ifRevision: revision)) {
         _again = outOfDate = true;

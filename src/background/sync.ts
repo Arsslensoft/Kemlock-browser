@@ -38,6 +38,8 @@ export class SyncScheduler {
     await chrome.alarms.create(syncAlarm, { periodInMinutes: everyMinutes })
     await chrome.alarms.create(approvalsAlarm, { periodInMinutes: 1 })
     this.live?.start()
+    // What a worker stopped midway left, which the core finished on opening
+    void this.followRenames()
     void this.run()
   }
 
@@ -54,6 +56,7 @@ export class SyncScheduler {
         await chrome.alarms.create(name, { periodInMinutes })
     }
     this.live?.start()
+    void this.followRenames()
     await this.showIcon()
   }
 
@@ -140,11 +143,16 @@ export class SyncScheduler {
     } catch {
       result = { ...status, running: false, problem: 'network' }
     }
-    // A run may give an entry a new id: what a form kept of it follows
-    const renamed = await this.core.takeRenamedIds?.().catch(() => undefined)
-    for (const [from, to] of Object.entries(renamed ?? {})) await renameDraft(from, to)
+    // A run may give an entry a new id
+    await this.followRenames()
     await this.setOpenIcon(result.problem === undefined ? 'unlocked' : 'sync-stopped')
     return result
+  }
+
+  /** What a form kept of an entry that was given a new id follows it. */
+  private async followRenames(): Promise<void> {
+    const renamed = await this.core.takeRenamedIds?.().catch(() => undefined)
+    for (const [from, to] of Object.entries(renamed ?? {})) await renameDraft(from, to)
   }
 
   /** The icon for an open vault: with the dot while sync is stopped. */
