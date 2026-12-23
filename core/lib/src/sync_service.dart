@@ -858,6 +858,14 @@ class SyncService implements SpacesHost {
         return {'step': 'unsent', 'spaces': unsent};
       }
     }
+    // The session this one replaces is ended on the server, while its key and tokens are still here
+    if (_settings.kemlock case final old? when old.deviceId != session.deviceId) {
+      try {
+        await _kmHost().signOut(old);
+      } catch (_) {
+        // It stays in the account's list of devices, where the person can end it
+      }
+    }
     final values = SealedValues(_store, _vault.requireSession());
     await kmKeepSignIn(values, KmSignedIn(session: session, account: account));
     // The session before this one is replaced: its key goes
