@@ -1068,6 +1068,8 @@ export interface CoreApi
   signInWebdav(input: WebdavSignIn): Promise<SignInStep>
   /** Answers the step the last sign-in returned (a code, a passphrase, `approve` to poll). */
   answerStep(answer: StepAnswer): Promise<SignInStep>
+  /** The ids entries took since this was last asked, old to new, for what is kept by id outside the core. */
+  takeRenamedIds?(): Promise<Record<string, string>>
   syncNow(): Promise<SyncStatus>
   /** The removal guard: go on with the run that would remove many. */
   /** Takes what a restored Kemlock Server serves as the base, after a sync stopped on older data. */

@@ -634,6 +634,14 @@ class SpacesService {
   /// Moves what this browser keeps by entry id, besides the entries, to new ids (set by the core service).
   Future<void> Function(Map<String, String> ids)? renamed;
 
+  /// Puts the vault's entries under the ids [ids] maps to, what this browser keeps by id with them, and has the vault stored:
+  /// what a move to Kemlock Server asks when another owner holds an id there.
+  Future<void> renameVault(Map<String, String> ids) async {
+    await _vault.applyReshaped((held) => renamedIn(held, ids));
+    await _vault.store.flush();
+    await renamed?.call(ids);
+  }
+
   /// The ids [newIdsFor] made since [startSync].
   final Set<String> _madeIds = {};
 

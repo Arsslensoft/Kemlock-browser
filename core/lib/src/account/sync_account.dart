@@ -470,6 +470,7 @@ extension SyncAccount on SyncService {
             server: KmMoveServer(connection: connection, server: connection.server, crypto: account.itemCrypto(accountSession)),
             files: const _NoFiles(),
             oldStore: oldStore,
+            applyNewIds: spaces.renameVault,
             lists: () {
               readAt = _vault.revision;
               return scopeLists(_vault.lists, null);

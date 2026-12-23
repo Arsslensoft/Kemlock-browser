@@ -71,6 +71,7 @@ class CoreService {
       ..bringFiles = itemFiles.bringHere
       ..holdFiles = itemFiles.holdWhatCanBe
       ..renamed = (ids) async {
+        _renamedIds.addAll(ids);
         await vault.renameKept(ids);
         await itemFiles.renameItems(ids);
       }
@@ -97,6 +98,9 @@ class CoreService {
 
   /// A new password, the PIN's wrap and a passkey's details (ui_service.dart).
   late final UiService ui;
+
+  /// The new ids entries took and the worker hasn't asked for yet (`takeRenamedIds`), old to new.
+  final _renamedIds = <String, String>{};
 
   /// Sends (sends.dart), which need the sync's Kemlock Server.
   late final SendsApi sends;
@@ -155,6 +159,7 @@ class CoreService {
     'signInWebdav',
     'answerStep',
     'syncNow',
+    'takeRenamedIds',
     'confirmRemovals',
     'acceptRestored',
     'heldItems',
@@ -650,6 +655,10 @@ class CoreService {
         return sync.signInWebdav(_object(args, 0));
       case 'answerStep':
         return sync.answer(_object(args, 0));
+      case 'takeRenamedIds':
+        final taken = {..._renamedIds};
+        _renamedIds.clear();
+        return taken;
       case 'syncNow':
         return sync.syncNow();
       case 'acceptRestored':

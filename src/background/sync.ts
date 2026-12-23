@@ -2,6 +2,7 @@
 // unlock, ten seconds after a change made in the browser, and Sync now. A problem stops the runs
 // that nobody asked for, and puts the warning dot on the toolbar icon.
 import type { CoreApi, SyncStatus } from '../shared/api'
+import { renameDraft } from '../shared/drafts'
 import { approvalsAlarm } from './account'
 import type { Toolbar } from './toolbar'
 
@@ -139,6 +140,9 @@ export class SyncScheduler {
     } catch {
       result = { ...status, running: false, problem: 'network' }
     }
+    // A run may give an entry a new id: what a form kept of it follows
+    const renamed = await this.core.takeRenamedIds?.().catch(() => undefined)
+    for (const [from, to] of Object.entries(renamed ?? {})) await renameDraft(from, to)
     await this.setOpenIcon(result.problem === undefined ? 'unlocked' : 'sync-stopped')
     return result
   }

@@ -73,6 +73,7 @@ export const methods = [
   'signInWebdav',
   'answerStep',
   'syncNow',
+  'takeRenamedIds',
   'confirmRemovals',
   'acceptRestored',
   'heldItems',
