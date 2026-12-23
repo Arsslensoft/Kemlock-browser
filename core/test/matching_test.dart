@@ -20,6 +20,23 @@ void main() {
   SiteMatches at(String address, {List<Login> logins = const [], List<OtpAccount> codes = const []}) =>
       matcher.match(Page.parse(address)!, logins: logins, accounts: codes);
 
+  group('an item saved on a host that is itself a public suffix', () {
+    final listed = SiteMatcher(suffixes: PublicSuffixList.parse('com\npythonanywhere.com\n'));
+    final provider = login('provider', ['pythonanywhere.com']);
+    final otp = code('otp', issuer: 'pythonanywhere.com');
+    SiteMatches on(String address) => listed.match(Page.parse(address)!, logins: [provider], accounts: [otp]);
+
+    test('fills on that host and its www, and on no tenant under it', () {
+      for (final address in ['https://pythonanywhere.com/', 'https://www.pythonanywhere.com/login']) {
+        expect(on(address).logins, ['provider'], reason: address);
+        expect(on(address).codes, ['otp'], reason: address);
+      }
+      expect(on('https://evil.pythonanywhere.com/').logins, isEmpty);
+      expect(on('https://evil.pythonanywhere.com/').codes, isEmpty);
+      expect(on('https://www.evil.pythonanywhere.com/').logins, isEmpty);
+    });
+  });
+
   group('Page', () {
     test('is a web address with a host', () {
       expect(Page.parse('https://Accounts.Orbit-Cloud.com/sign-in?x=1')!.host, 'accounts.orbit-cloud.com');

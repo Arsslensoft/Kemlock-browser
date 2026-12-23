@@ -95,14 +95,28 @@ class SiteMatcher {
   /// The part of [host] a site owns.
   String registrable(String host) => suffixes?.registrableDomain(host) ?? host;
 
+  /// The registrable domain of [host], or null when [host] is itself a public suffix, under which anyone may open a site
+  /// (`pythonanywhere.com`): what is saved on such a host fills there and nowhere under it.
+  String? _owned(String host) => suffixes == null ? host : suffixes!.registrableDomain(host);
+
   /// Whether [rule] fills on the [page].
-  bool _fills(WebsiteRule rule, Page page) => fillsOn(rule, page.address, registrable: registrable, isShared: isSharedHost);
+  bool _fills(WebsiteRule rule, Page page) {
+    bool on(String address) => fillsOn(rule, address, registrable: _owned, isShared: isSharedHost);
+    if (on(page.address)) return true;
+    // A saved `www.` is dropped from a website, and on a public suffix the `www` host is still that site's own
+    final host = rule.host;
+    final match = rule.match;
+    if (host == null || (match != null && match != WebsiteMatch.baseDomain)) return false;
+    if (page.host != 'www.$host' || _owned(host) != null) return false;
+    return on(Uri.parse(page.address).replace(host: host).toString());
+  }
 
   /// Whether a domain a code's service is known under ([autofillDomains]) fills on [page]: a `=host` only there, any other on
   /// its registrable domain and the hosts under it.
   bool _domainFills(String domain, Page page) {
     if (domain.startsWith('=')) return page.host == domain.substring(1);
-    final base = registrable(domain);
+    final base = _owned(domain);
+    if (base == null) return page.host == domain || page.host == 'www.$domain';
     return page.host == base || page.host.endsWith('.$base');
   }
 
