@@ -264,6 +264,10 @@ export function SpacePage(props: {
         ) : (
           loaded.error !== undefined && <Notice kind="error">{loaded.error}</Notice>
         )}
+        {/* A moved space has no server page here: what a restore changed is read and accepted in the app */}
+        {['spaceRolledBack', 'spaceMembersReturned'].includes(davRow.value?.row?.problem ?? '') && (
+          <Notice kind="warn">{t('spaces_restored_inApp')}</Notice>
+        )}
         {davRow.value?.row?.canRestartFile === true && (
           <>
             <Notice kind="warn">{problemText('missing')}</Notice>

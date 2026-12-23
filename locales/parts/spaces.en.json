@@ -100,6 +100,7 @@
   "spaces_restored_returning": "Removed before, and back in the space: {names}",
   "spaces_restored_widened": "With more access again: {names}",
   "spaces_restored_missing": "No longer in the space: {names}",
+  "spaces_restored_inApp": "This space’s server was restored from a backup. Review the space in the Kemlock app: nothing of it syncs until then.",
   "spaces_restored_keys": "Keys that were replaced since would be in use again.",
   "spaces_restored_accept": "Accept the server’s copy",
   "spaces_restored_sure": "Accept only if you know the server was restored. If you are not sure, ask whoever runs it first. What the server lost can’t be put back.",

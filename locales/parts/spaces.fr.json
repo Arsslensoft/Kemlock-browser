@@ -100,6 +100,7 @@
   "spaces_restored_returning": "Retirés auparavant, et de retour dans l’espace : {names}",
   "spaces_restored_widened": "Avec à nouveau plus d’accès : {names}",
   "spaces_restored_missing": "Plus dans l’espace : {names}",
+  "spaces_restored_inApp": "Le serveur de cet espace a été restauré depuis une sauvegarde. Vérifiez l’espace dans l’application Kemlock : rien n’en est synchronisé d’ici là.",
   "spaces_restored_keys": "Des clés remplacées depuis seraient à nouveau utilisées.",
   "spaces_restored_accept": "Accepter la copie du serveur",
   "spaces_restored_sure": "Acceptez seulement si vous savez que le serveur a été restauré. En cas de doute, demandez d’abord à la personne qui le gère. Ce que le serveur a perdu ne peut pas être remis.",

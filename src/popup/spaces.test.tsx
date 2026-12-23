@@ -949,4 +949,18 @@ describe('a space whose server was restored from a backup', () => {
     await click(button(root, 'Keep in the space'))
     expect(keep).toHaveBeenCalledWith({ id: 's1', member: 'u2' })
   })
+
+  it('sends a moved space, which has no server page here, to the app', async () => {
+    const root = await open({
+      spaces: () =>
+        listing([], {
+          webdav: [
+            row({ id: 'd1', kind: 'webdav', status: 'moved', problem: 'spaceRolledBack' }),
+          ],
+        }),
+    })
+    expect(text(root)).toContain('Review the space in the Kemlock app')
+    expect(button(root, 'Accept the server’s copy')).toBeNull()
+    expect(background.of('spaceRestorePreview')).toHaveLength(0)
+  })
 })
