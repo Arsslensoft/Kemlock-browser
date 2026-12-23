@@ -28,7 +28,7 @@ import {
 } from './site-rules'
 import { SpaceField } from './spaces'
 import type { UsernameSettings } from '../shared/username-api'
-import { changedFrom, useDraft } from './use-draft'
+import { changedFrom, overNow, useDraft } from './use-draft'
 import { aliasServiceName, generateForLogin } from './username'
 
 export function EditLogin(props: {
@@ -64,11 +64,24 @@ export function EditLogin(props: {
     codeId: login?.codeId ?? '',
     space: props.prefill?.space ?? '',
   }))
-  const [kept] = useState(() => (props.restore ?? {}) as Partial<typeof start> & ExtrasDraft)
+  const [kept] = useState(
+    () => (props.restore ?? {}) as Partial<typeof start> & { sitesBase?: SiteRow[] } & ExtrasDraft,
+  )
   const [name, setName] = useState(kept.name ?? start.name)
   const [username, setUsername] = useState(kept.username ?? start.username)
   const [password, setPassword] = useState(kept.password ?? start.password)
-  const [sites, setSites] = useState<SiteRow[]>(kept.sites ?? start.sites)
+  // Websites from a draft, over those the login holds by now: one added elsewhere stays, one removed there goes
+  const [sites, setSites] = useState<SiteRow[]>(() => {
+    if (kept.sites === undefined) return start.sites
+    const same = (a: SiteRow, b: SiteRow) => a.uri === b.uri && a.match === b.match
+    const base = kept.sitesBase ?? start.sites
+    return overNow(kept.sites, base, start.sites, {
+      made: (mine) => base.find((row) => same(row, mine)),
+      held: (was) => start.sites.find((row) => same(row, was)),
+      changed: () => false,
+      moved: (mine) => mine,
+    })
+  })
   const extras = useItemExtras(
     'login',
     login === undefined ? null : { kind: 'login', id: login.id },
@@ -118,7 +131,11 @@ export function EditLogin(props: {
     { ...start, password: login === undefined ? start.password : openedPassword.current },
   )
   if (!loaded && kept.password === undefined) delete typed.password
-  const endDraft = useDraft('login', props.id ?? created.current, { ...typed, ...extras.changes })
+  const endDraft = useDraft('login', props.id ?? created.current, {
+    ...typed,
+    ...(typed.sites === undefined ? {} : { sitesBase: start.sites }),
+    ...extras.changes,
+  })
   const cancel = () => {
     endDraft()
     props.onBack()

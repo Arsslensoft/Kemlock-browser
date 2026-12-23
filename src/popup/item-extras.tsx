@@ -14,6 +14,7 @@ import type {
   ItemRef,
   LinkedItemView,
 } from '../shared/api'
+import { overNow } from './use-draft'
 import {
   Badge,
   Button,
@@ -732,7 +733,9 @@ function inputsOf(views: FieldView[] | undefined): FieldInput[] {
 /** The custom fields and links a form's draft holds. */
 export interface ExtrasDraft {
   fields?: FieldInput[]
+  fieldsBase?: FieldInput[]
   links?: ItemRef[]
+  linksBase?: ItemRef[]
 }
 
 export interface ItemExtras {
@@ -767,6 +770,26 @@ export interface ItemExtras {
   reset: (views: FieldView[] | undefined) => void
 }
 
+/** A draft's field rows over [now], the rows of the item as it is; [base] is what the form opened with. */
+function rowsOverNow(rows: FieldInput[], base: FieldInput[], now: FieldInput[]): FieldInput[] {
+  const same = (a: FieldInput, b: FieldInput) => a.name === b.name && a.kind === b.kind
+  return overNow(rows, base, now, {
+    made: (mine) =>
+      mine.origin === undefined ? undefined : base.find((row) => row.origin === mine.origin),
+    // The fields of one name and kind keep their order among themselves
+    held: (was) =>
+      now.filter((row) => same(row, was))[base.filter((row) => same(row, was)).indexOf(was)],
+    changed: (mine, was) =>
+      !same(mine, was) || mine.value !== was.value || mine.keepValue !== was.keepValue,
+    moved: (mine, at) => {
+      if (at?.origin !== undefined) return { ...mine, origin: at.origin }
+      if (mine.keepValue === true) return undefined
+      const { origin: _origin, ...added } = mine
+      return added
+    },
+  })
+}
+
 /**
  * The state of an edit page's fields and links. `item` is null for a new item; `views` are the fields the item came with. A hidden
  * value is not read here: its row is kept as it is until the person asks to see it (that row alone) or types over it.
@@ -778,9 +801,15 @@ export function useItemExtras(
   /** What was changed in a form the popup closed on (shared/drafts.ts). */
   restore?: ExtrasDraft,
 ): ItemExtras {
-  const [fields, setFields] = useState<FieldInput[]>(() => restore?.fields ?? inputsOf(views))
   const [fieldsBase, setFieldsBase] = useState<FieldInput[]>(() => inputsOf(views))
-  const linksBase = useRef<ItemRef[]>([])
+  // Rows from a draft are moved onto the fields the item holds by now
+  const [fields, setFields] = useState<FieldInput[]>(() =>
+    restore?.fields === undefined
+      ? fieldsBase
+      : rowsOverNow(restore.fields, restore.fieldsBase ?? fieldsBase, fieldsBase),
+  )
+  // The links as the form first read them, which a draft keeps: one the person removed stays removed
+  const linksBase = useRef<ItemRef[]>(restore?.linksBase ?? [])
   const [fieldsChanged, setFieldsChanged] = useState(restore?.fields !== undefined)
   const [links, setLinks] = useState<ItemRef[]>(restore?.links ?? [])
   const [linksRead, setLinksRead] = useState(item === null)
@@ -840,8 +869,8 @@ export function useItemExtras(
     loading: !linksRead,
     problem: fieldsProblem(fields),
     changes: {
-      ...(fieldsChanged ? { fields } : {}),
-      ...(linksTouched ? { links } : {}),
+      ...(fieldsChanged ? { fields, fieldsBase } : {}),
+      ...(linksTouched ? { links, linksBase: linksBase.current } : {}),
     },
     members: () => ({
       ...(fieldsChanged ? { fields, fieldsBase } : {}),

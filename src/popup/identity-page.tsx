@@ -38,7 +38,7 @@ import {
   useItemExtras,
   type ExtrasDraft,
 } from './item-extras'
-import { changedFrom, useDraft } from './use-draft'
+import { changedFrom, overNow, useDraft } from './use-draft'
 import { HistorySection } from './item-history'
 import { DeleteQuestion, DetailRow, ItemBar, SecretRow, uiLanguage, useFillForm } from './items-ui'
 import type { Route } from './route'
@@ -308,6 +308,29 @@ export function EditIdentity(props: {
   )
 }
 
+/**
+ * A draft's documents over [now], those of the identity as it is; [base] is what the form opened with. One added on another
+ * device stays, since a save replaces the whole list.
+ */
+function documentsOverNow(
+  documents: DocumentDraft[],
+  base: DocumentDraft[],
+  now: DocumentDraft[],
+): DocumentDraft[] {
+  const sameId = (a: DocumentDraft) => (b: DocumentDraft) => a.id !== undefined && a.id === b.id
+  const content = ({ key: _key, ...rest }: DocumentDraft) => JSON.stringify(rest)
+  return overNow(documents, base, now, {
+    made: (mine) => base.find(sameId(mine)),
+    held: (was) => now.find(sameId(was)),
+    changed: (mine, was) => content(mine) !== content(was),
+    moved: (mine, at) => {
+      if (at !== undefined) return mine
+      const { id: _id, ...added } = mine
+      return added
+    },
+  }).map((document, key) => ({ ...document, key }))
+}
+
 /** A document as the form holds it. */
 export interface DocumentDraft {
   /** Its own id when the identity has it already. */
@@ -486,12 +509,29 @@ function IdentityForm(props: {
   onSaved: (id: string) => void
   restore?: Record<string, unknown>
 }) {
-  const [kept] = useState(() => (props.restore ?? {}) as Partial<IdentityDraft> & ExtrasDraft)
+  const [kept] = useState(
+    () =>
+      (props.restore ?? {}) as Partial<IdentityDraft> & {
+        documentsBase?: DocumentDraft[]
+      } & ExtrasDraft,
+  )
   const language = uiLanguage()
   const [start] = useState(() => draftOf(props.initial, language))
   const [draft, setDraft] = useState<IdentityDraft>(() => {
-    const { fields: _fields, links: _links, ...typed } = kept
-    return { ...start, ...typed }
+    const {
+      fields: _f,
+      fieldsBase: _fb,
+      links: _l,
+      linksBase: _lb,
+      documentsBase,
+      ...typed
+    } = kept
+    if (typed.documents === undefined) return { ...start, ...typed }
+    return {
+      ...start,
+      ...typed,
+      documents: documentsOverNow(typed.documents, documentsBase ?? start.documents, start.documents),
+    }
   })
   // What the form would send as it opened, so a save writes only what was changed here
   const [opened] = useState(() => {
@@ -513,8 +553,10 @@ function IdentityForm(props: {
     props.initial?.fields,
     kept,
   )
+  const typed = changedFrom(draft, start)
   const endDraft = useDraft('identity', props.id, {
-    ...changedFrom(draft, start),
+    ...typed,
+    ...(typed.documents === undefined ? {} : { documentsBase: start.documents }),
     ...extras.changes,
   })
   const cancel = () => {

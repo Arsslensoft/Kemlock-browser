@@ -343,7 +343,7 @@ function CardForm(props: {
   const [kept] = useState(() => (props.restore ?? {}) as Partial<CardDraft> & ExtrasDraft)
   const [start] = useState(() => draftOf(props.initial))
   const [draft, setDraft] = useState<CardDraft>(() => {
-    const { fields: _fields, links: _links, ...typed } = kept
+    const { fields: _f, fieldsBase: _fb, links: _l, linksBase: _lb, ...typed } = kept
     return { ...start, ...typed }
   })
   // What the form would send as it opened, so a save writes only what was changed here

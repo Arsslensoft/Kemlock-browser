@@ -5,6 +5,7 @@ import type * as Send from './send'
 import type { NoteFull } from '../shared/api'
 import { ToastProvider } from '../shared/ui/components'
 import { App } from './app'
+import { overNow } from './use-draft'
 import {
   background,
   button,
@@ -141,5 +142,31 @@ describe('a form the popup closed on', () => {
     // Read, and still nothing to offer
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(text(again)).not.toContain(t('popup_draftNote'))
+  })
+})
+
+describe('a list from a draft, over the entry as it is by now', () => {
+  type Row = { id: string; value: string }
+  const over = (rows: Row[], base: Row[], now: Row[]) =>
+    overNow(rows, base, now, {
+      made: (mine) => base.find((row) => row.id === mine.id),
+      held: (was) => now.find((row) => row.id === was.id),
+      changed: (mine, was) => mine.value !== was.value,
+      moved: (mine) => mine,
+    })
+  const row = (id: string, value = id): Row => ({ id, value })
+
+  it('keeps what was added elsewhere, and what was changed and added here', () => {
+    const base = [row('a'), row('b')]
+    expect(over([row('a', 'typed'), row('b'), row('mine')], base, [...base, row('theirs')])).toEqual(
+      [row('a', 'typed'), row('b'), row('mine'), row('theirs')],
+    )
+  })
+
+  it('leaves out what either removed, and takes a change made elsewhere to a row left alone', () => {
+    const base = [row('a'), row('b'), row('c')]
+    expect(over([row('a'), row('b')], base, [row('a', 'newer'), row('c')])).toEqual([
+      row('a', 'newer'),
+    ])
   })
 })
