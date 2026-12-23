@@ -10,7 +10,7 @@ import { rememberPick } from './picks'
 import { refuseHidden } from './spaces'
 import { checkFrames, pingFrame } from './liveness'
 import { injectContentScript } from './site-access'
-import { hostOf, siteMatch } from './site'
+import { hostOf, siteMatch, websiteOf } from './site'
 import type { Deps } from './deps'
 import type { FrameRecord } from './tabs'
 
@@ -600,7 +600,7 @@ export class Filler {
       target.kind === 'newPassword'
         ? entry.frame.fields.filter((f) => f.kind === 'newPassword')
         : [target]
-    await this.addRecent({ value, at: now(), site: hostOf(entry.frame.address ?? '') ?? undefined })
+    await this.addRecent({ value, at: now(), site: websiteOf(entry.frame.address ?? '') ?? undefined })
     for (const field of fields) await this.send(args.tabId, entry, field.id, value)
   }
 
@@ -616,7 +616,7 @@ export class Filler {
       throw new BackgroundError('unknownField')
     const target = this.field(entry, args.fieldId)!
     if (target.kind !== 'username') throw new BackgroundError('unknownField')
-    const site = hostOf(entry.frame.address ?? '')
+    const site = websiteOf(entry.frame.address ?? '')
     await this.addRecent({ value, at: now(), kind: 'username', ...(site === null ? {} : { site }) })
     await this.send(args.tabId, entry, target.id, value)
   }

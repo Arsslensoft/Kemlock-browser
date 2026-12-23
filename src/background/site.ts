@@ -13,6 +13,18 @@ export function hostOf(address: string): string | null {
 }
 
 /**
+ * The website a page's address is saved as: its host, and for a name of one label or an IPv6 address the page's origin, since
+ * such a host is read as one only with its scheme or port. Null for what is no web page.
+ */
+export function websiteOf(address: string): string | null {
+  const host = hostOf(address)
+  if (host === null) return null
+  const name = host.replace(/\.$/, '')
+  const own = name.startsWith('[') || (name !== 'localhost' && !name.includes('.'))
+  return own ? new URL(address).origin : host
+}
+
+/**
  * Whether two hosts are the same or one is a parent of the other (`login.example.com` and `example.com`, a site and its `www`).
  * Siblings are not: on a host whose users' subdomains are not on the Public Suffix List, two of them are two people's.
  */

@@ -66,7 +66,7 @@ import { frameAddress, type ContentSender, type ExtensionPage, type PageSender }
 import { sendsHandlers } from './sends'
 import { allSitesGranted, injectContentScript, syncContentScripts } from './site-access'
 import { refuseHidden, spacePageHandlers } from './spaces'
-import { hostOf, sameOrParentHost, siteMatch } from './site'
+import { hostOf, sameOrParentHost, siteMatch, websiteOf } from './site'
 import { SyncScheduler } from './sync'
 import {
   keepMs,
@@ -149,16 +149,6 @@ const backupKey = 'kemlock_backup_used'
 type UsedBackup = Record<string, { code: string; at: number; copied: boolean }>
 const autoFilledKey = 'kemlock_autofilled'
 const unknownMatch = (site: string): SiteMatch => ({ site, logins: [], codes: [] })
-
-/**
- * The website a saved login is given: the host, and for a name of one label or an IPv6 address the page's origin, since such a
- * host is read as one only with its scheme or port.
- */
-function savedSite(pending: { host: string; address: string }): string {
-  const { host, address } = pending
-  const own = host.startsWith('[') || (host !== 'localhost' && !host.includes('.'))
-  return own ? new URL(address).origin : host
-}
 
 export class Background {
   readonly handlers: Handlers
@@ -254,7 +244,7 @@ export class Background {
     }
     const link = await this.d.core.readQr(image)
     if (link === null || !link.toLowerCase().startsWith('otpauth://')) return null
-    return { link, host: tab.url === undefined ? null : hostOf(tab.url) }
+    return { link, host: tab.url === undefined ? null : websiteOf(tab.url) }
   }
 
   /** Kemlock was used: the idle time starts over (at most every few seconds). */
@@ -1640,7 +1630,7 @@ export class Background {
         name: pending.host.replace(/^www\./, ''),
         username: pending.username,
         password: pending.password,
-        websites: [savedSite(pending)],
+        websites: [websiteOf(pending.address) ?? pending.host],
         fromAutofill: true,
       })
     } else {
