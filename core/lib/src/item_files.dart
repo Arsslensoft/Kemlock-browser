@@ -571,19 +571,23 @@ class ItemFiles {
   /// Whether the server holds the item of [entry] (the cache of its last run says so), so its files can go up before the item names
   /// them. An item of a space is looked up in the space's cache.
   Future<bool> _onServer(VaultEntry<Object?> entry) async {
-    final session = _vault.requireSession();
-    final space = entry.spaceId;
-    final key = space == null || space.isEmpty ? keyKemlockCache : spaceCacheKey(space);
-    final cache = KmCache.fromJson(await _vault.vault.loadEncryptedValue(key, session));
+    final cache = await _cacheOf(entry);
     final id = _itemIdOf(entry);
     return (cache.items[id] ?? cache.items[id.toLowerCase()])?.applied ?? false;
   }
 
   /// Whether a write of the item of [entry] may have reached the server, which the cache records before it sends one.
   Future<bool> _mayBeOnServer(VaultEntry<Object?> entry) async {
-    final cache = KmCache.fromJson(await _vault.vault.loadEncryptedValue(keyKemlockCache, _vault.requireSession()));
+    final cache = await _cacheOf(entry);
     final id = _itemIdOf(entry);
     return cache.sent.containsKey(id) || cache.items.containsKey(id);
+  }
+
+  /// What the server is known to hold of the place [entry] is in: the vault's own, or its space's.
+  Future<KmCache> _cacheOf(VaultEntry<Object?> entry) async {
+    final space = entry.spaceId;
+    final key = space == null || space.isEmpty ? keyKemlockCache : spaceCacheKey(space);
+    return KmCache.fromJson(await _vault.vault.loadEncryptedValue(key, _vault.requireSession()));
   }
 
   /// The id the server knows [entry] by, for its file routes.

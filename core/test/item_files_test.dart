@@ -22,8 +22,10 @@ import 'package:kemlock_core/models/vault_file.dart';
 import 'package:kemlock_core/vault/attachment_seal.dart';
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
+import 'package:kemlock_extension_core/src/item_extras.dart' show listsWithEntry;
 import 'package:kemlock_extension_core/src/item_files.dart';
 import 'package:kemlock_extension_core/src/platform.dart' show CoreData;
+import 'package:kemlock_extension_core/src/spaces_service.dart' show spaceCacheKey;
 import 'package:kemlock_extension_core/src/storage_area.dart';
 import 'package:kemlock_extension_core/src/sync_service.dart';
 import 'package:kemlock_extension_core/src/vault_service.dart' show keyExtensionPendingFiles;
@@ -781,6 +783,37 @@ void main() {
       expect(file.id, isNot('a2'));
       expect(await core.sync.fileStore.readSealed(file.id), isNotNull);
       expect(await pendingRecords(), isNull);
+    });
+
+    test('of a space stay too, when the space’s item may be on the server', () async {
+      await useKemlock(core);
+      const space = '33333333-3333-4333-8333-333333333333';
+      core.vault.editGuard = null;
+      core.vault.spaceNote = null;
+      await core.vault.saveChanged(
+        (held) => listsWithEntry(held, held.files.singleWhere((item) => item.id == f2).inSpace(space)),
+      );
+      // A write of the item was sent: the space's cache records it
+      await core.vault.vault.saveEncryptedValue(
+        spaceCacheKey(space),
+        KmCache(
+          sent: {
+            f2: [(revision: 1, hash: 'hash')],
+          },
+        ).toJson(),
+        core.vault.session!,
+      );
+      final staged = await object(core, 'stageItemFile', [piece(10), null]);
+      await core.call('saveFile', [
+        f2,
+        {
+          'name': 'Draft',
+          'staged': {'handle': staged['handle'], 'name': 'again.pdf'},
+        },
+      ]);
+      final file = core.vault.lists.files.singleWhere((item) => item.id == f2).file;
+      expect(file.id, isNot('a2'));
+      expect(await core.sync.fileStore.readSealed(file.id), isNotNull);
     });
 
     test('are deleted', () async {
