@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installChromeMock, type ChromeMock } from './test/chrome-mock'
-import { maxAllChars, maxFramesPerTab, maxTabChars, TabStore, type FrameRecord, type PendingLogin } from './tabs'
+import {
+  maxAllChars,
+  maxFramesPerTab,
+  maxTabChars,
+  TabStore,
+  type FrameRecord,
+  type PendingLogin,
+} from './tabs'
 
 let mock: ChromeMock
 beforeEach(() => {
@@ -38,7 +45,10 @@ describe('TabStore', () => {
     const tabs = new TabStore()
     await Promise.all(
       [0, 1, 2, 3, 4].map((id) =>
-        tabs.update(1, (s) => void (s.frames[id] = { ...frame, address: `https://a.example/${id}` })),
+        tabs.update(
+          1,
+          (s) => void (s.frames[id] = { ...frame, address: `https://a.example/${id}` }),
+        ),
       ),
     )
     expect(Object.keys((await tabs.get(1)).frames)).toHaveLength(5)

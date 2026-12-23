@@ -161,7 +161,13 @@ describe('the spaces’ requests', () => {
 
 describe('replacing keys and moving a WebDAV space', () => {
   it('ask the core for the space named, and a change makes a sync follow', async () => {
-    const spaceReplaceKeys = vi.fn(async () => ({ rotated: 1, rewritten: 4, held: 0 }))
+    const spaceReplaceKeys = vi.fn(async () => ({
+      rotated: 1,
+      rewritten: 4,
+      held: 0,
+      left: 0,
+      reportStale: false,
+    }))
     const moveDavSpace = vi.fn(async () => undefined)
     const closeDavCopy = vi.fn(async () => undefined)
     const mergeDavSpace = vi.fn(async () => undefined)
@@ -173,7 +179,7 @@ describe('replacing keys and moving a WebDAV space', () => {
     )
     expect(await route({ kind: 'spaceReplaceKeys', id: 's1' }, popup, self, handlers)).toEqual({
       ok: true,
-      value: { rotated: 1, rewritten: 4, held: 0 },
+      value: { rotated: 1, rewritten: 4, held: 0, left: 0, reportStale: false },
     })
     for (const kind of ['moveDavSpace', 'closeDavCopy', 'mergeDavSpace', 'deleteDavFile']) {
       expect(await route({ kind, id: 'd1' }, popup, self, handlers)).toEqual({
@@ -181,7 +187,7 @@ describe('replacing keys and moving a WebDAV space', () => {
         value: undefined,
       })
     }
-    expect(spaceReplaceKeys).toHaveBeenCalledWith('s1')
+    expect(spaceReplaceKeys).toHaveBeenCalledWith('s1', undefined)
     for (const call of [moveDavSpace, closeDavCopy, mergeDavSpace, deleteDavFile]) {
       expect(call).toHaveBeenCalledOnce()
       expect(call).toHaveBeenCalledWith('d1')
@@ -190,7 +196,13 @@ describe('replacing keys and moving a WebDAV space', () => {
   })
 
   it('are refused to the in-page menu and to a page of a site', async () => {
-    const spaceReplaceKeys = vi.fn(async () => ({ rotated: 0, rewritten: 0, held: 0 }))
+    const spaceReplaceKeys = vi.fn(async () => ({
+      rotated: 0,
+      rewritten: 0,
+      held: 0,
+      left: 0,
+      reportStale: false,
+    }))
     const moveDavSpace = vi.fn(async () => undefined)
     const handlers = handlersOf(coreWith({ spaceReplaceKeys, moveDavSpace }))
     for (const sender of [menu, site]) {

@@ -676,6 +676,18 @@ class VaultService {
     await store.flush();
   }
 
+  /// A copy of [session]'s keys, for what is wrapped or sealed after a wait: a lock clears the open session's key where it lies,
+  /// and a wrap of the cleared bytes would replace a good one with one that opens nothing. `locked` when [session] is not the
+  /// open one any more. The caller wipes the copy.
+  VaultSession keysOf(VaultSession session) {
+    if (!identical(_session, session)) throw const CoreFailure(CoreFailure.locked);
+    return VaultSession(
+      publicKey: session.publicKey,
+      secretKey: Uint8List.fromList(session.secretKey),
+      authenticated: session.authenticated,
+    );
+  }
+
   /// Deletes the vault and everything under it.
   Future<void> removeVault() async {
     final vaultId = registry.active;
@@ -1175,9 +1187,7 @@ class VaultService {
     final loginOf = <String, String>{};
     for (final login in lists.logins) {
       final named = login.accountId;
-      final code = named != null && ids.contains(named)
-          ? named
-          : (tying.isEmpty ? null : codeOfLogin(login, tying, account: owner)?.id);
+      final code = named != null && ids.contains(named) ? named : (tying.isEmpty ? null : codeOfLogin(login, tying, account: owner)?.id);
       if (code == null) continue;
       codeOf[login.id] = code;
       loginOf.putIfAbsent(code, () => login.id);
@@ -1198,8 +1208,7 @@ class VaultService {
     // The logins that have this code now, whichever client tied them, lose it
     final losing = {
       for (final login in _lists.logins)
-        if (login.id != loginId &&
-            (login.accountId == codeId || codeOfLogin(login, _lists.accounts, account: owner)?.id == codeId))
+        if (login.id != loginId && (login.accountId == codeId || codeOfLogin(login, _lists.accounts, account: owner)?.id == codeId))
           login.id,
     };
     // Every login the change touches, the ones it unlinks too, is one the person must be allowed to edit
@@ -1295,8 +1304,9 @@ class VaultService {
   /// This device's dismissals of findings about items it may only read, by login id, merged into the report. Never synced.
   Map<String, Map<String, HealthIgnoreEntry>> _deviceIgnores = {};
 
-  /// The estimator's score of each login's password, by a digest of what it was worked out from, so it is worked out once.
-  final Map<String, ({String key, int score})> _strengths = {};
+  /// The estimator's answer for each login's password, by a digest of what it was worked out from, so it is worked out once: the
+  /// report and the rows share it, and a save works out only what changed.
+  final Map<String, ({String key, StrengthResult result})> _strengths = {};
 
   StrengthData? _strengthData;
   ReportLists? _bundledLists;
@@ -1345,7 +1355,8 @@ class VaultService {
     // Websites with a rule each win over the plain hosts when the input has them; the rest of what the login holds there is kept
     final existing = id == null ? null : _login(id);
     final rules = input['websiteRules'] == null ? null : readRules(input['websiteRules'], existing?.rules ?? const []);
-    final fields = applyFields(existing?.fields ?? const [], input['fields']);
+    final fields = editFields(existing?.fields ?? const [], input);
+    final changed = changedMembers(input);
     final refs = input.containsKey('links') ? parseRefs(input['links']) : null;
     final Login saved;
     if (id == null) {
@@ -1373,13 +1384,13 @@ class VaultService {
       // website a sync brought) is not put back by the copy read above. What the form sends back as it was given changed nothing, and is
       // decided against the copy the form was built from: the password, the website rules and the plain websites then stay the held
       // login's, byte for byte, and only what the person changed is written
-      final passwordChanged = input['keepPassword'] != true && password != (current.password ?? '');
-      final websitesChanged = rules != null
-          ? !sameRules(rules, current.rules)
-          : jsonEncode(websites) != jsonEncode(current.websites ?? const <String>[]);
+      final passwordChanged = input['keepPassword'] != true && changed('password') && password != (current.password ?? '');
+      final websitesChanged =
+          (changed('websites') || changed('websiteRules')) &&
+          (rules != null ? !sameRules(rules, current.rules) : jsonEncode(websites) != jsonEncode(current.websites ?? const <String>[]));
       Login edit(Login held) {
         final heldPassword = passwordChanged ? password : (held.password ?? '');
-        final heldFields = applyFields(held.fields, input['fields']);
+        final heldFields = editFields(held.fields, input);
         Object? hosts = keep;
         Object? uris = keep;
         if (websitesChanged) {
@@ -1392,12 +1403,12 @@ class VaultService {
           }
         }
         final next = held.copyWith(
-          name: name,
-          username: username.isEmpty ? unset : username,
+          name: changed('name') ? name : null,
+          username: !changed('username') ? keep : (username.isEmpty ? unset : username),
           websites: hosts,
           uris: uris,
-          note: note == null || note.isEmpty ? unset : note,
-          tags: tags == null ? keep : (tags.isEmpty ? unset : tags),
+          note: !changed('note') ? keep : (note == null || note.isEmpty ? unset : note),
+          tags: !changed('tags') || tags == null ? keep : (tags.isEmpty ? unset : tags),
           fields: identical(heldFields, held.fields) ? null : heldFields,
         );
         // A changed password keeps the one it replaces among the previous passwords
@@ -1428,7 +1439,9 @@ class VaultService {
         await store.flush();
       });
     }
-    final failures = refs == null ? const <String>[] : await VaultLinks(this).setLinksOf('login', saved.id, refs);
+    final failures = refs == null
+        ? const <String>[]
+        : await VaultLinks(this).setLinksOf('login', saved.id, VaultLinks(this).rebaseLinks('login', saved.id, refs, input['linksBase']));
     final index = live.logins.indexWhere((login) => login.id == saved.id);
     // Deleted since the write: the person is told so, not handed a view of nothing
     if (index < 0) throw const CoreFailure(CoreFailure.notFound, 'no such login');

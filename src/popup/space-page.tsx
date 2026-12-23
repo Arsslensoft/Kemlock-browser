@@ -28,6 +28,7 @@ import {
 import { t } from '../shared/ui/i18n'
 import type { Vault } from './data'
 import type { Route } from './route'
+import { RowList } from './rows'
 import { ask } from './send'
 import { Digits } from './space-contact'
 import { MissingFileChoice } from './missing-file'
@@ -87,6 +88,13 @@ export function SpacePage(props: {
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState<keyof typeof copyActions | 'leave' | undefined>()
   const [confirming, setConfirming] = useState<SpaceMemberView | undefined>()
+  // A change to a member that can't be taken back with one click waits for a yes
+  const [changing, setChanging] = useState<{
+    title: string
+    body: string
+    label: string
+    run: () => void
+  }>()
   const [inviting, setInviting] = useState(false)
   const [adding, setAdding] = useState(false)
   const view = loaded.value
@@ -144,15 +152,28 @@ export function SpacePage(props: {
     props.vault.logins.find((l) => l.space?.id === props.id)?.space?.name ??
     t('spaces_title')
 
+  /** Items that don't open, which a replacement waits on the person's word to set aside. */
+  const [unreadable, setUnreadable] = useState<{ id: string; name: string }[] | undefined>()
+
   /** The keys the chain marks, replaced and the items under them written again; a stopped run picks up where it left off when run again. */
-  const replaceKeys = () =>
+  const replaceKeys = (hold?: string[]) =>
     void (async () => {
       setBusy(true)
+      setUnreadable(undefined)
       try {
-        await ask('spaceReplaceKeys', { id: props.id })
+        const done = await ask('spaceReplaceKeys', { id: props.id, hold })
+        if (done.unreadable !== undefined && done.unreadable.length > 0) {
+          setUnreadable(done.unreadable)
+          return
+        }
         await loaded.reload()
         await props.vault.reload()
-        say(t('spaces_keysReplaced'))
+        say(
+          [
+            t(done.left > 0 ? 'spaces_keysPartly' : 'spaces_keysReplaced'),
+            ...(done.reportStale ? [t('spaces_reportStale')] : []),
+          ].join(' '),
+        )
       } catch (error) {
         say(`${spaceError(error)} ${t('spaces_keysFailed')}`)
       } finally {
@@ -187,6 +208,20 @@ export function SpacePage(props: {
       <PageHeader title={name} onBack={props.onBack} backLabel={t('popup_back')}>
         {view !== undefined && <Badge kind="accent">{roleText(view.role)}</Badge>}
       </PageHeader>
+      {unreadable !== undefined && (
+        <div class="login-confirm">
+          <Confirm
+            title={t('spaces_asideTitle', unreadable.length)}
+            body={t('spaces_asideBody', asideNames(unreadable))}
+            confirmLabel={t('spaces_asideConfirm')}
+            cancelLabel={t('popup_cancel')}
+            danger
+            busy={busy}
+            onCancel={() => setUnreadable(undefined)}
+            onConfirm={() => replaceKeys(unreadable.map((item) => item.id))}
+          />
+        </div>
+      )}
       {asking === 'leave' && (
         <div class="login-confirm">
           <Confirm
@@ -255,10 +290,15 @@ export function SpacePage(props: {
                 {view.keys.canReplace ? t('spaces_keysNeedYou') : t('spaces_keysNeed')}
               </Notice>
             )}
-            {view.keys.needReplacing && view.keys.canReplace && (
+            {view.keys.itemsUnderOldKey > 0 && (
+              <Notice kind="warn">{t('spaces_keysUnfinished')}</Notice>
+            )}
+            {view.keys.canReplace && (
               <div class="actions start">
-                <Button kind="primary" busy={busy} onClick={replaceKeys}>
-                  {busy ? t('spaces_keysReplacing') : t('spaces_keysReplace')}
+                <Button kind="primary" busy={busy} onClick={() => replaceKeys()}>
+                  {busy
+                    ? t('spaces_keysReplacing')
+                    : t(view.keys.needReplacing ? 'spaces_keysReplace' : 'spaces_keysFinish')}
                 </Button>
               </div>
             )}
@@ -339,20 +379,36 @@ export function SpacePage(props: {
                     member={member}
                     busy={busy}
                     onConfirm={() => setConfirming(member)}
-                    onRole={(role) =>
-                      void act(
-                        () => ask('spaceRole', { id: props.id, member: member.id, role }),
-                        t('spaces_roleChanged'),
-                      )
-                    }
-                    onRemove={() =>
-                      void act(
-                        () => ask('spaceRemove', { id: props.id, member: member.id }),
-                        member.status === 'invited' || member.status === 'accepted'
-                          ? t('spaces_revoked')
-                          : t('spaces_removed'),
-                      )
-                    }
+                    onRole={(role) => {
+                      const change = () =>
+                        void act(
+                          () => ask('spaceRole', { id: props.id, member: member.id, role }),
+                          t('spaces_roleChanged'),
+                        )
+                      if (role !== 'owner' && member.role !== 'owner') return change()
+                      setChanging({
+                        title: t('spaces_roleTitle', member.name, roleText(role)),
+                        body: t(role === 'owner' ? 'spaces_roleOwnerBody' : 'spaces_roleDownBody'),
+                        label: t('spaces_roleChange'),
+                        run: change,
+                      })
+                    }}
+                    onRemove={() => {
+                      const pending = member.status === 'invited' || member.status === 'accepted'
+                      setChanging({
+                        title: t(
+                          pending ? 'spaces_revokeTitle' : 'spaces_removeTitle',
+                          member.name,
+                        ),
+                        body: t(pending ? 'spaces_revokeBody' : 'spaces_removeBody'),
+                        label: t(pending ? 'spaces_revoke' : 'spaces_remove'),
+                        run: () =>
+                          void act(
+                            () => ask('spaceRemove', { id: props.id, member: member.id }),
+                            pending ? t('spaces_revoked') : t('spaces_removed'),
+                          ),
+                      })
+                    }}
                     onResend={() =>
                       void act(
                         () => ask('spaceResend', { id: props.id, member: member.id }),
@@ -362,6 +418,21 @@ export function SpacePage(props: {
                   />
                 ))}
               </Group>
+              {changing !== undefined && (
+                <Confirm
+                  title={changing.title}
+                  body={changing.body}
+                  confirmLabel={changing.label}
+                  cancelLabel={t('popup_cancel')}
+                  danger
+                  busy={busy}
+                  onCancel={() => setChanging(undefined)}
+                  onConfirm={() => {
+                    setChanging(undefined)
+                    changing.run()
+                  }}
+                />
+              )}
               {confirming !== undefined && confirming.digits !== undefined && (
                 <Group pad>
                   <p>{t('spaces_confirmWith', confirming.name)}</p>
@@ -616,8 +687,9 @@ function AddExisting(props: {
       {own.length === 0 ? (
         <p class="muted">{t('spaces_nothingToAdd')}</p>
       ) : (
-        <ul class="list">
-          {own.map((item) => (
+        <RowList
+          items={own}
+          row={(item) => (
             <li key={`${item.kind}:${item.id}`} class="item">
               <span class="item-main">
                 <span class="grow lines">
@@ -638,8 +710,8 @@ function AddExisting(props: {
                 {t('spaces_moveIn')}
               </button>
             </li>
-          ))}
-        </ul>
+          )}
+        />
       )}
     </Group>
   )
@@ -816,6 +888,8 @@ function CollectionCard(props: {
 /** The items the server holds back: kept (written again under the current key) or deleted, by someone who may edit. */
 function Held(props: { id: string; onChanged: () => void }) {
   const [shown, setShown] = useState(false)
+  // A deleted held item is gone for good, so it is asked about first
+  const [deleting, setDeleting] = useState<HeldItemView | undefined>()
   const say = useToast()
   const held = useLoad<HeldItemView[]>(
     async () => (shown ? ask('spaceHeld', { id: props.id }) : []),
@@ -844,6 +918,20 @@ function Held(props: { id: string; onChanged: () => void }) {
             <p class="muted">{t('spaces_heldNone')}</p>
           )}
           {items.length > 0 && <p class="muted">{t('spaces_heldHelp')}</p>}
+          {deleting !== undefined && (
+            <Confirm
+              title={t('spaces_heldDeleteTitle', deleting.name || deleting.id.slice(0, 8))}
+              body={t('spaces_heldDeleteBody')}
+              confirmLabel={t('spaces_heldDelete')}
+              cancelLabel={t('popup_cancel')}
+              danger
+              onCancel={() => setDeleting(undefined)}
+              onConfirm={() => {
+                setDeleting(undefined)
+                void release(deleting, false)
+              }}
+            />
+          )}
           {items.map((item) => (
             <div key={item.id} class="grant-row">
               <span class="grow ellipsis">
@@ -854,11 +942,7 @@ function Held(props: { id: string; onChanged: () => void }) {
                   {t('spaces_heldKeep')}
                 </button>
               )}
-              <button
-                type="button"
-                class="link-btn quiet"
-                onClick={() => void release(item, false)}
-              >
+              <button type="button" class="link-btn quiet" onClick={() => setDeleting(item)}>
                 {t('spaces_heldDelete')}
               </button>
             </div>
@@ -949,4 +1033,12 @@ function DavConfirm(props: {
       onConfirm={props.onConfirm}
     />
   )
+}
+
+/** The items that don't open, as the question names them: the ones this browser knows, then the others by their ids. */
+function asideNames(items: { id: string; name: string }[]): string {
+  const named = items.map((item) => item.name || item.id.slice(0, 8))
+  return named.length <= 10
+    ? named.join(', ')
+    : `${named.slice(0, 10).join(', ')} … (+${named.length - 10})`
 }

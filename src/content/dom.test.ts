@@ -513,18 +513,14 @@ describe('what a change to the page can change', () => {
 
   it('leaves alone an animation and new text far from any field', () => {
     expect(changes(style('#spinner'))).toBe(false)
-    expect(changes(() => $('#feed').insertAdjacentHTML('beforeend', '<p>Hello</p>'))).toBe(
-      false,
-    )
+    expect(changes(() => $('#feed').insertAdjacentHTML('beforeend', '<p>Hello</p>'))).toBe(false)
     expect(changes(() => ($('#spinner').textContent = '12:00'))).toBe(false)
   })
 
   it('reads again for a field that appears, is shown or is described anew', () => {
     expect(changes(style('#modal'))).toBe(true)
     expect(changes(() => $('#modal').classList.add('open'))).toBe(true)
-    expect(changes(() => $('#feed').insertAdjacentHTML('beforeend', '<p><input></p>'))).toBe(
-      true,
-    )
+    expect(changes(() => $('#feed').insertAdjacentHTML('beforeend', '<p><input></p>'))).toBe(true)
     expect(changes(() => $('#feed').append(document.createElement('sign-in')))).toBe(true)
     expect(changes(() => ($('#go').textContent = 'Create account'))).toBe(true)
     expect(changes(() => $('#spinner').setAttribute('hidden', ''))).toBe(true)

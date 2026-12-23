@@ -283,6 +283,11 @@ export class FakeAccount {
       }
       case 'approvals':
         return { approvals: state.approvals.map((a) => ({ ...a })) }
+      case 'fingerprint':
+        return {
+          fingerprint:
+            '11111 22222 33333 44444 55555 66666 77777 88888 99999 00000 12345 67890',
+        }
       case 'approve': {
         const approval = state.approvals.find((a) => a.id === request.id)
         if (approval === undefined) throw new FakeAccountError('notFound')
@@ -327,6 +332,7 @@ export class FakeAccount {
         }
         const [from, to] = next[request.step]
         if (view.grant.state !== from) throw new FakeAccountError('badRequest')
+        if (request.step === 'approve') this.fresh(request, true)
         view.grant.state = to
         if (to === 'recovery-initiated') {
           view.grant.recoveryInitiatedAt = iso(this.now())
@@ -356,7 +362,12 @@ export class FakeAccount {
       case 'emergencyKey': {
         const { grant } = this.find(request.id)
         if (grant.state !== 'approved') throw new FakeAccountError('forbidden')
-        return { grantorId: grant.grantorId, kind: grant.kind, opens: true }
+        return {
+          grantorId: grant.grantorId,
+          kind: grant.kind,
+          opens: true,
+          server: 'https://kem.example.com',
+        }
       }
 
       case 'recoveryKit':

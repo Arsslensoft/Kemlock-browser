@@ -94,6 +94,86 @@ String _fieldBodyKind(String name) => switch (name) {
   _ => throw _invalid('a field is text, hidden or a checkbox'),
 };
 
+/// Which members of an edit form's [input] the person changed: those that differ from what the form would have sent when it
+/// opened, which it keeps in `base`. A member nobody touched is left as the item holds it at the write, so what a sync brought
+/// while the form was open stays. Without a `base`, every member counts as changed.
+bool Function(String member) changedMembers(Map<String, Object?> input) {
+  final base = input['base'];
+  if (base is! Map<String, Object?>) return (_) => true;
+  return (member) => !_sameJson(input[member], base[member]);
+}
+
+/// The rows of a form as edits of [held], for [applyFields]. [base] is the rows the form opened with (null: the rows are the
+/// whole list). A row the person didn't touch keeps the field as it is held now, a field added elsewhere meanwhile stays, and
+/// one the person removed goes.
+Object? rebaseFields(List<CustomField> held, Object? input, Object? base) {
+  if (input is! List<Object?> || base is! List<Object?>) return input;
+  final opened = <int, Map<String, Object?>>{
+    for (final row in base.whereType<Map<String, Object?>>())
+      if (asInt(row['origin']) case final int origin) origin: row,
+  };
+  // Where each field the form opened with is held now: the same name and kind, at its old place when it is still there
+  final at = <int, int>{};
+  final claimed = <int>{};
+  bool isHeld(int index, Map<String, Object?> row) =>
+      index >= 0 &&
+      index < held.length &&
+      !claimed.contains(index) &&
+      held[index].isEditable &&
+      held[index].name == row['name'] &&
+      held[index].kind == _fieldBodyKind(asString(row['kind'], 'text'));
+  void claim(int origin, int index) {
+    at[origin] = index;
+    claimed.add(index);
+  }
+
+  for (final MapEntry(key: origin, value: row) in opened.entries) {
+    if (isHeld(origin, row)) claim(origin, origin);
+  }
+  for (final MapEntry(key: origin, value: row) in opened.entries) {
+    if (at.containsKey(origin)) continue;
+    for (var index = 0; index < held.length; index++) {
+      if (!isHeld(index, row)) continue;
+      claim(origin, index);
+      break;
+    }
+  }
+
+  Map<String, Object?> asItIs(int index) => {
+    'origin': index,
+    'name': held[index].name,
+    'kind': held[index].kind,
+    'value': held[index].value,
+    'keepValue': held[index].kind == CustomFieldKind.hidden,
+  };
+  final rows = <Object?>[];
+  for (final row in input) {
+    if (row is! Map<String, Object?>) return input;
+    final origin = asInt(row['origin']);
+    final was = opened[origin];
+    if (origin == null || was == null) {
+      rows.add({...row}..remove('origin'));
+      continue;
+    }
+    final touched = const ['name', 'kind', 'value', 'keepValue', 'adminField'].any((member) => row[member] != was[member]);
+    final index = at[origin];
+    if (index != null) {
+      rows.add(touched ? {...row, 'origin': index} : asItIs(index));
+    } else if (touched && row['keepValue'] != true) {
+      // Removed or renamed elsewhere and changed here: the change is kept, as a field of its own
+      rows.add({...row}..remove('origin'));
+    }
+  }
+  for (var index = 0; index < held.length; index++) {
+    if (held[index].isEditable && !claimed.contains(index)) rows.add(asItIs(index));
+  }
+  return rows;
+}
+
+/// [held] with the field rows of a form's [input] applied as edits of what the form opened with (`fields` and `fieldsBase`).
+List<CustomField> editFields(List<CustomField> held, Map<String, Object?> input) =>
+    applyFields(held, rebaseFields(held, input['fields'], input['fieldsBase']));
+
 /// [current] with the rows of [input] (`FieldInput`s) applied. No input keeps [current] (the same list). A row names the field it
 /// edits by `origin`, its place in [current]; a row with no usable origin adds a field, after the others; a field no row names is
 /// removed, and so is a row with no name. A hidden row with `keepValue` keeps the value the field has (the page never held it). An

@@ -73,6 +73,7 @@ export const methods = [
   'answerStep',
   'syncNow',
   'confirmRemovals',
+  'acceptRestored',
   'keepRemovals',
   'restartSyncFile',
   'signOut',

@@ -256,7 +256,10 @@ describe('the top frame vouching for a frame', () => {
     expect(ask(make())).toEqual({ ok: false })
     controller.stop()
     page('<iframe src="https://pay.example/card"></iframe>')
-    const small: Geometry = { ...geometry, rect: () => ({ left: 10, top: 10, width: 1, height: 1 }) }
+    const small: Geometry = {
+      ...geometry,
+      rect: () => ({ left: 10, top: 10, width: 1, height: 1 }),
+    }
     expect(ask(make(true, small))).toEqual({ ok: false })
   })
 

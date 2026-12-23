@@ -92,7 +92,10 @@ describe('what the popup asks before it fills', () => {
       error: 'insecure',
     })
     expect(fills()).toEqual([])
-    await h.ok({ kind: 'fill', tabId: 7, loginId: id, frameId: 0, confirmed: true, origin: originOf(plain) }, popup)
+    await h.ok(
+      { kind: 'fill', tabId: 7, loginId: id, frameId: 0, confirmed: true, origin: originOf(plain) },
+      popup,
+    )
     expect(fills().find((fill) => fill.fieldId === 'p')?.value).toBe('Orbit-Cloud-7731!')
   })
 
@@ -104,7 +107,17 @@ describe('what the popup asks before it fills', () => {
       ok: false,
       error: 'insecure',
     })
-    await h.ok({ kind: 'fill', tabId: 7, codeId: code, frameId: 0, confirmed: true, origin: originOf(plain) }, popup)
+    await h.ok(
+      {
+        kind: 'fill',
+        tabId: 7,
+        codeId: code,
+        frameId: 0,
+        confirmed: true,
+        origin: originOf(plain),
+      },
+      popup,
+    )
     expect(fills()).toHaveLength(1)
   })
 
@@ -139,7 +152,17 @@ describe('what the popup asks before it fills', () => {
       error: 'noMatch',
     })
     expect(fills()).toEqual([])
-    await h.ok({ kind: 'fill', tabId: 7, loginId: id, frameId: 3, confirmed: true, origin: originOf(lookAlike) }, popup)
+    await h.ok(
+      {
+        kind: 'fill',
+        tabId: 7,
+        loginId: id,
+        frameId: 3,
+        confirmed: true,
+        origin: originOf(lookAlike),
+      },
+      popup,
+    )
     expect(fills().every((fill) => fill.origin === 'https://orbit-c1oud.com')).toBe(true)
     expect(fills()).toHaveLength(2)
   })
@@ -176,7 +199,17 @@ describe('what the popup asks before it fills', () => {
     await report(orbit, loginFields)
     await report(lookAlike, loginFields, 3)
     const id = await loginId()
-    await h.ok({ kind: 'fill', tabId: 7, loginId: id, frameId: 3, confirmed: true, origin: originOf(lookAlike) }, popup)
+    await h.ok(
+      {
+        kind: 'fill',
+        tabId: 7,
+        loginId: id,
+        frameId: 3,
+        confirmed: true,
+        origin: originOf(lookAlike),
+      },
+      popup,
+    )
     expect(new Set(fills().map((fill) => fill.origin))).toEqual(
       new Set(['https://orbit-c1oud.com']),
     )
@@ -203,7 +236,10 @@ describe('what the popup asks before it fills', () => {
       const { kind } = sent.message as { kind: string }
       return kind === 'frameIndex' ? { at: 0 } : kind === 'frameVisible' ? { ok: true } : undefined
     }
-    await h.ok({ kind: 'fill', tabId: 7, cardId: card, frameId: 3, confirmed: true, origin: originOf(shop) }, popup)
+    await h.ok(
+      { kind: 'fill', tabId: 7, cardId: card, frameId: 3, confirmed: true, origin: originOf(shop) },
+      popup,
+    )
     expect(
       fills()
         .map((fill) => fill.fieldId)
@@ -223,7 +259,17 @@ describe('what the popup asks before it fills', () => {
     // The frames answer a ping; the top frame will not vouch
     h.mock.tabReply = (sent) => ({ ok: (sent.message as { kind: string }).kind === 'ping' })
     expect(
-      await h.send({ kind: 'fill', tabId: 7, cardId: card, frameId: 3, confirmed: true, origin: originOf(shop) }, popup),
+      await h.send(
+        {
+          kind: 'fill',
+          tabId: 7,
+          cardId: card,
+          frameId: 3,
+          confirmed: true,
+          origin: originOf(shop),
+        },
+        popup,
+      ),
     ).toEqual({ ok: false, error: 'unverified' })
     expect(fills()).toEqual([])
   })
@@ -245,7 +291,14 @@ describe('what the popup asks before it fills', () => {
   it('takes the word only from the popup, never from a page of a site or the menu frame', async () => {
     await report(plain, loginFields)
     const id = await loginId()
-    const args = { kind: 'fill', tabId: 7, loginId: id, frameId: 0, confirmed: true, origin: originOf(plain) }
+    const args = {
+      kind: 'fill',
+      tabId: 7,
+      loginId: id,
+      frameId: 0,
+      confirmed: true,
+      origin: originOf(plain),
+    }
     expect(await h.send(args, content(plain))).toMatchObject({ ok: false })
     expect(await h.send(args, menuFrame)).toMatchObject({ ok: false })
     expect(await h.send({ kind: 'fillPlan', tabId: 7, loginId: id }, setup)).toEqual({
@@ -329,7 +382,17 @@ describe('a login’s custom fields', () => {
       h.mock.sentToTabs.filter((entry) => (entry.message as { kind: string }).kind === 'fillCustom')
     // A pick of the person's on another site gets the username and password only
     await report(elsewhere, loginFields)
-    await h.ok({ kind: 'fill', tabId: 7, loginId: id, frameId: 0, confirmed: true, origin: originOf(elsewhere) }, popup)
+    await h.ok(
+      {
+        kind: 'fill',
+        tabId: 7,
+        loginId: id,
+        frameId: 0,
+        confirmed: true,
+        origin: originOf(elsewhere),
+      },
+      popup,
+    )
     expect(customs()).toEqual([])
     // One field the person named takes no hidden custom field
     h.mock.sentToTabs.length = 0

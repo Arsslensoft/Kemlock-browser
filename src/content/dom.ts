@@ -127,8 +127,7 @@ function mayHold(root: Element): boolean {
 
 /** Whether [inner] is in [outer], through shadow roots. */
 function holds(outer: Element, inner: Element): boolean {
-  for (let at: Element | null = inner; at !== null; at = parentOf(at))
-    if (at === outer) return true
+  for (let at: Element | null = inner; at !== null; at = parentOf(at)) if (at === outer) return true
   return false
 }
 

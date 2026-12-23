@@ -94,6 +94,16 @@ const rows = () => Array.from(document.querySelectorAll<HTMLElement>('[data-row]
 const button = (label: string) =>
   Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes(label))!
 const shown = () => document.body.textContent ?? ''
+/** A click of the mouse, and one a key made: only their `detail` tells them apart. */
+const click = (target: Element, detail: number) =>
+  void act(
+    () =>
+      void target.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, detail }),
+      ),
+  )
+const press = (target: Element) => click(target, 1)
+const keyed = (target: Element) => click(target, 0)
 
 beforeEach(() => {
   handlers = {}
@@ -390,7 +400,11 @@ describe('a locked vault', () => {
   })
 
   it('closes a save prompt once its offer is no longer kept', async () => {
-    handlers.pendingSave = (): PendingSave => ({ site: 'a.example', username: 'sam', expiresInMs: 20 })
+    handlers.pendingSave = (): PendingSave => ({
+      site: 'a.example',
+      username: 'sam',
+      expiresInMs: 20,
+    })
     mount(init({ mode: 'save', fieldId: '' }))
     await vi.waitFor(() => expect(channel.close).toHaveBeenCalledWith(false))
   })

@@ -295,7 +295,10 @@ export class Filler {
       )
       if (wanted.length === 0) return []
       const values = new Map(
-        (await core.revealFields({ kind: 'login', id: loginId })).map((v) => [v.index, v.value]),
+        (await core.revealFields({ kind: 'login', id: loginId }, true)).map((v) => [
+          v.index,
+          v.value,
+        ]),
       )
       return wanted.flatMap((field) => {
         const value = values.get(field.index)
@@ -488,11 +491,7 @@ export class Filler {
         continue
       }
       // A frame the page embeds is drawn by the page, which may fade or cover it: the top frame says it is in plain view
-      if (
-        confirmed &&
-        entry.frameId !== 0 &&
-        !(await this.topSees(args.tabId, entry))
-      )
+      if (confirmed && entry.frameId !== 0 && !(await this.topSees(args.tabId, entry)))
         throw new BackgroundError('unverified')
       if (item === undefined && cardId !== undefined) item = await core.revealCard(cardId)
       if (item === undefined && identityId !== undefined)

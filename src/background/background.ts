@@ -144,6 +144,9 @@ interface Offer {
 }
 
 const backupKey = 'kemlock_backup_used'
+
+/** The backup code last used of each service, until a copy and a "Mark used" have been paired. */
+type UsedBackup = Record<string, { code: string; at: number; copied: boolean }>
 const autoFilledKey = 'kemlock_autofilled'
 const unknownMatch = (site: string): SiteMatch => ({ site, logins: [], codes: [] })
 
@@ -168,7 +171,7 @@ export class Background {
   /** Tabs that are loading a page right now. */
   private readonly loading = new Set<number>()
   /** In-memory backup code fallback when `storage.session` is not restricted to trusted contexts (Safari). */
-  private backupMemory: { serviceId: string; code: string; at: number } | undefined
+  private backupMemory: UsedBackup | undefined
 
   constructor(private readonly d: Deps) {
     this.filler = new Filler(d)
@@ -459,29 +462,37 @@ export class Background {
   }
 
   /**
-   * The next backup code of a service, marked used, and the same one for a minute: copying it and
-   * marking it used, in either order, are one code and not two.
+   * The next backup code of a service, marked used. Copying it and marking it used, in either order, are one code and not
+   * two: a copy pairs with what happened in the minute before, and "Mark used" also with a copy however long ago, since the
+   * popup closes while the code is typed into the site. `alreadyMarked` says a "Mark used" found its code copied, and
+   * marked no other.
    */
-  private async backupCode(serviceId: string): Promise<string> {
+  private async backupCode(
+    serviceId: string,
+    from: 'copy' | 'mark',
+  ): Promise<{ code: string; alreadyMarked: boolean }> {
     const trusted = this.d.vault.sessionTrusted
-    const stored = trusted
-      ? ((await chrome.storage.session.get(backupKey))[backupKey] as
-          { serviceId: string; code: string; at: number } | undefined)
-      : this.backupMemory
-    const fresh =
-      stored !== undefined && stored.serviceId === serviceId && this.d.now() - stored.at < 60_000
-    if (fresh) {
-      // The second of the two: it takes the one the first used, and the pair is done
-      if (trusted) await chrome.storage.session.remove(backupKey)
-      else this.backupMemory = undefined
-      return stored.code
+    const stored =
+      (trusted
+        ? ((await chrome.storage.session.get(backupKey))[backupKey] as UsedBackup | undefined)
+        : this.backupMemory) ?? {}
+    const held = stored[serviceId]
+    const paired =
+      held !== undefined && (this.d.now() - held.at < 60_000 || (from === 'mark' && held.copied))
+    const next: UsedBackup = { ...stored }
+    let code: string
+    if (paired) {
+      code = held.code
+      // A second copy leaves the code waiting for its "Mark used"; anything else completes the pair
+      if (!(from === 'copy' && held.copied)) delete next[serviceId]
+    } else {
+      code = await this.d.core.useBackupCode(serviceId)
+      next[serviceId] = { code, at: this.d.now(), copied: from === 'copy' }
     }
-    const code = await this.d.core.useBackupCode(serviceId)
-    const entry = { serviceId, code, at: this.d.now() }
-    if (trusted) await chrome.storage.session.set({ [backupKey]: entry })
-    else this.backupMemory = entry
-    await this.changed()
-    return code
+    if (trusted) await chrome.storage.session.set({ [backupKey]: next })
+    else this.backupMemory = next
+    if (!paired) await this.changed()
+    return { code, alreadyMarked: paired && from === 'mark' && held.copied }
   }
 
   /** A saved login holds this password now, so it isn't "recently generated" any more. */
@@ -638,8 +649,9 @@ export class Background {
       ),
 
       copy: async ({ what, id, value, documentId, ref, index, key }, sender) => {
-        // A custom field of a contact, and a secret of a contact's earlier version, are copied from the keys tab too
-        this.check(sender, what === 'field' || what === 'history' ? [...pages, 'keys'] : pages)
+        // A custom field of a contact, a secret of a contact's earlier version and a decrypted message are copied from the keys tab too
+        const fromKeys = what === 'field' || what === 'history' || what === 'decrypted'
+        this.check(sender, fromKeys ? [...pages, 'keys'] : pages)
         await this.needOpen()
         await this.touch()
         let text: string | undefined
@@ -648,7 +660,7 @@ export class Background {
           await refuseHidden(core, id)
           text = (await core.revealLogin(id)).password
         } else if (what === 'code') text = (await core.liveCodes([id], now()))[0]?.code
-        else if (what === 'backupCode') text = await this.backupCode(id)
+        else if (what === 'backupCode') text = (await this.backupCode(id, 'copy')).code
         else if (itemCopies.has(what))
           text = await copyText(core, what, id, documentId, {
             ref,
@@ -766,7 +778,8 @@ export class Background {
       useBackupCode: async ({ serviceId }, sender) => {
         this.check(sender, pages)
         await this.needOpen()
-        await this.backupCode(serviceId)
+        const { alreadyMarked } = await this.backupCode(serviceId, 'mark')
+        return { alreadyMarked }
       },
       rememberedSites: async ({ loginId, token }, sender) => {
         this.check(sender, pagesAndMenu)
@@ -835,6 +848,13 @@ export class Background {
         await this.touch()
         const status = await this.d.sync.run(true)
         if (status === null) throw new BackgroundError('failed')
+        return status
+      },
+      acceptRestored: async (_message, sender) => {
+        this.check(sender, pages)
+        await this.needOpen()
+        const status = await core.acceptRestored()
+        await this.d.sync.showIcon()
         return status
       },
       confirmRemovals: async (_message, sender) => {

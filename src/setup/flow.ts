@@ -17,6 +17,7 @@ export type Screen =
   | { name: 'form' }
   | { name: 'second'; methods: SecondMethod[]; unsupported: string[] }
   | { name: 'approval'; phrase: string[]; requestId: string }
+  | { name: 'compare'; fingerprint: string }
   | { name: 'masterPassword' }
   /** Kemlock Server: making an account (account/accountScreens.tsx). */
   | { name: 'register' }
@@ -29,7 +30,7 @@ export type Screen =
       resumed: boolean
     }
   | { name: 'passphrase' }
-  | { name: 'firstSync'; adds: number; removes: number }
+  | { name: 'firstSync'; adds: number; removes: number; leaves?: boolean | undefined }
   | { name: 'done'; status: SyncStatus | null }
   | { name: 'remove' }
   | { name: 'removed' }
@@ -123,6 +124,7 @@ function failed(state: FlowState, problem: string, message?: string): FlowState 
     case 'access':
       return { ...state, screen: { name: 'address' }, error }
     case 'approval':
+    case 'compare':
       return { ...state, screen: { name: 'form' }, error }
     default:
       return { ...state, error }
@@ -144,6 +146,8 @@ function stepped(state: FlowState, step: SignInStep): FlowState {
       if (state.screen.name === 'approval' && state.screen.requestId === step.requestId)
         return state
       return withScreen(state, { name: 'approval', phrase: step.phrase, requestId: step.requestId })
+    case 'compare':
+      return withScreen(state, { name: 'compare', fingerprint: step.fingerprint })
     case 'masterPassword':
       return withScreen(state, { name: 'masterPassword' })
     case 'move':
@@ -157,7 +161,12 @@ function stepped(state: FlowState, step: SignInStep): FlowState {
     case 'passphrase':
       return withScreen(state, { name: 'passphrase' })
     case 'firstSync':
-      return withScreen(state, { name: 'firstSync', adds: step.adds, removes: step.removes })
+      return withScreen(state, {
+        name: 'firstSync',
+        adds: step.adds,
+        removes: step.removes,
+        leaves: step.leaves,
+      })
     case 'error':
       return failed(state, step.problem, step.message)
   }
@@ -174,6 +183,7 @@ function back(state: FlowState): FlowState {
       return withScreen(state, { name: 'form' })
     case 'second':
     case 'approval':
+    case 'compare':
     case 'masterPassword':
     case 'passphrase':
     case 'firstSync':
@@ -250,6 +260,7 @@ export function progressOf(state: FlowState): { step: number; total: number } | 
       case 'register':
       case 'second':
       case 'approval':
+      case 'compare':
       case 'masterPassword':
         return 3
       case 'passphrase':

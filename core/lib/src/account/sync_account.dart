@@ -379,9 +379,7 @@ extension SyncAccount on SyncService {
       values.remove(key);
     }
     store.remove();
-    final tag = deviceKeyTag(_vault.registry.active);
-    _dpops.remove(tag);
-    await _vault.platform.deviceKeys.delete(tag);
+    await _deleteDeviceKeys();
     await _forgetScope(kemlockScope);
     if (_settings.kemlock != null) {
       await _replacePlaces(_settings.copyWith(kemlock: null));

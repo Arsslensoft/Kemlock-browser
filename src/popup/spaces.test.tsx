@@ -10,11 +10,14 @@ import { App } from './app'
 import {
   background,
   button,
+  change,
   click,
+  input,
   installChrome,
   login,
   message,
   mount,
+  submit,
   text,
   unlockedHandlers,
   unmountAll,
@@ -92,7 +95,7 @@ const spaceView = (over: Partial<SpaceView> = {}): SpaceView => ({
   ],
   policies: { flags: [] },
   accountRecovery: false,
-  keys: { spaceKeyVersion: 1, needReplacing: false, canReplace: false },
+  keys: { spaceKeyVersion: 1, needReplacing: false, itemsUnderOldKey: 0, canReplace: false },
   canInvite: true,
   canLeave: true,
   onlyOwner: false,
@@ -289,6 +292,51 @@ describe('a space’s page', () => {
     expect(button(root, 'Revoke')).toBeNull()
   })
 
+  it('asks before it removes a member', async () => {
+    const remove = vi.fn()
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([row()]),
+      space: () => spaceView(),
+      spaceRemove: remove as never,
+    })
+    const root = await openPopup()
+    await openList(root)
+    await click([...root.querySelectorAll<HTMLElement>('.item-main')][0] ?? null)
+    await click(button(root, 'Revoke'))
+    expect(remove).not.toHaveBeenCalled()
+    expect(text(root)).toContain('Revoke the invitation of Theo?')
+    await click([...root.querySelectorAll<HTMLButtonElement>('.confirm .btn.danger')][0] ?? null)
+    expect(remove).toHaveBeenCalledWith({ id: 's1', member: 'u2' })
+  })
+
+  it('puts a new login in the space on a second try, without saving another copy', async () => {
+    const save = vi.fn((args: { id: string | null }) => login({ id: args.id ?? 'new' }))
+    let refused = true
+    const move = vi.fn(() => {
+      if (!refused) return undefined
+      refused = false
+      throw new Error('space_notChecked')
+    })
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([row()]),
+      space: () => spaceView(),
+      saveLogin: save as never,
+      moveItem: move as never,
+    })
+    const root = await openPopup()
+    await openList(root)
+    await click([...root.querySelectorAll<HTMLElement>('.item-main')][0] ?? null)
+    await click(button(root, 'New login'))
+    await change(input(root, 'Username or email'), 'sam')
+    await submit(root.querySelector('form'))
+    await submit(root.querySelector('form'))
+    expect(save.mock.calls.map(([args]) => args.id)).toEqual([null, 'new'])
+    expect(move).toHaveBeenCalledTimes(2)
+    expect(move).toHaveBeenLastCalledWith({ itemKind: 'login', id: 'new', space: 's1' })
+  })
+
   it('shows what the chain’s check found instead of the space', async () => {
     background.reset({
       ...unlockedHandlers(world()),
@@ -307,7 +355,9 @@ describe('a space’s page', () => {
   it('leaves after a question, and says when the keys need replacing', async () => {
     const leave = vi.fn()
     const root = await open(
-      spaceView({ keys: { spaceKeyVersion: 2, needReplacing: true, canReplace: false } }),
+      spaceView({
+        keys: { spaceKeyVersion: 2, needReplacing: true, itemsUnderOldKey: 0, canReplace: false },
+      }),
       { spaceLeave: leave as never },
     )
     expect(text(root)).toContain('Keys need replacing')
@@ -334,9 +384,17 @@ describe('replacing the keys of a space', () => {
   }
 
   it('offers it to who may, runs it once, and says it is done', async () => {
-    const replace = vi.fn(() => ({ rotated: 1, rewritten: 3, held: 0 }))
+    const replace = vi.fn(() => ({
+      rotated: 1,
+      rewritten: 3,
+      held: 0,
+      left: 0,
+      reportStale: false,
+    }))
     const root = await open(
-      spaceView({ keys: { spaceKeyVersion: 2, needReplacing: true, canReplace: true } }),
+      spaceView({
+        keys: { spaceKeyVersion: 2, needReplacing: true, itemsUnderOldKey: 0, canReplace: true },
+      }),
       { spaceReplaceKeys: replace as never },
     )
     expect(text(root)).toContain('you may do it')
@@ -348,7 +406,9 @@ describe('replacing the keys of a space', () => {
 
   it('says why a stopped run stopped, and that running it again carries on', async () => {
     const root = await open(
-      spaceView({ keys: { spaceKeyVersion: 2, needReplacing: true, canReplace: true } }),
+      spaceView({
+        keys: { spaceKeyVersion: 2, needReplacing: true, itemsUnderOldKey: 0, canReplace: true },
+      }),
       {
         spaceReplaceKeys: (() => {
           throw new Error('space_keys_busy')
@@ -359,6 +419,49 @@ describe('replacing the keys of a space', () => {
     expect(text(root)).toContain('The space kept changing')
     expect(text(root)).toContain('carries on where it stopped')
     expect(button(root, 'Replace keys')).not.toBeNull()
+  })
+
+  it('offers to finish a replacement that stopped with items under the old key', async () => {
+    const replace = vi.fn(() => ({
+      rotated: 0,
+      rewritten: 2,
+      held: 0,
+      left: 0,
+      reportStale: true,
+    }))
+    const root = await open(
+      spaceView({
+        keys: { spaceKeyVersion: 2, needReplacing: false, itemsUnderOldKey: 2, canReplace: true },
+      }),
+      { spaceReplaceKeys: replace as never },
+    )
+    expect(text(root)).toContain('still sealed with the old keys')
+    await click(button(root, 'Finish replacing keys'))
+    expect(replace).toHaveBeenCalledWith({ id: 's1' })
+    expect(text(root)).toContain('An admin has to enter it again')
+  })
+
+  it('asks before it sets aside items that don’t open, then replaces the keys without them', async () => {
+    const replace = vi.fn((args: { id: string; hold?: string[] }) => ({
+      rotated: args.hold === undefined ? 0 : 1,
+      rewritten: 0,
+      held: args.hold?.length ?? 0,
+      left: 0,
+      reportStale: false,
+      ...(args.hold === undefined ? { unreadable: [{ id: 'i1', name: 'Router' }] } : {}),
+    }))
+    const root = await open(
+      spaceView({
+        keys: { spaceKeyVersion: 2, needReplacing: true, itemsUnderOldKey: 0, canReplace: true },
+      }),
+      { spaceReplaceKeys: replace as never },
+    )
+    await click(button(root, 'Replace keys'))
+    expect(text(root)).toContain('Router')
+    expect(text(root)).not.toContain('The keys were replaced.')
+    await click(button(root, 'Set aside and replace keys'))
+    expect(replace).toHaveBeenLastCalledWith({ id: 's1', hold: ['i1'] })
+    expect(text(root)).toContain('The keys were replaced.')
   })
 
   it('offers nothing when no key waits', async () => {

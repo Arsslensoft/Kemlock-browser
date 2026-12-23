@@ -505,9 +505,7 @@ export class Controller {
       via === 'auto',
       {
         into: () =>
-          this.containerFor(
-            this.registry.get(id) ?? (this.manual?.id === id ? this.manual : null),
-          ),
+          this.containerFor(this.registry.get(id) ?? (this.manual?.id === id ? this.manual : null)),
       },
     )
     if (frame === null) {

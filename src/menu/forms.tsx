@@ -54,14 +54,14 @@ function useGuarded(channel: Channel) {
           word === 'refused'
             ? t('menu_reopen')
             : word === 'elsewhere'
-            ? t('menu_elsewhere')
-            : word === 'insecure'
-            ? t('items_menu_insecure')
-            : word === 'confirm'
-              ? t('items_menu_needsConfirm')
-              : word === 'unverified'
-                ? t('items_menu_unverified')
-                : t('menu_fill_failed'),
+              ? t('menu_elsewhere')
+              : word === 'insecure'
+                ? t('items_menu_insecure')
+                : word === 'confirm'
+                  ? t('items_menu_needsConfirm')
+                  : word === 'unverified'
+                    ? t('items_menu_unverified')
+                    : t('menu_fill_failed'),
         )
       }
     },

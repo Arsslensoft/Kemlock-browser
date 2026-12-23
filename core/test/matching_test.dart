@@ -39,9 +39,14 @@ void main() {
 
   group('the index of the vault', () {
     test('is built again for lists that changed', () {
-      final first = [login('one', ['orbit-cloud.com'])];
+      final first = [
+        login('one', ['orbit-cloud.com']),
+      ];
       expect(at('https://orbit-cloud.com/', logins: first).logins, ['one']);
-      final second = [...first, login('two', ['app.orbit-cloud.com'])];
+      final second = [
+        ...first,
+        login('two', ['app.orbit-cloud.com']),
+      ];
       expect(at('https://orbit-cloud.com/', logins: second).logins, ['one', 'two']);
       expect(at('https://orbit-cloud.com/', logins: [second.last]).logins, ['two']);
     });
@@ -61,7 +66,13 @@ void main() {
 
     test('a code is its login’s by the code’s own tie', () {
       final tied = OtpAccount(id: 'c', issuer: '', label: 'sam', secret: 'JBSWY3DPEHPK3PXP', linkedLoginId: 'l', addedAt: 1);
-      final found = at('https://orbit-cloud.com/', logins: [login('l', ['orbit-cloud.com'])], codes: [tied]);
+      final found = at(
+        'https://orbit-cloud.com/',
+        logins: [
+          login('l', ['orbit-cloud.com']),
+        ],
+        codes: [tied],
+      );
       expect(found.codes, ['c']);
     });
   });

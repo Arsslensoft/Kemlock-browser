@@ -82,7 +82,12 @@ export function routeOfRef(item: ItemRef): Route | undefined {
  * The custom fields of an item, on its page: a text field with Copy, a hidden one as dots until Show, a checkbox as Yes or No. A
  * field the browser can't edit (a linked field) is shown when it holds a value. Nothing shows when the item has none.
  */
-export function FieldsSection(props: { item: ItemRef; fields: FieldView[] | undefined }) {
+export function FieldsSection(props: {
+  item: ItemRef
+  fields: FieldView[] | undefined
+  /** A grant hides this login's password, and its hidden fields with it: they show masked, with no Show and no Copy. */
+  secretsHidden?: boolean | undefined
+}) {
   const say = useToast()
   const shown = (props.fields ?? []).filter((field) => field.name.trim() !== '')
   if (shown.length === 0) return null
@@ -99,6 +104,8 @@ export function FieldsSection(props: { item: ItemRef; fields: FieldView[] | unde
       <Group class="extras-fields">
         {shown.map((field) => {
           if (field.kind === 'hidden') {
+            if (field.hasValue && props.secretsHidden === true)
+              return <DetailRow key={field.index} label={field.name} value="••••••••" />
             return field.hasValue ? (
               <SecretRow
                 key={field.index}
@@ -180,6 +187,8 @@ export function fieldsProblem(value: FieldInput[]): string | undefined {
 function FieldRow(props: {
   /** The item the row belongs to; null while it is new (its rows hold no unread value). */
   item: ItemRef | null
+  /** A kept value may not be read: a grant hides it. */
+  secretsHidden?: boolean | undefined
   field: FieldInput
   n: number
   onChange: (patch: Partial<FieldInput>) => void
@@ -194,7 +203,8 @@ function FieldRow(props: {
   const title = field.name.trim() === '' ? t('extras_fieldN', n) : field.name
   // A hidden value that was not read stays as it is until something is typed over it
   const kept = field.keepValue === true
-  const readable = kept && props.item !== null && field.origin !== undefined
+  const unreadable = kept && props.secretsHidden === true
+  const readable = kept && !unreadable && props.item !== null && field.origin !== undefined
   /** This row's value, asked for by itself; undefined when it can't be read. */
   const read = async (): Promise<string | undefined> => {
     if (props.item === null || field.origin === undefined) return undefined
@@ -253,7 +263,7 @@ function FieldRow(props: {
           props.onChange({ value, keepValue: undefined })
         }}
         trailing={
-          field.kind === 'hidden' ? (
+          field.kind === 'hidden' && !unreadable ? (
             <IconButton
               icon={reveal ? 'eyeOff' : 'eye'}
               size={16}
@@ -323,6 +333,8 @@ export function FieldsEditor(props: {
   onChange: (next: FieldInput[]) => void
   /** The definitions, when the page already has them (a test); else they are asked for. */
   definitions?: CustomFieldDefs
+  /** A grant hides the saved hidden values: they can be typed over, never shown. */
+  secretsHidden?: boolean | undefined
 }) {
   const defs = useLoad<CustomFieldDefs>(
     () =>
@@ -353,6 +365,7 @@ export function FieldsEditor(props: {
           <FieldRow
             key={field.origin ?? `new-${index}`}
             item={props.item ?? null}
+            secretsHidden={props.secretsHidden}
             field={field}
             n={index + 1}
             onChange={(patch) =>
@@ -729,8 +742,16 @@ export interface ItemExtras {
   loading: boolean
   /** What is wrong with the fields, if anything; the page shows it and does not save. */
   problem: string | undefined
-  /** The members a save sends: only what the person changed, so what they left alone is never rewritten. */
-  members: () => { fields?: FieldInput[]; links?: ItemRef[] }
+  /**
+   * The members a save sends: only what the person changed, so what they left alone is never rewritten, each with what the form
+   * opened with, so a field or a link another device added meanwhile stays.
+   */
+  members: () => {
+    fields?: FieldInput[]
+    fieldsBase?: FieldInput[]
+    links?: ItemRef[]
+    linksBase?: ItemRef[]
+  }
   /**
    * Starts over from what was saved: the fields of the saved view, nothing changed, the links read again. A page that stays open after
    * a save calls it, or its next save would send the rows it already wrote a second time.
@@ -748,6 +769,8 @@ export function useItemExtras(
   views: FieldView[] | undefined,
 ): ItemExtras {
   const [fields, setFields] = useState<FieldInput[]>(() => inputsOf(views))
+  const [fieldsBase, setFieldsBase] = useState<FieldInput[]>(() => inputsOf(views))
+  const linksBase = useRef<ItemRef[]>([])
   const [fieldsChanged, setFieldsChanged] = useState(false)
   const [links, setLinks] = useState<ItemRef[]>([])
   const [linksRead, setLinksRead] = useState(item === null)
@@ -765,7 +788,10 @@ export function useItemExtras(
     ask('linkedItems', { ref: item }).then(
       (linked) => {
         if (!alive) return
-        if (!linksChanged.current) setLinks(linked.map((view) => view.ref))
+        if (!linksChanged.current) {
+          linksBase.current = linked.map((view) => view.ref)
+          setLinks(linksBase.current)
+        }
         setLinksFailed(false)
         setLinksRead(true)
       },
@@ -804,11 +830,12 @@ export function useItemExtras(
     loading: !linksRead,
     problem: fieldsProblem(fields),
     members: () => ({
-      ...(fieldsChanged ? { fields } : {}),
-      ...(linksTouched ? { links } : {}),
+      ...(fieldsChanged ? { fields, fieldsBase } : {}),
+      ...(linksTouched ? { links, linksBase: linksBase.current } : {}),
     }),
     reset: (next) => {
       setFields(inputsOf(next))
+      setFieldsBase(inputsOf(next))
       setFieldsChanged(false)
       linksChanged.current = false
       setLinksTouched(false)

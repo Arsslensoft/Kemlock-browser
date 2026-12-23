@@ -320,6 +320,24 @@ class ItemFiles {
     }
   }
 
+  /// Makes sure this browser's store holds each of [files], which [entry] names, before [entry] is merged into another item and
+  /// removed: the server keeps a file under its item's id and deletes it with the item, so the bytes are what goes up again.
+  /// Fails (`mergeFileMissing`) for one that can't be had from here, the folder or the server.
+  Future<void> holdHere(VaultEntry<Object?> entry, List<NoteAttachment> files) async {
+    final vaultId = _vaultId;
+    for (final file in files) {
+      if (await _store.exists(vaultId, file.id)) continue;
+      final sealed = await sealedForExport(entry, file);
+      if (sealed == null) {
+        throw const CoreFailure(
+          'mergeFileMissing',
+          'a file of a copy that would be removed is not on this device and could not be fetched',
+        );
+      }
+      await _store.writeSealed(vaultId, file.id, sealed);
+    }
+  }
+
   /// Deletes this browser's copy of each file no note and no File item names. An entry that is only in a trash is still an entry, so
   /// its files stay; a file goes when its item is gone for good. A file being kept is left alone. Never throws: a file left is only
   /// bytes the vault holds the key to.
@@ -557,6 +575,13 @@ class ItemFiles {
     final cache = KmCache.fromJson(await _vault.vault.loadEncryptedValue(key, session));
     final id = _itemIdOf(entry);
     return (cache.items[id] ?? cache.items[id.toLowerCase()])?.applied ?? false;
+  }
+
+  /// Whether a write of the item of [entry] may have reached the server, which the cache records before it sends one.
+  Future<bool> _mayBeOnServer(VaultEntry<Object?> entry) async {
+    final cache = KmCache.fromJson(await _vault.vault.loadEncryptedValue(keyKemlockCache, _vault.requireSession()));
+    final id = _itemIdOf(entry);
+    return cache.sent.containsKey(id) || cache.items.containsKey(id);
   }
 
   /// The id the server knows [entry] by, for its file routes.
@@ -974,7 +999,8 @@ class ItemFiles {
   }
 
   /// A File item the server does not hold yet (a new one, or one no run has written): saved with its file unnamed, then written with
-  /// the file by `pushEntry`. A file that does not go up takes a new item out again, and puts a replaced file back.
+  /// the file by `pushEntry`. A file that does not go up takes a new item out again, and puts a replaced file back, unless the item
+  /// may be on the server by then: it stays, and this browser keeps the file for a later run to send.
   Future<void> _saveFileSaved(VaultFile saved, SealedAttachment sealed, {required bool fresh, VaultFile? prior}) async {
     final fileId = sealed.entry.id;
     pending.put(fileId, sealed.sealed);
@@ -991,6 +1017,11 @@ class ItemFiles {
       );
       final missing = await _push('file', saved.id, [fileId]);
       if (missing.isNotEmpty) {
+        if (await _mayBeOnServer(saved)) {
+          // Taken out here only, the next sync would bring the item back with a file nobody holds
+          await _store.writeSealed(_vaultId, fileId, sealed.sealed);
+          return;
+        }
         // Nothing the item names that nobody holds: the new item goes, the old file comes back
         await _vault.saveChanged(
           (held) => listsWithFiles(held, [

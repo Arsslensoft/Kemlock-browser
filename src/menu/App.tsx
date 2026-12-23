@@ -95,12 +95,12 @@ export function useGuarded(channel: Channel) {
             word === 'refused'
               ? 'menu_reopen'
               : word === 'elsewhere'
-              ? 'menu_elsewhere'
-              : word === 'unverified'
-                ? 'items_errorUnverified'
-                : word === 'notStored'
-                  ? 'menu_not_stored'
-                  : 'menu_fill_failed',
+                ? 'menu_elsewhere'
+                : word === 'unverified'
+                  ? 'items_errorUnverified'
+                  : word === 'notStored'
+                    ? 'menu_not_stored'
+                    : 'menu_fill_failed',
           ),
         )
       }

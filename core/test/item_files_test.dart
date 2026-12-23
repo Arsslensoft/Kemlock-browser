@@ -646,6 +646,32 @@ void main() {
       expect(await pendingRecords(), isNull);
     });
 
+    test('stay, with their file kept here, when the item may be on the server and the file did not go up', () async {
+      await useKemlock(core);
+      // A write of the item was sent: the cache records it before sending
+      await core.vault.vault.saveEncryptedValue(
+        keyKemlockCache,
+        KmCache(
+          sent: {
+            f2: [(revision: 1, hash: 'hash')],
+          },
+        ).toJson(),
+        core.vault.session!,
+      );
+      final staged = await object(core, 'stageItemFile', [piece(10), null]);
+      await core.call('saveFile', [
+        f2,
+        {
+          'name': 'Draft',
+          'staged': {'handle': staged['handle'], 'name': 'again.pdf'},
+        },
+      ]);
+      final file = core.vault.lists.files.last.file;
+      expect(file.id, isNot('a2'));
+      expect(await core.sync.fileStore.readSealed(file.id), isNotNull);
+      expect(await pendingRecords(), isNull);
+    });
+
     test('are deleted', () async {
       await core.call('deleteFile', [f2]);
       expect((await list(core, 'files')).map((v) => v['id']), [f1]);

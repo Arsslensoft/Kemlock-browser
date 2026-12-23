@@ -154,6 +154,8 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
     const toast = document.createElement('div')
     toast.setAttribute('popover', 'manual')
     toast.setAttribute('data-popover', '')
+    // jsdom hides every popover: it doesn't know this one is open
+    toast.style.display = 'block'
     document.body.append(toast)
     const away = { left: 900, top: 600, width: 200, height: 60 }
     expect(plainView(host, boxes(toast, away))).toEqual({ ok: true })
@@ -541,8 +543,11 @@ describe('what a page draws where it hides it', () => {
     Object.defineProperty(other, 'openOrClosedShadowRoot', { configurable: true, value: root })
     const decoy = document.createElement('div')
     decoy.setAttribute('popover', 'manual')
+    // jsdom hides every popover: it doesn't know this one is open
+    decoy.style.display = 'block'
     const real = decoy.matches.bind(decoy)
-    decoy.matches = (selector: string) => selector === ':popover-open' || real(selector)
+    decoy.matches = ((selector: string) =>
+      selector === ':popover-open' || real(selector)) as Element['matches']
     root.append(decoy)
   }
 

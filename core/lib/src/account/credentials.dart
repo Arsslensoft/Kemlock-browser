@@ -171,7 +171,9 @@ Future<Map<String, Object?>> passwordProof(
   if ((protocol != 1 && (!allowProtocol2 || protocol != 2)) || prelogin.secretKeyVersion != 0) {
     throw const CoreFailure('passwordProtocol');
   }
-  final serverKey = protocol == 2 ? await _verifiedServerKey(c, prelogin, pinnedOpaque2ServerKey: pinnedOpaque2ServerKey) : null;
+  final serverKey = protocol == 2
+      ? await _verifiedServerKey(c, prelogin, pinnedOpaque2ServerKey: pinnedOpaque2ServerKey ?? c.pinnedOpaque2ServerKey)
+      : null;
   final settings = prelogin.settings;
   final salt = prelogin.salt;
   if (settings == null || salt == null) throw const CoreFailure('noPassword');
@@ -389,7 +391,7 @@ Future<Object?> changePassword(
   final tokens = answer['tokens'];
   if (tokens is Map<String, Object?>) {
     final fresh = KmTokens.fromResponse(tokens, c.clock().millisecondsSinceEpoch);
-    await c.connection.save(c.connection.session.withTokens(fresh));
+    await c.connection.replaceTokens(fresh);
   }
   return {'signedOutOthers': tokens is Map<String, Object?>};
 }

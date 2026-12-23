@@ -14,6 +14,7 @@ import {
 import { t } from '../shared/ui/i18n'
 import { described } from './errors'
 import { kindName, lastSeen } from './format'
+import { OwnFingerprint } from './own-fingerprint'
 import { account } from './send'
 import { useRunner } from './use'
 
@@ -33,57 +34,62 @@ export function DevicesPanel() {
     })
 
   return (
-    <Section title={t('account_devices_title')}>
-      <p class="lead">{t('account_devices_lead')}</p>
-      {devices.error !== undefined ? <Notice kind="error">{devices.error}</Notice> : null}
-      {runner.error !== null ? <Notice kind="error">{runner.error}</Notice> : null}
-      {devices.value === undefined ? (
-        devices.loading ? (
-          <p class="muted" role="status">
-            {t('account_loading')}
-          </p>
-        ) : null
-      ) : (
-        <Group>
-          {devices.value.map((device) => (
-            <div class="item" key={device.id}>
-              <div class="grow">
-                <div class="row names">
-                  <span class="strong">{device.name}</span>
-                  {device.current ? <Badge kind="accent">{t('account_devices_this')}</Badge> : null}
-                  {device.trusted ? <Badge>{t('account_devices_trusted')}</Badge> : null}
+    <>
+      <Section title={t('account_devices_title')}>
+        <p class="lead">{t('account_devices_lead')}</p>
+        {devices.error !== undefined ? <Notice kind="error">{devices.error}</Notice> : null}
+        {runner.error !== null ? <Notice kind="error">{runner.error}</Notice> : null}
+        {devices.value === undefined ? (
+          devices.loading ? (
+            <p class="muted" role="status">
+              {t('account_loading')}
+            </p>
+          ) : null
+        ) : (
+          <Group>
+            {devices.value.map((device) => (
+              <div class="item" key={device.id}>
+                <div class="grow">
+                  <div class="row names">
+                    <span class="strong">{device.name}</span>
+                    {device.current ? (
+                      <Badge kind="accent">{t('account_devices_this')}</Badge>
+                    ) : null}
+                    {device.trusted ? <Badge>{t('account_devices_trusted')}</Badge> : null}
+                  </div>
+                  <div class="muted small">
+                    {kindName(device.kind)} ·{' '}
+                    {t('account_devices_lastSeen', lastSeen(device.lastSeen, now))}
+                  </div>
                 </div>
-                <div class="muted small">
-                  {kindName(device.kind)} ·{' '}
-                  {t('account_devices_lastSeen', lastSeen(device.lastSeen, now))}
-                </div>
+                {device.current ? null : (
+                  <Button
+                    kind="danger"
+                    disabled={runner.busy}
+                    label={t('account_devices_signOutFor', device.name)}
+                    onClick={() => setAsking(device)}
+                  >
+                    {t('account_devices_signOut')}
+                  </Button>
+                )}
               </div>
-              {device.current ? null : (
-                <Button
-                  kind="danger"
-                  disabled={runner.busy}
-                  label={t('account_devices_signOutFor', device.name)}
-                  onClick={() => setAsking(device)}
-                >
-                  {t('account_devices_signOut')}
-                </Button>
-              )}
-            </div>
-          ))}
-        </Group>
-      )}
-      {asking !== null ? (
-        <Confirm
-          title={t('account_devices_confirmTitle', asking.name)}
-          body={t('account_devices_confirmBody')}
-          confirmLabel={t('account_devices_signOut')}
-          cancelLabel={t('account_cancel')}
-          danger
-          busy={runner.busy}
-          onCancel={() => setAsking(null)}
-          onConfirm={() => signOut(asking)}
-        />
-      ) : null}
-    </Section>
+            ))}
+          </Group>
+        )}
+        {asking !== null ? (
+          <Confirm
+            title={t('account_devices_confirmTitle', asking.name)}
+            body={t('account_devices_confirmBody')}
+            confirmLabel={t('account_devices_signOut')}
+            cancelLabel={t('account_cancel')}
+            danger
+            busy={runner.busy}
+            onCancel={() => setAsking(null)}
+            onConfirm={() => signOut(asking)}
+          />
+        ) : null}
+      </Section>
+      <OwnFingerprint />
+    </>
   )
 }

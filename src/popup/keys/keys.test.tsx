@@ -778,6 +778,9 @@ describe('the PGP tools', () => {
     await change(input(root, 'Passphrase'), 'blue heron')
     await submit(root.querySelector('form'))
     expect(values(root)).toContain('hello')
+    // Copied through the background, which clears the clipboard after
+    await click(button(root, say('keys_copy')))
+    expect(background.of('copy')[0]?.args).toEqual({ what: 'decrypted', id: '', value: 'hello' })
     expect(text(root)).toContain(say('keys_openedWith', 'Sam'))
     expect(text(root)).toContain(say('keys_verdictGood', 'Ada'))
   })

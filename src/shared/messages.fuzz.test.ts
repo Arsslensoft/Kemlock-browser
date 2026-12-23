@@ -352,6 +352,7 @@ const pageArgs: Record<string, Spec> = {
   answerStep: rec({ answer: stepAnswer }),
   checkServer: rec({ server: address }),
   syncNow: rec({}),
+  acceptRestored: rec({}),
   confirmRemovals: rec({}),
   keepRemovals: rec({}),
   restartSyncFile: rec({}, { space: fc.string({ minLength: 1, maxLength: 128 }) }),

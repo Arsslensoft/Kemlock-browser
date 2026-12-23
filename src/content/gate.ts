@@ -81,9 +81,7 @@ const matches = (element: Element, selector: string): boolean => {
 
 /** Whether the element is on the top layer as a popover that is open, a modal dialog or a fullscreen element. */
 export const onTopLayer = (element: Element): boolean =>
-  matches(element, ':popover-open') ||
-  matches(element, ':modal') ||
-  matches(element, ':fullscreen')
+  matches(element, ':popover-open') || matches(element, ':modal') || matches(element, ':fullscreen')
 
 /**
  * Every element of [root], inside shadow roots too (closed ones where the browser shows them: a page draws its decoy in one as
@@ -140,8 +138,7 @@ function subtree(element: Element, host: Element, own: ReadonlySet<Element>): El
 
 /** Whether [inner] is [outer] or in it, through shadow roots. */
 function encloses(outer: Element, inner: Element): boolean {
-  for (let at: Element | null = inner; at !== null; at = parentOf(at))
-    if (at === outer) return true
+  for (let at: Element | null = inner; at !== null; at = parentOf(at)) if (at === outer) return true
   return false
 }
 
@@ -368,7 +365,10 @@ const grow = (rect: Box, by: number): Box => ({
 })
 
 const shared = (rect: Box, box: Box): number =>
-  Math.max(0, Math.min(rect.left + rect.width, box.left + box.width) - Math.max(rect.left, box.left)) *
+  Math.max(
+    0,
+    Math.min(rect.left + rect.width, box.left + box.width) - Math.max(rect.left, box.left),
+  ) *
   Math.max(0, Math.min(rect.top + rect.height, box.top + box.height) - Math.max(rect.top, box.top))
 
 /** How far past its box a shadow list paints. */
@@ -580,8 +580,7 @@ export function plainView(
   for (const [x, y] of samplePoints(rect))
     if (!onTopAt(host, x, y, geometry)) return { ok: false, why: 'covered' }
   if (inViewTransition(host.ownerDocument)) return { ok: false, why: 'covered' }
-  if (coverOver(host, geometry, own, paintedOnly, listing))
-    return { ok: false, why: 'covered' }
+  if (coverOver(host, geometry, own, paintedOnly, listing)) return { ok: false, why: 'covered' }
   return { ok: true }
 }
 

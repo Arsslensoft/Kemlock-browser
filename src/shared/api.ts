@@ -161,7 +161,7 @@ export interface LoginSecret {
   password: string
 }
 
-export interface LoginInput extends ItemExtrasInput {
+export interface LoginInput extends ItemExtrasInput, EditBase<LoginInput> {
   name: string
   username: string
   password: string
@@ -364,6 +364,14 @@ export interface ItemExtras {
 export interface ItemExtrasInput {
   fields?: FieldInput[]
   links?: ItemRef[]
+  /** The rows and links the form opened with: only what differs from them is written over what the item holds now. */
+  fieldsBase?: FieldInput[]
+  linksBase?: ItemRef[]
+}
+
+/** What an edit form would have sent when it opened: a member equal to it is left as the item holds it at the save. */
+export interface EditBase<T> {
+  base?: T
 }
 
 /** How a login's website is matched: the app's `uriMatch` (absent, 0, 1, 2, 3, 4, 5). */
@@ -489,7 +497,7 @@ export interface NoteFull extends NoteView {
 }
 
 /** What the browser edits of a note. A missing `pinned` or `tags` leaves them as they are. */
-export interface NoteInput extends ItemExtrasInput {
+export interface NoteInput extends ItemExtrasInput, EditBase<NoteInput> {
   title: string
   text: string
   pinned?: boolean
@@ -529,7 +537,7 @@ export interface CardFull extends CardView {
 }
 
 /** What the browser edits of a card; a field left out is cleared, except `tags` and `pinned`, which stay. */
-export interface CardInput extends ItemExtrasInput {
+export interface CardInput extends ItemExtrasInput, EditBase<CardInput> {
   name: string
   cardholder?: string
   /** Digits, which may be written with spaces and dashes. */
@@ -623,7 +631,7 @@ export interface IdentityDocumentInput {
  * What the browser edits of an identity; a detail left out is cleared, except `tags` and `pinned`, which stay. Without
  * `documents` they stay as they are; with it, a document the list leaves out is removed.
  */
-export interface IdentityInput extends ItemExtrasInput {
+export interface IdentityInput extends ItemExtrasInput, EditBase<IdentityInput> {
   name: string
   title?: string
   givenName?: string
@@ -765,12 +773,14 @@ export type SignInStep =
     }
   /** Kemlock Server: approve from another device, which shows these five words. */
   | { step: 'approval'; phrase: string[]; requestId: string }
+  /** Kemlock Server, after an approval: the account's fingerprint, to compare with the approving device's before anything is kept. */
+  | { step: 'compare'; fingerprint: string }
   /** Kemlock Server: the account key opens with the master password (no trusted device). */
   | { step: 'masterPassword' }
   /** A WebDAV folder asks for the sync passphrase. */
   | { step: 'passphrase' }
   /** The first sync is shown before it runs (spec). */
-  | { step: 'firstSync'; adds: number; removes: number }
+  | { step: 'firstSync'; adds: number; removes: number; leaves?: boolean }
   /**
    * Kemlock Server: the vault syncs with WebDAV, so it moves into Kemlock Server before the old
    * store is let go (docs/plans/add-browser-account.md). The sign-in is held, sealed, until the person says; the move runs through
@@ -976,8 +986,11 @@ export interface CoreApi
   customFieldDefs(refresh?: boolean): Promise<CustomFieldDefs>
   /** One field's value, a hidden field's too. */
   revealField(ref: ItemRef, index: number): Promise<string>
-  /** Every field's value, for an edit page. */
-  revealFields(ref: ItemRef): Promise<{ index: number; value: string }[]>
+  /**
+   * Every field's value. A login whose password a grant hides keeps its hidden fields' values back, unless `forFill`: the
+   * worker's own fill of the login's site.
+   */
+  revealFields(ref: ItemRef, forFill?: boolean): Promise<{ index: number; value: string }[]>
   linkedItems(ref: ItemRef): Promise<LinkedItemView[]>
   /** What may be linked: at most 50 items that can be read and written, are not in the trash and are not the item itself. */
   linkCandidates(ref: ItemRef | null, query: string): Promise<LinkedItemView[]>
@@ -1030,6 +1043,8 @@ export interface CoreApi
   answerStep(answer: StepAnswer): Promise<SignInStep>
   syncNow(): Promise<SyncStatus>
   /** The removal guard: go on with the run that would remove many. */
+  /** Takes what a restored Kemlock Server serves as the base, after a sync stopped on older data. */
+  acceptRestored(): Promise<SyncStatus>
   confirmRemovals(): Promise<SyncStatus>
   /** The removal guard's other answer: run once more with no deletion either way (the app's "Keep"). */
   keepRemovals(): Promise<SyncStatus>
@@ -1175,6 +1190,9 @@ export interface LiveUpgrade {
 export type StepAnswer =
   | { step: 'second'; method: SecondMethod; code: string; remember: boolean }
   | { step: 'approval'; requestId: string }
+  /** The last group of the fingerprint, typed as the approving device shows it. */
+  | { step: 'compare'; lastGroup: string }
+  | { step: 'rejectCompare' }
   | { step: 'masterPassword'; password: string }
   | { step: 'passphrase'; passphrase: string }
   | { step: 'firstSync'; go: boolean }
@@ -1247,6 +1265,8 @@ export interface PageApi
       | 'code'
       | 'backupCode'
       | 'generated'
+      // What the keys tools decrypted (`value`), so that it leaves the clipboard again
+      | 'decrypted'
       // Added by the username generator: a generated username or alias
       | 'generatedUsername'
       // Added by items: a card's or an identity's field, or a note's text
@@ -1311,8 +1331,11 @@ export interface PageApi
   // Added by popup
   /** The code each id will show once its current one ends (the popup asks in a code's last 5 seconds). */
   nextCodes(args: { ids: string[] }): Promise<LiveCode[]>
-  /** Marks the next unused backup code used; `copy({what:'backupCode'})` copies that same code. */
-  useBackupCode(args: { serviceId: string }): Promise<void>
+  /**
+   * Marks the next unused backup code used; `copy({what:'backupCode'})` copies that same code. `alreadyMarked`: the code
+   * that was copied is the one, so no other was marked.
+   */
+  useBackupCode(args: { serviceId: string }): Promise<{ alreadyMarked: boolean } | undefined>
   /** The sites a login was picked for with "Always suggest here" (sealed in the vault), and forgetting one. */
   rememberedSites(args: { loginId: string; token?: string }): Promise<string[]>
   forgetSite(args: { loginId: string; host: string }): Promise<void>
@@ -1375,6 +1398,7 @@ export interface PageApi
   signInWebdav(args: WebdavSignIn): Promise<SignInStep>
   answerStep(args: { answer: StepAnswer }): Promise<SignInStep>
   syncNow(): Promise<SyncStatus>
+  acceptRestored(): Promise<SyncStatus>
   confirmRemovals(): Promise<SyncStatus>
   /** The removal guard's "Keep": runs once with no deletion either way. */
   keepRemovals(): Promise<SyncStatus>

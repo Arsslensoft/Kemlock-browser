@@ -78,12 +78,15 @@ class UiService {
     final session = vault.requireSession();
     if (next.runes.length < minPasswordLength) throw const CoreFailure(CoreFailure.invalid, 'the new password is too short');
     await vault.verifyPassword(current);
+    final copy = vault.keysOf(session);
     try {
-      await vault.vault.changePassword(session, next);
+      await vault.vault.changePassword(copy, next);
     } on PasswordInUseError {
       throw const CoreFailure('passwordInUse', 'the password opens another vault');
     } on ProofIncompleteError {
       throw const CoreFailure(CoreFailure.keyNeeded);
+    } finally {
+      copy.wipe();
     }
     await vault.store.flush();
     // The password was just typed right: the days a passkey may go without it start over
@@ -96,16 +99,17 @@ class UiService {
     final session = vault.requireSession();
     _checkPin(pin);
     await vault.verifyPassword(password);
+    final copy = vault.keysOf(session);
+    final id = vault.registry.active;
     final salt = randomBytes(32);
-    final key = await deriveVaultKey(pin, salt);
+    Uint8List? key;
     try {
-      final sealed = await sealSession(
-        key,
-        SealedSession(vault: vault.registry.active, secretKey: session.secretKey, authenticated: session.authenticated),
-      );
+      key = await deriveVaultKey(pin, salt);
+      final sealed = await sealSession(key, SealedSession(vault: id, secretKey: copy.secretKey, authenticated: copy.authenticated));
       return jsonEncode({'v': _pinVersion, 'salt': b64(salt), 'sealed': sealed});
     } finally {
-      key.fillRange(0, key.length, 0);
+      key?.fillRange(0, key.length, 0);
+      copy.wipe();
     }
   }
 

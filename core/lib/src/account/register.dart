@@ -89,6 +89,9 @@ Future<Registered> registerAccount({
     );
     final response = started?['response'];
     if (response is! String) throw const KmError(KmProblem.server, message: 'a registration answer');
+    // Which server key the registration was started against. Sent back only when the server named one: an older one refuses
+    // a field it doesn't know
+    final epoch = started?['opaqueEpoch'];
     final second = protocol.registerFinish(first.state, b64urlDecode(response));
     exportKey = second.exportKey;
     root = newRootKey();
@@ -108,6 +111,7 @@ Future<Registered> registerAccount({
         'email': email,
         if (name.isNotEmpty) 'name': name,
         'upload': b64urlEncode(second.upload),
+        'opaqueEpoch': ?epoch,
         'kdf': {
           'memoryKib': settings.memoryKiB,
           'iterations': settings.iterations,

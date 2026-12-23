@@ -64,6 +64,7 @@ class CoreService {
       ..sweepFiles = itemFiles.sweep
       ..keepFiles = itemFiles.keepFiles
       ..releaseFiles = itemFiles.releaseFiles;
+    tools.duplicates.holdFiles = itemFiles.holdHere;
     sync.spaces
       ..bringFiles = itemFiles.bringHere
       ..dropFiles = itemFiles.dropHere;
@@ -147,6 +148,7 @@ class CoreService {
     'answerStep',
     'syncNow',
     'confirmRemovals',
+    'acceptRestored',
     'keepRemovals',
     'restartSyncFile',
     'signOut',
@@ -401,7 +403,8 @@ class CoreService {
         await sync.syncSpacesNow();
         return spaces.list();
       case 'spaceReplaceKeys':
-        return spaces.replaceKeys(_string(args, 0));
+        final hold = args.length > 1 && args[1] != null ? _strings(args, 1).toSet() : const <String>{};
+        return spaces.replaceKeys(_string(args, 0), hold: hold);
       case 'moveDavSpace':
         await spaces.moveDav(_string(args, 0));
         return null;
@@ -420,14 +423,62 @@ class CoreService {
 
   /// The calls that save what the person made or changed: they fail when the browser did not store it.
   static const _saves = {
-    'addAttachments', 'addBackupCodes', 'addBackupService', 'addCode', 'addContacts', 'changePassword', 'createPasskey',
-    'createVault', 'deleteBackupService', 'deleteCard', 'deleteCode', 'deleteContact', 'deleteFile', 'deleteFromTrash',
-    'deleteIdentity', 'deleteKey', 'deleteLogin', 'deleteNote', 'deletePasskey', 'deleteTag', 'duplicateMerge',
-    'duplicateRestore', 'duplicateUndo', 'editBackupService', 'emptyTrash', 'generateKey', 'importKey', 'linkCode',
-    'makePin', 'moveItem', 'nextHotp', 'removeAttachment', 'removeBackupCode', 'renameTag', 'reorderCodes',
-    'reorderLogins', 'restoreFromTrash', 'restoreHistory', 'saveBackupCodes', 'saveCard', 'saveCode', 'saveContact',
-    'saveFile', 'saveIdentity', 'saveKey', 'saveLogin', 'saveNote', 'saveSettings', 'setBackupCodeUsed', 'setLinks',
-    'setNoBackupCodes', 'setPinned', 'setTags', 'transferApply', 'updatePasskey', 'useBackupCode',
+    'addAttachments',
+    'addBackupCodes',
+    'addBackupService',
+    'addCode',
+    'addContacts',
+    'changePassword',
+    'createPasskey',
+    'createVault',
+    'deleteBackupService',
+    'deleteCard',
+    'deleteCode',
+    'deleteContact',
+    'deleteFile',
+    'deleteFromTrash',
+    'deleteIdentity',
+    'deleteKey',
+    'deleteLogin',
+    'deleteNote',
+    'deletePasskey',
+    'deleteTag',
+    'duplicateMerge',
+    'duplicateRestore',
+    'duplicateUndo',
+    'editBackupService',
+    'emptyTrash',
+    'generateKey',
+    'importKey',
+    'linkCode',
+    'makePin',
+    'moveItem',
+    'nextHotp',
+    'removeAttachment',
+    'removeBackupCode',
+    'renameTag',
+    'reorderCodes',
+    'reorderLogins',
+    'restoreFromTrash',
+    'restoreHistory',
+    'saveBackupCodes',
+    'saveCard',
+    'saveCode',
+    'saveContact',
+    'saveFile',
+    'saveIdentity',
+    'saveKey',
+    'saveLogin',
+    'saveNote',
+    'saveSettings',
+    'setBackupCodeUsed',
+    'setLinks',
+    'setNoBackupCodes',
+    'setPinned',
+    'setTags',
+    'transferApply',
+    'updatePasskey',
+    'useBackupCode',
   };
 
   /// Answers [method] with [args], the JSON values `CoreApi`'s method takes in order; the result is JSON.
@@ -553,6 +604,8 @@ class CoreService {
         return sync.answer(_object(args, 0));
       case 'syncNow':
         return sync.syncNow();
+      case 'acceptRestored':
+        return sync.acceptRestored();
       case 'confirmRemovals':
         return sync.confirmRemovals();
       case 'keepRemovals':
@@ -616,16 +669,21 @@ class CoreService {
         final credential = _bytes(added, 'credentialId');
         final output = _bytes(added, 'prfOutput');
         await vault.verifyPassword(typed);
-        return vault.passkeyUnlock.add(
-          secretKey: session.secretKey,
-          authenticated: session.authenticated,
-          credential: credential,
-          prf: output,
-          name: added['name'] is String ? added['name']! as String : '',
-          rp: rp is String && rp.isNotEmpty ? rp : null,
-          attachment: added['attachment'] is String ? added['attachment']! as String : null,
-          transports: transports is List<Object?> ? transports.whereType<String>().take(8).toList() : const [],
-        );
+        final copy = vault.keysOf(session);
+        try {
+          return await vault.passkeyUnlock.add(
+            secretKey: copy.secretKey,
+            authenticated: copy.authenticated,
+            credential: credential,
+            prf: output,
+            name: added['name'] is String ? added['name']! as String : '',
+            rp: rp is String && rp.isNotEmpty ? rp : null,
+            attachment: added['attachment'] is String ? added['attachment']! as String : null,
+            transports: transports is List<Object?> ? transports.whereType<String>().take(8).toList() : const [],
+          );
+        } finally {
+          copy.wipe();
+        }
       case 'renamePasskeyUnlock':
         vault.requireSession();
         return vault.passkeyUnlock.rename(_string(args, 0), _string(args, 1));
@@ -665,7 +723,8 @@ class CoreService {
       case 'revealField':
         return vault.revealField(_ref(args, 0), _index(args, 1));
       case 'revealFields':
-        return vault.revealFields(_ref(args, 0));
+        // Only the worker's own fill asks with the second argument: a page's message carries the item alone
+        return vault.revealFields(_ref(args, 0), forFill: args.length > 1 && args[1] == true);
       case 'linkedItems':
         return vault.linkedItemViews(_ref(args, 0));
       case 'linkCandidates':

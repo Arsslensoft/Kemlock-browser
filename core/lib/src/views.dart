@@ -77,7 +77,7 @@ Map<String, Object?> liveCode(OtpAccount account, int nowMs) {
 
 /// [login] as a `LoginView`, with no password. [strength] is the estimator's score, 0 to 4 (the one the weak report and the meters use);
 /// when [hidden] (its password is hidden from this account in a shared space) the view has no `strength`: how strong a password is would
-/// tell what it is. [fields] and [links] are as in `noteView`.
+/// tell what it is. [codeId] is the login's code (`codeOfLogin`). [fields] and [links] are as in `noteView`.
 Map<String, Object?> loginView(
   Login login, {
   required int order,
@@ -109,7 +109,7 @@ Map<String, Object?> loginView(
     'strength': ?(hidden ? null : (password.isEmpty ? 0 : strength)),
     'passwordChangedAt': ?login.passwordChangedAt,
     'previousPasswords': login.previousPasswords?.length ?? 0,
-    'codeId': ?(codeId ?? login.accountId),
+    'codeId': ?codeId,
     'space': ?space,
     'health': {
       'reused': warnings.contains(FindingKind.reused),
