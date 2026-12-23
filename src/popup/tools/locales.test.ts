@@ -70,6 +70,19 @@ const dynamic = [
       'address',
       'publicKey',
     ].map((field) => `tools_field_${field}`),
+    ...[
+      'details',
+      'tags',
+      'websites',
+      'attachments',
+      'documents',
+      'passwords',
+      'backupCodes',
+      'passkeys',
+      'customFields',
+      'keys',
+      'codes',
+    ].flatMap((kind) => [`tools_leftOut_${kind}_one`, `tools_leftOut_${kind}_other`]),
   )
 
 const placeholders = (text: string): string[] =>
@@ -122,6 +135,8 @@ describe('the vault tools’ strings', () => {
     expect(same).toEqual([
       'tools_field_note',
       'tools_field_service',
+      'tools_leftOut_documents_one',
+      'tools_leftOut_documents_other',
       'tools_serviceName',
       'tools_serviceNamePlaceholder',
     ])

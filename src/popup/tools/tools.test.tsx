@@ -460,6 +460,7 @@ describe('duplicates', () => {
   const plan: MergePlan = {
     key: 'l1|l2',
     keptId: 'l2',
+    leftOut: [],
     items: group.items,
     fields: [
       {
@@ -475,7 +476,10 @@ describe('duplicates', () => {
   const handlers = (over = {}) => ({
     ...unlockedHandlers(world()),
     duplicates: (() => view()) as never,
-    duplicateReview: (() => plan) as never,
+    duplicateReview: ((args: { keptId?: string }) => ({
+      ...plan,
+      keptId: args.keptId ?? plan.keptId,
+    })) as never,
     duplicateMerge: (() => ({ removed: 1, recordId: 'm1' })) as never,
     duplicateDismiss: (() => true) as never,
     duplicateRestore: (() => undefined) as never,
@@ -526,6 +530,25 @@ describe('duplicates', () => {
       keptId: 'l1',
       picks: { name: 'l1' },
     })
+  })
+
+  it('say what the item that stays doesn’t take, asked again with each choice', async () => {
+    background.reset(
+      handlers({
+        duplicateReview: ((args: { keptId?: string }) => ({
+          ...plan,
+          keptId: args.keptId ?? plan.keptId,
+          leftOut: args.keptId === 'l1' ? [{ kind: 'codes', count: 2 }] : [],
+        })) as never,
+      }),
+    )
+    const root = await openPopup()
+    await openPage(root)
+    await click(button(root, t('tools_reviewGroup', t('tools_reason_sameSignIn'))))
+    expect(text(root)).not.toContain(t('tools_leftOut'))
+    await click(root.querySelector('input[name="kept"]'))
+    expect(text(root)).toContain(t('tools_leftOut'))
+    expect(text(root)).toContain(t('tools_leftOut_codes_other', '2'))
   })
 
   it('say how many items a merge left out, in a space the account can only read', async () => {

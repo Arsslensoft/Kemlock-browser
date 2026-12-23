@@ -435,6 +435,34 @@ void main() {
       expect(await groups(), isEmpty);
     });
 
+    test('says what only the copy that goes holds, for the item chosen to stay', () async {
+      final first = await addCode(core, 'Orbit');
+      final second = await addCode(core, 'Orbit two', secret: 'KRSXG5CTMVRXEZLU');
+      Future<String> login(String name, String code) async =>
+          (await object(core, 'saveLogin', [
+                null,
+                {
+                  'name': name,
+                  'username': 'sam',
+                  'password': 'Hunter2-hunter2',
+                  'websites': ['orbit-cloud.com'],
+                  'accountId': code,
+                },
+              ]))['id']!
+              as String;
+      final a = await login('Orbit', first);
+      final b = await login('Orbit again', second);
+      final key = (await groups()).singleWhere((group) => (group['items']! as List<Object?>).length == 2 && group['reason'] == 'sameSignIn')['key']!;
+      for (final kept in [a, b]) {
+        final plan = await object(core, 'duplicateReview', [key, kept, <String, Object?>{}]);
+        expect(plan['keptId'], kept);
+        // The other login's code is no longer tied to a login
+        expect(plan['leftOut'], [
+          {'kind': 'codes', 'count': 1},
+        ]);
+      }
+    });
+
     test('undoes a merge: both items come back as they were, and the record goes', () async {
       final a = await addLogin(core, 'Orbit');
       final b = await addLogin(core, 'Orbit again');

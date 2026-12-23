@@ -105,6 +105,11 @@ export interface MergePlan {
   /** How many of the group's items are left out because they are in a space this account may only read. */
   skipped?: number
   keptId: string
+  /**
+   * What only the copies that go hold, which the item that stays doesn't take: a count for each
+   * kind. It depends on the item that stays and on the picks.
+   */
+  leftOut: { kind: string; count: number }[]
   items: DuplicateItem[]
   fields: {
     id: string
@@ -204,7 +209,11 @@ export interface ToolsCoreApi {
   setNoBackupCodes(codeId: string, none: boolean): Promise<void>
 
   duplicates(): Promise<DuplicatesView>
-  duplicateReview(key: string): Promise<MergePlan>
+  duplicateReview(
+    key: string,
+    keptId?: string,
+    picks?: Record<string, string>,
+  ): Promise<MergePlan>
   duplicateMerge(key: string, keptId: string, picks: Record<string, string>): Promise<MergeDone>
   duplicateDismiss(key: string): Promise<boolean>
   duplicateRestore(key: string): Promise<void>
@@ -256,7 +265,11 @@ export interface ToolsPageApi {
   setNoBackupCodes(args: { codeId: string; none: boolean }): Promise<void>
 
   duplicates(): Promise<DuplicatesView>
-  duplicateReview(args: { key: string }): Promise<MergePlan>
+  duplicateReview(args: {
+    key: string
+    keptId?: string
+    picks?: Record<string, string>
+  }): Promise<MergePlan>
   duplicateMerge(args: {
     key: string
     keptId: string

@@ -15,7 +15,7 @@ import {
   useLoad,
   useToast,
 } from '../../shared/ui/components'
-import { formatDate, hasMessage, t } from '../../shared/ui/i18n'
+import { formatDate, hasMessage, t, tCount } from '../../shared/ui/i18n'
 import type { Vault } from '../data'
 import { isStale, toolsError, toolsLoadError } from './errors'
 import { ask } from '../send'
@@ -237,9 +237,18 @@ export function DuplicatesPage(props: {
 /** What a merge keeps: the item that stays, and for each field that differs the copy it is taken from. */
 export function DuplicateReviewPage(props: { keyText: string; vault: Vault; onBack: () => void }) {
   const say = useToast()
-  const plan = useLoad(() => ask('duplicateReview', { key: props.keyText }), [props.keyText])
   const [kept, setKept] = useState<string | undefined>()
   const [picks, setPicks] = useState<Record<string, string>>({})
+  // Asked again with each choice: what the merge drops depends on them
+  const plan = useLoad(
+    () =>
+      ask('duplicateReview', {
+        key: props.keyText,
+        ...(kept === undefined ? {} : { keptId: kept }),
+        picks,
+      }),
+    [props.keyText, kept, JSON.stringify(picks)],
+  )
   const [busy, setBusy] = useState(false)
   const data: MergePlan | undefined = plan.value
   if (data === undefined)
@@ -294,6 +303,7 @@ export function DuplicateReviewPage(props: { keyText: string; vault: Vault; onBa
       />
       <div class="body">
         <p class="note-text">{t('tools_reviewNote')}</p>
+        {plan.error !== undefined && <Notice kind="error">{toolsLoadError(plan.error)}</Notice>}
         {data.skipped !== undefined && data.skipped > 0 && (
           <p class="note-faint" role="note">
             {t('tools_reviewSkipped', data.skipped)}
@@ -348,13 +358,30 @@ export function DuplicateReviewPage(props: { keyText: string; vault: Vault; onBa
             </Group>
           </Section>
         ))}
+        {data.leftOut.length > 0 && (
+          <Notice kind="warn">
+            <p>{t('tools_leftOut')}</p>
+            <ul>
+              {data.leftOut.map((left) => (
+                <li key={left.kind}>{tCount(`tools_leftOut_${left.kind}`, left.count)}</li>
+              ))}
+            </ul>
+          </Notice>
+        )}
         <p class="note-faint">{t('tools_reviewKept')}</p>
       </div>
       <div class="foot-bar">
         <Button tall onClick={props.onBack}>
           {t('popup_cancel')}
         </Button>
-        <Button kind="primary" tall busy={busy} onClick={() => void merge()}>
+        <Button
+          kind="primary"
+          tall
+          busy={busy}
+          // Not while what is shown is of the choice before
+          disabled={data.keptId !== keptId}
+          onClick={() => void merge()}
+        >
           {t('tools_mergeItems', data.items.length)}
         </Button>
       </div>

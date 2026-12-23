@@ -181,10 +181,12 @@ class DuplicateTools {
 
   /// What a merge of the group would do, to choose from: the item that stays and, for each field that differs, the text each copy
   /// has (a password only as dots) and the one taken, the newest first.
-  Future<Map<String, Object?>> review(String key) async {
+  ///
+  /// [keptId] and [picks] are what the person chose so far: what only the copies that go hold, and so is dropped, depends on them.
+  Future<Map<String, Object?>> review(String key, [String? keptId, Map<String, Object?> picks = const {}]) async {
     final group = await _fresh(key);
     final mergeable = _mergeable(group);
-    final choices = MergeChoices(mergeable.group.items, hiddenPasswords: vault.hiddenPasswordIds);
+    final choices = _choose(mergeable.group, keptId, picks);
     // The key is the whole group's, as the list gave it: the merge finds the group by it, and the group without the items this account
     // may not edit has another
     return _plan(mergeable.group, choices, key: group.key, skipped: mergeable.skipped);
@@ -217,10 +219,31 @@ class DuplicateTools {
     return (group: DuplicateGroup(reason: group.reason, items: items), skipped: group.items.length - items.length);
   }
 
+  /// The choices of a merge of [group] with the item [keptId] staying, when it is one of them, and each field in [picks] taken from
+  /// the item named.
+  MergeChoices _choose(DuplicateGroup group, String? keptId, Map<String, Object?> picks) {
+    var choices = MergeChoices(group.items, hiddenPasswords: vault.hiddenPasswordIds);
+    if (group.items.any((entry) => entry.id == keptId)) choices = choices.withKept(keptId!);
+    for (final MapEntry(key: fieldId, value: itemId) in picks.entries) {
+      if (itemId is! String || !group.items.any((entry) => entry.id == itemId)) continue;
+      for (final field in mergeFieldsOf(choices.kept.item)) {
+        if (field.id == fieldId) choices = choices.withPick(field, itemId);
+      }
+    }
+    return choices;
+  }
+
+  /// What the copies that go hold and the item that stays doesn't take, a count for each kind.
+  List<Map<String, Object?>> _leftOut(MergeChoices choices) => [
+    for (final MapEntry(:key, :value) in choices.leftOut(codes: vault.lists.accounts, account: vault.accountOwner?.call()).counts.entries)
+      {'kind': key.name, 'count': value},
+  ];
+
   Map<String, Object?> _plan(DuplicateGroup group, MergeChoices choices, {required String key, int skipped = 0}) => {
     'key': key,
     'skipped': ?(skipped == 0 ? null : skipped),
     'keptId': choices.keptId,
+    'leftOut': _leftOut(choices),
     'items': [for (final entry in group.items) _itemView(entry)],
     'fields': [
       for (final field in choices.differing)
@@ -258,13 +281,7 @@ class DuplicateTools {
     if (!group.items.any((entry) => entry.id == keptId)) {
       throw const CoreFailure(CoreFailure.invalid, 'the item that stays is not in the group');
     }
-    var choices = MergeChoices(group.items, hiddenPasswords: vault.hiddenPasswordIds).withKept(keptId);
-    for (final MapEntry(key: fieldId, value: itemId) in picks.entries) {
-      if (itemId is! String || !group.items.any((entry) => entry.id == itemId)) continue;
-      for (final field in mergeFieldsOf(choices.kept.item)) {
-        if (field.id == fieldId) choices = choices.withPick(field, itemId);
-      }
-    }
+    final choices = _choose(group, keptId, picks);
     // The date the item that stays is saved with: a change is dated after the copy it is made on, which may be ahead of this clock,
     // and Undo takes an item dated past the record's time for one edited since
     final before = choices.kept.item;
