@@ -659,15 +659,21 @@ class SpacesService {
     await renamed?.call(ids);
   }
 
-  /// Finishes the renames a stopped worker left: the entry is stored under its new id, and its pick, place, waiting files, draft
-  /// and collection still name the old one. One whose old id is still held was never stored, and is forgotten.
+  /// Finishes the renames a stopped worker left: the entry is stored under its new id, and its pick, place, waiting files, draft,
+  /// collection and what links to it may still name the old one. One whose old id is still held was never stored, and is
+  /// forgotten, after what was stored before it and names the new id names the old one again.
   Future<void> finishRenames() async {
     final written = await _vault.pendingRenames();
     if (written.isEmpty) return;
     final held = {for (final entry in entriesOf(_vault.lists)) entry.id};
     final ids = <String, String>{};
+    final unstored = <String, String>{};
     for (final from in written.keys) {
-      if (held.contains(from)) continue;
+      if (held.contains(from)) {
+        final to = written[from]!;
+        if (!held.contains(to)) unstored[to] = from;
+        continue;
+      }
       final seen = {from};
       for (var to = written[from]; to != null && seen.add(to); to = written[to]) {
         if (held.contains(to)) {
@@ -675,6 +681,12 @@ class SpacesService {
           break;
         }
       }
+    }
+    // The lists are stored one kind after another: what a stop left naming the other id. Before the names are forgotten, so that a
+    // stop here is mended at the next unlock. No space is checked yet, and only what the stopped write was making is finished
+    if (ids.isNotEmpty || unstored.isNotEmpty) {
+      await _vault.applyReshaped((lists) => withNewIds(lists, {...ids, ...unstored}, now: _millis));
+      await _vault.store.flush();
     }
     await _vault.renamesDone([
       for (final from in written.keys)

@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
+import 'package:kemlock_core/models/item_link.dart';
+import 'package:kemlock_core/models/login.dart';
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
 import 'package:kemlock_extension_core/src/storage_area.dart';
@@ -73,6 +75,35 @@ void main() {
     expect(await again.call('picks', ['mail.example']), [next]);
     expect(await again.call('takeRenamedIds'), {old: next});
     expect(await again.vault.pendingRenames(), isEmpty);
+  });
+
+  test('a worker stopped with the lists half stored leaves no link naming an id nothing holds', () async {
+    const old = '11111111-1111-4111-8111-111111111111';
+    const next = '22222222-2222-4222-8222-222222222222';
+    const other = '33333333-3333-4333-8333-333333333333';
+    // The renamed entry stored and what links to it not yet, and the other way round
+    for (final (stored, linked) in [(next, old), (old, next)]) {
+      final area = MemoryArea();
+      final core = await startCore(area);
+      await core.call('createVault', [password]);
+      await core.vault.applySynced(
+        Lists(
+          logins: [
+            Login(id: stored, name: 'Bank', username: 'sam', password: 'pw', addedAt: 1),
+            Login(id: other, name: 'Mail', username: 'sam', password: 'pw', addedAt: 1).withLinks([ItemLink(linked)]),
+          ],
+        ),
+      );
+      await core.vault.expectRenames({old: next});
+
+      final again = await startCore(area);
+      await again.call('unlock', [password]);
+
+      final mended = again.vault.lists.logins.firstWhere((login) => login.id == other);
+      expect([for (final link in mended.links) link.key], [stored], reason: 'the entry is stored as $stored');
+      await again.call('takeRenamedIds');
+      expect(await again.vault.pendingRenames(), isEmpty);
+    }
   });
 
   test('a rename written down whose entry was never stored is forgotten at the next unlock', () async {
