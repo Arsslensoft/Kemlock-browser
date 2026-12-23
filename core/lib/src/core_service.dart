@@ -527,6 +527,7 @@ class CoreService {
         if (result.ok) await _opened();
         return {'ok': result.ok, 'wrongPasswords': result.wrongPasswords};
       case 'lock':
+        await sync.settle();
         _forgetFiles();
         sends.unload();
         transfer.forget();

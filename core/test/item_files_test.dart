@@ -143,6 +143,11 @@ void main() {
     });
   });
 
+  test('the server’s client stores a renewed session before it uses it', () async {
+    await useKemlock(core);
+    expect(core.sync.kemlockPlace!.host.flush, isNotNull);
+  });
+
   group('held items of the own vault', () {
     test('are listed with what may be done with them', () async {
       await useKemlock(core);

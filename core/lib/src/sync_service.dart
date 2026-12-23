@@ -992,7 +992,19 @@ class SyncService implements SpacesHost {
     dedupSites: () async => SiteResolver(registrable: _vault.matcher.registrable, isShared: isSharedHost),
     onHints: (hints) => kemlockHints = hints,
     onMatching: _followMatching,
+    // A renewed session is stored before it is used: the server has taken the old token by then
+    flush: _vault.store.flush,
   );
+
+  /// Waits, briefly, for a session renewal under way to be stored: a lock that wiped the key from under it would end the
+  /// session.
+  Future<void> settle() async {
+    try {
+      await _kemlock?.settle().timeout(const Duration(seconds: 3));
+    } catch (_) {
+      // The lock goes ahead
+    }
+  }
 
   // ─── Spaces (docs/plans/add-spaces.md) ──────────────────────────────
 
