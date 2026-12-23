@@ -678,6 +678,10 @@ describe('the generator', () => {
       id: 'generator',
       value: 'Xy7!made-password',
     })
+    expect(background.of('rememberGenerated')[0]?.args).toEqual({
+      value: 'Xy7!made-password',
+      what: 'password',
+    })
   })
 
   it('remembers the length in this browser, and opens at it later', async () => {
