@@ -259,5 +259,8 @@
   "spaces_heldDeleteBody": "Un élément retenu supprimé ne peut pas être récupéré.",
   "spaces_forget": "Retirer de ce navigateur",
   "spaces_forgetTitle": "Retirer les éléments de {name} ?",
-  "spaces_forgetBody": "Vous avez été retiré de cet espace, ou il a été supprimé. Ses éléments sont retirés de ce navigateur, avec toute modification qui n’a jamais été synchronisée."
+  "spaces_forgetBody": "Vous avez été retiré de cet espace, ou il a été supprimé. Ses éléments sont retirés de ce navigateur, avec toute modification qui n’a jamais été synchronisée.",
+  "spaces_asideTitle": "Mettre de côté les éléments qui ne s’ouvrent pas ({count}) ?",
+  "spaces_asideBody": "Ceux-ci ne peuvent pas être ouverts : {names}. Aucune clé n’a encore été remplacée. Si vous continuez, ils sont mis de côté comme éléments retenus et ne pourront plus qu’être supprimés. Si un autre appareil peut les ouvrir, essayez plutôt depuis celui-ci.",
+  "spaces_asideConfirm": "Mettre de côté et remplacer les clés"
 }

@@ -187,7 +187,7 @@ describe('replacing keys and moving a WebDAV space', () => {
         value: undefined,
       })
     }
-    expect(spaceReplaceKeys).toHaveBeenCalledWith('s1')
+    expect(spaceReplaceKeys).toHaveBeenCalledWith('s1', undefined)
     for (const call of [moveDavSpace, closeDavCopy, mergeDavSpace, deleteDavFile]) {
       expect(call).toHaveBeenCalledOnce()
       expect(call).toHaveBeenCalledWith('d1')

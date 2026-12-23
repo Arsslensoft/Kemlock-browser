@@ -30,7 +30,7 @@ import 'package:kemlock_core/features/spaces/space_move.dart';
 import 'package:kemlock_core/features/spaces/space_mover.dart';
 import 'package:kemlock_core/features/spaces/space_passkey_access.dart';
 import 'package:kemlock_core/features/spaces/space_records.dart';
-import 'package:kemlock_core/features/spaces/space_replace.dart' show KeyReplacementError;
+import 'package:kemlock_core/features/spaces/space_replace.dart' show KeyReplacementError, KeyReplacementProblem;
 import 'package:kemlock_core/features/spaces/space_report_store.dart';
 import 'package:kemlock_core/features/spaces/space_scope.dart';
 import 'package:kemlock_core/features/spaces/space_state.dart';
@@ -65,6 +65,7 @@ import 'package:kemlock_core/models/vault_key.dart';
 import 'package:kemlock_core/vault/item_links.dart' show entriesOf, linkIdOf, relinkedAfterMove;
 import 'package:kemlock_core/vault/vault_store.dart' show VaultSession;
 
+import 'entry_names.dart';
 import 'failure.dart';
 import 'item_extras.dart' show listsWithEntry;
 import 'spaces/space_contact.dart';
@@ -1196,18 +1197,37 @@ class SpacesService {
   /// with the account's key and sent to the space's home alone, and the chain's own authority check decides whether this account may
   /// make it. A run that stopped is run again: what is still under an old key version is the progress. Answers what it did, with
   /// how many marked keys are left to a member who may replace them, and whether the critical sites' list has to be entered again.
-  Future<Map<String, Object?>> replaceKeys(String id) => _run((connection, account) async {
+  ///
+  /// Items that don't open stop it with nothing changed, and are answered as `unreadable`; called again with their ids in
+  /// [hold], they are set aside as held, from where they can only be deleted. Without that, one bad item written by a member
+  /// since removed would keep the old keys in use for good.
+  Future<Map<String, Object?>> replaceKeys(String id, {Set<String> hold = const {}}) => _run((connection, account) async {
     _requireServerSpace(id);
     final sync = _sync(id, connection, account);
     if (!await sync.isCompared()) throw const CoreFailure('space_notCompared', 'compare the fingerprint first');
-    final done = await sync.replaceKeys(now: _millis, readNames: sync.readNames);
-    return {
-      'rotated': done.rotated.length,
-      'rewritten': done.rewritten,
-      'held': done.held,
-      'left': done.left.length,
-      'reportStale': done.reportStale,
-    };
+    try {
+      final done = await sync.replaceKeys(now: _millis, readNames: sync.readNames, holdUnreadable: hold);
+      return {
+        'rotated': done.rotated.length,
+        'rewritten': done.rewritten,
+        'held': done.held,
+        'left': done.left.length,
+        'reportStale': done.reportStale,
+      };
+    } on KeyReplacementError catch (error) {
+      if (error.problem != KeyReplacementProblem.unreadable) rethrow;
+      final names = entryNames(_vault.lists);
+      return {
+        'rotated': 0,
+        'rewritten': 0,
+        'held': 0,
+        'left': 0,
+        'reportStale': false,
+        'unreadable': [
+          for (final item in error.items) {'id': item, 'name': names[_heldEntry(id, item)?.id]?.name ?? ''},
+        ],
+      };
+    }
   });
 
   /// This account's own fingerprint, 12 groups of 5 digits, for the other side's comparison; null without an opened account.

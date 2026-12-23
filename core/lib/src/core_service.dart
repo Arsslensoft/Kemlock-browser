@@ -401,7 +401,8 @@ class CoreService {
         await sync.syncSpacesNow();
         return spaces.list();
       case 'spaceReplaceKeys':
-        return spaces.replaceKeys(_string(args, 0));
+        final hold = args.length > 1 && args[1] != null ? _strings(args, 1).toSet() : const <String>{};
+        return spaces.replaceKeys(_string(args, 0), hold: hold);
       case 'moveDavSpace':
         await spaces.moveDav(_string(args, 0));
         return null;

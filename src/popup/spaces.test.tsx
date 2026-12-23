@@ -441,6 +441,29 @@ describe('replacing the keys of a space', () => {
     expect(text(root)).toContain('An admin has to enter it again')
   })
 
+  it('asks before it sets aside items that don’t open, then replaces the keys without them', async () => {
+    const replace = vi.fn((args: { id: string; hold?: string[] }) => ({
+      rotated: args.hold === undefined ? 0 : 1,
+      rewritten: 0,
+      held: args.hold?.length ?? 0,
+      left: 0,
+      reportStale: false,
+      ...(args.hold === undefined ? { unreadable: [{ id: 'i1', name: 'Router' }] } : {}),
+    }))
+    const root = await open(
+      spaceView({
+        keys: { spaceKeyVersion: 2, needReplacing: true, itemsUnderOldKey: 0, canReplace: true },
+      }),
+      { spaceReplaceKeys: replace as never },
+    )
+    await click(button(root, 'Replace keys'))
+    expect(text(root)).toContain('Router')
+    expect(text(root)).not.toContain('The keys were replaced.')
+    await click(button(root, 'Set aside and replace keys'))
+    expect(replace).toHaveBeenLastCalledWith({ id: 's1', hold: ['i1'] })
+    expect(text(root)).toContain('The keys were replaced.')
+  })
+
   it('offers nothing when no key waits', async () => {
     const root = await open(spaceView())
     expect(button(root, 'Replace keys')).toBeNull()

@@ -140,9 +140,9 @@ export function spacePageHandlers(d: Pick<Deps, 'core'>, steps: SpaceSteps): Imp
       await write(sender)
       await done(core.leaveDavSpace?.(id))
     },
-    spaceReplaceKeys: async ({ id }, sender) => {
+    spaceReplaceKeys: async ({ id, hold }, sender) => {
       await write(sender)
-      return done(core.spaceReplaceKeys?.(id))
+      return done(core.spaceReplaceKeys?.(id, hold))
     },
     moveDavSpace: async ({ id }, sender) => {
       await write(sender)

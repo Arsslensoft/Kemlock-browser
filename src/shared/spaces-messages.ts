@@ -19,13 +19,14 @@ export interface Builders {
   oneOf: (...allowed: string[]) => Parser
   /** An address of http or https. */
   address: Parser
+  list: (item: Parser, max: number) => Parser
 }
 
 /** An account, space or item id: a UUID or the 1 to 64 characters a WebDAV space's id is made of. */
 const idLength = 128
 
 export function spacePageSpecs(b: Builders): Record<SpacePageKind, Record<string, Field>> {
-  const { req, opt, text, bool, nullable, oneOf } = b
+  const { req, opt, text, bool, nullable, oneOf, list } = b
   const id = text(idLength, 1)
   const roles = oneOf('owner', 'admin', 'member')
   const permissions = oneOf('view', 'view-hide-passwords', 'edit', 'edit-hide-passwords', 'manage')
@@ -63,7 +64,7 @@ export function spacePageSpecs(b: Builders): Record<SpacePageKind, Record<string
       password: req(text(4096)),
     },
     leaveDavSpace: { id: req(id) },
-    spaceReplaceKeys: { id: req(id) },
+    spaceReplaceKeys: { id: req(id), hold: opt(list(id, 1000)) },
     moveDavSpace: { id: req(id) },
     closeDavCopy: { id: req(id) },
     mergeDavSpace: { id: req(id) },

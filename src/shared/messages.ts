@@ -770,6 +770,7 @@ const pageSpecs: PageSpecs = {
   ...spacePageSpecs({
     req,
     opt,
+    list,
     text,
     bool,
     nullable,

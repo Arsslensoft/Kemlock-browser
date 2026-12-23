@@ -56,6 +56,7 @@ import 'account/account_context.dart' show fingerprintOfAccount, isLastGroup;
 import 'account/kit.dart' show openKitRoot;
 import 'account/kit_pieces.dart' show PieceError;
 import 'account/register.dart';
+import 'entry_names.dart';
 import 'failure.dart';
 import 'generate.dart' show parseWordList;
 import 'item_files.dart' show HeldFiles, PendingFiles;
@@ -115,19 +116,6 @@ class ScopeStatus {
 typedef RemovalItem = ({String name, String kind});
 
 /// What each entry of [lists] is called and what kind it is, by id.
-Map<String, RemovalItem> _removalNames(Lists lists) => {
-  for (final account in lists.accounts) account.id: (name: account.issuer.isEmpty ? account.label : account.issuer, kind: 'code'),
-  for (final account in lists.keyAccounts) account.id: (name: account.issuer.isEmpty ? account.name : account.issuer, kind: 'code'),
-  for (final service in lists.backupServices) service.id: (name: service.serviceName, kind: 'backupCodes'),
-  for (final login in lists.logins) login.id: (name: login.name, kind: 'login'),
-  for (final note in lists.notes) note.id: (name: note.title, kind: 'note'),
-  for (final card in lists.cards) card.id: (name: card.name, kind: 'card'),
-  for (final identity in lists.identities) identity.id: (name: identity.name, kind: 'identity'),
-  for (final key in lists.keys) key.id: (name: key.name, kind: 'key'),
-  for (final passkey in lists.passkeys) passkey.id: (name: passkey.rpName ?? passkey.rpId, kind: 'passkey'),
-  for (final contact in lists.contacts) contact.id: (name: contact.name, kind: 'contact'),
-  for (final file in lists.files) file.id: (name: file.name, kind: 'file'),
-};
 
 /// The most entries a "Review" list names.
 const _removalListLimit = 200;
@@ -1190,7 +1178,7 @@ class SyncService implements SpacesHost {
       choice: _removalChoice,
     );
     if (guard.stop) {
-      final names = {..._removalNames(remote ?? const SyncDoc()), ..._removalNames(local)};
+      final names = {...entryNames(remote ?? const SyncDoc()), ...entryNames(local)};
       final items = [
         for (final id in {...here, ...there}.difference(merged)) ?names[id],
       ]..sort((a, b) => a.kind == b.kind ? a.name.toLowerCase().compareTo(b.name.toLowerCase()) : a.kind.compareTo(b.kind));

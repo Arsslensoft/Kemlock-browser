@@ -152,12 +152,20 @@ export function SpacePage(props: {
     props.vault.logins.find((l) => l.space?.id === props.id)?.space?.name ??
     t('spaces_title')
 
+  /** Items that don't open, which a replacement waits on the person's word to set aside. */
+  const [unreadable, setUnreadable] = useState<{ id: string; name: string }[] | undefined>()
+
   /** The keys the chain marks, replaced and the items under them written again; a stopped run picks up where it left off when run again. */
-  const replaceKeys = () =>
+  const replaceKeys = (hold?: string[]) =>
     void (async () => {
       setBusy(true)
+      setUnreadable(undefined)
       try {
-        const done = await ask('spaceReplaceKeys', { id: props.id })
+        const done = await ask('spaceReplaceKeys', { id: props.id, hold })
+        if (done.unreadable !== undefined && done.unreadable.length > 0) {
+          setUnreadable(done.unreadable)
+          return
+        }
         await loaded.reload()
         await props.vault.reload()
         say(
@@ -200,6 +208,20 @@ export function SpacePage(props: {
       <PageHeader title={name} onBack={props.onBack} backLabel={t('popup_back')}>
         {view !== undefined && <Badge kind="accent">{roleText(view.role)}</Badge>}
       </PageHeader>
+      {unreadable !== undefined && (
+        <div class="login-confirm">
+          <Confirm
+            title={t('spaces_asideTitle', unreadable.length)}
+            body={t('spaces_asideBody', asideNames(unreadable))}
+            confirmLabel={t('spaces_asideConfirm')}
+            cancelLabel={t('popup_cancel')}
+            danger
+            busy={busy}
+            onCancel={() => setUnreadable(undefined)}
+            onConfirm={() => replaceKeys(unreadable.map((item) => item.id))}
+          />
+        </div>
+      )}
       {asking === 'leave' && (
         <div class="login-confirm">
           <Confirm
@@ -273,7 +295,7 @@ export function SpacePage(props: {
             )}
             {view.keys.canReplace && (
               <div class="actions start">
-                <Button kind="primary" busy={busy} onClick={replaceKeys}>
+                <Button kind="primary" busy={busy} onClick={() => replaceKeys()}>
                   {busy
                     ? t('spaces_keysReplacing')
                     : t(view.keys.needReplacing ? 'spaces_keysReplace' : 'spaces_keysFinish')}
@@ -1012,4 +1034,12 @@ function DavConfirm(props: {
       onConfirm={props.onConfirm}
     />
   )
+}
+
+/** The items that don't open, as the question names them: the ones this browser knows, then the others by their ids. */
+function asideNames(items: { id: string; name: string }[]): string {
+  const named = items.map((item) => item.name || item.id.slice(0, 8))
+  return named.length <= 10
+    ? named.join(', ')
+    : `${named.slice(0, 10).join(', ')} … (+${named.length - 10})`
 }

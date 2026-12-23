@@ -220,6 +220,11 @@ export interface KeysReplaced {
   left: number
   /** The critical sites' list is still under the old key: an admin has to enter it again. */
   reportStale: boolean
+  /**
+   * Items that don't open. Nothing was replaced: they are asked about, then set aside by calling again with their ids.
+   * `name` is empty when this browser never held the item.
+   */
+  unreadable?: { id: string; name: string }[]
 }
 
 export interface HeldItemView {
@@ -315,7 +320,7 @@ declare module './api' {
     /** Runs the spaces' scopes alone (a vault that syncs nowhere else, or "Refresh"), then lists them. */
     syncSpaces?(): Promise<SpacesView>
     /** Replaces the keys the chain marks after a removal, and writes the items of the replaced collections again under them. */
-    spaceReplaceKeys?(id: string): Promise<KeysReplaced>
+    spaceReplaceKeys?(id: string, hold?: string[]): Promise<KeysReplaced>
     /** Moves a WebDAV space to Kemlock Server: made there, filled, read back and compared before it counts as moved. */
     moveDavSpace?(id: string): Promise<void>
     /** The Owner closes the WebDAV copy of a moved space. */
@@ -371,7 +376,7 @@ declare module './api' {
     syncSpaces(): Promise<SpacesView>
     joinDavSpace(args: DavSpaceJoin): Promise<{ id: string; name: string }>
     leaveDavSpace(args: { id: string }): Promise<void>
-    spaceReplaceKeys(args: { id: string }): Promise<KeysReplaced>
+    spaceReplaceKeys(args: { id: string; hold?: string[] | undefined }): Promise<KeysReplaced>
     moveDavSpace(args: { id: string }): Promise<void>
     closeDavCopy(args: { id: string }): Promise<void>
     mergeDavSpace(args: { id: string }): Promise<void>

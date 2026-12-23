@@ -259,5 +259,8 @@
   "spaces_heldDeleteBody": "A deleted held item can’t be brought back.",
   "spaces_forget": "Remove from this browser",
   "spaces_forgetTitle": "Remove the items of {name}?",
-  "spaces_forgetBody": "You were removed from this space, or it was deleted. Its items are taken off this browser, with any change to them that was never synced."
+  "spaces_forgetBody": "You were removed from this space, or it was deleted. Its items are taken off this browser, with any change to them that was never synced.",
+  "spaces_asideTitle": "Set aside the items that don’t open ({count})?",
+  "spaces_asideBody": "These can’t be opened: {names}. No key has been replaced yet. If you go on, they are set aside as held items and can then only be deleted. If another device can open them, try from that one instead.",
+  "spaces_asideConfirm": "Set aside and replace keys"
 }
