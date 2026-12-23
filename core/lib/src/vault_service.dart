@@ -205,7 +205,10 @@ class VaultService {
 
   /// Opens the browser's storage and what the core reads from it.
   static Future<VaultService> start(CorePlatform platform, CoreData data) async {
-    final storage = OrderedPreferences(platform.storage);
+    final storage = OrderedPreferences(
+      platform.storage,
+      independent: const [keyUnlockFailures, keyPasskeyFailures, keyPasswordUnlockedAt],
+    );
     final store = await KeyValueStore.open(storage);
     final registry = VaultRegistry(store);
     // An erase of the vault that the browser stopped in the middle of is finished before anything reads it
@@ -337,14 +340,14 @@ class VaultService {
     final before = _failures();
     final key = registry.vaultKey(keyUnlockFailures);
     store.setItem(key, jsonEncode(UnlockCount(count: before.count + 1, last: nowMs).toJson()));
-    await store.flush();
+    await _flushIfItCan();
     if (!await vault.passwordOpens(password, registry.active)) {
       _confirmFailures++;
       return false;
     }
     _confirmFailures = 0;
     store.setItem(key, jsonEncode(const UnlockCount().toJson()));
-    await store.flush();
+    await _flushIfItCan();
     return true;
   }
 
@@ -513,7 +516,7 @@ class VaultService {
     final before = _failures();
     final key = registry.vaultKey(keyUnlockFailures);
     store.setItem(key, jsonEncode(UnlockCount(count: before.count + 1, last: nowMs).toJson()));
-    await store.flush();
+    await _flushIfItCan();
     final UnlockStep step;
     try {
       step = await vault.beginUnlock(password, registry.active);
@@ -527,7 +530,7 @@ class VaultService {
         throw const CoreFailure(CoreFailure.keyNeeded);
       case UnlockOpened(:final session):
         store.setItem(key, jsonEncode(const UnlockCount().toJson()));
-        await store.flush();
+        await _flushIfItCan();
         await _open(session);
         await passkeyUnlock.passwordUsed();
         return (ok: true, wrongPasswords: before.count);
@@ -543,7 +546,7 @@ class VaultService {
     final before = _failures();
     final key = registry.vaultKey(keyUnlockFailures);
     store.setItem(key, jsonEncode(UnlockCount(count: before.count + 1, last: nowMs).toJson()));
-    await store.flush();
+    await _flushIfItCan();
     final UnlockStep step;
     try {
       step = await vault.beginUnlock(password, registry.active);
@@ -603,7 +606,7 @@ class VaultService {
     }
     await passkeyUnlock.opened(credential);
     store.setItem(registry.vaultKey(keyUnlockFailures), jsonEncode(const UnlockCount().toJson()));
-    await store.flush();
+    await _flushIfItCan();
     return (ok: true, reason: null, wrongPasswords: before.count);
   }
 
@@ -673,7 +676,17 @@ class VaultService {
     final session = _session;
     _forget();
     if (session != null) session.secretKey.fillRange(0, session.secretKey.length, 0);
-    await store.flush();
+    await _flushIfItCan();
+  }
+
+  /// Waits for what an unlock, a lock or a removal writes. A full disk stops none of them: what wasn't stored stays held, the
+  /// state says so, and it is tried again.
+  Future<void> _flushIfItCan() async {
+    try {
+      await store.flush();
+    } on StorageWriteError {
+      // Said by the state's storageFailed, and by the next save
+    }
   }
 
   /// A copy of [session]'s keys, for what is wrapped or sealed after a wait: a lock clears the open session's key where it lies,
@@ -699,7 +712,8 @@ class VaultService {
       // A store that can't be opened leaves bytes nobody can read
     }
     vault.wipeVault();
-    await store.flush();
+    // Removing is what frees room: a write still refused is cleared with the rest of the browser's storage
+    await _flushIfItCan();
   }
 
   /// The open vault's keys, sealed for `storage.session` (design decision 5).

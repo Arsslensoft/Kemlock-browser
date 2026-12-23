@@ -2,6 +2,7 @@
 // carries them over the wire). Each method is a `CoreApi` method of src/shared/api.ts, with its arguments in order.
 import 'dart:typed_data';
 
+import 'package:kemlock_core/core/storage/key_value_store.dart' show StorageWriteError;
 import 'package:kemlock_core/crypto/account/encoding.dart' show MalformedException, Owner;
 import 'package:kemlock_core/crypto/bytes.dart';
 import 'package:kemlock_core/models/json.dart' show asInt;
@@ -483,15 +484,15 @@ class CoreService {
 
   /// Answers [method] with [args], the JSON values `CoreApi`'s method takes in order; the result is JSON.
   Future<Object?> call(String method, [List<Object?> args = const []]) async {
-    final refused = vault.storage.failures;
-    final result = await _dispatch(method, args);
-    if (_saves.contains(method)) {
-      await vault.store.flush();
-      if (vault.storage.failures != refused) {
-        throw const CoreFailure(CoreFailure.notStored, 'the browser did not store the change');
-      }
+    try {
+      final result = await _dispatch(method, args);
+      // A save is answered once the browser has it, never on the word of memory alone
+      if (_saves.contains(method)) await vault.store.flush();
+      return result;
+    } on StorageWriteError {
+      // The change is in the vault, held until the browser takes it: the pages close what made it, so it isn't made twice
+      throw const CoreFailure(CoreFailure.notStored, 'the browser did not store the change');
     }
-    return result;
   }
 
   Future<Object?> _dispatch(String method, List<Object?> args) async {
