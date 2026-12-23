@@ -637,8 +637,9 @@ class SyncService implements SpacesHost {
     return deviceKeyTags(_vault.registry.active).firstWhere((tag) => tag != inUse);
   }
 
-  /// What core's sign-in says when the server's identity is not the pinned one.
-  static const _identityChanged = {'opaque2 server identity key changed', 'opaque2 serverKx1Sig verification failed'};
+  /// What core's sign-in says when the server's identity is not the pinned one. A signature that doesn't verify is not said so:
+  /// every sign-in reads the server's configuration first, so a changed key is named as one.
+  static const _identityChanged = {'opaque2 server identity key changed'};
 
   /// Forgets what this browser holds the server at [address] to be, when the person says it was set up again.
   Future<void> forgetServerIdentity(Object? address) async {
