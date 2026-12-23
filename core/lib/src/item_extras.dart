@@ -4,6 +4,7 @@
 // written back as it was (a field nobody edited, a link or an entry it can't read, the keys of a later version).
 import 'dart:convert';
 
+import 'package:kemlock_core/core/website_input.dart' show websiteInput;
 import 'package:kemlock_core/core/website_rules.dart' show patternRefusal;
 import 'package:kemlock_core/core/websites.dart';
 import 'package:kemlock_core/crypto/account/encoding.dart' show Owner;
@@ -223,7 +224,9 @@ String _ruleUri(String text, String name) {
   if (name == 'startsWith' || name == 'exact') return text;
   final scheme = _scheme.firstMatch(text)?.group(1)?.toLowerCase();
   if (scheme == 'androidapp' || scheme == 'iosapp') return text;
-  return normaliseWebsite(text) ?? (throw _invalid('a website is not a host'));
+  // A Host rule compares the host with its `www.` and its port, so both are kept, as the apps keep them
+  final host = name == 'host' ? websiteInput(WebsiteMatch.host, text).uri : normaliseWebsite(text);
+  return host ?? (throw _invalid('a website is not a host'));
 }
 
 /// The websites of [input] (`WebsiteRuleView`s) as rules, built on those [current] holds: a row that names a website and rule the item

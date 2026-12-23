@@ -283,6 +283,14 @@ void main() {
       );
     });
 
+    test('a Host rule keeps the www. and the port it compares', () {
+      final rules = readRules([
+        {'uri': 'https://www.Example.co/x', 'match': 'host'},
+        {'uri': 'nas.example.co:5001', 'match': 'host'},
+      ], const []);
+      expect(rules.map((r) => r.uri), ['www.example.co', 'nas.example.co:5001']);
+    });
+
     test('hosts typed for a code are normalised, once each, and not hosts are left out', () {
       expect(readHosts(['https://www.Example.co/x', 'example.co', 'not a host', 'github.com']), ['example.co', 'github.com']);
     });
