@@ -279,7 +279,7 @@ describe('creating a credential', () => {
     expect(credential.toJSON()).toEqual(json)
   })
 
-  it('calls the browser’s own function, with the page’s own arguments, when Kemlock steps aside', async () => {
+  it('calls the browser’s own function, with the page’s own arguments, when Klavidor steps aside', async () => {
     const { win, native, container } = makeWindow(reply({ outcome: 'fallback' }))
     installPasskeyPage(win)
     const options = { publicKey: publicKey() }
@@ -443,7 +443,7 @@ describe('getting a credential', () => {
     expect(credential.response.userHandle).toBeNull()
   })
 
-  it('goes to the browser when Kemlock steps aside', async () => {
+  it('goes to the browser when Klavidor steps aside', async () => {
     const { win, native, container } = makeWindow(reply({ outcome: 'fallback' }))
     installPasskeyPage(win)
     expect(await (container as unknown as CredentialsContainer).get({ publicKey: request() })).toBe(
@@ -473,7 +473,7 @@ describe('a conditional sign-in', () => {
 
   const conditional = () => ({ publicKey: request(), mediation: 'conditional' as const })
 
-  it('runs the browser’s own request and registers Kemlock’s, and Kemlock’s answer ends both', async () => {
+  it('runs the browser’s own request and registers Klavidor’s, and Klavidor’s answer ends both', async () => {
     // A sign-in is answered with an assertion: the passkey signs the page's challenge
     const { passkey } = await madeCredential()
     const json = await signFake(passkey, challenge, 'https://orbit-cloud.com')
@@ -505,7 +505,7 @@ describe('a conditional sign-in', () => {
     await settle()
   })
 
-  it('is ended by the browser’s answer, and Kemlock’s request is cancelled', async () => {
+  it('is ended by the browser’s answer, and Klavidor’s request is cancelled', async () => {
     const { win, cancels, native, container } = makeWindow(pending)
     const browser = nativeRequest(native)
     installPasskeyPage(win)
@@ -517,7 +517,7 @@ describe('a conditional sign-in', () => {
     expect(cancels).toContainEqual({ op: 'cancel' })
   })
 
-  it('waits for Kemlock when the browser’s request fails first, and takes the failure if Kemlock steps aside', async () => {
+  it('waits for Klavidor when the browser’s request fails first, and takes the failure if Klavidor steps aside', async () => {
     let port: MessagePort | undefined
     const { win, native, container } = makeWindow((message, p) => {
       if (message.op === 'begin') p.postMessage({ op: 'ack' })
@@ -539,7 +539,7 @@ describe('a conditional sign-in', () => {
     expect(((await promise) as DOMException).name).toBe('NotSupportedError')
   })
 
-  it('leaves the browser’s request alone when Kemlock steps aside first', async () => {
+  it('leaves the browser’s request alone when Klavidor steps aside first', async () => {
     const { win, native, container } = makeWindow(reply({ outcome: 'fallback' }))
     const browser = nativeRequest(native)
     installPasskeyPage(win)
@@ -641,14 +641,14 @@ describe('the availability checks', () => {
       if (message.op === 'status') port.postMessage({ op: 'status', active })
     }
 
-  it('say yes when Kemlock answers here, whatever the browser would say', async () => {
+  it('say yes when Klavidor answers here, whatever the browser would say', async () => {
     const { win } = makeWindow(statusBehaviour(true))
     installPasskeyPage(win)
     expect(await win.PublicKeyCredential.isConditionalMediationAvailable()).toBe(true)
     expect(await win.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()).toBe(true)
   })
 
-  it('say what the browser says when Kemlock does not answer here, or the bridge is silent', async () => {
+  it('say what the browser says when Klavidor does not answer here, or the bridge is silent', async () => {
     const { win } = makeWindow(statusBehaviour(false))
     installPasskeyPage(win)
     expect(await win.PublicKeyCredential.isConditionalMediationAvailable()).toBe(false)

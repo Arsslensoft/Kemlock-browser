@@ -1,5 +1,5 @@
 // The right-click menu of an editable field (browser-autofill spec, "Any field fills from the right-click
-// menu"): Kemlock › Fill login, Fill code, New password. Its names are the same locked or not.
+// menu"): Klavidor › Fill login, Fill code, New password. Its names are the same locked or not.
 
 import { detect } from '../shared/capabilities'
 import { imageMenuId } from './image-code'

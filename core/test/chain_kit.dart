@@ -1,4 +1,4 @@
-// A copy of Kemlock-core's test/features/spaces/chain_kit.dart (at the commit this extension pins, with the phase 3 work), which builds the
+// A copy of Klavidor-core's test/features/spaces/chain_kit.dart (at the commit this extension pins, with the phase 3 work), which builds the
 // space chains the tests check. The space report tests need a real SpaceState, and its constructor is the core's own. Copy it again
 // from there when it changes; never edit it here.
 

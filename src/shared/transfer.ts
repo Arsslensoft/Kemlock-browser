@@ -22,7 +22,7 @@ export type TransferFormat =
   | 'qr'
   | 'kemlockQr'
 
-/** The fields a column of a CSV may be said to hold, in the order the page lists them (Kemlock-core's `csvMappingFields`). */
+/** The fields a column of a CSV may be said to hold, in the order the page lists them (Klavidor-core's `csvMappingFields`). */
 export const csvMappingFields = [
   'name',
   'url',
@@ -136,7 +136,7 @@ export interface TransferPreview {
   exporter?: string
   /** By kind, as the file holds them. */
   held: TransferCounts
-  /** Entries of another app's backup that Kemlock can't represent, counted when the importer lists none. */
+  /** Entries of another app's backup that Klavidor can't represent, counted when the importer lists none. */
   skipped: number
   skips: TransferSkip[]
   notices: TransferNotice[]
@@ -247,7 +247,7 @@ export type QrExportFormat = 'google' | 'kemlock' | 'kemlockPlain'
 export interface QrExportRequest {
   format: QrExportFormat
   password: string
-  /** Kemlock's encrypted transfer's own password. */
+  /** Klavidor's encrypted transfer's own password. */
   transferPassword?: string
 }
 
@@ -261,7 +261,7 @@ export interface QrExport {
   codes: QrModules[]
   /** How many codes the QR codes hold. */
   exported: number
-  /** How many backup-code services go too (Kemlock's transfer only). */
+  /** How many backup-code services go too (Klavidor's transfer only). */
   backupServices: number
   leftOut: { title: string; reason: string }[]
 }

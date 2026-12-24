@@ -1,5 +1,5 @@
-// Settings › Keyboard shortcuts: what the browser has bound for Kemlock's commands (open, fill a login, fill a code, generate a password,
-// lock), and the way to the browser's own page where they are changed. Kemlock cannot set a key itself; the browser owns them.
+// Settings › Keyboard shortcuts: what the browser has bound for Klavidor's commands (open, fill a login, fill a code, generate a password,
+// lock), and the way to the browser's own page where they are changed. Klavidor cannot set a key itself; the browser owns them.
 import { Button, Group, Section, useLoad } from '../shared/ui/components'
 import { t } from '../shared/ui/i18n'
 import './fill.css'

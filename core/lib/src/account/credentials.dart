@@ -456,7 +456,7 @@ String? emailTokenOf(String pasted) {
 
 /// Erases the account, its vault, files, Sends and devices, after the address was typed back (the page checks that; the core checks it
 /// again) and the password given. [code] is the second step's fresh proof when one is on. The server answers 204, or 202 when deleted
-/// accounts get a grace period; either way the sessions are over, and the caller signs this browser out of Kemlock Server.
+/// accounts get a grace period; either way the sessions are over, and the caller signs this browser out of Klavidor Server.
 Future<Object?> deleteAccount(
   AccountContext c, {
   required String typed,

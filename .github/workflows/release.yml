@@ -31,7 +31,7 @@ concurrency:
 
 jobs:
   # Everything a pull request passes, again on what main is now. The App drift job, which only
-  # says that the Kemlock app has moved on from the copies, is left out, and so is the Safari (macOS)
+  # says that the Klavidor app has moved on from the copies, is left out, and so is the Safari (macOS)
   # job: safari-project.yml makes the Xcode project of the release's own Safari zip, after this workflow
   checks:
     name: Checks
@@ -171,7 +171,7 @@ jobs:
           export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${header}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "${TAG}" -m "Kemlock for browsers ${VERSION}"
+          git tag -a "${TAG}" -m "Klavidor for browsers ${VERSION}"
           git push origin "refs/tags/${TAG}"
 
   # The GitHub release: the three zips (Chrome's, Firefox's and Safari's), their sums, and the changes
@@ -227,7 +227,7 @@ jobs:
             exit 0
           fi
           gh release create "${TAG}" --repo "${REPO}" --verify-tag --latest \
-            --title "Kemlock for browsers ${VERSION}" --notes-file "${RUNNER_TEMP}/notes.md" \
+            --title "Klavidor for browsers ${VERSION}" --notes-file "${RUNNER_TEMP}/notes.md" \
             files/*.zip files/SHA256SUMS
 
   # Firefox Add-ons, signed by Mozilla from the Firefox zip's files, with the source for the

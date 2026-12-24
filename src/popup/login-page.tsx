@@ -101,7 +101,7 @@ export function LoginPage(props: {
       ? undefined
       : t(`popup_strength${Math.max(0, Math.min(4, login.strength))}`)
   const backup = backups[0]
-  // A Send is Kemlock Server's, and a password a space hides is never sent: the button is there only where it can work
+  // A Send is Klavidor Server's, and a password a space hides is never sent: the button is there only where it can work
   const canSend =
     login.hasPassword &&
     login.space?.passwordHidden !== true &&

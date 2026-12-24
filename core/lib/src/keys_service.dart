@@ -1,6 +1,6 @@
 // The vault's keys and contacts for the browser (docs/plans/add-keys.md): listing them, their public and private halves,
 // generating and importing keys, other people's public keys as contacts, and the changes to each, in the app's own formats
-// (`VaultKey` and `Contact` of Kemlock-core, saved with its store). The key code is Kemlock-core's; this asks it to read,
+// (`VaultKey` and `Contact` of Klavidor-core, saved with its store). The key code is Klavidor-core's; this asks it to read,
 // make and write, and keeps what the app keeps: a key is never added twice, a PGP key's halves only grow, a private half
 // leaves only through `exportKey`, and contacts live in the vault's own scope.
 import 'dart:typed_data';
@@ -222,7 +222,7 @@ class KeysService {
 
   /// Changes a key's name, note, tags and expiry date: the only things about it that change. `expiresOn` is the last UTC day the key is
   /// valid (`yyyy-mm-dd`, a real day) for a key that is not a PGP key, whose expiry is in its material; empty takes it away. The
-  /// security reports read it (docs/security-reports.md in Kemlock-core, section 11).
+  /// security reports read it (docs/security-reports.md in Klavidor-core, section 11).
   Future<Map<String, Object?>> saveKey(Map<String, Object?> args) async {
     vault.requireSession();
     final key = _key(needString(args, 'id'));

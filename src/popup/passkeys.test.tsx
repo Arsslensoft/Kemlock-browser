@@ -446,7 +446,7 @@ describe('the settings for passkeys', () => {
     expect(text(root)).toContain(message('en', 'popup_accessRefused'))
   })
 
-  it('keeps Kemlock out of the site in front on request, and back in', async () => {
+  it('keeps Klavidor out of the site in front on request, and back in', async () => {
     const root = await openSettings(true)
     const site = message('en', 'passkeys_onHere', ['orbit-cloud.com'])
     expect(switchOf(root, site)!.checked).toBe(true)

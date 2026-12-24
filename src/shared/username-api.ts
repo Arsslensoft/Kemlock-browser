@@ -1,4 +1,4 @@
-// The username generator and the email-alias forwarders (Kemlock-core docs/username-generator.md). `UsernameCoreApi` is what the
+// The username generator and the email-alias forwarders (Klavidor-core docs/username-generator.md). `UsernameCoreApi` is what the
 // background calls in the Dart core (core/lib/src/username_tools.dart answers each by name); `UsernamePageApi` is what the popup
 // and the in-page menu may ask the background, which checks the sender first.
 //

@@ -17,7 +17,7 @@ export type Route =
   | { name: 'login'; id: string }
   | { name: 'passkey'; id: string }
   | { name: 'edit'; id: string | null; prefill?: Prefill; restore?: Record<string, unknown> }
-  // `prefill` is a code an image's right-click menu read (Add code to Kemlock): shown as found, not scanned for
+  // `prefill` is a code an image's right-click menu read (Add code to Klavidor): shown as found, not scanned for
   | { name: 'addCode'; prefill?: CodePreview }
   | { name: 'health' }
   | { name: 'backupCodes' }

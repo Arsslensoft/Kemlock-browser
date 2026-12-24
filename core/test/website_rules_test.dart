@@ -1,5 +1,5 @@
 // The app's cases for the websites' match rules (`test/fixtures/websites/rules.json`, the app's, copied here and never edited; the
-// app's test/core/website_rules_test.dart reads the same file), run through Kemlock-core's `fillsOn` and `phoneDomains` and through
+// app's test/core/website_rules_test.dart reads the same file), run through Klavidor-core's `fillsOn` and `phoneDomains` and through
 // the extension's matcher, which decides what a page is offered with them (add-browser-extension, design decision 8 and task 7.6).
 import 'dart:convert';
 import 'dart:io';

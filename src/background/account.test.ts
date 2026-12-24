@@ -33,7 +33,7 @@ describe('the account request', () => {
   it('is answered to the popup, the setup tab and the account page', async () => {
     for (const sender of [popup, setup, accountPage]) {
       const answer = (await ask({ op: 'devices' }, sender)) as { devices: DeviceView[] }
-      expect(answer.devices.map((d) => d.name)).toContain('Kemlock · Chrome')
+      expect(answer.devices.map((d) => d.name)).toContain('Klavidor · Chrome')
     }
   })
 
@@ -171,7 +171,7 @@ describe('the approval watcher', () => {
   it('tells of each request once, and not at all when nothing waits', async () => {
     await watch()
     expect(notice()).toEqual([])
-    h.core.accounts.addApproval({ id: 'request-9', deviceName: 'Kemlock · Firefox' })
+    h.core.accounts.addApproval({ id: 'request-9', deviceName: 'Klavidor · Firefox' })
     await h.bg.onAlarm({ name: approvalsAlarm })
     await h.bg.onAlarm({ name: approvalsAlarm })
     expect(notice()).toEqual(['kemlock-approval:request-9'])

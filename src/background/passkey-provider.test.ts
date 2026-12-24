@@ -158,7 +158,7 @@ describe('a creation', () => {
     expect(await card()).toBeNull()
   })
 
-  it('is left to the browser, with no card, when Kemlock can’t or shouldn’t serve it', async () => {
+  it('is left to the browser, with no card, when Klavidor can’t or shouldn’t serve it', async () => {
     const variants: [string, Record<string, unknown>, chrome.runtime.MessageSender?][] = [
       [
         'no ES256',
@@ -280,7 +280,7 @@ describe('a creation', () => {
     await begin({ id: second })
     await answered('never')
     expect(endOf(second)!.message.result).toEqual({ outcome: 'fallback' })
-    // Kemlock stays out of that site's prompts from then on
+    // Klavidor stays out of that site's prompts from then on
     expect(await begin()).toEqual({ outcome: 'fallback' })
     expect(await h.core.passkeys()).toEqual([])
   })
@@ -602,7 +602,7 @@ describe('a sign-in', () => {
 
   it('shows the card even when no passkey matches, without falling back at once', async () => {
     await made('sam@harbor.test', 'https://harbornotes.app', 'harbornotes.app')
-    // Requests Kemlock cannot serve from the page's own options still go straight to the browser
+    // Requests Klavidor cannot serve from the page's own options still go straight to the browser
     expect(await begin({ type: 'get', options: assertion({ extensions: { prf: true } }) })).toEqual(
       { outcome: 'fallback' },
     )
@@ -680,7 +680,7 @@ describe('a sign-in', () => {
     expect(endOf(other)!.message.result).toEqual({ outcome: 'fallback' })
   })
 
-  it('opens Kemlock’s own window to unlock for a locked passkey card, only with its secret (B-2)', async () => {
+  it('opens Klavidor’s own window to unlock for a locked passkey card, only with its secret (B-2)', async () => {
     await made()
     await h.ok({ kind: 'lock' })
     expect(await begin({ type: 'get', options: assertion() })).toEqual({ outcome: 'pending' })
@@ -995,7 +995,7 @@ describe('the passkeys of the vault', () => {
   })
 })
 
-describe('what a page may learn of whether Kemlock answers here', () => {
+describe('what a page may learn of whether Klavidor answers here', () => {
   const status = (url = site) => h.ok<{ active: boolean }>({ kind: 'passkeyStatus' }, content(url))
 
   it('is the switch, and nothing of the vault or of the sites the person excluded', async () => {

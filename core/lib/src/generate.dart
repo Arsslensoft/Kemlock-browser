@@ -1,5 +1,5 @@
 // New passwords, as the app's generator makes them (`GeneratorOptions` in src/shared/api.ts): random characters, or words from
-// EFF's large list, under a site's rules when it names some. The draws are Kemlock-core's, from the platform's secure source.
+// EFF's large list, under a site's rules when it names some. The draws are Klavidor-core's, from the platform's secure source.
 import 'package:kemlock_core/features/generator/generator.dart';
 import 'package:kemlock_core/features/generator/password_rules.dart';
 

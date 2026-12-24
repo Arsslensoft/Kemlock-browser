@@ -2,14 +2,14 @@
 // the files tab and staged here in pieces, sealed as `KMA1` under its own key (the key is in the item, never outside the core), and
 // kept where the vault keeps its files:
 //
-// - With Kemlock Server sync the file goes to the server: held in memory while the sync's run uploads it, and fetched back on demand,
+// - With Klavidor Server sync the file goes to the server: held in memory while the sync's run uploads it, and fetched back on demand,
 //   a piece at a time, when the person opens it. No file's bytes are kept on disk.
 // - With WebDAV sync, or no sync, the sealed file is kept in the extension's IndexedDB (`kemlock-item-files`), and a WebDAV run
-//   uploads it beside the document (`backmycodes-file-<id>`, Kemlock-core's docs/item-files.md) and deletes it when nothing names it
+//   uploads it beside the document (`backmycodes-file-<id>`, Klavidor-core's docs/item-files.md) and deletes it when nothing names it
 //   any more. A file another device brought is fetched from the folder when it is opened. A WebDAV space's files are kept the same way,
-//   in the space's folder. An item of a Kemlock Server space needs that sync, as before.
+//   in the space's folder. An item of a Klavidor Server space needs that sync, as before.
 //
-// With Kemlock Server:
+// With Klavidor Server:
 //
 // - An item the server holds already gets its new file first: the sealed bytes go up under the item, and only then does the vault
 //   name the file (and the run writes the item and deletes the file it replaces, last). A file that does not go up changes nothing,
@@ -85,7 +85,7 @@ const _most = 4;
 /// The files waiting to go up, as the sync's run asks for them: the sealed bytes of each, in memory only, by attachment id. The run
 /// calls [readSealed] only for a file it must upload. The hosts that use this store are told not to fetch the files they lack
 /// (`fetchMissing: false`; they are opened on demand), and [writeSealed] keeps nothing. A file this store doesn't hold is asked of
-/// [fallback], the files the browser kept for a vault that did not sync them with Kemlock Server, which go up with their items once
+/// [fallback], the files the browser kept for a vault that did not sync them with Klavidor Server, which go up with their items once
 /// it does.
 ///
 /// What is held is the sealed `KMA1` ciphertext, which is not secret, and a run may still be sending it when its entry is dropped, so
@@ -118,7 +118,7 @@ class PendingFiles implements KmFileStore {
   Future<void> writeSealed(String id, Uint8List sealed) async {}
 }
 
-/// The files the browser keeps in its own store, as a Kemlock Server run may read them to upload: only read, never written.
+/// The files the browser keeps in its own store, as a Klavidor Server run may read them to upload: only read, never written.
 class HeldFiles implements KmFileStore {
   HeldFiles(this._vaultId, this._store);
 
@@ -279,13 +279,13 @@ class ItemFiles {
     return value;
   }
 
-  /// Whether the files of the items of [space] (null or empty for the vault's own) are Kemlock Server's. If not, this browser keeps
-  /// them, and a WebDAV run carries them. An item of a Kemlock Server space needs that sync: `unavailable` without it.
+  /// Whether the files of the items of [space] (null or empty for the vault's own) are Klavidor Server's. If not, this browser keeps
+  /// them, and a WebDAV run carries them. An item of a Klavidor Server space needs that sync: `unavailable` without it.
   bool _onKemlock(String? space) {
     if (_sync.spaces.keepsFilesInFolder(space)) return false;
     if (_sync.kemlockPlace != null) return true;
     if (space != null && space.isNotEmpty) {
-      throw const CoreFailure(CoreFailure.unavailable, 'the files of a Kemlock Server space need Kemlock Server sync');
+      throw const CoreFailure(CoreFailure.unavailable, 'the files of a Klavidor Server space need Klavidor Server sync');
     }
     return false;
   }
@@ -304,7 +304,7 @@ class ItemFiles {
 
   void releaseFiles(Iterable<String> ids) => _keeping.removeAll(ids);
 
-  /// Takes this browser's copy of each of [files] out of its store, for files that Kemlock Server holds now and fetches on demand. A file
+  /// Takes this browser's copy of each of [files] out of its store, for files that Klavidor Server holds now and fetches on demand. A file
   /// that is not on the server (no server id) is left, since this copy is the only one.
   Future<void> dropHere(List<NoteAttachment> files) async {
     final vaultId = _vaultId;
@@ -747,7 +747,7 @@ class ItemFiles {
     if (raw.length > attachmentsPerNote) throw const CoreFailure(CoreFailure.tooMany, 'a note holds at most 100 files');
     final chosen = [for (final item in raw) _chosen(item)];
     final note = _note(noteId);
-    // A space of Kemlock Server needs Kemlock Server before anything else is asked of its chain (`unavailable`, not `space_notChecked`)
+    // A space of Klavidor Server needs Klavidor Server before anything else is asked of its chain (`unavailable`, not `space_notChecked`)
     final onKemlock = _onKemlock(note.spaceId);
     _vault.editGuard?.call(note.spaceId, noteId);
     if (note.files.length + chosen.length > attachmentsPerNote) {
@@ -942,7 +942,7 @@ class ItemFiles {
   }
 
   /// Saves a File item: a new one when [id] is null (it needs a staged file), else its name, notes, pin, tags and links, and its file
-  /// when a staged one is given (`unavailable` for an item of a Kemlock Server space without Kemlock Server). A member the input
+  /// when a staged one is given (`unavailable` for an item of a Klavidor Server space without Klavidor Server). A member the input
   /// leaves out, or leaves as it is, is kept as it is, and `linksBase` (the links the form opened with) keeps a link made
   /// elsewhere meanwhile. A file that doesn't go up leaves no trace: a new item is removed again, and a replaced file stays
   /// where it was, on the server and in the item.
@@ -1137,7 +1137,7 @@ class ItemFiles {
       default:
         throw const CoreFailure(CoreFailure.invalid, 'this item holds no file');
     }
-    // A file this browser kept before the vault synced with Kemlock Server, and that has not gone up yet, is read from here
+    // A file this browser kept before the vault synced with Klavidor Server, and that has not gone up yet, is read from here
     final here = !_onKemlock(entry.spaceId) || (kmServerFileId(file) == null && await _store.exists(_vaultId, file.id));
     final Uint8List bytes = here ? await _readHere(entry.spaceId, file) : await _fetchFromServer(entry, file);
     // The vault may have locked while the file came: nothing holds these bytes then
@@ -1153,7 +1153,7 @@ class ItemFiles {
     return {'handle': handle, 'size': bytes.length, 'name': file.name, 'type': ?file.type};
   }
 
-  /// The file [file] of [entry] from Kemlock Server, opened with its key and checked.
+  /// The file [file] of [entry] from Klavidor Server, opened with its key and checked.
   Future<Uint8List> _fetchFromServer(VaultEntry<Object?> entry, NoteAttachment file) async {
     if (kmServerFileId(file) == null) throw const CoreFailure(CoreFailure.failed, 'the file is not on the server');
     final itemId = linkIdOf(entry, account: _vault.accountOwner?.call());
@@ -1219,7 +1219,7 @@ class ItemFiles {
   }
 
   /// The file [file] of [entry] as an export archive holds it: the sealed file, from this browser's store, or, when it isn't there,
-  /// fetched from where the vault syncs it (the WebDAV folder, which keeps it in the store, or Kemlock Server) and sealed again under its
+  /// fetched from where the vault syncs it (the WebDAV folder, which keeps it in the store, or Klavidor Server) and sealed again under its
   /// own key, which opens it as the stored one does. Null when it can't be had.
   Future<Uint8List?> sealedForExport(VaultEntry<Object?> entry, NoteAttachment file) async {
     try {

@@ -74,7 +74,7 @@ export async function injectContentScript(tabId: number, frameIds?: number[]): P
   })
 }
 
-/** "Remove Kemlock from this browser": the registered script goes. */
+/** "Remove Klavidor from this browser": the registered script goes. */
 export async function dropContentScripts(): Promise<void> {
   if (!detect().registerContentScripts) return
   const registered = await chrome.scripting.getRegisteredContentScripts({ ids: [contentScriptId] })

@@ -109,7 +109,7 @@ describe('making a credential', () => {
   it('asks for the PRF input and user verification, leaves the relying party to Chrome, and keeps the output of a second ask', async () => {
     const made = await makeCredential(options({ exclude: ['AQID'] }), 'platform', 'My laptop')
     const asking = create.mock.calls[0]![0].publicKey
-    expect(asking.rp).toEqual({ name: 'Kemlock' })
+    expect(asking.rp).toEqual({ name: 'Klavidor' })
     expect(asking.user.name).toBe('My laptop')
     expect(asking.user.id).toHaveLength(16)
     expect(asking.authenticatorSelection).toEqual({

@@ -1,6 +1,6 @@
-// Whether a WebAuthn request is one Kemlock can serve, read from what the page script reported (docs/plans/add-passkeys.md). A request
-// Kemlock can't serve is left to the browser, whose own function the page script then calls, so security keys and phones still
-// work; it is never answered with a failure Kemlock made up. Nothing here is trusted for who asks or where: the origin is the
+// Whether a WebAuthn request is one Klavidor can serve, read from what the page script reported (docs/plans/add-passkeys.md). A request
+// Klavidor can't serve is left to the browser, whose own function the page script then calls, so security keys and phones still
+// work; it is never answered with a failure Klavidor made up. Nothing here is trusted for who asks or where: the origin is the
 // browser's word on the sender, and the core checks the relying party against it.
 import type { PasskeyCreationOptions, PasskeyRequestOptions } from '../shared/passkeys'
 import { modalTimeout } from '../shared/passkey-timeout'
@@ -35,7 +35,7 @@ export function asciiRp(rpId: string | undefined): string | undefined | null {
   }
 }
 
-/** A creation request Kemlock makes a passkey for: ES256 allowed, no authenticator of another kind asked for, no extension it lacks. */
+/** A creation request Klavidor makes a passkey for: ES256 allowed, no authenticator of another kind asked for, no extension it lacks. */
 export function serveCreate(options: PasskeyCreationOptions): Served<PasskeyCreationOptions> {
   if (options.rp === undefined || options.user === undefined)
     return { serve: false, reason: 'malformed' }
@@ -57,7 +57,7 @@ export function serveCreate(options: PasskeyCreationOptions): Served<PasskeyCrea
   }
 }
 
-/** A sign-in request Kemlock answers with a passkey of its own, when the vault holds one. */
+/** A sign-in request Klavidor answers with a passkey of its own, when the vault holds one. */
 export function serveGet(
   options: PasskeyRequestOptions,
   conditional: boolean,

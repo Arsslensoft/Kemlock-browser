@@ -22,7 +22,7 @@ reviews:
     auto_incremental_review: true
     auto_pause_after_reviewed_commits: 0
     base_branches: ['main']
-  # What is copied from the Kemlock app or made by a generator is not reviewed by hand
+  # What is copied from the Klavidor app or made by a generator is not reviewed by hand
   path_filters:
     - '!fonts/**'
     - '!test/fixtures/**'
@@ -51,7 +51,7 @@ reviews:
           from another project and does not both say where it comes from and ship its licence beside
           it (fonts/OFL.txt for the Geist fonts), or adds a package under a licence that
           .github/scripts/check-licences.mjs does not allow without adding it to
-          .github/licence-exceptions.json with the reason. Fail if it edits a copy of the Kemlock
+          .github/licence-exceptions.json with the reason. Fail if it edits a copy of the Klavidor
           app's files (fonts/, test/fixtures/, locales/app/, src/shared/tokens.css) by hand instead
           of copying or generating it again from the app. Fail if it removes or rewrites a copyright
           line, a licence text or a comment that credits an author. Fail if it adds another maker's

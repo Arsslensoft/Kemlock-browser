@@ -2,18 +2,18 @@
 
 Thanks for helping out!
 
-This repository holds the Kemlock extension for Chrome, Edge, Opera, Firefox and Safari. Open an issue or a pull
-request on [Arsslensoft/Kemlock-browser](https://github.com/Arsslensoft/Kemlock-browser). By taking
+This repository holds the Klavidor extension for Chrome, Edge, Opera, Firefox and Safari. Open an issue or a pull
+request on [Arsslensoft/Klavidor-browser](https://github.com/Arsslensoft/Klavidor-browser). By taking
 part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). A security problem is not an issue: see
 [SECURITY.md](SECURITY.md).
 
-The extension looks like the Kemlock app and speaks its words, so some files are made from the
+The extension looks like the Klavidor app and speaks its words, so some files are made from the
 app's (README.md, What comes from the app). Change those in the app, then copy or generate them
 again here.
 
 Set up with `npm ci` and, for the Dart core in `core/`, `cd core && dart pub get`. Node 26.13.0 and
 Dart 3.14.3 are what CI and the release build with. The build needs the Dart SDK, since it compiles
-the core to WebAssembly, and `git`, which fetches Kemlock-core at the commit `core/pubspec.lock` names.
+the core to WebAssembly, and `git`, which fetches Klavidor-core at the commit `core/pubspec.lock` names.
 
 ## Pull requests
 
@@ -34,7 +34,7 @@ shows:
 - **E2E**: the built extension in a real Chromium, over local fixture sites and an in-memory WebDAV
   server (`tests/e2e`): setup, the vault, sync, the popup and filling pages. `npm run build`, then
   `xvfb-run -a npm run test:e2e` (`npm run test:e2e` on your machine, where you watch it). The tests
-  that need a real Kemlock Server skip themselves.
+  that need a real Klavidor Server skip themselves.
 - **Title** (its own workflow, `title.yml`): the title is a Conventional Commit
   (`fix(popup): ...`), since it becomes the commit's subject when the pull request is squashed,
   and a `feat` or a `fix` becomes a line of the release's notes. Write it in plain words.

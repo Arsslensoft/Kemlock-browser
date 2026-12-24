@@ -1,6 +1,6 @@
 // The passkey card (docs/plans/add-passkeys.md): what the in-page menu frame shows when a page of the tab asked for a passkey. The
-// person chooses here, where the page can't read or touch it: "Save a passkey in Kemlock" or "Use another device or key" for a
-// creation; the passkeys of the site or the same way out for a sign-in; a button that opens Kemlock's own window to unlock when the
+// person chooses here, where the page can't read or touch it: "Save a passkey in Klavidor" or "Use another device or key" for a
+// creation; the passkeys of the site or the same way out for a sign-in; a button that opens Klavidor's own window to unlock when the
 // vault is locked. Every choice that makes or signs goes through the click gate (src/menu/gate.ts) like a fill, and the background
 // decides again what it may do: the card only says which of its own choices the person made.
 //
@@ -77,7 +77,7 @@ function Card({
   }, [channel, init.tabId, token])
   useEffect(load, [load])
 
-  // When unlocked in Kemlock's own window, reload the card once the person returns to this tab
+  // When unlocked in Klavidor's own window, reload the card once the person returns to this tab
   const locked = loaded.status === 'ready' && !loaded.prompt.state.unlocked
   useEffect(() => {
     if (!locked) return
@@ -92,7 +92,7 @@ function Card({
     }
   }, [locked, load])
 
-  /** Opens Kemlock's own window to unlock, after the click gate lets the click count. */
+  /** Opens Klavidor's own window to unlock, after the click gate lets the click count. */
   const unlock = async (event: MouseEvent) => {
     if (busy) return
     const press = pressOf(event)

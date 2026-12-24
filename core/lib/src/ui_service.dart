@@ -1,7 +1,7 @@
 // What the extension's shell asks of the vault beside the items (docs/plans/add-browser-shell.md): a new vault password, the
 // wrap of a PIN that opens the vault for as long as the browser session lasts, and a passkey's own label and note.
 //
-// A new password only re-wraps the vault's private key (Kemlock-core's `VaultStore.changePassword`, the app's own change): the
+// A new password only re-wraps the vault's private key (Klavidor-core's `VaultStore.changePassword`, the app's own change): the
 // key pair, the salt and everything sealed to it stay as they are, so the passkey slots (docs/plans/add-passkey-unlock.md), a PIN's
 // wrap and the sealed session all go on opening the vault.
 //

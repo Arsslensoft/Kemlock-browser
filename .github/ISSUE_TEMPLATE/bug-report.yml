@@ -33,7 +33,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Kemlock extension version
+      label: Klavidor extension version
       description: From the extensions page, or the release you installed.
       placeholder: '0.1.0'
     validations:
@@ -44,7 +44,7 @@ body:
     attributes:
       label: What the vault syncs with
       options:
-        - Kemlock Server
+        - Klavidor Server
         - WebDAV
         - Not set up yet
     validations:

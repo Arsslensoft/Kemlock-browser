@@ -1,4 +1,4 @@
-// Kemlock's button inside a field (spec "The button opens a menu the page can't read"; the mockups' Parts: the
+// Klavidor's button inside a field (spec "The button opens a menu the page can't read"; the mockups' Parts: the
 // favicon mark, 30px in a 44px field, faint until it is pointed at): a small
 // button in a closed shadow root, fixed in the viewport over the field's right edge, which the
 // controller moves as the page scrolls, resizes and changes. The page can't reach inside it, and a
@@ -61,7 +61,7 @@ function node(doc: Document, name: string, attributes: Record<string, string>): 
   return element
 }
 
-/** The Kemlock mark the mockups put in a field: the white K on the blue tile (the favicon, src/shared/brand). */
+/** The Klavidor mark the mockups put in a field: the white K on the blue tile (the favicon, src/shared/brand). */
 function glyph(doc: Document): SVGElement {
   const svg = node(doc, 'svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' })
   const tile = node(doc, 'rect', { width: '100', height: '100', rx: '30', fill: '#1F6FEB' })

@@ -217,7 +217,7 @@ describe('elementsAtPoint', () => {
     expect(findLoginFields(fields)).toMatchObject({ username: 'f1' })
   })
 
-  it("opens a web component under one of Kemlock's own hosts too (the menu's edge over a short field)", () => {
+  it("opens a web component under one of Klavidor's own hosts too (the menu's edge over a short field)", () => {
     const { executor, stage, input, form } = authentik()
     const menu = document.createElement('div')
     menu.attachShadow({ mode: 'closed' })

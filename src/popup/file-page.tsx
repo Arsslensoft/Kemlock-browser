@@ -1,4 +1,4 @@
-// A File item's page: its name, kind, size and notes, Download and Copy name, and, where the vault syncs with Kemlock Server, Edit,
+// A File item's page: its name, kind, size and notes, Download and Copy name, and, where the vault syncs with Klavidor Server, Edit,
 // Replace and Delete. The file itself is fetched only on Download, one piece at a time, and let go of as soon as it is saved.
 import { useState } from 'preact/hooks'
 import type { FileFull } from '../shared/api'

@@ -733,7 +733,7 @@ describe('the in-page menu', () => {
     expect(used).toHaveBeenCalled()
   })
 
-  it('opens Kemlock’s own window for a menu that wants the vault unlocked, only with its secret (KB-5)', async () => {
+  it('opens Klavidor’s own window for a menu that wants the vault unlocked, only with its secret (KB-5)', async () => {
     await open(orbit, loginFields)
     await h.ok({ kind: 'lock' })
     await open(orbit, loginFields)
@@ -993,7 +993,7 @@ describe('the right-click menu', () => {
       (sent.message as { kind: string }).kind === 'contextTarget' ? target : undefined
   })
 
-  it('is made with Fill login, Fill code, New password, Fill card and Fill identity under Kemlock, for editable fields, and Add code on images', async () => {
+  it('is made with Fill login, Fill code, New password, Fill card and Fill identity under Klavidor, for editable fields, and Add code on images', async () => {
     await h.bg.setup()
     expect([...h.mock.menus.values()].map((m) => [m.id, m.parentId, m.title, m.contexts])).toEqual([
       ['kemlock', undefined, 'extName', ['editable']],
@@ -1006,7 +1006,7 @@ describe('the right-click menu', () => {
     ])
   })
 
-  it('fills a field Kemlock gave no button when the site has one login', async () => {
+  it('fills a field Klavidor gave no button when the site has one login', async () => {
     await click('kemlock-fill-login')
     expect(kinds()).toEqual(['contextTarget', 'fill'])
     expect(fills(h)[0]).toMatchObject({
@@ -1847,7 +1847,7 @@ describe('sync from the pages', () => {
   })
 })
 
-describe("Kemlock Server's SSO and passkeys", () => {
+describe("Klavidor Server's SSO and passkeys", () => {
   const server = 'https://k.example'
 
   it('sign in as the password does, and the first sync runs', async () => {

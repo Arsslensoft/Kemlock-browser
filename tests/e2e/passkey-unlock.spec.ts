@@ -104,7 +104,7 @@ test.describe('unlocking with a passkey', () => {
     await kemlock.call('lock')
     const { page } = await tabWithAuthenticator(kemlock)
     await page.goto(addPage(kemlock))
-    await expect(page.getByText(/Unlock Kemlock with the password first/)).toBeVisible()
+    await expect(page.getByText(/Unlock Klavidor with the password first/)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Add a passkey or security key' })).toBeDisabled()
   })
 })

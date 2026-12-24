@@ -1,7 +1,7 @@
 // The duplicate cleaner in the browser (docs/plans/add-vault-tools.md, and the app's add-duplicate-cleaner): the groups of items the
-// vault holds more than once by Kemlock-core's rules, what a merge would keep, the merge and its Undo, and "Not duplicates". The
+// vault holds more than once by Klavidor-core's rules, what a merge would keep, the merge and its Undo, and "Not duplicates". The
 // vault's two sealed values are the app's (`backmycodes_dedup`, the tags cache; `backmycodes_dedup_answers`, the dismissals and the
-// merge records), so a phone and the browser read each other's. With a Kemlock Server account, server matching is the app's too:
+// merge records), so a phone and the browser read each other's. With a Klavidor Server account, server matching is the app's too:
 // the switch, the groups the server suggests (checked against the items before they are shown) and "Not duplicates" shared.
 import 'dart:convert';
 
@@ -629,7 +629,7 @@ class DuplicateTools {
     }
   }
 
-  /// Whether the vault syncs with a Kemlock Server, and whether server matching is on for it.
+  /// Whether the vault syncs with a Klavidor Server, and whether server matching is on for it.
   Map<String, Object?> matching() {
     final target = sync.kemlockTarget;
     return {'available': target != null, 'on': target?.matching ?? false};
@@ -638,7 +638,7 @@ class DuplicateTools {
   /// Turns server matching on for the vault, or off (which deletes every tag the server holds first), and says how it stands.
   Future<Map<String, Object?>> setMatching(bool on) async {
     final target = sync.kemlockTarget;
-    if (target == null) throw const CoreFailure(CoreFailure.invalid, 'the vault does not sync with Kemlock Server');
+    if (target == null) throw const CoreFailure(CoreFailure.invalid, 'the vault does not sync with Klavidor Server');
     final owner = 'user:${target.accountId}';
     await sync.kemlockHost().withAccount(target, (connection, account) {
       final api = KmDedupApi(connection.api);

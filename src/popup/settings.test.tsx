@@ -257,7 +257,7 @@ describe('the settings', () => {
     expect(background.of('saveSettings')[0]?.args).toEqual({ settings: { listOnFocus: false } })
   })
 
-  it('sets up again, and removes Kemlock from this browser after confirming', async () => {
+  it('sets up again, and removes Klavidor from this browser after confirming', async () => {
     setUp()
     let exists = true
     background.set({
@@ -270,7 +270,7 @@ describe('the settings', () => {
     await click(button(root, 'Set up again'))
     expect(fake.tabsCreated).toEqual(['chrome-extension://kemlock/src/setup/index.html#again'])
 
-    await click(button(root, 'Remove Kemlock from this browser'))
+    await click(button(root, 'Remove Klavidor from this browser'))
     expect(background.of('removeVault')).toHaveLength(0)
     await click(button(root, 'Remove'))
     expect(background.of('removeVault')).toHaveLength(1)
@@ -300,7 +300,7 @@ describe('the sync card', () => {
       place: 'kemlock',
       server: 'https://vault.example.com',
       account: 'sam@example.com',
-      deviceName: 'Kemlock · Chrome',
+      deviceName: 'Klavidor · Chrome',
       lastSync: Date.parse('2026-11-20T10:00:00Z'),
     })
     background.set({
@@ -309,10 +309,10 @@ describe('the sync card', () => {
     const root = await openSettings()
     const card = text(root)
     for (const value of [
-      'Kemlock Server',
+      'Klavidor Server',
       'https://vault.example.com',
       'sam@example.com',
-      'Kemlock · Chrome',
+      'Klavidor · Chrome',
     ])
       expect(card).toContain(value)
 

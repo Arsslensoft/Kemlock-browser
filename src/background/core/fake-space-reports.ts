@@ -1,8 +1,8 @@
 // The space reports of the fake core (src/shared/reports-api.ts, phase 3): which spaces a person may run a report for, one space's
 // findings grouped by site, the critical sites under optimistic concurrency, and the change-password requests. Like the rest of the
-// fake it follows the contract (docs/security-reports.md in Kemlock-core, section 12), not the engine: a space is a few facts on the
+// fake it follows the contract (docs/security-reports.md in Klavidor-core, section 12), not the engine: a space is a few facts on the
 // fake's disk (a role, a grant per collection, the logins in it) and the findings are the personal report's, over the logins the
-// person manages. Kemlock-core's Dart tests hold the real rules.
+// person manages. Klavidor-core's Dart tests hold the real rules.
 import type { SpaceNote } from '../../shared/spaces-api'
 import {
   type CriticalProblem,

@@ -1,4 +1,4 @@
-// The setup tab: first run, "Set up again" (#again), "Sign in again" (#signin) and "Remove Kemlock
+// The setup tab: first run, "Set up again" (#again), "Sign in again" (#signin) and "Remove Klavidor
 // from this browser" (#remove). The steps are flow.ts's; each screen asks the background.
 import { useEffect, useReducer, useRef } from 'preact/hooks'
 import { holdSignIn } from '../shared/setup-port'

@@ -1,4 +1,4 @@
-// Copied from the Kemlock app (mobile/lib/features/recovery/recovery_shares.dart): the Recovery Kit's piece text, which the web vault's
+// Copied from the Klavidor app (mobile/lib/features/recovery/recovery_shares.dart): the Recovery Kit's piece text, which the web vault's
 // pieces match byte for byte (docs/crypto.md, "The Recovery Kit").
 /// Recovery Kit pieces as text, for a QR code or for typing in by hand, as
 /// `recoveryShares.ts` writes them:

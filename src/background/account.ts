@@ -131,7 +131,7 @@ export class AccountManager {
     if (name === approvalsAlarm) await Promise.all([this.check(), this.checkRecovery()])
   }
 
-  /** The requests that are open now, or none when the vault is locked, doesn't sync with Kemlock Server, or the server can't be asked. */
+  /** The requests that are open now, or none when the vault is locked, doesn't sync with Klavidor Server, or the server can't be asked. */
   async pending(): Promise<ApprovalView[]> {
     const { core } = this.d
     if (core.account === undefined) return []

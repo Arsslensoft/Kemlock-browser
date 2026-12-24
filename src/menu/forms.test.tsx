@@ -379,7 +379,7 @@ describe('what tells an item apart', () => {
 })
 
 describe('in a browser that can’t tell whether the menu is covered', () => {
-  it('lists no card to fill, and sends the person to Kemlock’s own window', async () => {
+  it('lists no card to fill, and sends the person to Klavidor’s own window', async () => {
     channel.tracked = false
     handlers.menu = () => view()
     handlers.openUnlock = () => undefined

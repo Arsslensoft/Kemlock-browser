@@ -165,9 +165,9 @@ describe('the approvals', () => {
   })
 
   it('show the five words and approve or deny the request', async () => {
-    fake.addApproval({ id: 'r1', deviceName: 'Kemlock · Firefox' })
+    fake.addApproval({ id: 'r1', deviceName: 'Klavidor · Firefox' })
     await open('approvals')
-    expect(text()).toContain('Kemlock · Firefox')
+    expect(text()).toContain('Klavidor · Firefox')
     for (const word of ['badge', 'fresh', 'jolly', 'moss', 'quartz']) expect(text()).toContain(word)
     await click('Approve')
     expect(asked.at(-2)).toEqual({ op: 'approve', id: 'r1' })
@@ -192,17 +192,26 @@ describe('the approvals', () => {
 })
 
 describe('the devices', () => {
+  it('keep the name each signed in with, from before the rename or after it', async () => {
+    fake.state.devices = fake.state.devices.map((d) =>
+      d.current ? d : { ...d, name: 'Kemlock · Firefox' },
+    )
+    await open('devices')
+    expect(text()).toContain('Klavidor · Chrome')
+    expect(text()).toContain('Kemlock · Firefox')
+  })
+
   it('are listed, and another one is signed out after a question', async () => {
     await open('devices')
-    expect(text()).toContain('Kemlock · Chrome')
+    expect(text()).toContain('Klavidor · Chrome')
     expect(text()).toContain('This browser')
-    expect(text()).toContain('Kemlock on Pixel 9')
+    expect(text()).toContain('Klavidor on Pixel 9')
     // This browser has no Sign out of its own
     expect(
       [...container.querySelectorAll('button')].filter((b) => b.textContent === 'Sign out'),
     ).toHaveLength(1)
     await click('Sign out')
-    expect(text()).toContain('Sign out Kemlock on Pixel 9?')
+    expect(text()).toContain('Sign out Klavidor on Pixel 9?')
     expect(sentOps()).not.toContain('signOutDevice')
     const confirm = [...container.querySelectorAll('.confirm button')].find(
       (b) => b.textContent === 'Sign out',
@@ -878,15 +887,15 @@ describe('the move', () => {
 })
 
 describe('the page', () => {
-  it('says what to do when the vault is locked, or sync is not Kemlock Server', async () => {
+  it('says what to do when the vault is locked, or sync is not Klavidor Server', async () => {
     failure = 'locked'
     await open('approvals')
-    expect(text()).toContain('Kemlock is locked')
+    expect(text()).toContain('Klavidor is locked')
     expect(container.querySelector('[role="tablist"]')).toBeNull()
     failure = 'notKemlock'
     await click('Try again')
-    expect(text()).toContain("doesn't sync with Kemlock Server")
-    expect(button('Set up Kemlock Server')).toBeDefined()
+    expect(text()).toContain("doesn't sync with Klavidor Server")
+    expect(button('Set up Klavidor Server')).toBeDefined()
   })
 
   it('takes the panels down at once when the vault locks, with a Recovery Kit that was being made', async () => {
@@ -901,7 +910,7 @@ describe('the page', () => {
     await settle()
 
     expect(container.querySelectorAll('.piece')).toHaveLength(0)
-    expect(text()).toContain('Kemlock is locked')
+    expect(text()).toContain('Klavidor is locked')
     expect(container.querySelector('[role="tablist"]')).toBeNull()
   })
 
@@ -918,7 +927,7 @@ describe('the page', () => {
       document.dispatchEvent(new Event('visibilitychange'))
     })
     await settle()
-    expect(text()).toContain('Kemlock is locked')
+    expect(text()).toContain('Klavidor is locked')
   })
 
   it('opens at the section its address names, and shows how many approvals wait', async () => {

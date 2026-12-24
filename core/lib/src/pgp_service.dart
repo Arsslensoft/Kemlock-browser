@@ -1,6 +1,6 @@
 // The app's PGP tools for the browser (docs/plans/add-keys.md): encrypt, decrypt, sign and verify OpenPGP text and files with the
 // vault's keys and contacts, and SSH signatures (`ssh-keygen -Y`) with the vault's SSH keys, including a git commit or tag's.
-// The message code is Kemlock-core's `crypto/keys/pgp.dart`, called as the app's PGP job calls it, but here, in the
+// The message code is Klavidor-core's `crypto/keys/pgp.dart`, called as the app's PGP job calls it, but here, in the
 // background: there are no isolates. A passphrase is used for the call and never kept, and a private key never leaves.
 import 'dart:convert';
 import 'dart:typed_data';

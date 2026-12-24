@@ -179,7 +179,7 @@ describe('saving a passkey', () => {
     mount()
     await vi.waitFor(() => expect(shown()).toContain('<b>Sam</b>'))
     // The card's own wordmark is the one picture; nothing the site named became one
-    expect(document.querySelector('img:not([alt="Kemlock"])')).toBeNull()
+    expect(document.querySelector('img:not([alt="Klavidor"])')).toBeNull()
     expect(document.querySelector('b')).toBeNull()
   })
 })
@@ -336,7 +336,7 @@ describe('a credential the vault holds', () => {
 })
 
 describe('the card', () => {
-  it('opens Kemlock’s own window to unlock instead of an inline password field, never focuses, and reloads once unlocked (B-2)', async () => {
+  it('opens Klavidor’s own window to unlock instead of an inline password field, never focuses, and reloads once unlocked (B-2)', async () => {
     let unlocked = false
     handlers.passkeyPrompt = () =>
       unlocked

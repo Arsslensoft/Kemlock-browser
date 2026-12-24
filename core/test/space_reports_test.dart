@@ -1,10 +1,10 @@
-// The space reports over a fake browser (docs/security-reports.md in Kemlock-core, section 12): which spaces a person may run a report
+// The space reports over a fake browser (docs/security-reports.md in Klavidor-core, section 12): which spaces a person may run a report
 // for, the report of one (the items of the collections they manage, grouped by site, the passwords their grants hide left out of the
 // password checks), the critical sites, and the change-password requests (the banner, taking one back by an edit and by date).
 //
-// The spaces' chains are built with Kemlock-core's own helper (chain_kit.dart) and handed to the spaces service as a sync would. No
-// Kemlock Server is behind them: what the server answers (the sealed critical sites, the requests, the `DELETE`) is the fake core's
-// and Kemlock-core's tests', so a read of the critical sites here ends as "unavailable" and a write is refused before it is sent.
+// The spaces' chains are built with Klavidor-core's own helper (chain_kit.dart) and handed to the spaces service as a sync would. No
+// Klavidor Server is behind them: what the server answers (the sealed critical sites, the requests, the `DELETE`) is the fake core's
+// and Klavidor-core's tests', so a read of the critical sites here ends as "unavailable" and a write is refused before it is sent.
 import 'dart:async';
 
 import 'package:kemlock_core/features/reports/change_password_requests.dart' show requestItemId;
@@ -257,7 +257,7 @@ void main() {
     test('are a registrable domain, and need the server to be written', () async {
       verifiedFor(alice);
       await expectLater(core.call('setCriticalSite', [space, '  ', true]), failure(CoreFailure.invalid));
-      // No Kemlock Server account behind this vault: nothing is sent, and the page is told so
+      // No Klavidor Server account behind this vault: nothing is sent, and the page is told so
       await expectLater(core.call('setCriticalSite', [space, 'bank.com', true]), failure(CoreFailure.invalid));
     });
 
@@ -271,7 +271,7 @@ void main() {
       expect(await object(core, 'resetCriticalSites', [space]), {'status': 'forbidden'});
       verifiedFor(erin);
       expect(await object(core, 'resetCriticalSites', [space]), {'status': 'forbidden'});
-      // No Kemlock Server account behind this vault: nothing is sent
+      // No Klavidor Server account behind this vault: nothing is sent
       verifiedFor(alice);
       await expectLater(core.call('resetCriticalSites', [space]), failure(CoreFailure.invalid));
     });

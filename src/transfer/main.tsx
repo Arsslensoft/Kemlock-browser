@@ -10,7 +10,7 @@ import { App } from './App'
 
 try {
   document.documentElement.lang = chrome.i18n.getUILanguage()
-  document.title = chrome.i18n.getMessage('transfer_tabTitle') || 'Kemlock'
+  document.title = chrome.i18n.getMessage('transfer_tabTitle') || 'Klavidor'
 } catch {
   // The page keeps the language and title its HTML says.
 }

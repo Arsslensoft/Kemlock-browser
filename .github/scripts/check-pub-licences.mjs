@@ -2,7 +2,7 @@
 // one of theirs, has no licence file, a licence this script cannot tell, or one that is not on the
 // list below, which is what an AGPL-3.0-only project may build with and ship. The core is compiled
 // into the zips, and tool/build.mjs copies its shipped packages' licence files into licenses/dart/;
-// the development tools count here too. This is Kemlock-core's script (.github/scripts/
+// the development tools count here too. This is Klavidor-core's script (.github/scripts/
 // check-licences.mjs there), pointed at core/. For the Checks workflow's Licences job; run it, after
 // `dart pub get` in core/, as `node .github/scripts/check-pub-licences.mjs`. The npm packages are
 // check-licences.mjs's.

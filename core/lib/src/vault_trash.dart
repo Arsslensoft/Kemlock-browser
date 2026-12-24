@@ -1,7 +1,7 @@
 // The Trash in the browser's vault: what delete does now (an item is moved to the Trash, kept 30 days and put back by Restore), the
 // page that lists the Trash, deleting for good, emptying it, and the purge of what is 30 days old. A part of the vault service, so each
-// change has the vault's lock and is counted as a change made here, and every format is Kemlock-core's: an item is in the Trash while its
-// body holds a `trashedAt` (kemlock-core `docs/trash.md`), which the Kemlock Server web vault reads and writes too, so a sync carries a
+// change has the vault's lock and is counted as a change made here, and every format is Klavidor-core's: an item is in the Trash while its
+// body holds a `trashedAt` (kemlock-core `docs/trash.md`), which the Klavidor Server web vault reads and writes too, so a sync carries a
 // trash, a restore or a deletion to the other devices like any change.
 part of 'vault_service.dart';
 

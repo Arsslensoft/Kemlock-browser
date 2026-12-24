@@ -75,7 +75,7 @@ describe('the Trash strings', () => {
     for (const [name, text] of Object.entries(fr)) expect(text, name).not.toMatch(/[\u00a0\u202f]/)
   })
 
-  it('never promise a Premium: Kemlock is free', () => {
+  it('never promise a Premium: Klavidor is free', () => {
     for (const text of [...Object.values(trashEn), ...Object.values(fr)])
       expect(text).not.toMatch(/premium|upgrade|paywall|subscri/i)
   })

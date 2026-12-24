@@ -33,7 +33,7 @@ class FilesFakeError extends Error {
 export interface FakeFilesHost {
   /** Throws `locked` or `noVault`. */
   need(): void
-  /** Whether files go up and down: the vault syncs with Kemlock Server (or a test says so). */
+  /** Whether files go up and down: the vault syncs with Klavidor Server (or a test says so). */
   fileSync(): FileSync
   now(): number
   items(): ItemsDisk
@@ -108,7 +108,7 @@ export class FakeFiles {
     return this.host.items()
   }
 
-  /** Files can be changed wherever the vault keeps them: with Kemlock Server, in the WebDAV folder, or in this browser alone. */
+  /** Files can be changed wherever the vault keeps them: with Klavidor Server, in the WebDAV folder, or in this browser alone. */
   private serverOnly(): void {
     if (this.host.fileSync() === 'readOnly') throw new FilesFakeError('unavailable')
   }

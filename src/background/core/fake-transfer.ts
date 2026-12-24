@@ -1,6 +1,6 @@
 // The fake core's import and export (the tests' and the development build's): files in a small format of its own (a plain or "encrypted"
 // JSON, a CSV of logins, or a list of otpauth:// links), merged into the fake vault's logins and codes. It follows `CoreApi`'s contract
-// (src/shared/api.ts), not the app's formats, which are Kemlock-core's and are tested there.
+// (src/shared/api.ts), not the app's formats, which are Klavidor-core's and are tested there.
 import type {
   CsvMapping,
   ExportedFile,

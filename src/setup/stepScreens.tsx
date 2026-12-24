@@ -213,7 +213,7 @@ function SecurityKeyPanel(props: { keyState: KeyState; busy: boolean; onUse: () 
   )
 }
 
-/** Kemlock Server: the five words, shown while another signed-in device approves. */
+/** Klavidor Server: the five words, shown while another signed-in device approves. */
 export function ApprovalScreen({ state, dispatch }: Props) {
   const screen = state.screen
   const phrase = screen.name === 'approval' ? screen.phrase : []
@@ -345,7 +345,7 @@ export function CompareScreen({ state, dispatch }: Props) {
   )
 }
 
-/** Kemlock Server: the account's key opens with the master password (no trusted device). */
+/** Klavidor Server: the account's key opens with the master password (no trusted device). */
 export function MasterPasswordScreen({ state, dispatch }: Props) {
   const [password, setPassword] = useState('')
   const [busy, run] = useBusy(dispatch, stepFailed)
@@ -493,7 +493,7 @@ export function FirstSyncScreen({ state, dispatch }: Props) {
   )
 }
 
-/** Leaving the Kemlock Server account: the shared items never sent, and what becomes of them. */
+/** Leaving the Klavidor Server account: the shared items never sent, and what becomes of them. */
 export function UnsentScreen({ state, dispatch }: Props) {
   const screen = state.screen
   const spaces = screen.name === 'unsent' ? screen.spaces : []

@@ -1,6 +1,6 @@
 // Which items a site gets (design decision 8, and the browser-autofill spec): the registrable domain by the Public Suffix List,
 // compared label by label, the websites' rules over the whole address, tenant hosts only exactly, and the look-alike guard
-// when nothing matches. The lists and rules are Kemlock-core's; this only asks them for an address.
+// when nothing matches. The lists and rules are Klavidor-core's; this only asks them for an address.
 import 'package:kemlock_core/core/public_suffix_list.dart';
 import 'package:kemlock_core/core/website_rules.dart';
 import 'package:kemlock_core/crypto/account/encoding.dart' show Owner;
@@ -180,7 +180,7 @@ class SiteMatcher {
   }
 
   /// What [page] gets from the vault. Logins and codes in the vault's order; the code of a login that matches is offered too,
-  /// as the code that follows its password. [account] is the Kemlock Server account's user owner, which a link may name a
+  /// as the code that follows its password. [account] is the Klavidor Server account's user owner, which a link may name a
   /// legacy entry by.
   SiteMatches match(
     Page page, {

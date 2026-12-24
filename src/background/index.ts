@@ -64,7 +64,7 @@ const ready: Promise<Background> = loadBackgroundCore().then((core) =>
   createBackground(core, { clipboard: clipboardBackend(), screenLocked: screenLocked() }),
 )
 // A core that doesn't load answers every message with `failed`, and the console says why
-ready.catch((error: unknown) => console.error('Kemlock: the core did not load', error))
+ready.catch((error: unknown) => console.error('Klavidor: the core did not load', error))
 
 /** Runs a listener's work once the background is up, whatever it throws staying inside. */
 const whenReady = (work: (background: Background) => Promise<unknown> | void): void => {

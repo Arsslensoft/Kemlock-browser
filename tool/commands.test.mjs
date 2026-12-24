@@ -58,7 +58,7 @@ describe.each(browsers)('the %s manifest’s shortcuts', (browser) => {
     }
   })
 
-  it('opens Kemlock with the browser’s own command', async () => {
+  it('opens Klavidor with the browser’s own command', async () => {
     const manifest = await manifestOf(browser)
     expect(manifest.action).toBeDefined()
     expect(manifest.commands._execute_action.suggested_key).toBeDefined()
@@ -100,7 +100,7 @@ describe('Chrome and Edge', () => {
 })
 
 describe('Firefox', () => {
-  it('opens Kemlock with Alt+Shift+K, since Ctrl+Shift+K is the web console', async () => {
+  it('opens Klavidor with Alt+Shift+K, since Ctrl+Shift+K is the web console', async () => {
     const { commands } = await manifestOf('firefox')
     expect(commands._execute_action.suggested_key).toEqual({
       default: 'Alt+Shift+K',

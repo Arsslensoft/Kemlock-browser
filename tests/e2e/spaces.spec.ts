@@ -1,6 +1,6 @@
 // The shared-spaces spec (docs/plans/add-spaces.md), over a WebDAV folder the way a team's phones leave it: a space joined from the
 // phone's invite shows in the popup with its name on its items, is synced as a scope of its own, and goes when the person leaves.
-// The spaces on Kemlock Server need a real server and two accounts; Kemlock-core's tests hold the chain, and the popup's own tests
+// The spaces on Klavidor Server need a real server and two accounts; Klavidor-core's tests hold the chain, and the popup's own tests
 // hold what each role is offered.
 import { createCipheriv, randomBytes } from 'node:crypto'
 import type { SpacesView } from '../../src/shared/spaces-api'
@@ -8,7 +8,7 @@ import { FOLDER, DAV_LOGIN, withLogins } from './dav'
 import { expect, test } from './kemlock'
 import { openSyncFile } from './otp'
 
-// An invite the app made (Kemlock-core's test/fixtures/sync/sync.json): its space, its file's name, the key of the file and the code
+// An invite the app made (Klavidor-core's test/fixtures/sync/sync.json): its space, its file's name, the key of the file and the code
 const SPACE = {
   id: '3f2c9a71e4b0d856',
   name: 'Famille Dupont 👪',

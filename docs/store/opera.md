@@ -15,9 +15,9 @@ release's path: nothing here blocks a release.
 
 - **Category**: Productivity, or the closest one the form offers (Privacy & Security): check the form, its list
   changes.
-- **Support / homepage URL**: https://github.com/Arsslensoft/Kemlock-browser
-- **Issues**: https://github.com/Arsslensoft/Kemlock-browser/issues
-- **Privacy policy URL**: https://github.com/Arsslensoft/Kemlock-browser#what-the-extension-keeps-and-where-it-goes
+- **Support / homepage URL**: https://github.com/Arsslensoft/Klavidor-browser
+- **Issues**: https://github.com/Arsslensoft/Klavidor-browser/issues
+- **Privacy policy URL**: https://github.com/Arsslensoft/Klavidor-browser#what-the-extension-keeps-and-where-it-goes
 - **Licence**: AGPL-3.0-only. The source is public.
 
 ## Store listing
@@ -33,19 +33,19 @@ release's path: nothing here blocks a release.
 ```
 This is the same package as the Chrome Web Store's, a Manifest V3 extension. Opera 105 or later
 (Chromium 119, `minimum_chrome_version`).
-It needs a sync place to be useful: a WebDAV folder or a Kemlock Server. For this
+It needs a sync place to be useful: a WebDAV folder or a Klavidor Server. For this
 review use the WebDAV folder below: <address, username, password, passphrase>.
 No account with us is needed. The menu in pages is an extension page in a frame (web_accessible_resources),
 at an address that changes each browser session.
 Some APIs are used only where Opera has them: the side panel and the sign-in window for single
-sign-on and passkey sign-in to Kemlock Server (without one, that feature is left out). Copying to
+sign-on and passkey sign-in to Klavidor Server (without one, that feature is left out). Copying to
 the clipboard uses the offscreen page.
-Source and build: https://github.com/Arsslensoft/Kemlock-browser, tag v<version>, docs/reproducible-builds.md.
+Source and build: https://github.com/Arsslensoft/Klavidor-browser, tag v<version>, docs/reproducible-builds.md.
 ```
 
 ## Single sign-on
 
-Kemlock Server allows SSO from the extension ids in its `KEMLOCK_BROWSER_EXTENSION_IDS` setting.
+Klavidor Server allows SSO from the extension ids in its `KEMLOCK_BROWSER_EXTENSION_IDS` setting.
 The id Opera Add-ons gives the extension is not the Chrome Web Store's (nor Edge's): `opera://extensions`
 shows it under Developer mode (an Opera Add-ons page address ends in a name, not in the id). A self-hoster whose
 users install from Opera Add-ons adds it to the setting, beside the others. Opera users who install the

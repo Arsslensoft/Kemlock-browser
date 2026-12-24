@@ -1,5 +1,5 @@
 // File items and note attachments in the background (docs/plans/add-item-format.md): what the popup and the files tab may ask over
-// the core. Only a vault that syncs with Kemlock Server holds file bytes, and the core holds them only while they are staged or
+// the core. Only a vault that syncs with Klavidor Server holds file bytes, and the core holds them only while they are staged or
 // opened: a file goes up in pieces of 1 MiB through `stageItemFile` and is sealed and uploaded when the item is saved, and comes
 // down through `openItemFile` and `readOpened`. The core holds every key; this checks who asks, keeps the vault's idle time and
 // tells sync that something changed. The files tab keeps the worker alive with a port, as the Sends tab does, and the popup holds one

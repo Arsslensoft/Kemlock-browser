@@ -1,5 +1,5 @@
 // KeePass databases opened in the browser's core (docs/plans/add-transfer.md, "KeePass"): the file is told from the others when it is
-// opened, its password and key file open it at the preview, and what it holds merges in as logins and codes. The fixtures are Kemlock-core's
+// opened, its password and key file open it at the preview, and what it holds merges in as logins and codes. The fixtures are Klavidor-core's
 // (written by its tool/fixtures/keepass_fixtures.py; the database password is "fixture password").
 import 'dart:convert';
 import 'dart:io';

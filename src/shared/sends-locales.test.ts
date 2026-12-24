@@ -79,7 +79,7 @@ describe('the Sends strings', () => {
     ])
   })
 
-  it('never promise a Premium: Kemlock is free', () => {
+  it('never promise a Premium: Klavidor is free', () => {
     for (const text of [...Object.values(sendsEn), ...Object.values(fr)])
       expect(text).not.toMatch(/premium|upgrade|paywall|subscri/i)
   })

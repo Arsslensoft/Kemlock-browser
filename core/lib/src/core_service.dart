@@ -45,7 +45,7 @@ class CoreService {
     vault.passkeyKeyOut = sync.spaces.mayExportPasskey;
     // An edit that changes a shared login's password takes back the request to change it
     vault.loginEdited = sync.spaces.afterLoginEdit;
-    // A link names an entry whose id isn't a UUID by the Kemlock Server account's own
+    // A link names an entry whose id isn't a UUID by the Klavidor Server account's own
     vault.accountOwner = () {
       final target = sync.kemlockTarget;
       if (target == null) return null;
@@ -108,10 +108,10 @@ class CoreService {
   /// The new ids entries took and the worker hasn't asked for yet (`takeRenamedIds`), old to new.
   final _renamedIds = <String, String>{};
 
-  /// Sends (sends.dart), which need the sync's Kemlock Server.
+  /// Sends (sends.dart), which need the sync's Klavidor Server.
   late final SendsApi sends;
 
-  /// Files of File items and notes (item_files.dart), which need the sync's Kemlock Server.
+  /// Files of File items and notes (item_files.dart), which need the sync's Klavidor Server.
   late final ItemFiles itemFiles;
 
   /// The custom fields an admin offers (custom_fields.dart).
@@ -561,7 +561,7 @@ class CoreService {
         if (vault.storage.failed) await vault.storage.retry();
         final state = vault.state();
         final status = vault.session == null || _locking != null ? null : sync.status();
-        // Files are kept with Kemlock Server, in the WebDAV folder, or in this browser alone
+        // Files are kept with Klavidor Server, in the WebDAV folder, or in this browser alone
         return {
           ...state,
           if (_locking != null) 'unlocked': false,

@@ -1,4 +1,4 @@
-// The space reports of a person who manages a space (docs/security-reports.md in Kemlock-core, section 12): which spaces they may run
+// The space reports of a person who manages a space (docs/security-reports.md in Klavidor-core, section 12): which spaces they may run
 // the report for, the report of one, the sites its managers mark critical, and the requests to change a password. A part of the spaces
 // service, so it reads the chains this session verified (`_holds`) and uses the same connection to the server. Who manages what is the
 // verified chain's (`space_report_access.dart`), never the server's word or a page's; the server only checks the same rule again.
@@ -42,7 +42,7 @@ extension SpaceReports on SpacesService {
     return hold;
   }
 
-  /// The spaces on Kemlock Server whose report this account may run, as the chains this session verified say: a confirmed Owner or
+  /// The spaces on Klavidor Server whose report this account may run, as the chains this session verified say: a confirmed Owner or
   /// Admin, or a member with `manage` on a collection. A person who manages none of a space never sees its report. Needs no
   /// network, so it is as current as the last sync.
   List<Object?> reportSpaces() {

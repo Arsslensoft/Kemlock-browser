@@ -373,7 +373,7 @@ describe('the controller on a checkout form', () => {
       doc: document,
       call,
       pageUrl: 'chrome-extension://abc/src/menu/index.html',
-      label: 'Fill with Kemlock',
+      label: 'Fill with Klavidor',
       origin: 'https://shop.test',
       isTop: true,
       geometry,

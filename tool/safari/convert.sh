@@ -10,7 +10,7 @@
 #
 # What it takes, as environment variables (all optional; the defaults make an unsigned project that builds):
 #
-#   KEMLOCK_SAFARI_APP_NAME     the app's name, in the Dock and the Mac App Store                  Kemlock
+#   KEMLOCK_SAFARI_APP_NAME     the app's name, in the Dock and the Mac App Store                  Klavidor
 #   KEMLOCK_SAFARI_BUNDLE_ID    the app's bundle identifier; the extension's is this + ".Extension"  com.kemlock.browser
 #   KEMLOCK_SAFARI_TEAM         your Apple Developer team id (ten characters), the only signing    none: the project is unsigned
 #                               input; with it, Xcode signs automatically with that team
@@ -31,7 +31,7 @@ repo="$(cd "$here/../.." && pwd -P)"
 
 folder="${1:-$repo/dist/safari}"
 output="${2:-$repo/dist/safari-xcode}"
-app_name="${KEMLOCK_SAFARI_APP_NAME:-Kemlock}"
+app_name="${KEMLOCK_SAFARI_APP_NAME:-Klavidor}"
 bundle_id="${KEMLOCK_SAFARI_BUNDLE_ID:-com.kemlock.browser}"
 team="${KEMLOCK_SAFARI_TEAM:-}"
 build="${KEMLOCK_SAFARI_BUILD:-1}"
@@ -90,7 +90,7 @@ if [ "$(uname -s)" != "Darwin" ] && [ -z "${KEMLOCK_XCRUN:-}" ]; then
 fi
 
 version="$(node "$here/project.mjs" version "$folder/manifest.json")"
-echo "Kemlock $version for Safari: $app_name, $bundle_id, build $build"
+echo "Klavidor $version for Safari: $app_name, $bundle_id, build $build"
 
 rm -rf "$output"
 mkdir -p "$output"
@@ -147,4 +147,4 @@ fi
 
 echo
 echo "The project is in $output. Open it in Xcode, set the signing team of both targets (or give KEMLOCK_SAFARI_TEAM),"
-echo "and build \"$scheme\". Safari then lists Kemlock under Settings > Extensions."
+echo "and build \"$scheme\". Safari then lists Klavidor under Settings > Extensions."

@@ -30,7 +30,7 @@ export interface PasskeyUnlockContext {
   check(sender: PageSender, allowed: readonly ExtensionPage[]): void
   /** The vault must be open to go on. */
   needOpen(): Promise<void>
-  /** Kemlock was used: the idle time starts over. */
+  /** Klavidor was used: the idle time starts over. */
   touch(): Promise<void>
   /** What opening the vault does besides the core's (the session, the idle time, the icon, the first sync). */
   opened(): Promise<void>

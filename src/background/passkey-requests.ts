@@ -14,7 +14,7 @@ export interface StoredRequest {
   origin: string
   /** The tab's origin when it is not the frame's (a frame of another site asks). */
   topOrigin?: string
-  /** The frame's host, for the card and the sites Kemlock stays out of. */
+  /** The frame's host, for the card and the sites Klavidor stays out of. */
   host: string
   type: 'create' | 'get'
   /** A conditional request is answered from a field's menu; any other from the card. */

@@ -1,4 +1,4 @@
-// "Add code to Kemlock" on an image: where the picture comes from, what is told when it holds no code, and the code waiting for the
+// "Add code to Klavidor" on an image: where the picture comes from, what is told when it holds no code, and the code waiting for the
 // popup (or the transfer tab) while the vault is locked.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ImageCodeTaken } from '../shared/fill-api'

@@ -281,14 +281,14 @@ describe('custom fields', () => {
 })
 
 describe('the administrator’s fields', () => {
-  it('are none, with a person’s own allowed, off Kemlock Server', async () => {
+  it('are none, with a person’s own allowed, off Klavidor Server', async () => {
     expect(await h.ok<CustomFieldDefs>({ kind: 'customFieldDefs' })).toEqual({
       fields: [],
       allowOwn: true,
     })
   })
 
-  it('are the server’s, and whether people may add their own, with Kemlock Server', async () => {
+  it('are the server’s, and whether people may add their own, with Klavidor Server', async () => {
     h.core.disk.sync = { place: 'kemlock', server: 'https://kem.example', running: false }
     h.core.adminFields = [{ id: 'f1', name: 'Customer id', type: 'text', kinds: ['login'] }]
     h.core.allowOwn = false

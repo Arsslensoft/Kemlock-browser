@@ -1,4 +1,4 @@
-// The username generator's page requests (Kemlock-core docs/username-generator.md): the settings, a username or an alias, and the
+// The username generator's page requests (Klavidor-core docs/username-generator.md): the settings, a username or an alias, and the
 // history of what the popup's generator gave. The settings and the history are the popup's alone, and the settings never carry a token
 // back. The in-page menu may read the settings and ask for a username while a menu was opened for its tab with its one-time secret, and
 // the website an alias is for is the one of the frame the menu belongs to, whatever the menu says.

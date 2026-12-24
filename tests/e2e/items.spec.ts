@@ -91,7 +91,7 @@ test.describe('cards and identities', () => {
     await control(page, /pay now/i).click()
     await page.waitForURL(/\/welcome$/)
 
-    const prompt = await kemlock.frameWithText(page, /save this card to kemlock\?/i)
+    const prompt = await kemlock.frameWithText(page, /save this card to klavidor\?/i)
     await expect(prompt.getByText(/•••• 4444/).first()).toBeVisible()
     await expect(prompt.getByText(/09\/2030/).first()).toBeVisible()
     // Never the number or the code

@@ -647,7 +647,7 @@ describe('duplicates', () => {
     expect(text(root)).toContain(t('tools_duplicatesTitle'))
   })
 
-  it('show the switch for server matching only with a Kemlock Server, and ask before it goes on', async () => {
+  it('show the switch for server matching only with a Klavidor Server, and ask before it goes on', async () => {
     background.reset(
       handlers({ duplicates: (() => view({ matching: { available: true, on: false } })) as never }),
     )

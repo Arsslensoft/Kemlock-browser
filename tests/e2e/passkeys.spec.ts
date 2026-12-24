@@ -17,11 +17,11 @@ async function choose(kemlock: Kemlock, page: Page, heading: RegExp, button: Reg
   return card
 }
 
-/** Makes the passkey of the fixture page, by the person choosing Kemlock. */
+/** Makes the passkey of the fixture page, by the person choosing Klavidor. */
 async function makePasskey(kemlock: Kemlock) {
   const page = await kemlock.visit(hosts.orbit, '/passkey')
   await page.getByRole('button', { name: 'Create passkey' }).click()
-  await choose(kemlock, page, /Save a passkey in Kemlock/, /^Save a passkey$/)
+  await choose(kemlock, page, /Save a passkey in Klavidor/, /^Save a passkey$/)
   await expect(status(page)).toContainText('created')
   return page
 }
@@ -31,12 +31,12 @@ test.describe('passkeys', () => {
     await kemlock.createVault()
   })
 
-  test('a passkey is saved in the vault when the person chooses Kemlock, and the site is told', async ({
+  test('a passkey is saved in the vault when the person chooses Klavidor, and the site is told', async ({
     kemlock,
   }) => {
     const page = await kemlock.visit(hosts.orbit, '/passkey')
     await page.getByRole('button', { name: 'Create passkey' }).click()
-    const card = await kemlock.frameWithText(page, /Save a passkey in Kemlock/)
+    const card = await kemlock.frameWithText(page, /Save a passkey in Klavidor/)
     // The card says what the site asked for, and nothing is made before the person chooses
     await expect(card.getByText(hosts.orbit)).toBeVisible()
     await expect(card.getByText('Sam')).toBeVisible()
@@ -70,7 +70,7 @@ test.describe('passkeys', () => {
   }) => {
     const page = await kemlock.visit(hosts.orbit, '/passkey')
     await page.getByRole('button', { name: 'Create passkey' }).click()
-    const card = await kemlock.frameWithText(page, /Save a passkey in Kemlock/)
+    const card = await kemlock.frameWithText(page, /Save a passkey in Klavidor/)
     // The card never takes the keyboard by itself; the person gives it theirs, and then Escape is a no
     await card.locator('p.lead').click()
     await page.keyboard.press('Escape')
@@ -86,7 +86,7 @@ test.describe('passkeys', () => {
     await page.locator('#user').focus()
     // The page asks while the person types
     await page.evaluate(() => document.getElementById('create')!.click())
-    await kemlock.frameWithText(page, /Save a passkey in Kemlock/)
+    await kemlock.frameWithText(page, /Save a passkey in Klavidor/)
     await page.waitForTimeout(GATE_MS)
     await page.keyboard.type('sam')
     await page.keyboard.press('Enter')
@@ -96,13 +96,13 @@ test.describe('passkeys', () => {
     await expect(status(page)).toHaveText('idle')
   })
 
-  test('a locked vault is opened in Kemlock’s own window, and then the passkey is saved', async ({
+  test('a locked vault is opened in Klavidor’s own window, and then the passkey is saved', async ({
     kemlock,
   }) => {
     const page = await kemlock.visit(hosts.orbit, '/passkey')
     await kemlock.call('lock')
     await page.getByRole('button', { name: 'Create passkey' }).click()
-    const card = await kemlock.frameWithText(page, /Unlock Kemlock to use a passkey/)
+    const card = await kemlock.frameWithText(page, /Unlock Klavidor to use a passkey/)
     // A box in a page never asks for the password
     await expect(card.getByLabel('Password')).toHaveCount(0)
     await page.waitForTimeout(GATE_MS)
@@ -111,13 +111,13 @@ test.describe('passkeys', () => {
       chrome.action.openPopup = () => Promise.reject(new Error('refused by the test'))
     })
     const opened = kemlock.context.waitForEvent('page')
-    await card.getByRole('button', { name: 'Unlock Kemlock' }).click()
+    await card.getByRole('button', { name: 'Unlock Klavidor' }).click()
     const unlock = await opened
     await unlockWith(unlock, PASSWORD)
     // The window closes, and the card asks again once the person is back on the page
     await unlock.waitForEvent('close')
     await page.bringToFront()
-    await kemlock.frameWithText(page, /Save a passkey in Kemlock/)
+    await kemlock.frameWithText(page, /Save a passkey in Klavidor/)
     await page.waitForTimeout(GATE_MS)
     await card.getByRole('button', { name: /^Save a passkey$/ }).click()
     await expect(status(page)).toContainText('created')

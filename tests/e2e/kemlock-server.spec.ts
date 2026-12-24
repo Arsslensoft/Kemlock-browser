@@ -1,4 +1,4 @@
-// Sync with Kemlock Server (docs/plans/add-kemlock-server-sync.md). These need a real server, so
+// Sync with Klavidor Server (docs/plans/add-kemlock-server-sync.md). These need a real server, so
 // they are skipped unless KEMLOCK_SERVER_URL is set:
 //
 //   KEMLOCK_SERVER_URL=https://kemlock.example \
@@ -68,7 +68,7 @@ async function signIn(kemlock: Kemlock): Promise<void> {
   expect(step.step).toBe('done')
 }
 
-test.describe('Kemlock Server, address checks (no server needed)', () => {
+test.describe('Klavidor Server, address checks (no server needed)', () => {
   test('an http address is refused', async ({ kemlock }) => {
     await kemlock.createVault()
     const step = await kemlock.call('signInKemlock', {
@@ -79,7 +79,7 @@ test.describe('Kemlock Server, address checks (no server needed)', () => {
     expect(step).toMatchObject({ step: 'error' })
   })
 
-  test('an address that is not a Kemlock Server is refused before anything is sent', async ({
+  test('an address that is not a Klavidor Server is refused before anything is sent', async ({
     kemlock,
     site,
   }) => {
@@ -94,7 +94,7 @@ test.describe('Kemlock Server, address checks (no server needed)', () => {
   })
 })
 
-test.describe('Kemlock Server', () => {
+test.describe('Klavidor Server', () => {
   test.skip(
     !server || !email || !masterPassword,
     'set KEMLOCK_SERVER_URL, KEMLOCK_SERVER_EMAIL and KEMLOCK_SERVER_PASSWORD',
@@ -108,8 +108,8 @@ test.describe('Kemlock Server', () => {
     const status = await kemlock.call('syncNow')
     expect(status.problem).toBeUndefined()
     expect(status).toMatchObject({ place: 'kemlock', account: email })
-    // The device is "Kemlock · Chrome", "· Edge", "· Opera", "· Firefox" or "· Safari", as the phone's device list shows it
-    expect(status.deviceName).toMatch(/^Kemlock · (Chrome|Edge|Opera|Firefox|Safari)/)
+    // The device is "Klavidor · Chrome", "· Edge", "· Opera", "· Firefox" or "· Safari", as the phone's device list shows it
+    expect(status.deviceName).toMatch(/^Klavidor · (Chrome|Edge|Opera|Firefox|Safari)/)
     expect(new URL(status.server).host).toBe(new URL(server).host)
 
     // The browser's own password is what unlocks it, not the account's
@@ -120,7 +120,7 @@ test.describe('Kemlock Server', () => {
     expect((await kemlock.call('unlock', { password: PASSWORD })).ok).toBe(true)
     // The popup's footer names where the vault syncs, and that it did
     const popup = await kemlock.popup()
-    await expect(popup.getByRole('contentinfo')).toContainText(/Kemlock Server · synced/)
+    await expect(popup.getByRole('contentinfo')).toContainText(/Klavidor Server · synced/)
   })
 
   test('the codes and logins of the account are listed', async ({ kemlock }) => {
@@ -142,7 +142,7 @@ test.describe('Kemlock Server', () => {
     expect(await kemlock.call('codes')).toHaveLength(before)
   })
 
-  // Files and custom fields (docs/plans/add-item-format.md): they work only here, with Kemlock Server's file routes and its
+  // Files and custom fields (docs/plans/add-item-format.md): they work only here, with Klavidor Server's file routes and its
   // admin-defined fields. Each test makes its own items and takes them out again, since the account is a real one.
   test.describe('files and fields', () => {
     const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
@@ -150,7 +150,7 @@ test.describe('Kemlock Server', () => {
     /** Over 1 MiB, so staging and downloading take more than one piece. */
     const bigFile = () => randomBytes(1_572_864 + 17)
 
-    /** Signs in, syncs, and says files are carried (the sync is with Kemlock Server). */
+    /** Signs in, syncs, and says files are carried (the sync is with Klavidor Server). */
     async function ready(kemlock: Kemlock): Promise<void> {
       await kemlock.createVault()
       await signIn(kemlock)
@@ -196,7 +196,7 @@ test.describe('Kemlock Server', () => {
       await ready(kemlock)
       const note = await kemlock.call('saveNote', {
         id: null,
-        input: { title: `Kemlock e2e attachment ${Date.now()}`, text: 'a note with a file' },
+        input: { title: `Klavidor e2e attachment ${Date.now()}`, text: 'a note with a file' },
       })
       try {
         const data = bigFile()
@@ -295,7 +295,7 @@ test.describe('Kemlock Server', () => {
       const login = await kemlock.call('saveLogin', {
         id: null,
         input: {
-          name: `Kemlock e2e fields ${Date.now()}`,
+          name: `Klavidor e2e fields ${Date.now()}`,
           username: 'e2e',
           password: 'e2e-password-1',
           websites: ['e2e.example.com'],
@@ -341,7 +341,7 @@ test.describe('Kemlock Server', () => {
       const login = await kemlock.call('saveLogin', {
         id: null,
         input: {
-          name: `Kemlock e2e own field ${Date.now()}`,
+          name: `Klavidor e2e own field ${Date.now()}`,
           username: 'e2e',
           password: 'e2e-password-1',
           websites: ['e2e.example.com'],
@@ -378,7 +378,7 @@ test.describe('Kemlock Server', () => {
     }) => {
       const setup = await kemlock.setup()
       await setBrowserPassword(setup, PASSWORD)
-      await pickPlace(setup, 'Kemlock Server')
+      await pickPlace(setup, 'Klavidor Server')
       await enterAddress(setup, server)
       await allowAccess(setup)
       const opened = kemlock.context.waitForEvent('page', {

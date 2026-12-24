@@ -1,5 +1,5 @@
 // A card number and an expiry as people type them: the app's helpers (`mobile/lib/features/cards/card_number.dart`, and
-// `payment_card.dart` in Kemlock-core), ported so the popup, the background and the content script read a card as the app does.
+// `payment_card.dart` in Klavidor-core), ported so the popup, the background and the content script read a card as the app does.
 
 /** The brands the card page offers, as stored on a card. */
 export const cardBrands = [

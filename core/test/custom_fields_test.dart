@@ -1,4 +1,4 @@
-// The custom fields an admin offers, as the core reads them once for the session (custom_fields.dart): none without Kemlock Server, one
+// The custom fields an admin offers, as the core reads them once for the session (custom_fields.dart): none without Klavidor Server, one
 // read at a time, and a read that was under way when the vault locked is not kept for the next one.
 import 'dart:async';
 
@@ -68,7 +68,7 @@ void main() {
     sync = _Sync(core.vault);
   });
 
-  test('none are offered without Kemlock Server, and people may add their own', () async {
+  test('none are offered without Klavidor Server, and people may add their own', () async {
     final defs = CustomFieldDefs(core.sync);
     expect(await defs.read(), {'fields': <Object?>[], 'allowOwn': true});
   });

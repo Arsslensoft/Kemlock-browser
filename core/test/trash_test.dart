@@ -1,4 +1,4 @@
-// The Trash (docs/trash.md in Kemlock-core): Delete moves an item there, kept 30 days and put back by Restore; deleting it for good,
+// The Trash (docs/trash.md in Klavidor-core): Delete moves an item there, kept 30 days and put back by Restore; deleting it for good,
 // emptying the Trash and the purge of what is 30 days old; and that no list, match, passkey answer or export sees what is in it.
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
 import 'package:kemlock_core/models/backup_service.dart';

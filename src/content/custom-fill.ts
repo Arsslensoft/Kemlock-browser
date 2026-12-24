@@ -1,7 +1,7 @@
 // Custom fields filled on a page: a login's own fields ("Customer number", "Memorable word") go into the page fields they name. A page
 // field is one of them when its `name`, `id`, label, `aria-label` or `autocomplete` is the custom field's name, with case, spaces and
 // punctuation ignored ("customer_number", "Customer Number" and "customerNumber" are one name). Only a plain, visible, editable field
-// that Kemlock did not already take as a sign-in, code, card or identity field is filled, and a name that more than one such field
+// that Klavidor did not already take as a sign-in, code, card or identity field is filled, and a name that more than one such field
 // has, or that more than one custom field has, is left alone: nothing guesses between two. The text fields and the hidden ones fill;
 // a yes-or-no field has no page field to say yes to.
 import { pageGeometry, type FieldElement, type Geometry } from './dom'
@@ -71,7 +71,7 @@ const canTake = (element: FieldElement): boolean =>
   !element.disabled && (element instanceof HTMLSelectElement || !element.readOnly)
 
 /**
- * The page field each entry names: by the entry's index. [taken] are the elements Kemlock already reports for another purpose.
+ * The page field each entry names: by the entry's index. [taken] are the elements Klavidor already reports for another purpose.
  * An entry whose name is empty or shared with another entry, or that no field or several fields have, has none.
  */
 export function targetsOf(

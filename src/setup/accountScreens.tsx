@@ -1,5 +1,5 @@
-// What the Kemlock Server account adds to the setup tab (docs/plans/add-browser-account.md): making an account, opening one that signed in
-// without opening with two pieces of its Recovery Kit, and the move of a vault off WebDAV into Kemlock Server.
+// What the Klavidor Server account adds to the setup tab (docs/plans/add-browser-account.md): making an account, opening one that signed in
+// without opening with two pieces of its Recovery Kit, and the move of a vault off WebDAV into Klavidor Server.
 import { useEffect, useState } from 'preact/hooks'
 import { useMove, problemName } from '../account/move-run'
 import { account } from '../account/send'
@@ -30,7 +30,7 @@ interface Props {
 /** What a registration the server refused says, in this screen's words. */
 const refusals = ['signupsClosed', 'accountExists', 'registerRefused']
 
-/** "Create an account" on the Kemlock Server the address names: email, a name, a password, and an invite code when the server asks. */
+/** "Create an account" on the Klavidor Server the address names: email, a name, a password, and an invite code when the server asks. */
 export function RegisterScreen({ state, dispatch }: Props) {
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')

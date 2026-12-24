@@ -549,7 +549,7 @@ export class FakeCore implements CoreApi {
     now: () => this.now(),
   })
 
-  /** The administrator's custom fields, as Kemlock Server would answer them (only when the vault syncs with it). */
+  /** The administrator's custom fields, as Klavidor Server would answer them (only when the vault syncs with it). */
   adminFields: AdminFieldDef[] = []
   /** Whether the server lets people add fields of their own. */
   allowOwn = true
@@ -1464,7 +1464,7 @@ export class FakeCore implements CoreApi {
       place,
       server,
       ...(account === undefined ? {} : { account }),
-      deviceName: 'Kemlock · Chrome',
+      deviceName: 'Klavidor · Chrome',
       running: false,
     }
     this.disk.sync = status
@@ -1533,7 +1533,7 @@ export class FakeCore implements CoreApi {
     return this.accounts.call(request)
   }
 
-  /** What `liveUpgrade` answers: null (no Kemlock Server) until a test sets it. */
+  /** What `liveUpgrade` answers: null (no Klavidor Server) until a test sets it. */
   liveUpgradeAnswer: LiveUpgrade | null = null
 
   async liveUpgrade(): Promise<LiveUpgrade | null> {
@@ -1852,7 +1852,7 @@ export class FakeCore implements CoreApi {
   async customFieldDefs(_refresh?: boolean): Promise<CustomFieldDefs> {
     this.log('customFieldDefs')
     this.need()
-    // Off Kemlock Server there are no definitions, and a person may add fields of their own
+    // Off Klavidor Server there are no definitions, and a person may add fields of their own
     return this.disk.sync?.place === 'kemlock'
       ? { fields: structuredClone(this.adminFields), allowOwn: this.allowOwn }
       : { fields: [], allowOwn: true }

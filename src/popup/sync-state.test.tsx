@@ -52,7 +52,9 @@ describe('Home says where the vault syncs', () => {
       syncStatus: (() => syncStatus({ place: 'kemlock', lastSync: Date.now() - 120_000 })) as never,
     })
     const root = await openPopup()
-    expect(root.querySelector('footer')?.textContent).toContain('Kemlock Server · synced 2 min ago')
+    expect(root.querySelector('footer')?.textContent).toContain(
+      'Klavidor Server · synced 2 min ago',
+    )
     expect(root.querySelector('footer')?.textContent).toContain('Locks after 5 min idle')
     expect(root.querySelector('.sync-banner')).toBeNull()
     // The place is kept for the lock screen
@@ -67,7 +69,7 @@ describe('Home says where the vault syncs', () => {
     const root = await openPopup()
     const banner = root.querySelector('.sync-banner')!
     expect(banner.textContent).toContain(message('en', 'sync_problem_sessionEnded'))
-    expect(root.querySelector('footer')?.textContent).toContain('Kemlock Server · sync stopped')
+    expect(root.querySelector('footer')?.textContent).toContain('Klavidor Server · sync stopped')
     await click(button(banner, 'Sign in again'))
     expect(fake.tabsCreated).toEqual(['chrome-extension://kemlock/src/setup/index.html#signin'])
   })

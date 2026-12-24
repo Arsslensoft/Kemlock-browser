@@ -1,5 +1,5 @@
 // The security reports of the fake core (src/shared/reports-api.ts): findings, dismissals and the report settings on the fake's disk.
-// Like the rest of the fake, it follows the contract, not the engine's rules: those are Kemlock-core's (docs/security-reports.md
+// Like the rest of the fake, it follows the contract, not the engine's rules: those are Klavidor-core's (docs/security-reports.md
 // there), and the Dart tests hold them. It is small on purpose: the fake knows one breached site, a few two-step sites, a handful of
 // leaked passwords, and counts a score under 2 as weak.
 import type { LoginHealth } from '../../shared/api'

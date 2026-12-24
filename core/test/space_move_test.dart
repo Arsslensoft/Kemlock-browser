@@ -1,4 +1,4 @@
-// What this browser takes once a WebDAV space has moved to Kemlock Server: the server's copy, and everything done here while the
+// What this browser takes once a WebDAV space has moved to Klavidor Server: the server's copy, and everything done here while the
 // move was running, which that copy was made without.
 import 'package:kemlock_core/features/sync/sync_merge.dart';
 import 'package:kemlock_core/models/secure_note.dart';

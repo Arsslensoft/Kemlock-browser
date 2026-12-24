@@ -87,7 +87,7 @@ export function schemeNames(listing) {
  * converter's names are not promised, so this reads them: the app's own name with the platform, then the app's name alone, then
  * any scheme for the platform, then any that is not for the other. Throws when none is.
  */
-export function schemeFor(listing, platform, app = 'Kemlock') {
+export function schemeFor(listing, platform, app = 'Klavidor') {
   if (platform !== 'macos' && platform !== 'ios')
     throw new Error(`platform is macos or ios, not ${platform}`)
   const names = schemeNames(listing)
@@ -138,7 +138,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     writeFileSync(file, text)
     console.log(`patched ${file}: ${JSON.stringify(counts)}`)
   } else if (command === 'scheme' && (file === 'macos' || file === 'ios')) {
-    // The listing comes in on stdin: xcodebuild -list -json | project.mjs scheme macos Kemlock
+    // The listing comes in on stdin: xcodebuild -list -json | project.mjs scheme macos Klavidor
     console.log(schemeFor(readFileSync(0, 'utf8'), file, args[0]))
   } else {
     console.error(

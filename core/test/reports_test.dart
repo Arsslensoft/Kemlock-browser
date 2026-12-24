@@ -1,6 +1,6 @@
-// The security reports over a fake browser (docs/security-reports.md in Kemlock-core): the findings the engine makes of the open vault,
+// The security reports over a fake browser (docs/security-reports.md in Klavidor-core): the findings the engine makes of the open vault,
 // the synced settings and this device's answer about the password check, the lookups of Pwned Passwords, the refresh of the lists, a
-// finding's dismissal and "Switch to https", and the strength estimator. The engine's own rules are Kemlock-core's, and its vectors hold
+// finding's dismissal and "Switch to https", and the strength estimator. The engine's own rules are Klavidor-core's, and its vectors hold
 // them; this holds what the extension does around it.
 import 'dart:async';
 import 'dart:convert';

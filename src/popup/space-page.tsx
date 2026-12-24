@@ -83,7 +83,7 @@ export function SpacePage(props: {
       throw new Error(spaceError(error), { cause: error })
     }
   }, [props.id, props.dav])
-  // The WebDAV space's own row, which says where its copy on Kemlock Server stands
+  // The WebDAV space's own row, which says where its copy on Klavidor Server stands
   const davRow = useLoad<{ row?: SpaceRow; available: boolean }>(async () => {
     if (!props.dav) return { available: false }
     try {
@@ -1083,7 +1083,7 @@ function Held(props: { id: string; onChanged: () => void }) {
   )
 }
 
-/** Where a WebDAV space's copy on Kemlock Server stands, and what the person may do about it (the app's WebDAV space sheet). */
+/** Where a WebDAV space's copy on Klavidor Server stands, and what the person may do about it (the app's WebDAV space sheet). */
 function DavCopy(props: {
   row: SpaceRow
   available: boolean
@@ -1092,7 +1092,7 @@ function DavCopy(props: {
 }) {
   const { copy } = props.row
   const state = copy?.state
-  // Moving needs an account on Kemlock Server, and a space that is not on it yet (or whose move stopped halfway)
+  // Moving needs an account on Klavidor Server, and a space that is not on it yet (or whose move stopped halfway)
   const canMove = props.available && (state === undefined || state === 'moving')
   if (!canMove && copy === undefined) return null
   return (

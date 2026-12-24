@@ -128,7 +128,7 @@ export class WebDavServer {
     if (method === 'OPTIONS')
       return reply(200, { DAV: '1', Allow: 'OPTIONS, GET, PUT, DELETE, PROPFIND, MKCOL' })
     if (!this.authorised(req))
-      return reply(401, { 'WWW-Authenticate': 'Basic realm="Kemlock e2e"' })
+      return reply(401, { 'WWW-Authenticate': 'Basic realm="Klavidor e2e"' })
 
     const parent = path.slice(0, path.lastIndexOf('/', path.length - 2) + 1)
 

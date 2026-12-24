@@ -1,5 +1,5 @@
 // A space whose server was restored from a backup: what is compared again (`restoredContact`), as the phone does it. The
-// preview and the acceptance are Kemlock-core's (`restorePreview`, `acceptRestoredChain`) and tested there.
+// preview and the acceptance are Klavidor-core's (`restorePreview`, `acceptRestoredChain`) and tested there.
 import 'package:kemlock_extension_core/src/spaces/space_contact.dart';
 import 'package:kemlock_extension_core/src/spaces_service.dart';
 import 'package:test/test.dart';

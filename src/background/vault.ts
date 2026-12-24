@@ -22,7 +22,7 @@ export const sessionKey = 'kemlock_session'
  * What "never lock" keeps in `storage.local`, `{ blob, wrapped }`: the open vault's sealed keys and the key that seals them, wrapped by
  * a non-extractable key in IndexedDB (core/never-key.ts), so that a browser restart opens the vault again without the password. Copies
  * of the browser's files may still hold both, kept on this device without a password: that is what the setting's warning says.
- * Locking, choosing another time and removing Kemlock delete it. `key` is the older form, the sealing key in the clear: read once,
+ * Locking, choosing another time and removing Klavidor delete it. `key` is the older form, the sealing key in the clear: read once,
  * and written as `wrapped` from then on.
  */
 export const neverKey = 'kemlock_never_open'
@@ -254,7 +254,7 @@ export class VaultSession {
     await briefly(Promise.all([this.closeMenus(ids), this.afterLock?.(), broadcastLocked()]))
   }
 
-  /** "Remove Kemlock from this browser": signs out of sync, then the vault, the device keys and everything the extension stored. */
+  /** "Remove Klavidor from this browser": signs out of sync, then the vault, the device keys and everything the extension stored. */
   async removed(): Promise<void> {
     const tabIds = await this.tabs.tabIds()
     for (const forget of this.forgetters) forget()

@@ -1,6 +1,6 @@
 // The username generator of the fake core (src/shared/username-api.ts): the settings on the fake's disk, a token that goes in and never
 // comes out, and a username or an alias with no network. Like the rest of the fake, it follows the contract, not the real rules: those
-// are Kemlock-core's (docs/username-generator.md), and the Dart tests hold them.
+// are Klavidor-core's (docs/username-generator.md), and the Dart tests hold them.
 import type { GeneratedPassword } from '../../shared/api'
 import {
   forwarderIds,

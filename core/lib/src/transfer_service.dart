@@ -1,6 +1,6 @@
 // Import and export in the browser (the transfer page's side of the core): a file or QR images opened, previewed and merged into the
-// vault exactly as the app's import does (Kemlock-core's import_merge.dart), and the vault's items written as a file the page
-// downloads or as QR codes it draws. The formats, the readers and the merge are Kemlock-core's; this holds what a page can't: the
+// vault exactly as the app's import does (Klavidor-core's import_merge.dart), and the vault's items written as a file the page
+// downloads or as QR codes it draws. The formats, the readers and the merge are Klavidor-core's; this holds what a page can't: the
 // opened file between its steps (a token names it), the vault's lists to merge into, and the password check an export asks for.
 //
 // What reaches the page is what it shows (names, counts, reasons); a file's items stay here until they are merged. An export's
@@ -123,8 +123,8 @@ class _Opened {
   /// What it holds, once it has opened.
   ImportPreview? preview;
 
-  /// Another app's export, whose backup services a replace leaves alone: not Kemlock's own file, and of the QR codes only links and Google's
-  /// (Kemlock's transfer carries its backup services, as the app's QR import treats it).
+  /// Another app's export, whose backup services a replace leaves alone: not Klavidor's own file, and of the QR codes only links and Google's
+  /// (Klavidor's transfer carries its backup services, as the app's QR import treats it).
   bool get foreign => isKeepass || (qrTexts != null ? format == 'qr' : (detected?.foreign ?? false));
   bool get cxf => detected?.source == ImportSource.cxf;
 }
@@ -520,7 +520,7 @@ class TransferService {
     }
   }
 
-  /// An encrypted Kemlock export opened with pieces of the Recovery Kit its vault made, instead of the export's password: [pieces] are
+  /// An encrypted Klavidor export opened with pieces of the Recovery Kit its vault made, instead of the export's password: [pieces] are
   /// what the person typed (two of the account's three), read, put together and checked against the kit the file names, and the key
   /// they rebuild opens the file's wrap and is wiped as soon as it has. A file that holds no kit wrap says `importNoKit`, pieces of
   /// another kit `importKitOtherKit`, a piece with a typo `importKitChecksum`, and pieces that open nothing `importKitWrong`.
@@ -529,7 +529,7 @@ class TransferService {
     final opened = _get(token);
     final text = opened.text;
     final detected = opened.detected;
-    // Only Kemlock's own encrypted file has a kit wrap: another app's export and the QR codes have none
+    // Only Klavidor's own encrypted file has a kit wrap: another app's export and the QR codes have none
     if (text == null || opened.qrTexts != null || detected == null || detected.foreign || !opened.encrypted) {
       throw const CoreFailure('importNoKit');
     }
@@ -986,7 +986,7 @@ class TransferService {
     if (!await vault.confirmPassword(password)) throw const CoreFailure('badPassword');
   }
 
-  /// An export file of [options]`.format`: `encrypted` (Kemlock's, with `exportPassword`), `plain` (Kemlock's), `csv`, `links` (the
+  /// An export file of [options]`.format`: `encrypted` (Klavidor's, with `exportPassword`), `plain` (Klavidor's), `csv`, `links` (the
   /// codes as otpauth:// links), `bitwarden` (Bitwarden's unencrypted JSON) or `cxf` (Credential Exchange, of the `kinds` named). Items
   /// in the Trash are never in one (`exportScope`), and the formats written in the clear carry no item's history. Takes the vault's
   /// own `password` first, as the app asks the owner to show it is them. Answers the file's name, type and text, and what it holds and left out.
@@ -1187,7 +1187,7 @@ class TransferService {
   }
 
   /// The vault's codes as QR codes, `format`: `google` (Google Authenticator's transfer codes, which any authenticator reads),
-  /// `kemlock` (Kemlock's transfer, encrypted with `transferPassword`) or `kemlockPlain`. Each is answered as its modules, `size`
+  /// `kemlock` (Klavidor's transfer, encrypted with `transferPassword`) or `kemlockPlain`. Each is answered as its modules, `size`
   /// by `size` as `1` and `0`, for the page to draw.
   Future<Map<String, Object?>> exportQr(Map<String, Object?> options) async {
     vault.requireSession();

@@ -1,4 +1,4 @@
-// Kemlock Server's SSO in the browser (docs/plans/add-kemlock-server-sync.md, design 2): the core
+// Klavidor Server's SSO in the browser (docs/plans/add-kemlock-server-sync.md, design 2): the core
 // asks the browser to show the server's sign-in page and give back the address it ends on.
 import { BackgroundError } from './errors'
 
@@ -31,7 +31,7 @@ export async function browserAuth(url: string): Promise<string> {
 }
 
 /**
- * The id a Kemlock Server's admin lists in `KEMLOCK_BROWSER_EXTENSION_IDS` for this extension: the first label of the redirect
+ * The id a Klavidor Server's admin lists in `KEMLOCK_BROWSER_EXTENSION_IDS` for this extension: the first label of the redirect
  * address's host (`<id>.chromiumapp.org`, or Firefox's `<hash>.extensions.allizom.org`).
  */
 export function browserExtensionId(): string {

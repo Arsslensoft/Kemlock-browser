@@ -668,7 +668,7 @@ void main() {
       expect((await object(core, 'duplicateMerge', [(await groups()).single['key'], one, <String, Object?>{}]))['removed'], 1);
     });
 
-    test('server matching is for a vault that syncs with Kemlock Server', () async {
+    test('server matching is for a vault that syncs with Klavidor Server', () async {
       expect(await object(core, 'duplicateMatching'), {'available': false, 'on': false});
       await expectLater(core.call('setDuplicateMatching', [true]), failure(CoreFailure.invalid));
     });

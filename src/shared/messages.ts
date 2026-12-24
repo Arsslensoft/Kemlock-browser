@@ -81,13 +81,13 @@ export type ToContent =
    * asked (the right-click menu, a shortcut): the menu takes the keyboard. Absent or 'auto': it opens without taking it.
    */
   | { kind: 'openMenu'; fieldId: string; via?: 'key' | 'auto' }
-  /** Locking closes every open Kemlock menu. */
+  /** Locking closes every open Klavidor menu. */
   | { kind: 'closeMenus' }
   /** The vault was unlocked: a field whose list was closed (when it was locked) shows it again the next time it is selected. */
   | { kind: 'unlocked' }
   /** The right-click menu was used: which editable field was it opened on? */
   | { kind: 'contextTarget' }
-  /** A form was sent and the next page has loaded: show "Save to Kemlock?" if one is due. */
+  /** A form was sent and the next page has loaded: show "Save to Klavidor?" if one is due. */
   | { kind: 'savePrompt'; token: string }
   /** Is a save prompt or a passkey card on show in this top frame? Answers `{ ok: true }` when it is. */
   | { kind: 'promptOpen' }
@@ -110,9 +110,9 @@ export type ToContent =
   | { kind: 'frameVisible'; origin: string; token: string; at: number }
   /** Added by fill: the field the person is in, as `contextTarget` answers for a right-click (a keyboard shortcut asks it). */
   | { kind: 'focusTarget' }
-  /** Added by fill: the person hid Kemlock's button on this site; the frame takes its buttons away. */
+  /** Added by fill: the person hid Klavidor's button on this site; the frame takes its buttons away. */
   | { kind: 'hideButtons' }
-  /** Added by fill: the picture of the image at `src`, drawn as the page can (for "Add code to Kemlock"); `{ ok, dataUrl }`. */
+  /** Added by fill: the picture of the image at `src`, drawn as the page can (for "Add code to Klavidor"); `{ ok, dataUrl }`. */
   | { kind: 'imageData'; src: string }
   /** Added by fill: where the `<img>` at `src` is drawn in the top frame, in CSS pixels, for cropping a screenshot to it; `{ ok, rect }`. */
   | { kind: 'imageRect'; src: string }
@@ -584,7 +584,7 @@ const transferOptions = obj({
   keepChecks: opt(bool),
 })
 const transferToken = text(128, 1)
-/** Which column of a CSV is which field: the fields Kemlock-core's mapping names, each a column index of the header. */
+/** Which column of a CSV is which field: the fields Klavidor-core's mapping names, each a column index of the header. */
 const csvMapping: Parser<CsvMapping> = (value) => {
   if (!isRecord(value)) return bad
   const out: Record<string, number> = {}
@@ -849,7 +849,7 @@ const pageSpecs: PageSpecs = {
   transferUnlock: { password: req(password) },
   transferOpen: { data: req(text(maxTransferData, 1)) },
   transferOpenQr: { images: req(pictures) },
-  // A KeePass key file is at most 16 MiB (`maxKeyFileLength` in Kemlock-core), as base64
+  // A KeePass key file is at most 16 MiB (`maxKeyFileLength` in Klavidor-core), as base64
   transferPreview: {
     token: req(transferToken),
     password: opt(password),

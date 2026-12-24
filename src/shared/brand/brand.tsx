@@ -1,10 +1,10 @@
-// Kemlock's own marks, copied byte for byte from the app's mobile/assets/brand (tool/copies.test.mjs holds them to
+// Klavidor's own marks, copied byte for byte from the app's mobile/assets/brand (tool/copies.test.mjs holds them to
 // it): the icon at two sizes and the wordmark for each theme. The mockups' canvas puts the icon alone, and the
 // wordmark alone where the name shows (the wordmark carries the keyhole K itself).
 import favicon from './kemlock-favicon.svg'
 import icon from './kemlock-icon.svg'
-import wordmarkDark from './kemlock-wordmark-dark.svg'
-import wordmarkLight from './kemlock-wordmark-light.svg'
+import wordmarkDark from './klavidor-wordmark-dark.svg'
+import wordmarkLight from './klavidor-wordmark-light.svg'
 
 /** The icon file for a size in CSS px: the favicon up to 32, the icon above. */
 export function iconFor(size: number): string {
@@ -12,7 +12,7 @@ export function iconFor(size: number): string {
   return icon
 }
 
-/** The Kemlock icon, the blue tile with the white keyhole K. Decorative unless given a label. */
+/** The Klavidor icon, the blue tile with the white keyhole K. Decorative unless given a label. */
 export function KemlockIcon({
   size,
   label,
@@ -37,7 +37,7 @@ export function KemlockIcon({
 }
 
 /**
- * The wordmark, light or dark by the theme the person chose (src/shared/theme.ts) or else the system's; named "Kemlock" for assistive
+ * The wordmark, light or dark by the theme the person chose (src/shared/theme.ts) or else the system's; named "Klavidor" for assistive
  * technology.
  */
 export function Wordmark({ height, class: className }: { height: number; class?: string }) {
@@ -47,7 +47,7 @@ export function Wordmark({ height, class: className }: { height: number; class?:
     <img
       src={src}
       height={height}
-      alt="Kemlock"
+      alt="Klavidor"
       draggable={false}
       style={{ display: 'block', height: `${height}px`, width: 'auto' }}
     />

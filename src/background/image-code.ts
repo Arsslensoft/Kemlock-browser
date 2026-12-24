@@ -1,4 +1,4 @@
-// "Add code to Kemlock" on an image (README: the right-click menu). The image is read here, the QR code in it by the core (the same
+// "Add code to Klavidor" on an image (README: the right-click menu). The image is read here, the QR code in it by the core (the same
 // reader as Add a code and the transfer tab), and what it holds is kept for a few minutes, in memory, until the page that adds it asks:
 //
 // - an `otpauth://` link goes to Add a code in the popup, previewed and named before it is added;

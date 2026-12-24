@@ -26,9 +26,9 @@ export type Screen =
   | { name: 'approval'; phrase: string[]; requestId: string }
   | { name: 'compare'; fingerprint: string; asked: number[] }
   | { name: 'masterPassword' }
-  /** Kemlock Server: making an account (account/accountScreens.tsx). */
+  /** Klavidor Server: making an account (account/accountScreens.tsx). */
   | { name: 'register' }
-  /** Kemlock Server: the vault moves off WebDAV into it, once the person says so. */
+  /** Klavidor Server: the vault moves off WebDAV into it, once the person says so. */
   | {
       name: 'move'
       source: 'webdav'

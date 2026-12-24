@@ -1,4 +1,4 @@
-// The sites the person keeps Kemlock out of: kept by name in the vault and as a digest outside it, listed and edited from Settings,
+// The sites the person keeps Klavidor out of: kept by name in the vault and as a digest outside it, listed and edited from Settings,
 // refused to every page but the popup and setup, and honoured while the vault is locked.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ExcludedSites } from '../shared/fill-api'

@@ -32,7 +32,7 @@ export interface TransferHost {
   core: CoreApi
   /** Throws unless the vault is open. */
   needOpen(): Promise<void>
-  /** Kemlock was used: the idle time starts over. */
+  /** Klavidor was used: the idle time starts over. */
   touch(): Promise<void>
   /** What opening the vault does besides the core's. */
   opened(): Promise<void>

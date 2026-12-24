@@ -1,7 +1,7 @@
 // Links and custom fields of the browser's vault: which items an item is linked to, linking and unlinking two items (both ends
 // written together), the items a link could name, one field's value, and the changes to a code's or backup codes' own members. A
 // part of the vault service, so each write has the vault's lock and is counted as a change made here, and the formats are
-// Kemlock-core's (item_extras.dart holds the pure steps).
+// Klavidor-core's (item_extras.dart holds the pure steps).
 part of 'vault_service.dart';
 
 extension VaultLinks on VaultService {

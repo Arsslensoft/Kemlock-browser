@@ -18,7 +18,7 @@ export interface Geometry {
 /**
  * The elements at a point, topmost first, through open shadow roots. A document's `elementsFromPoint` stops at each shadow host
  * (a web component such as Authentik's `ak-flow-executor`), so a field inside one would look covered by its own host: each
- * host with an open root has the elements of its root at the point just before it, and so on down. A closed root (Kemlock's
+ * host with an open root has the elements of its root at the point just before it, and so on down. A closed root (Klavidor's
  * own button and menu) is not opened.
  */
 export function elementsAtPoint(doc: Document, x: number, y: number): Element[] {

@@ -204,13 +204,13 @@ describe('the project settings', () => {
   it("puts the extension's bundle identifier under the app's, whatever the converter named them", () => {
     // Xcode 26's converter names the app <prefix>.<app name>, and the build refuses an extension not under it
     const converted = project
-      .replace('"com.kemlock.browser"', 'com.kemlock.Kemlock')
-      .replace('com.kemlock.browser.Extension', '"com.kemlock.Kemlock-Extension"')
+      .replace('"com.kemlock.browser"', 'com.kemlock.Klavidor')
+      .replace('com.kemlock.browser.Extension', '"com.kemlock.Klavidor-Extension"')
     const { text, counts } = patchProject(converted, { ...settings, bundle: 'com.kemlock.browser' })
     expect(counts.bundle).toBe(2)
     expect(text).toContain('PRODUCT_BUNDLE_IDENTIFIER = com.kemlock.browser;')
     expect(text).toContain('PRODUCT_BUNDLE_IDENTIFIER = com.kemlock.browser.Extension;')
-    expect(text).not.toContain('Kemlock-Extension')
+    expect(text).not.toContain('Klavidor-Extension')
     // Patched twice, the same
     expect(patchProject(text, { ...settings, bundle: 'com.kemlock.browser' }).text).toBe(text)
     expect(() => patchProject(project, { ...settings, bundle: 'com.x; EVIL = 1' })).toThrow(
@@ -249,29 +249,29 @@ describe('the project settings', () => {
   })
 
   it('picks the scheme from what xcodebuild lists, for each platform the project was made for', () => {
-    const schemes = ['Kemlock Extension (macOS)', 'Kemlock (iOS)', 'Kemlock (macOS)']
+    const schemes = ['Klavidor Extension (macOS)', 'Klavidor (iOS)', 'Klavidor (macOS)']
     const both = { project: { schemes } }
-    const one = { project: { schemes: ['Kemlock'] } }
-    expect(schemeFor(both, 'macos')).toBe('Kemlock (macOS)')
-    expect(schemeFor(both, 'ios')).toBe('Kemlock (iOS)')
-    expect(schemeFor(JSON.stringify(both), 'macos', 'Kemlock')).toBe('Kemlock (macOS)')
+    const one = { project: { schemes: ['Klavidor'] } }
+    expect(schemeFor(both, 'macos')).toBe('Klavidor (macOS)')
+    expect(schemeFor(both, 'ios')).toBe('Klavidor (iOS)')
+    expect(schemeFor(JSON.stringify(both), 'macos', 'Klavidor')).toBe('Klavidor (macOS)')
     // --macos-only and --ios-only may leave one scheme, with no platform in its name
-    expect(schemeFor(one, 'macos')).toBe('Kemlock')
-    expect(schemeFor(one, 'ios')).toBe('Kemlock')
+    expect(schemeFor(one, 'macos')).toBe('Klavidor')
+    expect(schemeFor(one, 'ios')).toBe('Klavidor')
     // Another app name, or a name the converter changed
     const other = { project: { schemes: ['Other (macOS)'] } }
-    expect(schemeFor(other, 'macos', 'Kemlock')).toBe('Other (macOS)')
-    const workspace = { workspace: { schemes: ['Kemlock (macOS)'] } }
-    expect(schemeFor(workspace, 'macos')).toBe('Kemlock (macOS)')
+    expect(schemeFor(other, 'macos', 'Klavidor')).toBe('Other (macOS)')
+    const workspace = { workspace: { schemes: ['Klavidor (macOS)'] } }
+    expect(schemeFor(workspace, 'macos')).toBe('Klavidor (macOS)')
   })
 
   it('has no scheme to give when there is none for the platform, or no list', () => {
-    const iosOnly = { project: { schemes: ['Kemlock (iOS)'] } }
+    const iosOnly = { project: { schemes: ['Klavidor (iOS)'] } }
     expect(() => schemeFor(iosOnly, 'macos')).toThrow(/no scheme/)
     expect(() => schemeFor({ project: { schemes: [] } }, 'macos')).toThrow(/no scheme/)
     expect(() => schemeFor({ project: {} }, 'macos')).toThrow(/schemes/)
     expect(() => schemeNames('{}')).toThrow(/schemes/)
-    const one = { project: { schemes: ['Kemlock'] } }
+    const one = { project: { schemes: ['Klavidor'] } }
     expect(() => schemeFor(one, 'watchos')).toThrow(/macos or ios/)
   })
 
@@ -302,7 +302,7 @@ printf 'old' > "$project/Shared (App)/Assets.xcassets/AppIcon.appiconset/mac-ico
 printf 'old' > "$project/Shared (App)/Assets.xcassets/AppIcon.appiconset/mac-icon-512@2x.png"
 `
 const fakeXcodebuild = `#!/bin/sh
-echo '{"project":{"name":"Kemlock","schemes":["Kemlock Extension (macOS)","Kemlock (iOS)","Kemlock (macOS)"]}}'
+echo '{"project":{"name":"Klavidor","schemes":["Klavidor Extension (macOS)","Klavidor (iOS)","Klavidor (macOS)"]}}'
 `
 const fakeSips = `#!/bin/sh
 echo "$@" >> "$FAKE_LOG"
@@ -356,8 +356,8 @@ describe.skipIf(process.platform === 'win32')('tool/safari/convert.sh', () => {
       },
     })
 
-  const project = (setup) => join(setup.output, 'Kemlock')
-  const pbxprojOf = (setup) => join(project(setup), 'Kemlock.xcodeproj', 'project.pbxproj')
+  const project = (setup) => join(setup.output, 'Klavidor')
+  const pbxprojOf = (setup) => join(project(setup), 'Klavidor.xcodeproj', 'project.pbxproj')
   const handlerFile = 'SafariWebExtensionHandler.swift'
 
   it('makes the project from the folder, and sets the version, the build and the targets', async () => {
@@ -376,13 +376,13 @@ describe.skipIf(process.platform === 'win32')('tool/safari/convert.sh', () => {
     const setup = await setUp()
     run(setup, {
       KEMLOCK_SAFARI_BUNDLE_ID: 'com.example.kemlock',
-      KEMLOCK_SAFARI_APP_NAME: 'Kemlock Test',
+      KEMLOCK_SAFARI_APP_NAME: 'Klavidor Test',
     })
     const lines = (await readFile(setup.log, 'utf8')).split('\n')
     const converter = lines.find((line) => line.startsWith('safari-web-extension-converter'))
     expect(converter).toContain(` ${setup.folder} `)
     expect(converter).toContain(`--project-location ${setup.output}`)
-    expect(converter).toContain('--app-name Kemlock Test')
+    expect(converter).toContain('--app-name Klavidor Test')
     expect(converter).toContain('--bundle-identifier com.example.kemlock')
     for (const flag of ['--swift', '--copy-resources', '--no-open', '--no-prompt', '--force'])
       expect(converter, flag).toContain(flag)
@@ -403,7 +403,7 @@ describe.skipIf(process.platform === 'win32')('tool/safari/convert.sh', () => {
     expect(await readFile(ios.log, 'utf8')).toContain('--ios-only')
   })
 
-  it("puts Kemlock's handler over the converter's echo, and the icon at each size of the icon set", async () => {
+  it("puts Klavidor's handler over the converter's echo, and the icon at each size of the icon set", async () => {
     const setup = await setUp()
     expect(run(setup).status).toBe(0)
     const handler = await readFile(join(project(setup), 'Shared (Extension)', handlerFile), 'utf8')
@@ -420,13 +420,13 @@ describe.skipIf(process.platform === 'win32')('tool/safari/convert.sh', () => {
     const setup = await setUp()
     const found = run(setup, { KEMLOCK_XCODEBUILD: join(setup.dir, 'xcodebuild') })
     expect(found.status).toBe(0)
-    expect(found.stdout).toContain('build "Kemlock (macOS)"')
+    expect(found.stdout).toContain('build "Klavidor (macOS)"')
     const ios = await setUp()
     const iosOnly = run(ios, {
       KEMLOCK_XCODEBUILD: join(ios.dir, 'xcodebuild'),
       KEMLOCK_SAFARI_PLATFORMS: 'ios',
     })
-    expect(iosOnly.stdout).toContain('build "Kemlock (iOS)"')
+    expect(iosOnly.stdout).toContain('build "Klavidor (iOS)"')
     // Without xcodebuild on the path, it says how to find it rather than guess one
     const none = run(await setUp(), { KEMLOCK_XCODEBUILD: join(setup.dir, 'not-there') })
     expect(none.status).toBe(0)
@@ -454,7 +454,7 @@ describe.skipIf(process.platform === 'win32')('tool/safari/convert.sh', () => {
     for (const env of [
       { KEMLOCK_SAFARI_BUNDLE_ID: 'kemlock' },
       { KEMLOCK_SAFARI_BUNDLE_ID: 'com.example.a b' },
-      { KEMLOCK_SAFARI_APP_NAME: 'Kemlock; rm -rf /' },
+      { KEMLOCK_SAFARI_APP_NAME: 'Klavidor; rm -rf /' },
       { KEMLOCK_SAFARI_PLATFORMS: 'watchos' },
     ]) {
       const done = run(setup, env)
@@ -467,7 +467,7 @@ describe.skipIf(process.platform === 'win32')('tool/safari/convert.sh', () => {
     const setup = await setUp()
     for (const env of [
       { KEMLOCK_SAFARI_BUNDLE_ID: 'com.example.app\n--evil' },
-      { KEMLOCK_SAFARI_APP_NAME: 'Kemlock\nrm' },
+      { KEMLOCK_SAFARI_APP_NAME: 'Klavidor\nrm' },
     ]) {
       expect(run(setup, env).status, JSON.stringify(env)).toBe(1)
     }

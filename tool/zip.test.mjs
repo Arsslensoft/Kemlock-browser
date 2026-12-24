@@ -51,11 +51,11 @@ async function folder(files) {
 
 describe('zipFolder', () => {
   const files = {
-    'manifest.json': '{"name":"Kemlock"}\n',
+    'manifest.json': '{"name":"Klavidor"}\n',
     'src/popup/index.html': '<!doctype html>',
     'assets/b.js': 'b'.repeat(5000),
     'assets/a.js': 'export {}',
-    '_locales/fr/messages.json': '{"extName":{"message":"Kemlock — à vous"}}',
+    '_locales/fr/messages.json': '{"extName":{"message":"Klavidor — à vous"}}',
   }
 
   it('gives the same bytes for the same files, whatever their dates', async () => {

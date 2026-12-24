@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { FakeCore } from './fake'
 import { normaliseTags, parseCodes } from './fake-tools'
 
-// The cases are the ones Kemlock-core's own tests hold the real rules to (core/test/tools_test.dart and the app's
+// The cases are the ones Klavidor-core's own tests hold the real rules to (core/test/tools_test.dart and the app's
 // backup_codes_test.dart), so the fake that the popup's tests run on splits and cleans as the app does.
 describe('the fake’s backup-code splitting', () => {
   it('splits one code to a line, and keeps a code of two short groups whole', () => {

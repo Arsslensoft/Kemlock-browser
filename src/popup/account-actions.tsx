@@ -1,5 +1,5 @@
 // What the sync card adds for the account (docs/plans/add-browser-account.md): the way to the account page, with the devices waiting to
-// be approved, and, on WebDAV, the way to move the vault into Kemlock Server. The page opens in a tab, since the popup
+// be approved, and, on WebDAV, the way to move the vault into Klavidor Server. The page opens in a tab, since the popup
 // closes when one does.
 import { useEffect, useState } from 'preact/hooks'
 import { account } from '../account/send'
@@ -14,7 +14,7 @@ export function openAccount(hash = ''): void {
   void chrome.tabs.create({ url })
 }
 
-/** How many devices wait to be approved, or 0 when that can't be read (the vault doesn't sync with Kemlock Server, the server is away). */
+/** How many devices wait to be approved, or 0 when that can't be read (the vault doesn't sync with Klavidor Server, the server is away). */
 async function waiting(): Promise<number> {
   try {
     return (await account('approvals')).approvals.length

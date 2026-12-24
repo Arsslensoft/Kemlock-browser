@@ -1,5 +1,5 @@
 // File items and note attachments through the real router over the fake core (docs/plans/add-item-format.md): staging in pieces, saving
-// and attaching, opening to read in pieces, who may ask, and what only a vault that syncs with Kemlock Server may do.
+// and attaching, opening to read in pieces, who may ask, and what only a vault that syncs with Klavidor Server may do.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FileFull, FileView, NoteFull, NoteView, Opened } from '../shared/api'
 import { itemFileChunkBytes, itemFilesKeepAlivePort } from '../shared/item-files'
@@ -484,7 +484,7 @@ describe('staging', () => {
   })
 })
 
-describe('without Kemlock Server', () => {
+describe('without Klavidor Server', () => {
   it('lists the files and does nothing else with them', async () => {
     syncsWithKemlock()
     const file = await makeFile()

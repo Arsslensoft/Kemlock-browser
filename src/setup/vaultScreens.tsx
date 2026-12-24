@@ -1,5 +1,5 @@
 // The browser's own vault: its password (typed twice, with the strength meter), unlocking it
-// to set up again, removing Kemlock from the browser, and the end of setup.
+// to set up again, removing Klavidor from the browser, and the end of setup.
 import { useEffect, useState } from 'preact/hooks'
 import type { SyncStatus } from '../shared/api'
 import type { FlowState } from './flow'
@@ -159,7 +159,7 @@ export function UnlockScreen({ state, dispatch }: Props) {
   )
 }
 
-/** "Remove Kemlock from this browser", with its confirmation. */
+/** "Remove Klavidor from this browser", with its confirmation. */
 export function RemoveScreen({ state, dispatch }: Props) {
   const [busy, run] = useBusy(dispatch)
   const remove = () =>

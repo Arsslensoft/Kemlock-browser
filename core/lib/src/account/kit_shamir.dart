@@ -1,4 +1,4 @@
-// Copied from the Kemlock app (mobile/lib/features/recovery/shamir.dart): the Recovery Kit's split, which the web vault's pieces match byte
+// Copied from the Klavidor app (mobile/lib/features/recovery/shamir.dart): the Recovery Kit's split, which the web vault's pieces match byte
 // for byte (docs/crypto.md, "The Recovery Kit").
 /// Shamir's secret sharing over GF(2^8), the AES field (x^8 + x^4 + x^3 + x + 1),
 /// as `shamir.ts` does it. Each byte of the secret is the constant term of its own

@@ -1,5 +1,5 @@
 <!--
-Thank you for contributing to Kemlock for browsers! Please read CONTRIBUTING.md first.
+Thank you for contributing to Klavidor for browsers! Please read CONTRIBUTING.md first.
 -->
 
 What this changes, and why:

@@ -1,4 +1,4 @@
-// The Trash (docs/trash.md in Kemlock-core): what was deleted in the last 30 days, with its kind, the day it was deleted and the day it
+// The Trash (docs/trash.md in Klavidor-core): what was deleted in the last 30 days, with its kind, the day it was deleted and the day it
 // goes for good. Restore puts an item back; Delete for good and Empty Trash ask first, as deleting always did. The page lists names and
 // dates only: nothing secret about an item is shown from the Trash, and an item of a shared space that this account may not change can
 // be neither restored nor deleted, which the page says.

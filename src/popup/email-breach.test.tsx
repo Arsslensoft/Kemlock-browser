@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The email breach card of the Security hub, over a fake account: what it offers, what it asks of the server and when, and how it
-// words the refusals (docs/security-reports.md of Kemlock-server, section 9).
+// words the refusals (docs/security-reports.md of Klavidor-server, section 9).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as SendModule from '../account/send'
 import { account, AccountError } from '../account/send'
@@ -51,7 +51,7 @@ afterEach(() => {
 const text = (root: HTMLElement) => root.textContent ?? ''
 
 describe('the email breach card', () => {
-  it('is not there when the vault does not sync with Kemlock Server or the operator left it off', async () => {
+  it('is not there when the vault does not sync with Klavidor Server or the operator left it off', async () => {
     unavailable = true
     let root = await mount(<EmailBreach />)
     expect(text(root)).toBe('')

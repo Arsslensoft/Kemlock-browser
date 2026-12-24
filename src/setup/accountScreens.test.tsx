@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// What the account adds to the setup tab: making an account, the Recovery Kit as a way in, and the move into Kemlock Server.
+// What the account adds to the setup tab: making an account, the Recovery Kit as a way in, and the move into Klavidor Server.
 import type * as AccountSend from '../account/send'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -259,7 +259,7 @@ describe('opening an account with a Recovery Kit', () => {
   })
 })
 
-describe('moving the vault into Kemlock Server', () => {
+describe('moving the vault into Klavidor Server', () => {
   const step = (over: Partial<Extract<FlowState['screen'], { name: 'move' }>> = {}): FlowState =>
     state({
       screen: {

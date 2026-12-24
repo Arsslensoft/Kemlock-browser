@@ -1,5 +1,5 @@
 // First contact with a space (docs/plans/add-spaces.md): before a space holds anything here, or an invitation is accepted, the person
-// compares the fingerprint of the one who invited or confirmed them with what that person's own Kemlock shows. A consistent chain
+// compares the fingerprint of the one who invited or confirmed them with what that person's own Klavidor shows. A consistent chain
 // proves nothing about people: a server could make a whole space of its own. Nothing is stored until the digits match.
 import { useState } from 'preact/hooks'
 import type { SpaceContactView } from '../shared/spaces-api'

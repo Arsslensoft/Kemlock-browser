@@ -1,8 +1,8 @@
-// Kemlock Server's item format over a WebDAV vault (docs/plans/add-item-format.md): the phone leaves custom fields, two-way links,
+// Klavidor Server's item format over a WebDAV vault (docs/plans/add-item-format.md): the phone leaves custom fields, two-way links,
 // a login with several websites and match rules, a contact with no key, codes with a name and websites, a File item and a note
 // with an attached file in the folder, and the popup shows them, keeps a hidden field hidden until it is asked for, saves without
 // touching what it didn't edit (the stored bodies are read back, as sync.spec.ts does), adds and removes a link at both ends, and
-// lists the files read-only with the notice, since only Kemlock Server sync carries file bytes.
+// lists the files read-only with the notice, since only Klavidor Server sync carries file bytes.
 import { joinFolder, phoneWrites, readFolder, seedFile } from './dav'
 import {
   ITEM_FORMAT_PASSPHRASE as PASSPHRASE,

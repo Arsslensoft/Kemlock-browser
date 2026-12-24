@@ -1,6 +1,6 @@
-// Shared spaces in the core (docs/plans/add-spaces.md): what needs no server of Kemlock's: the WebDAV spaces the vault joined, the
+// Shared spaces in the core (docs/plans/add-spaces.md): what needs no server of Klavidor's: the WebDAV spaces the vault joined, the
 // rule that a space that has not been checked this session hides its logins and takes no change, and what the item views say of the
-// space they are in. The chain, its keys and the manifest are Kemlock-core's, held by its own tests.
+// space they are in. The chain, its keys and the manifest are Klavidor-core's, held by its own tests.
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -246,7 +246,7 @@ void main() {
     });
   });
 
-  /// Makes the vault one that syncs with a Kemlock Server account (nobody is signed in: a run of it fails).
+  /// Makes the vault one that syncs with a Klavidor Server account (nobody is signed in: a run of it fails).
   Future<void> useKemlock() => core.sync.saveSyncSettings(
     core.sync.syncSettings.copyWith(
       kemlock: const KemlockTarget(
@@ -418,7 +418,7 @@ void main() {
     expect(asked.single, containsPair('count', 1));
   });
 
-  test('leaving Kemlock Server for a WebDAV folder says so, and takes the server spaces’ items off', () async {
+  test('leaving Klavidor Server for a WebDAV folder says so, and takes the server spaces’ items off', () async {
     final file = Folder(syncFile);
     final leaving = await CoreService.start(
       fakePlatform(MemoryArea(), clientFor: (_) => file.client()),
@@ -643,7 +643,7 @@ void main() {
     });
   });
 
-  group('a WebDAV space and its copy on Kemlock Server', () {
+  group('a WebDAV space and its copy on Klavidor Server', () {
     Future<void> note(SpaceCopy state, {int at = 5, SpaceCopyClosed? reason, String? owner}) async {
       final settings = core.sync.syncSettings;
       await core.sync.saveSyncSettings(

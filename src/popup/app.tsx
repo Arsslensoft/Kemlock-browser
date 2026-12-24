@@ -391,7 +391,7 @@ export function App() {
     async () => (await ask('pageState')).unlocked,
   )
 
-  // A tab or a panel is about the page beside it: when another comes to the front, the view follows (not a use of Kemlock, so the idle
+  // A tab or a panel is about the page beside it: when another comes to the front, the view follows (not a use of Klavidor, so the idle
   // time doesn't start over)
   useFrontTabChanges(
     useCallback(() => {

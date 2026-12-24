@@ -1,5 +1,5 @@
-// Settings › Excluded sites: the sites Kemlock stays out of, by name, each with what is left out there (never offer to save, never draw
-// Kemlock's button, never answer passkey requests). A site is added by its address, a kind is removed from a site one at a time, and
+// Settings › Excluded sites: the sites Klavidor stays out of, by name, each with what is left out there (never offer to save, never draw
+// Klavidor's button, never answer passkey requests). A site is added by its address, a kind is removed from a site one at a time, and
 // the entries older than the names (a digest of the host, with no name to show) are counted and cleared together.
 import { useState } from 'preact/hooks'
 import type { ExcludedSites, ExclusionKind, SiteExclusion } from '../shared/fill-api'

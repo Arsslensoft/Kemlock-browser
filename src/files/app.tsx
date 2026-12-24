@@ -1,4 +1,4 @@
-// The files tab's page: the page the hash names while the vault is open and syncs with Kemlock Server, and, when it is locked, where to
+// The files tab's page: the page the hash names while the vault is open and syncs with Klavidor Server, and, when it is locked, where to
 // unlock it (the popup is where the password is typed; this page has no lock screen of its own). When the vault locks, the page goes
 // with what it held, and the background lets go of the files it was given.
 import { useCallback, useEffect, useState } from 'preact/hooks'

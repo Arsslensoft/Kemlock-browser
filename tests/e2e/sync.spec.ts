@@ -54,7 +54,7 @@ test.describe('sync with a WebDAV folder', () => {
     })
     await expect(setup.getByText(/items? comes? to this browser/i)).toBeVisible()
     await control(setup, /^start syncing$/i).click()
-    await expect(setup.getByRole('heading', { name: /kemlock is ready/i })).toBeVisible({
+    await expect(setup.getByRole('heading', { name: /klavidor is ready/i })).toBeVisible({
       timeout: 60_000,
     })
 

@@ -1,4 +1,4 @@
-// The device key of Kemlock Server (design D6, add-kemlock-server-sync design 2): a WebCrypto ECDSA P-256 key made
+// The device key of Klavidor Server (design D6, add-kemlock-server-sync design 2): a WebCrypto ECDSA P-256 key made
 // non-extractable, kept in the extension's IndexedDB. The page and the content scripts can't read it, and it can't be copied out
 // of the browser's profile as a key. Signing goes through `crypto.subtle.sign`, which gives the 64 bytes `r || s` of a JWS.
 import 'dart:js_interop';

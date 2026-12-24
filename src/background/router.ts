@@ -41,7 +41,7 @@ async function run<M extends { kind: string }, S>(
     // What the background didn't expect is answered as 'failed'; its console says what it was, in the
     // message's kind, the code and the kind of error only: never an error's text, which can carry input
     if (word === 'failed')
-      console.error(`Kemlock: ${String(message.kind)} failed`, word, errorKind(error))
+      console.error(`Klavidor: ${String(message.kind)} failed`, word, errorKind(error))
     return { ok: false, error: word }
   }
 }

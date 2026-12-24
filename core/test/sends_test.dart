@@ -1,4 +1,4 @@
-// Sends in the browser's core: what a page may ask of them, over a fake browser. The making, listing and editing run in Kemlock-core's
+// Sends in the browser's core: what a page may ask of them, over a fake browser. The making, listing and editing run in Klavidor-core's
 // own tests over its fake server; here are the parts this core adds: where Sends are available, a file staged in pieces, a Send opened
 // from its link as a recipient (over a fake public route), and what the core lets go of when the vault locks.
 import 'dart:convert';
@@ -92,7 +92,7 @@ void main() {
   });
 
   group('the owner\'s Sends', () {
-    test('are not available without Kemlock Server sync, and the answer names no place', () async {
+    test('are not available without Klavidor Server sync, and the answer names no place', () async {
       expect(await result(core, 'sendsList'), {
         'ok': true,
         'value': {'available': false, 'place': null},
@@ -217,7 +217,7 @@ void main() {
       server.requests.clear();
       expect(await result(core, 'sendsOpen', ['hello']), {'ok': false, 'problem': 'badLink'});
       expect(await result(core, 'sendsOpen', [link.replaceFirst('https', 'http')]), {'ok': false, 'problem': 'badLink'});
-      // A link whose key is 16 bytes is no Kemlock Send's
+      // A link whose key is 16 bytes is no Klavidor Send's
       final short = 'https://kem.example.com/#/send/${sendAccessId(newSendId())}/${b64urlEncode(Uint8List(16))}';
       expect(await result(core, 'sendsOpen', [short]), {'ok': false, 'problem': 'badLink'});
       expect(server.requests, isEmpty);

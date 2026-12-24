@@ -1,4 +1,4 @@
-// The sites the person keeps Kemlock out of (Settings › Excluded sites): never offer to save, never draw Kemlock's button, never answer
+// The sites the person keeps Klavidor out of (Settings › Excluded sites): never offer to save, never draw Klavidor's button, never answer
 // passkey requests. Two copies are kept, for two reasons.
 //
 // - The vault holds each host by name, sealed (`CoreApi.siteExclusions`), so the list can be shown and edited.
@@ -36,7 +36,7 @@ function serialButton<T>(work: () => Promise<T>): Promise<T> {
   return next
 }
 
-/** Whether the person hid Kemlock's button on [host]. */
+/** Whether the person hid Klavidor's button on [host]. */
 export function isButtonHidden(host: string): Promise<boolean> {
   return serialButton(async () => (await buttonList()).includes(await digestOf(host)))
 }

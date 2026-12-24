@@ -1,5 +1,5 @@
 // What every item shares beyond its own members: custom fields, links to other items, and the websites of a login or code with a rule
-// each (docs/plans/add-item-format.md, crypto.md "Item bodies"). Pure functions over Kemlock-core's models: no secret leaves here (a
+// each (docs/plans/add-item-format.md, crypto.md "Item bodies"). Pure functions over Klavidor-core's models: no secret leaves here (a
 // hidden field's value is never in a view), and a change is made on the entries the item holds, so whatever the browser didn't edit is
 // written back as it was (a field nobody edited, a link or an entry it can't read, the keys of a later version).
 import 'dart:convert';

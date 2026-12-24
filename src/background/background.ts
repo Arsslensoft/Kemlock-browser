@@ -165,7 +165,7 @@ export class Background {
   private autoFilledChain: Promise<unknown> = Promise.resolve()
   /** The account's own calls and its approval watcher (account.ts). */
   private readonly account: AccountManager
-  /** Kemlock Server's live socket (live.ts), started and stopped with the open vault. */
+  /** Klavidor Server's live socket (live.ts), started and stopped with the open vault. */
   private readonly live: LiveManager
   /** The staged and opened files each page made, let go when its port closes (item-files.ts). */
   readonly fileHandles: ItemFileHandles
@@ -249,7 +249,7 @@ export class Background {
     return { link, host: tab.url === undefined ? null : websiteOf(tab.url) }
   }
 
-  /** Kemlock was used: the idle time starts over (at most every few seconds). */
+  /** Klavidor was used: the idle time starts over (at most every few seconds). */
   private async touch(): Promise<void> {
     const now = this.d.now()
     if (now - this.lastTouch < touchEveryMs) return
@@ -576,7 +576,7 @@ export class Background {
         this.check(sender, pages)
         const state = await core.state()
         if (!state.unlocked) return { state }
-        // A page that asks again because the tab in front changed is not Kemlock being used
+        // A page that asks again because the tab in front changed is not Klavidor being used
         if (message.refresh !== true) await this.touch()
         const active =
           message.tabId !== undefined
@@ -631,7 +631,7 @@ export class Background {
       liveCodes: async ({ ids }, sender) => {
         this.check(sender, pages)
         await this.needOpen()
-        // No touch: a page that shows codes asks every second, which is not the person using Kemlock
+        // No touch: a page that shows codes asks every second, which is not the person using Klavidor
         return core.liveCodes(ids, now())
       },
       nextHotp: async ({ id }, sender) => {
@@ -743,7 +743,7 @@ export class Background {
             message.fieldId,
             message.token,
           )
-        // A pick is the person using Kemlock, whatever opened the list
+        // A pick is the person using Klavidor, whatever opened the list
         await this.touch()
         // Without IntersectionObserver v2 (Firefox, Safari) nothing can tell that the page drew nothing over the menu, so a
         // confirmation made there counts for nothing: it fills only what the site is offered, and never a card or an identity
@@ -1202,7 +1202,7 @@ export class Background {
     const frame = (await this.d.tabs.get(tabId)).frames[frameId]
     const field = frame?.fields.find((f) => f.id === fieldId)
     if (frame === undefined || field === undefined) throw new BackgroundError('unknownField')
-    // A menu the page's focus opened by itself is not the person using Kemlock: it must not keep an idle vault from locking
+    // A menu the page's focus opened by itself is not the person using Klavidor: it must not keep an idle vault from locking
     if (via === 'click' || via === 'key') await this.touch()
     const state = await core.state()
     const kind = { kind: field.kind }
@@ -1322,7 +1322,7 @@ export class Background {
             delete state.menu
         })
         const host = address === null ? null : hostOf(address)
-        // The button is Kemlock's to draw only where the person has not hidden it (Settings › Excluded sites, the in-field menu)
+        // The button is Klavidor's to draw only where the person has not hidden it (Settings › Excluded sites, the in-field menu)
         const prefs = await readPrefs()
         const here = (await allSitesGranted()) && !(host !== null && (await isButtonHidden(host)))
         const buttons = prefs.buttonsOnPages && here
@@ -1599,7 +1599,7 @@ export class Background {
     return site === '' ? host : site
   }
 
-  /** What the vault says to a sent form: nothing, "Save to Kemlock?", or "Update in Kemlock?". */
+  /** What the vault says to a sent form: nothing, "Save to Klavidor?", or "Update in Klavidor?". */
   private async offerFor(pending: PendingLogin): Promise<PendingSave | null> {
     const { core, now } = this.d
     if (now() - pending.at > keepMs || pending.password === '') return null

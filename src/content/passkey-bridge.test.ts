@@ -346,7 +346,7 @@ describe('a framed document', () => {
   })
 })
 
-describe('a check of whether Kemlock answers here', () => {
+describe('a check of whether Klavidor answers here', () => {
   it('asks the background and tells the page script', async () => {
     for (const active of [true, false]) {
       const bridge = setup(() => ok({ active }))

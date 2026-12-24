@@ -1,5 +1,5 @@
 // Sync in the browser (browser-sync spec, design decision 12, and docs/plans/add-kemlock-server-sync.md): the engines of
-// Kemlock-core run unchanged, over `fetch`, for the one place the browser's vault syncs with, the way the phone's scheduler runs
+// Klavidor-core run unchanged, over `fetch`, for the one place the browser's vault syncs with, the way the phone's scheduler runs
 // them for its own entries. This holds the sign-in steps as data, the settings and state the app keeps (same keys, sealed in the
 // vault), and a run: read the scope, merge, take what changed, write down what was held.
 import 'dart:async';
@@ -68,7 +68,7 @@ import 'vault_service.dart';
 part 'account/sync_account.dart';
 
 /// Why [address] can't be signed in to before anything is sent, or null when it is an https address: the sync problem's name
-/// (`insecure` for http, [other] for anything else that isn't a URL with a host: `kemlockAddress` for a Kemlock Server's address).
+/// (`insecure` for http, [other] for anything else that isn't a URL with a host: `kemlockAddress` for a Klavidor Server's address).
 /// The engines check again; this keeps a password from reaching a client at all.
 String? addressProblem(Object? address, {String other = 'kemlockAddress'}) {
   if (address is! String) return other;
@@ -310,9 +310,9 @@ class SyncService implements SpacesHost {
   /// What the account's own flows hold between calls (account/sync_account.dart).
   final _accountState = AccountState();
 
-  /// The sealed bytes of the files waiting to be uploaded, which a run with Kemlock Server asks for (item_files.dart). Files the
+  /// The sealed bytes of the files waiting to be uploaded, which a run with Klavidor Server asks for (item_files.dart). Files the
   /// browser kept in its own store (a vault that synced with WebDAV or nowhere) go up with their items once the vault syncs with
-  /// Kemlock Server.
+  /// Klavidor Server.
   late final PendingFiles pendingFiles = PendingFiles(fallback: HeldFiles(() => _vault.registry.active, fileBlobs));
 
   /// The sealed files this browser keeps for the open vault, in IndexedDB: those of a vault that syncs with WebDAV or nowhere.
@@ -324,7 +324,7 @@ class SyncService implements SpacesHost {
   AttachmentSync filesOn(WebDav dav) => AttachmentSync(webDav: dav, store: fileBlobs, vaultId: _vault.registry.active);
 
   /// The WebDAV folder that holds the files of [space] (null or empty for the vault's own entries), or null when there is none: the
-  /// vault's own entries need a WebDAV place; a space needs to be a WebDAV space that hasn't moved to Kemlock Server.
+  /// vault's own entries need a WebDAV place; a space needs to be a WebDAV space that hasn't moved to Klavidor Server.
   DavAccount? davFor(String? space) {
     if (!_loaded) return null;
     if (space == null || space.isEmpty) return _settings.personal?.dav;
@@ -334,7 +334,7 @@ class SyncService implements SpacesHost {
     return null;
   }
 
-  /// What files can do with this vault's sync: 'kemlock' (Kemlock Server holds them), 'webdav' (the folder does), or 'local' (this
+  /// What files can do with this vault's sync: 'kemlock' (Klavidor Server holds them), 'webdav' (the folder does), or 'local' (this
   /// browser keeps them, and an export that includes files is the backup).
   String get fileSync => switch (syncPlace) {
     'kemlock' => 'kemlock',
@@ -485,7 +485,7 @@ class SyncService implements SpacesHost {
       'place': place,
       'blockedItems': ?(blocked.isEmpty ? null : blocked),
       'unsentFiles': ?(unsent.isEmpty ? null : unsent),
-      // Where files are kept: Kemlock Server, the WebDAV folder, or this browser alone
+      // Where files are kept: Klavidor Server, the WebDAV folder, or this browser alone
       'fileSync': fileSync,
       'server': server,
       'account': ?account,
@@ -590,7 +590,7 @@ class SyncService implements SpacesHost {
     }, keep: true);
   }
 
-  /// Leaving the Kemlock Server account takes the shared spaces' items off this browser. What waits is sent by one run
+  /// Leaving the Klavidor Server account takes the shared spaces' items off this browser. What waits is sent by one run
   /// first; what still has not gone is answered by space, empty when nothing would be lost.
   Future<List<Map<String, Object?>>> _unsentOnLeaving() async {
     if ((await spaces.unsentServerItems()).isEmpty) return const [];
@@ -633,7 +633,7 @@ class SyncService implements SpacesHost {
     }
   }
 
-  // ─── Kemlock Server ─────────────────────────────────────────────────
+  // ─── Klavidor Server ─────────────────────────────────────────────────
 
   Future<_PendingKemlock> _startKemlock(String address, String email) async {
     _dropPending();
@@ -950,7 +950,7 @@ class SyncService implements SpacesHost {
     if (_settings.kemlock case final old? when old.accountId != session.userId) {
       await spaces.forgetServerSpaces(keepUnsent: spaceItems == 'keep');
     }
-    // A vault that syncs with WebDAV moves into Kemlock Server before the old store is let go
+    // A vault that syncs with WebDAV moves into Klavidor Server before the old store is let go
     final move = await _holdForMove(this, target);
     if (move != null) return move;
     await _forgetScope(kemlockScope);
@@ -1008,7 +1008,7 @@ class SyncService implements SpacesHost {
       'step': 'firstSync',
       'adds': doc.ids.where((id) => !here.contains(id)).length,
       'removes': here.where(gone.contains).length,
-      // The switch signs this browser out of Kemlock Server, which the page says before it is agreed to
+      // The switch signs this browser out of Klavidor Server, which the page says before it is agreed to
       if (_settings.kemlock != null) 'leaves': true,
     };
   }
@@ -1030,7 +1030,7 @@ class SyncService implements SpacesHost {
     }
     pending.close();
     _pending = null;
-    // A browser that leaves Kemlock Server signs out of it: a session kept there would be one nothing here can end
+    // A browser that leaves Klavidor Server signs out of it: a session kept there would be one nothing here can end
     if (_settings.kemlock case final old?) await _leaveKemlock(old, keepUnsent: spaceItems == 'keep');
     await _forgetScope(personalScope);
     await _replacePlaces(_settings.copyWith(personal: target, kemlock: null));
@@ -1038,7 +1038,7 @@ class SyncService implements SpacesHost {
   }
 
   /// Reads the server's own answer about itself, before any password is asked for (browser-sync spec: "The server is checked
-  /// first"): a Kemlock Server's `/kem/v1/config`. The problem is the sync problem the setup says.
+  /// first"): a Klavidor Server's `/kem/v1/config`. The problem is the sync problem the setup says.
   Future<Map<String, Object?>> checkServer(String server) async {
     final refused = addressProblem(server);
     if (refused != null) return {'ok': false, 'problem': refused};
@@ -1130,7 +1130,7 @@ class SyncService implements SpacesHost {
   @override
   Future<T> withAccount<T>(Future<T> Function(KmConnection connection, KmAccount account) action) {
     final target = _settings.kemlock;
-    if (target == null) throw const CoreFailure(CoreFailure.invalid, 'the vault does not sync with Kemlock Server');
+    if (target == null) throw const CoreFailure(CoreFailure.invalid, 'the vault does not sync with Klavidor Server');
     return _kmHost().withAccount(target, action);
   }
 
@@ -1151,7 +1151,7 @@ class SyncService implements SpacesHost {
   }
 
   @override
-  Uri homeUrl() => _kmHost().homeUrl(_settings.kemlock ?? (throw const CoreFailure(CoreFailure.invalid, 'no Kemlock Server account')));
+  Uri homeUrl() => _kmHost().homeUrl(_settings.kemlock ?? (throw const CoreFailure(CoreFailure.invalid, 'no Klavidor Server account')));
 
   @override
   Future<KeyBundle?> ownBundle() => _kmHost().ownBundle();
@@ -1175,7 +1175,7 @@ class SyncService implements SpacesHost {
     await run;
   }
 
-  /// Added by sends. What Sends need of the sync (sends.dart): Kemlock Server's host and target, or null when the vault doesn't
+  /// Added by sends. What Sends need of the sync (sends.dart): Klavidor Server's host and target, or null when the vault doesn't
   /// sync with one (or sync isn't loaded).
   ({KmHost host, KemlockTarget target})? get kemlockPlace {
     final target = _settings.kemlock;
@@ -1193,10 +1193,10 @@ class SyncService implements SpacesHost {
   /// once the vault locks. The cleaner opens the items and compares them before it shows any (tools).
   KmHints? kemlockHints;
 
-  /// The host that runs Kemlock Server's calls for the open vault, for what happens outside a sync run (tools).
+  /// The host that runs Klavidor Server's calls for the open vault, for what happens outside a sync run (tools).
   KmHost kemlockHost() => _kmHost();
 
-  /// Keeps [next] as the Kemlock Server settings (tools: the matching switch).
+  /// Keeps [next] as the Klavidor Server settings (tools: the matching switch).
   Future<void> saveKemlockTarget(KemlockTarget next) => _saveSettings(_settings.copyWith(kemlock: next));
 
   /// Matching turned off on another device is off here too: the phone's switch follows the server's.
@@ -1487,10 +1487,10 @@ class SyncService implements SpacesHost {
     _ => 0,
   };
 
-  /// The person's answer to a Kemlock Server that hands back older data than this browser saw, as one restored from a backup does:
+  /// The person's answer to a Klavidor Server that hands back older data than this browser saw, as one restored from a backup does:
   /// what it serves now is the base, and what is newer here is sent to it.
   Future<Map<String, Object?>> acceptRestored() {
-    if (_settings.kemlock == null) throw const CoreFailure(CoreFailure.invalid, 'the vault does not sync with Kemlock Server');
+    if (_settings.kemlock == null) throw const CoreFailure(CoreFailure.invalid, 'the vault does not sync with Klavidor Server');
     _acceptRestored = true;
     return syncNow();
   }
@@ -1531,7 +1531,7 @@ class SyncService implements SpacesHost {
   Future<void> releaseHeld(String id, {required bool keep}) async {
     _vault.requireSession();
     final target = _settings.kemlock;
-    if (target == null) throw const CoreFailure(CoreFailure.invalid, 'the vault does not sync with Kemlock Server');
+    if (target == null) throw const CoreFailure(CoreFailure.invalid, 'the vault does not sync with Klavidor Server');
     // Looked for before the server deletes it: the run that follows takes the entry away, and then nothing says what names it
     final entry = spaces.heldEntry(null, id);
     final now = _vault.nowMs;
@@ -1612,7 +1612,7 @@ class CoreDataAccess {
   }
 }
 
-/// The names the pages give the Kemlock Server second steps.
+/// The names the pages give the Klavidor Server second steps.
 const kmSecondMethods = {'totp': 'authenticator', 'email': 'email', 'webauthn': 'securityKey', 'recovery': 'recoveryCode'};
 
 /// The second step as data. The core lists the account's recovery code last, whatever methods it has.

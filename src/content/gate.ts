@@ -153,7 +153,7 @@ const holdsTopLayer = (element: Element): boolean =>
   (matches(element, ':modal') || matches(element, ':popover-open'))
 
 /**
- * The modal dialog or open popover [element] is in, the nearest one. Kemlock's button and menu for a field go inside it: outside
+ * The modal dialog or open popover [element] is in, the nearest one. Klavidor's button and menu for a field go inside it: outside
  * a modal dialog everything is inert, and a click outside a popover closes it.
  */
 export function containerOf(element: Element): Element | null {
@@ -639,7 +639,7 @@ export function plainAt(
  * A press on a field's button counts as plainAt says, except that a page layer that lets presses through and draws nothing itself
  * does not cover the button. A page's modal wrapper is such a layer: X's sign-in draws its dialog in a fixed, full-page layer that
  * takes no pointer and paints nothing, and the button in its field took no press. A layer that draws something (a decoy of a
- * button, a label) still covers it: the press would go through it to Kemlock's button while the person sees the decoy.
+ * button, a label) still covers it: the press would go through it to Klavidor's button while the person sees the decoy.
  */
 export function pressableAt(
   host: Element,

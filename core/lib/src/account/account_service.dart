@@ -1,5 +1,5 @@
 // The account's own calls as the TypeScript side makes them: one `account` call with an `op` and its arguments (src/shared/account.ts
-// holds the list and validates each before it gets here), answered with JSON. Every op that needs the server runs through the Kemlock
+// holds the list and validates each before it gets here), answered with JSON. Every op that needs the server runs through the Klavidor
 // host's connection (`KmHost.withAccount`), which renews the access token, seals each new session before it is used, and wipes the
 // account's keys when the call ends.
 import '../failure.dart';
@@ -71,7 +71,7 @@ class AccountService {
   /// Runs [run] with the open account over the connection to the server in use.
   Future<T> _withAccount<T>(Future<T> Function(AccountContext c) run) {
     final host = _sync.kemlockHost();
-    final target = _sync.kemlockTarget ?? (throw const CoreFailure('notKemlock', 'the vault does not sync with Kemlock Server'));
+    final target = _sync.kemlockTarget ?? (throw const CoreFailure('notKemlock', 'the vault does not sync with Klavidor Server'));
     final words = CoreDataAccess(_vault).approvalWords;
     final pins = _sync.kemlockPins();
     return host.withAccount(target, (connection, account) async {
@@ -94,7 +94,7 @@ class AccountService {
 
   /// The upgrade request of the live socket, `/kem/v1/live`: its `wss` address, and the access token and a fresh DPoP proof as the
   /// headers of the upgrade. Only the background asks (it is no op of the pages: the answer holds a token), and each answer is good for
-  /// one attempt. Null when the vault doesn't sync with Kemlock Server.
+  /// one attempt. Null when the vault doesn't sync with Klavidor Server.
   Future<Object?> liveUpgrade() async {
     _vault.requireSession();
     final target = _sync.kemlockTarget;
@@ -255,7 +255,7 @@ class AccountService {
     return _withAccount((c) => breachConfig(c, _sync.kemlockTarget?.email ?? '', usernames));
   }
 
-  /// Erases the account on the server, then signs this browser out of Kemlock Server (its session ended with the account).
+  /// Erases the account on the server, then signs this browser out of Klavidor Server (its session ended with the account).
   Future<Object?> _deleteAccount(Map<String, Object?> a) async {
     final typed = _text(a, 'typed');
     final password = _text(a, 'password');

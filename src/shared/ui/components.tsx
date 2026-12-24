@@ -352,7 +352,7 @@ export function Ring(props: {
   )
 }
 
-/** The top bar of a page: Back, Kemlock's mark, the title, and the page's own buttons. */
+/** The top bar of a page: Back, Klavidor's mark, the title, and the page's own buttons. */
 export function PageHeader(props: {
   title: string
   onBack?: () => void

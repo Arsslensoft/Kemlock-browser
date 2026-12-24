@@ -101,7 +101,7 @@ export class FakeAccount {
       devices: [
         {
           id: 'device-this',
-          name: 'Kemlock · Chrome',
+          name: 'Klavidor · Chrome',
           kind: 'kemlock-browser',
           current: true,
           trusted: false,
@@ -110,7 +110,7 @@ export class FakeAccount {
         },
         {
           id: 'device-phone',
-          name: 'Kemlock on Pixel 9',
+          name: 'Klavidor on Pixel 9',
           kind: 'kemlock-android',
           current: false,
           trusted: true,
@@ -158,7 +158,7 @@ export class FakeAccount {
     const id = approval.id ?? `request-${this.nextId++}`
     const full: ApprovalView = {
       id,
-      deviceName: 'Kemlock · Firefox',
+      deviceName: 'Klavidor · Firefox',
       deviceKind: 'kemlock-browser',
       ip: '203.0.113.0',
       phrase: ['badge', 'fresh', 'jolly', 'moss', 'quartz'],
@@ -253,7 +253,7 @@ export class FakeAccount {
             place: 'kemlock',
             server: request.server,
             account: request.email,
-            deviceName: 'Kemlock · Chrome',
+            deviceName: 'Klavidor · Chrome',
             running: false,
           },
         }
@@ -422,7 +422,7 @@ export class FakeAccount {
       case 'totpBegin':
         return {
           secret: 'JBSWY3DPEHPK3PXP',
-          uri: 'otpauth://totp/Kemlock:sam@example.com?secret=JBSWY3DPEHPK3PXP&issuer=Kemlock',
+          uri: 'otpauth://totp/Klavidor:sam@example.com?secret=JBSWY3DPEHPK3PXP&issuer=Klavidor',
         }
       case 'totpConfirm':
         if (request.code !== '123456') throw new FakeAccountError('badRequest')

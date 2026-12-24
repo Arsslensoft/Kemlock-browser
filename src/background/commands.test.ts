@@ -39,7 +39,7 @@ const focused = (target: object | null) => {
 const popupUrl = 'chrome-extension://kemlockid/src/popup/index.html?tabId=7'
 
 describe('the shortcuts the manifest declares', () => {
-  it('are the ones the background answers, and open Kemlock is the browser’s own', () => {
+  it('are the ones the background answers, and open Klavidor is the browser’s own', () => {
     expect(Object.keys(commandActions).sort()).toEqual([
       'fill-code',
       'fill-login',

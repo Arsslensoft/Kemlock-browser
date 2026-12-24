@@ -23,7 +23,7 @@ async function exportFile(
 ): Promise<{ path: string; text: string; name: string }> {
   await control(page, format).click()
   await extra(page)
-  await box(page, /your kemlock password/i).fill(PASSWORD)
+  await box(page, /your klavidor password/i).fill(PASSWORD)
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     control(page, /^export and save$/i).click(),
@@ -42,12 +42,12 @@ test.describe('the transfer tab', () => {
     await kemlock.seedOrbit()
   })
 
-  test('exports the vault as a plain Kemlock file that holds what the vault does', async ({
+  test('exports the vault as a plain Klavidor file that holds what the vault does', async ({
     kemlock,
   }) => {
     const page = await openTransfer(kemlock, 'export')
 
-    const file = await exportFile(page, /kemlock export, plain/i, understand)
+    const file = await exportFile(page, /klavidor export, plain/i, understand)
 
     expect(file.name).toMatch(/^kemlock-export-.*\.json$/)
     const parsed = JSON.parse(file.text) as Record<string, unknown>
@@ -56,22 +56,22 @@ test.describe('the transfer tab', () => {
     expect(file.text).toContain(ORBIT.secret)
     await expect(page.getByText(/exported as kemlock-export-/i)).toBeVisible()
     // What was typed is not left in the page
-    await expect(box(page, /your kemlock password/i)).toHaveValue('')
+    await expect(box(page, /your klavidor password/i)).toHaveValue('')
   })
 
   test('asks for the vault password and says when it is wrong, without saving anything', async ({
     kemlock,
   }) => {
     const page = await openTransfer(kemlock, 'export')
-    await control(page, /kemlock export, plain/i).click()
+    await control(page, /klavidor export, plain/i).click()
     await understand(page)
-    await box(page, /your kemlock password/i).fill('not the password')
+    await box(page, /your klavidor password/i).fill('not the password')
     let downloaded = false
     page.on('download', () => (downloaded = true))
 
     await control(page, /^export and save$/i).click()
 
-    await expect(page.getByText(/that is not your kemlock password/i)).toBeVisible()
+    await expect(page.getByText(/that is not your klavidor password/i)).toBeVisible()
     expect(downloaded).toBe(false)
     expect((await kemlock.call('popup')).state.wrongPasswords).toBe(1)
   })
@@ -79,7 +79,7 @@ test.describe('the transfer tab', () => {
   test('a plain format waits for the person to say they know what it is', async ({ kemlock }) => {
     const page = await openTransfer(kemlock, 'export')
     await control(page, /logins as csv/i).click()
-    await box(page, /your kemlock password/i).fill(PASSWORD)
+    await box(page, /your klavidor password/i).fill(PASSWORD)
 
     await expect(control(page, /^export and save$/i)).toBeDisabled()
     await expect(page.getByText(/a csv file is not encrypted/i)).toBeVisible()
@@ -91,7 +91,7 @@ test.describe('the transfer tab', () => {
     kemlock,
   }) => {
     const page = await openTransfer(kemlock, 'export')
-    const file = await exportFile(page, /kemlock backup, encrypted/i, async (page) => {
+    const file = await exportFile(page, /klavidor backup, encrypted/i, async (page) => {
       await box(page, /^password of the file/i).fill('transfer password 1')
       await box(page, /type it again/i).fill('transfer password 1')
     })
@@ -157,7 +157,7 @@ test.describe('the transfer tab', () => {
         buffer: Buffer.from('just some words'),
       })
 
-    await expect(page.getByText(/kemlock cannot read this/i)).toBeVisible()
+    await expect(page.getByText(/klavidor cannot read this/i)).toBeVisible()
     await expect(control(page, /choose a file/i)).toBeVisible()
   })
 
@@ -165,7 +165,7 @@ test.describe('the transfer tab', () => {
     const page = await openTransfer(kemlock, 'export')
     await control(page, /qr codes for google authenticator/i).click()
     await understand(page)
-    await box(page, /your kemlock password/i).fill(PASSWORD)
+    await box(page, /your klavidor password/i).fill(PASSWORD)
 
     await control(page, /^show the qr codes$/i).click()
 
@@ -189,9 +189,9 @@ test.describe('the transfer tab', () => {
   }) => {
     await kemlock.call('lock')
     const page = await openTransfer(kemlock, 'export')
-    await expect(page.getByRole('heading', { name: /unlock kemlock/i })).toBeVisible()
+    await expect(page.getByRole('heading', { name: /unlock klavidor/i })).toBeVisible()
 
-    await box(page, /kemlock password/i).fill(PASSWORD)
+    await box(page, /klavidor password/i).fill(PASSWORD)
     await control(page, /^unlock$/i).click()
 
     await expect(page.getByRole('tab', { name: /^export$/i })).toBeVisible()

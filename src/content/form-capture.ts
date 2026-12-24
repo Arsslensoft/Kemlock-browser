@@ -1,4 +1,4 @@
-// Seeing a card or an identity being sent (docs/plans/add-items.md, "Save this card to Kemlock?"), on the pattern of
+// Seeing a card or an identity being sent (docs/plans/add-items.md, "Save this card to Klavidor?"), on the pattern of
 // src/content/capture.ts: which values a form holds in the fields the rules found, and when a press on a button counts as sending
 // it. The values go to the background at once, which decides whether to ask. Only a number that is plainly a card number is read at
 // all, only a form with a name and an email or an address is an identity, nothing is kept, and a value is read when the form is sent.

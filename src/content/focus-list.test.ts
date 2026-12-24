@@ -37,7 +37,7 @@ function make() {
     doc: document,
     call,
     pageUrl: 'chrome-extension://abc/src/menu/index.html',
-    label: 'Fill with Kemlock',
+    label: 'Fill with Klavidor',
     origin: 'https://orbit.test',
     isTop: true,
     geometry,
@@ -82,7 +82,7 @@ describe('opening on a field being selected', () => {
     await vi.waitFor(() => expect(c.menuOpen).toBe(true))
     expect(focusFrame).not.toHaveBeenCalled()
     expect(opened('openMenu')).toBe(1)
-    // The background is told it opened by itself, so it does not count as the person using Kemlock
+    // The background is told it opened by itself, so it does not count as the person using Klavidor
     expect(calls.find((call) => call.kind === 'openMenu')?.args).toEqual({
       fieldId: 'f1',
       via: 'auto',
@@ -278,7 +278,7 @@ describe('typing, leaving and Escape', () => {
 
   it('shows the list again on the next selection of a field closed while the vault was locked, once it is unlocked (KB-5)', async () => {
     const c = await onEmail()
-    // The locked list's "Unlock Kemlock" closes it: that is no answer of the person's
+    // The locked list's "Unlock Klavidor" closes it: that is no answer of the person's
     c.closeMenu(true)
     c.blurred(event($('[name=email]')))
     vi.useFakeTimers({ now: Date.now() + 2_000 })

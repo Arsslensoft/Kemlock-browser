@@ -24,7 +24,7 @@ describe('a relying party id', () => {
   })
 })
 
-describe('a creation Kemlock serves', () => {
+describe('a creation Klavidor serves', () => {
   it('takes ES256 among others, or the defaults', () => {
     expect(serveCreate(creation()).serve).toBe(true)
     expect(serveCreate(creation({ pubKeyCredParams: [] })).serve).toBe(true)
@@ -75,7 +75,7 @@ describe('a creation Kemlock serves', () => {
   })
 })
 
-describe('a sign-in Kemlock may answer', () => {
+describe('a sign-in Klavidor may answer', () => {
   it('takes any request, conditional or not', () => {
     expect(serveGet(assertion(), false).serve).toBe(true)
     expect(serveGet(assertion(), true)).toMatchObject({ serve: true, timeout: 30 * 60_000 })

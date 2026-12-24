@@ -1,5 +1,5 @@
 // What the pages of files share: how a file is described (size, kind), saving one to the downloads, opening the files tab, and what is
-// said when the core refuses. Files are kept by Kemlock Server, by the WebDAV folder or by this browser alone (`fileSync`).
+// said when the core refuses. Files are kept by Klavidor Server, by the WebDAV folder or by this browser alone (`fileSync`).
 import { useState } from 'preact/hooks'
 import type { FileSync, ItemRef, SyncStatus } from '../shared/api'
 import { holdBackground } from '../files/keepalive'
@@ -133,12 +133,12 @@ export const filesWritable = (sync: FileSync | undefined): boolean =>
   sync !== undefined && sync !== 'readOnly'
 
 /**
- * Whether a file can be tried now: anywhere the vault keeps files but a locked one. A file Kemlock Server doesn't hold yet may still be
+ * Whether a file can be tried now: anywhere the vault keeps files but a locked one. A file Klavidor Server doesn't hold yet may still be
  * held by this browser until it goes up, and the core opens it from there; one nothing holds fails with a message (`fileError`).
  */
 export const fileReady = (sync: FileSync | undefined): boolean => filesWritable(sync)
 
-/** Whether Kemlock Server holds the file, where the vault keeps its files there; anywhere else the question is not asked. */
+/** Whether Klavidor Server holds the file, where the vault keeps its files there; anywhere else the question is not asked. */
 export const fileUploaded = (sync: FileSync | undefined, onServer: boolean): boolean =>
   sync !== 'kemlock' || onServer
 
