@@ -29,18 +29,30 @@ extension VaultLinks on VaultService {
   VaultEntry<Object?> _entryOf(ItemRef ref) =>
       findEntry(live, ref.kind, ref.id) ?? (throw const CoreFailure(CoreFailure.notFound, 'no such item'));
 
-  /// The value of one custom field of the item [ref], hidden or not: the page asks for one at a time.
+  /// Whether [field] of [entry] is one the space keeps from this account: a grant that hides a login's password hides its hidden
+  /// fields with it.
+  bool _fieldHidden(VaultEntry<Object?> entry, CustomField field) =>
+      entry is Login && field.kind == CustomFieldKind.hidden && _secretsHidden(entry);
+
+  /// The value of one custom field of the item [ref]: the page asks for one at a time. A field the space hides is refused.
   String revealField(ItemRef ref, int index) {
     requireSession();
-    return fieldValueAt(_fieldsOf(_entryOf(ref)), index);
+    final entry = _entryOf(ref);
+    final fields = _fieldsOf(entry);
+    if (index >= 0 && index < fields.length && _fieldHidden(entry, fields[index])) {
+      throw const CoreFailure(CoreFailure.failed, 'the space hides this value');
+    }
+    return fieldValueAt(fields, index);
   }
 
-  /// The value of every field of the item [ref] the browser can edit, for its edit page.
-  List<Map<String, Object?>> revealFields(ItemRef ref) {
+  /// The value of every field of the item [ref] the browser can edit. Those the space hides are left out unless [forFill]: the
+  /// worker fills them into the login's own site, as it fills the hidden password, and shows them to nobody.
+  List<Map<String, Object?>> revealFields(ItemRef ref, {bool forFill = false}) {
     requireSession();
+    final entry = _entryOf(ref);
     return [
-      for (final (index, field) in _fieldsOf(_entryOf(ref)).indexed)
-        if (field.isEditable) {'index': index, 'value': field.value},
+      for (final (index, field) in _fieldsOf(entry).indexed)
+        if (field.isEditable && (forFill || !_fieldHidden(entry, field))) {'index': index, 'value': field.value},
     ];
   }
 
@@ -118,6 +130,22 @@ extension VaultLinks on VaultService {
   }
 
   bool _pagesCannotHold(VaultEntry<Object?> entry) => entry is KeyAccount;
+
+  /// The links a form asks for, as changes to what the item [kind] [id] holds now: [base] is the links the form opened with
+  /// (null: [wanted] is the whole list). A link made elsewhere meanwhile stays, and only what the person took off goes.
+  List<ItemRef> rebaseLinks(String kind, String id, List<ItemRef> wanted, Object? base) {
+    final self = findEntry(live, kind, id);
+    if (base == null || self == null) return wanted;
+    final was = {for (final ref in parseRefs(base)) ref.id};
+    final now = {for (final ref in wanted) ref.id};
+    return [
+      for (final item in linkedItemsOf(live, self, account: accountOwner?.call()))
+        if (item.entry case final VaultEntry<Object?> other when !was.contains(other.id) || now.contains(other.id))
+          (kind: itemKindOf(other), id: other.id),
+      for (final ref in wanted)
+        if (!was.contains(ref.id)) ref,
+    ];
+  }
 
   /// Makes the item [kind] [id] linked to the items of [wanted] and to no other it can see: each end is written, both together, so a
   /// link is never made at one end alone. A link the item holds that the vault has no item for stays. An end this account may not
@@ -235,17 +263,17 @@ extension VaultLinks on VaultService {
       if (input.containsKey('note')) next = next.copyWith(note: _textOf(input['note'], 'the note', max: noteTextLimit) ?? unset);
       if (input['pinned'] is bool) next = next.copyWith(pinned: input['pinned'] == true ? true : unset);
       if (input.containsKey('websites') && !lent) {
-        final hosts = readHosts(input['websites']);
-        next = next.copyWith(websites: hosts.isEmpty ? unset : hosts);
+        final sites = readSites(input['websites'], next.rules, isSuffix: _readSuffixes()?.isListed);
+        next = next.copyWith(websites: sites.websites ?? unset, uris: sites.uris ?? unset);
       }
-      final fields = applyFields(next.fields, input['fields']);
+      final fields = editFields(next.fields, input);
       return identical(fields, next.fields) ? next : next.copyWith(fields: fields);
     }
 
     edit(current);
     final refs = input.containsKey('links') ? parseRefs(input['links']) : null;
     await _saveAccounts((held) => [for (final account in held) account.id == id ? edit(account) : account]);
-    final failures = refs == null ? const <String>[] : await setLinksOf('otp', id, refs);
+    final failures = refs == null ? const <String>[] : await setLinksOf('otp', id, rebaseLinks('otp', id, refs, input['linksBase']));
     final index = live.accounts.indexWhere((account) => account.id == id);
     return {..._codeView(live.accounts[index], index), if (failures.isNotEmpty) 'linkFailures': failures};
   }
@@ -262,17 +290,19 @@ extension VaultLinks on VaultService {
       if (input.containsKey('name')) next = next.copyWith(name: _textOf(input['name'], 'the name') ?? unset);
       if (input.containsKey('note')) next = next.copyWith(note: _textOf(input['note'], 'the note', max: noteTextLimit) ?? unset);
       if (input.containsKey('websites')) {
-        final hosts = readHosts(input['websites']);
-        next = next.copyWith(websites: hosts.isEmpty ? unset : hosts);
+        final sites = readSites(input['websites'], next.rules, isSuffix: _readSuffixes()?.isListed);
+        next = next.copyWith(websites: sites.websites ?? unset, uris: sites.uris ?? unset);
       }
-      final fields = applyFields(next.fields, input['fields']);
+      final fields = editFields(next.fields, input);
       return identical(fields, next.fields) ? next : next.copyWith(fields: fields);
     }
 
     edit(current);
     final refs = input.containsKey('links') ? parseRefs(input['links']) : null;
     await _saveServices((held) => [for (final service in held) service.id == serviceId ? edit(service) : service]);
-    final failures = refs == null ? const <String>[] : await setLinksOf('backup-codes', serviceId, refs);
+    final failures = refs == null
+        ? const <String>[]
+        : await setLinksOf('backup-codes', serviceId, rebaseLinks('backup-codes', serviceId, refs, input['linksBase']));
     final stored = live.backupServices.firstWhere((service) => service.id == serviceId);
     return {...backupViewOf(stored), if (failures.isNotEmpty) 'linkFailures': failures};
   }

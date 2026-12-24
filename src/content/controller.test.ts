@@ -100,6 +100,23 @@ describe('finding fields', () => {
     expect(document.body.children.length).toBe(page)
   })
 
+  it('waits longer between scans of a page slow to read, but not for a field gone to', async () => {
+    vi.useFakeTimers()
+    document.body.innerHTML = signIn
+    const c = make()
+    const now = vi.spyOn(performance, 'now').mockReturnValueOnce(0).mockReturnValueOnce(200)
+    await c.scan()
+    now.mockRestore()
+    expect(c.quiet).toBe(false)
+    const scan = vi.spyOn(c, 'scan')
+    c.schedule()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(scan).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(scan).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
+  })
+
   it('says nothing of a page with no fields, and nothing again when nothing changed', async () => {
     document.body.innerHTML = '<p>Hello</p>'
     const c = make()
@@ -394,6 +411,34 @@ describe('the menu frame', () => {
     expect(prevented).toBe(true)
     await vi.waitFor(() => expect(c.menuOpen).toBe(true))
     c.closeMenu(false)
+  })
+
+  it('keeps the Escape that dismisses the list from the page', async () => {
+    document.body.innerHTML = signIn
+    const c = make()
+    await c.scan()
+    await c.handle({ kind: 'openMenu', fieldId: 'f1' })
+    expect(c.menuOpen).toBe(true)
+    const press = (type: 'keydown' | 'keyup', repeat = false) => {
+      const event = {
+        isTrusted: true,
+        type,
+        key: 'Escape',
+        repeat,
+        preventDefault: vi.fn(),
+        stopImmediatePropagation: vi.fn(),
+      }
+      c.escaped(event as unknown as KeyboardEvent)
+      return event.stopImmediatePropagation.mock.calls.length > 0
+    }
+    expect(press('keydown')).toBe(true)
+    expect(c.menuOpen).toBe(false)
+    // Held down, then let go: the page sees nothing of it
+    expect(press('keydown', true)).toBe(true)
+    expect(press('keyup')).toBe(true)
+    // With no list up, the next one is the page's
+    expect(press('keydown')).toBe(false)
+    expect(press('keyup')).toBe(false)
   })
 
   it('leaves the down arrow alone when buttons are off', async () => {

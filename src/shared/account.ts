@@ -52,8 +52,10 @@ export interface EmergencyGrant {
   waitDays: number
   state: EmergencyState
   recoveryInitiatedAt: string | null
-  /** While a request runs: when the wait ends and the timer approves (the server's RFC 3339 text). */
+  /** While a request runs: when the timer can open access, at the wait's end or later (the server's RFC 3339 text). */
   dueAt: string | null
+  /** While a request runs: whether a warning reached the owner. Absent on a server that doesn't say. */
+  ownerTold?: boolean
   createdAt: string
 }
 
@@ -225,18 +227,27 @@ export interface AccountOps {
   devices: { args: None; result: { devices: DeviceView[] } }
   signOutDevice: { args: { deviceId: string }; result: None }
   approvals: { args: None; result: { approvals: ApprovalView[] } }
+  /** The account's own fingerprint, which a new device compares after this one approved it. */
+  fingerprint: { args: None; result: { fingerprint: string } }
   approve: { args: { id: string }; result: None }
   deny: { args: { id: string }; result: None }
 
-  emergency: { args: None; result: { trusted: GrantView[]; grantors: GrantView[] } }
+  emergency: {
+    args: None
+    /** `mailConfigured` false: the server sends no email, so only signed-in devices tell of a request (absent: older server). */
+    result: { trusted: GrantView[]; grantors: GrantView[]; mailConfigured?: boolean }
+  }
   emergencyInvite: {
-    args: { email: string; kind: EmergencyKind; waitDays: number }
+    args: { email: string; kind: 'view'; waitDays: number }
     result: EmergencyGrant
   }
   emergencyRevoke: { args: { id: string }; result: None }
-  /** A step that takes no body: the contact accepts or asks, the grantor approves or refuses. */
+  /**
+   * The contact accepts or asks, the grantor approves or refuses. Approving skips the rest of the wait, so it alone takes a fresh
+   * proof.
+   */
   emergencyStep: {
-    args: { id: string; step: 'accept' | 'initiate' | 'approve' | 'reject' }
+    args: { id: string; step: 'accept' | 'initiate' | 'approve' | 'reject' } & FreshProof
     result: EmergencyGrant
   }
   /** What the grantor compares before confirming: the contact's fingerprint, 12 groups of 5 digits. */
@@ -249,7 +260,7 @@ export interface AccountOps {
   /** The contact's side once approved: fetches the sealed key and says whether it opens. */
   emergencyKey: {
     args: { id: string }
-    result: { grantorId: string; kind: EmergencyKind; opens: boolean }
+    result: { grantorId: string; kind: EmergencyKind; opens: boolean; server: string }
   }
 
   recoveryKit: { args: None; result: { kit: KitRecord | null } }
@@ -371,16 +382,21 @@ const specs: { [K in AccountOp]: Record<string, Field> } = {
   devices: {},
   signOutDevice: { deviceId: req(id) },
   approvals: {},
+  fingerprint: {},
   approve: { id: req(id) },
   deny: { id: req(id) },
   emergency: {},
   emergencyInvite: {
     email: req(text(320, 3)),
-    kind: req(oneOf('view', 'takeover')),
+    kind: req(oneOf('view')),
     waitDays: req(int(1, 90)),
   },
   emergencyRevoke: { id: req(id) },
-  emergencyStep: { id: req(id), step: req(oneOf('accept', 'initiate', 'approve', 'reject')) },
+  emergencyStep: {
+    id: req(id),
+    step: req(oneOf('accept', 'initiate', 'approve', 'reject')),
+    ...freshProof,
+  },
   emergencyContact: { id: req(id) },
   emergencyConfirm: { id: req(id), fingerprint: req(text(100, 1)) },
   emergencyKey: { id: req(id) },

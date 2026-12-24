@@ -101,6 +101,7 @@ Logiciel libre (AGPL-3.0-only) : https://github.com/Arsslensoft/Kemlock-browser
 
 - **Permission justifications** (one box each):
   - `storage`: Keeps the sealed vault, the sync state and the settings in the extension's own storage, and the unlocked vault's keys in its memory-only session storage.
+  - `unlimitedStorage`: The sealed vault is kept in the extension's own storage; a large vault, with its notes and history, passes the 10 MB that storage is otherwise limited to.
   - `alarms`: Runs the idle auto-lock timer and the five-minute sync while the vault is open.
   - `idle`: Locks the vault when the computer sleeps or its screen locks.
   - `contextMenus`: Adds the right-click menu on editable fields (Fill login, Fill code, New password) and on images ("Add code to Kemlock"). For an image the extension fetches the picture's address once, from its background, with no cookies and no referrer, only when the person chooses the item; where the browser refuses, the page's own script draws the picture instead.

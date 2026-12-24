@@ -100,10 +100,11 @@ void main() {
         expect(view['canUse'], isTrue);
         expect(view['space'], containsPair('id', space));
         expect(await found(), hasLength(1));
+        final before = core.vault.lists.passkeys.single.changedAt;
         final signed = (await core.call('signPasskey', [id, challenge, 'https://app.orbit.test']))! as Map<String, Object?>;
         expect(signed['id'], view['credentialId']);
         // Signing in changes nothing: this passkey's counter is 0, so the item is not written
-        expect(core.vault.lists.passkeys.single.changedAt, 1700000000000);
+        expect(core.vault.lists.passkeys.single.changedAt, before);
       });
     }
 
@@ -173,9 +174,12 @@ void main() {
     test('into a space puts it there, and out again keeps the same key and credential', () async {
       final before = core.vault.lists.passkeys.single;
       spaces.report(space, bob.id, open, collections: {id: everyone});
-      await core.call('moveItem', ['passkey', id, space, everyone]);
+      final there = (await core.call('moveItem', ['passkey', id, space, everyone]))! as String;
       expect(core.vault.lists.passkeys.single.spaceId, space);
-      await core.call('moveItem', ['passkey', id, null, null]);
+      // Under a new id: the server keeps the old one for the vault that first wrote it
+      expect(there, isNot(id));
+      expect(core.vault.lists.passkeys.single.id, there);
+      await core.call('moveItem', ['passkey', there, null, null]);
       final after = core.vault.lists.passkeys.single;
       expect(after.spaceId, isNull);
       expect((after.credentialId, after.privateKey), (before.credentialId, before.privateKey));

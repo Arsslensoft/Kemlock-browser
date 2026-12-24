@@ -4,6 +4,7 @@
 // written back as it was (a field nobody edited, a link or an entry it can't read, the keys of a later version).
 import 'dart:convert';
 
+import 'package:kemlock_core/core/website_input.dart' show websiteInput;
 import 'package:kemlock_core/core/website_rules.dart' show patternRefusal;
 import 'package:kemlock_core/core/websites.dart';
 import 'package:kemlock_core/crypto/account/encoding.dart' show Owner;
@@ -92,6 +93,86 @@ String _fieldBodyKind(String name) => switch (name) {
   'boolean' || 'checkbox' => CustomFieldKind.boolean,
   _ => throw _invalid('a field is text, hidden or a checkbox'),
 };
+
+/// Which members of an edit form's [input] the person changed: those that differ from what the form would have sent when it
+/// opened, which it keeps in `base`. A member nobody touched is left as the item holds it at the write, so what a sync brought
+/// while the form was open stays. Without a `base`, every member counts as changed.
+bool Function(String member) changedMembers(Map<String, Object?> input) {
+  final base = input['base'];
+  if (base is! Map<String, Object?>) return (_) => true;
+  return (member) => !_sameJson(input[member], base[member]);
+}
+
+/// The rows of a form as edits of [held], for [applyFields]. [base] is the rows the form opened with (null: the rows are the
+/// whole list). A row the person didn't touch keeps the field as it is held now, a field added elsewhere meanwhile stays, and
+/// one the person removed goes.
+Object? rebaseFields(List<CustomField> held, Object? input, Object? base) {
+  if (input is! List<Object?> || base is! List<Object?>) return input;
+  final opened = <int, Map<String, Object?>>{
+    for (final row in base.whereType<Map<String, Object?>>())
+      if (asInt(row['origin']) case final int origin) origin: row,
+  };
+  // Where each field the form opened with is held now: the same name and kind, at its old place when it is still there
+  final at = <int, int>{};
+  final claimed = <int>{};
+  bool isHeld(int index, Map<String, Object?> row) =>
+      index >= 0 &&
+      index < held.length &&
+      !claimed.contains(index) &&
+      held[index].isEditable &&
+      held[index].name == row['name'] &&
+      held[index].kind == _fieldBodyKind(asString(row['kind'], 'text'));
+  void claim(int origin, int index) {
+    at[origin] = index;
+    claimed.add(index);
+  }
+
+  for (final MapEntry(key: origin, value: row) in opened.entries) {
+    if (isHeld(origin, row)) claim(origin, origin);
+  }
+  for (final MapEntry(key: origin, value: row) in opened.entries) {
+    if (at.containsKey(origin)) continue;
+    for (var index = 0; index < held.length; index++) {
+      if (!isHeld(index, row)) continue;
+      claim(origin, index);
+      break;
+    }
+  }
+
+  Map<String, Object?> asItIs(int index) => {
+    'origin': index,
+    'name': held[index].name,
+    'kind': held[index].kind,
+    'value': held[index].value,
+    'keepValue': held[index].kind == CustomFieldKind.hidden,
+  };
+  final rows = <Object?>[];
+  for (final row in input) {
+    if (row is! Map<String, Object?>) return input;
+    final origin = asInt(row['origin']);
+    final was = opened[origin];
+    if (origin == null || was == null) {
+      rows.add({...row}..remove('origin'));
+      continue;
+    }
+    final touched = const ['name', 'kind', 'value', 'keepValue', 'adminField'].any((member) => row[member] != was[member]);
+    final index = at[origin];
+    if (index != null) {
+      rows.add(touched ? {...row, 'origin': index} : asItIs(index));
+    } else if (touched && row['keepValue'] != true) {
+      // Removed or renamed elsewhere and changed here: the change is kept, as a field of its own
+      rows.add({...row}..remove('origin'));
+    }
+  }
+  for (var index = 0; index < held.length; index++) {
+    if (held[index].isEditable && !claimed.contains(index)) rows.add(asItIs(index));
+  }
+  return rows;
+}
+
+/// [held] with the field rows of a form's [input] applied as edits of what the form opened with (`fields` and `fieldsBase`).
+List<CustomField> editFields(List<CustomField> held, Map<String, Object?> input) =>
+    applyFields(held, rebaseFields(held, input['fields'], input['fieldsBase']));
 
 /// [current] with the rows of [input] (`FieldInput`s) applied. No input keeps [current] (the same list). A row names the field it
 /// edits by `origin`, its place in [current]; a row with no usable origin adds a field, after the others; a field no row names is
@@ -186,11 +267,14 @@ final _scheme = RegExp(r'^([a-z][a-z0-9+.-]*):', caseSensitive: false);
 final _hostPort = RegExp(r'^([a-z0-9.-]+):\d{1,5}(?:[/?#].*)?$', caseSensitive: false);
 const _schemes = {'http', 'https', 'androidapp', 'iosapp'};
 
-/// Whether [text] is a host with a port (`localhost:8080`, `example.com:8443/path`) and not a scheme that looks like one
-/// (`javascript:1/alert(1)`): the host must be `localhost` or hold a dot.
+/// Schemes that run or read something, which a name of one label and a port must never be taken for.
+const _noHosts = {'about', 'blob', 'data', 'file', 'javascript', 'vbscript'};
+
+/// Whether [text] is a host with a port (`localhost:8080`, `nas:5000`, `example.com:8443/path`) and not a scheme that looks like
+/// one (`javascript:1/alert(1)`): the host is `localhost`, holds a dot, or is a name of one label the core takes with a port.
 bool _isHostPort(String text) {
   final host = _hostPort.firstMatch(text)?.group(1)?.toLowerCase();
-  return host != null && (host == 'localhost' || host.contains('.'));
+  return host != null && !_noHosts.contains(host) && (host == 'localhost' || host.contains('.') || normaliseWebsite(text) != null);
 }
 
 /// What a website the person typed may be, as the web vault's form holds it: a host, a web address, a host with a port or an app's
@@ -214,7 +298,7 @@ void _checkWebsite(String text) {
 
 /// What a website's text is kept as for its rule: a host for the default, base domain, host and never rules (an app's package name
 /// stays as typed), the address for starts-with and exact, the pattern for a regular expression, which must compile.
-String _ruleUri(String text, String name) {
+String _ruleUri(String text, String name, bool Function(String word)? isSuffix) {
   if (name == 'regex') {
     if (patternRefusal(text) != null) throw _invalid('a regular expression does not compile');
     return text;
@@ -223,13 +307,17 @@ String _ruleUri(String text, String name) {
   if (name == 'startsWith' || name == 'exact') return text;
   final scheme = _scheme.firstMatch(text)?.group(1)?.toLowerCase();
   if (scheme == 'androidapp' || scheme == 'iosapp') return text;
-  return normaliseWebsite(text) ?? (throw _invalid('a website is not a host'));
+  // A Host rule compares the host with its `www.` and its port, so both are kept, as the apps keep them
+  var host = websiteInput(name == 'host' ? WebsiteMatch.host : null, text, isSuffix: isSuffix).uri ?? oneLabelPage(text);
+  // A Host rule keeps no scheme, without which a name of one label doesn't read as a host again
+  if (host != null && normaliseWebsite(host) == null) host = text;
+  return host ?? (throw _invalid('a website is not a host'));
 }
 
 /// The websites of [input] (`WebsiteRuleView`s) as rules, built on those [current] holds: a row that names a website and rule the item
 /// has is that rule as it is, and one that only changes a rule's match keeps what else the rule held (its checksum). A blank row
 /// is left out. Refuses a scheme that isn't a web or app one, an expression that doesn't compile, and more than 50 websites.
-List<WebsiteRule> readRules(Object? input, List<WebsiteRule> current) {
+List<WebsiteRule> readRules(Object? input, List<WebsiteRule> current, {bool Function(String word)? isSuffix}) {
   if (input is! List<Object?>) throw _invalid('the websites are not a list');
   // An item that holds more than the limit already (an import made it) may be saved with the ones it has
   if (input.length > websiteRulesMax && input.length > current.length) throw _invalid('too many websites');
@@ -252,7 +340,7 @@ List<WebsiteRule> readRules(Object? input, List<WebsiteRule> current) {
       continue;
     }
     if (text.length > websiteUriMax) throw _invalid('a website is too long');
-    final uri = _ruleUri(text, name);
+    final uri = _ruleUri(text, name, isSuffix);
     final alike = [
       for (final (i, rule) in current.indexed)
         if (!used.contains(i) && rule.uri == uri) i,
@@ -271,20 +359,62 @@ List<WebsiteRule> readRules(Object? input, List<WebsiteRule> current) {
 bool sameRules(List<WebsiteRule> rules, List<WebsiteRule> current) =>
     _sameJson([for (final rule in rules) rule.toJson()], [for (final rule in current) rule.toJson()]);
 
-/// The hosts [input], a list of websites typed for a code or backup codes, names: each as `normaliseWebsite` keeps it, once; one that
-/// isn't a host is left out.
-List<String> readHosts(Object? input) {
+/// The websites a view lists for [rules]: the host of each that fills on one, and the address as it is held for one `websites`
+/// lists no host of (a name of one label, an IPv6 address, a value nothing reads), so that saving the form again keeps it.
+List<String> shownSites(Iterable<WebsiteRule> rules) => [
+  for (final rule in rules)
+    if (rule.fillsOnHost) rule.host ?? rule.uri,
+];
+
+bool _names(WebsiteRule rule, String site) => rule.uri == site || rule.host == site;
+
+/// The websites [typed] (hosts, as a view lists them) as `WebsiteRuleView`s on the rules [current] holds: a rule still named keeps
+/// its match, and one that fills on no host, which the list never showed, stays.
+List<Map<String, Object?>> rowsOfSites(List<String> typed, List<WebsiteRule> current) => [
+  for (final rule in current)
+    if (!rule.fillsOnHost || typed.any((site) => _names(rule, site))) {'uri': rule.uri, 'match': ruleName(rule.match)},
+  for (final site in typed)
+    if (!current.any((rule) => _names(rule, site))) {'uri': site, 'match': 'default'},
+];
+
+/// The websites [input], a list typed for a code or backup codes, as the item's members hold them. One the item holds in
+/// [current] stays as it is, whether or not it reads as a host; a new one that doesn't is left out.
+Websites readSites(Object? input, List<WebsiteRule> current, {bool Function(String word)? isSuffix}) {
   if (input is! List<Object?>) throw _invalid('the websites are not a list');
-  if (input.length > websiteRulesMax) throw _invalid('too many websites');
-  final hosts = <String>[];
+  if (input.length > websiteRulesMax && input.length > current.length) throw _invalid('too many websites');
+  // A regular expression or a "never" rule is not in the list the form holds, and stays
+  final rules = <WebsiteRule>[...current.where((held) => !held.fillsOnHost)];
   for (final site in input) {
     if (site is! String) throw _invalid('a website is not text');
-    if (site.length > websiteUriMax) throw _invalid('a website is too long');
-    final host = normaliseWebsite(site);
-    if (host != null && !hosts.contains(host)) hosts.add(host);
+    var rule = current.where((held) => _names(held, site)).firstOrNull;
+    if (rule == null) {
+      if (site.length > websiteUriMax) throw _invalid('a website is too long');
+      final uri = websiteInput(null, site, isSuffix: isSuffix).uri ?? oneLabelPage(site);
+      if (uri != null) rule = current.where((held) => held.uri == uri).firstOrNull ?? WebsiteRule(uri);
+    }
+    if (rule != null && !rules.any((other) => other.uri == rule!.uri)) rules.add(rule);
   }
-  return hosts;
+  return websitesOf(rules);
 }
+
+/// Whether [site] is a website that `uris` alone holds: a name of one label or an IPv6 address.
+bool isOwnAddress(String site) {
+  final host = normaliseWebsite(site);
+  return host != null ? WebsiteRule(host).host == null : oneLabelPage(site) != null;
+}
+
+/// The scheme, host and port of [site] when it is the web address of a name of one label (`http://media`, `https://pi:8443/x`):
+/// a host the browser opened, whatever suffix or country code the name also is (`media`, `cloud`, `box`, `tv`). It fills on
+/// exactly that host. Null for anything else.
+String? oneLabelPage(String site) {
+  final uri = Uri.tryParse(site.trim());
+  if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) return null;
+  final host = uri.host;
+  return _oneLabel.hasMatch(host) && !_digits.hasMatch(host) && host != 'localhost' ? uri.origin : null;
+}
+
+final _oneLabel = RegExp(r'^[a-z0-9_-]+$');
+final _digits = RegExp(r'^\d+$');
 
 // ─── Links ──────────────────────────────────────────────────────────────────────────────────────
 

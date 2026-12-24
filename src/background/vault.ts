@@ -1,11 +1,12 @@
 // The vault's life in the browser (design decision 5): unlocked, its keys sealed by the core are kept
 // in storage.session (memory only, trusted contexts only) so a stopped and restarted worker opens it
 // again; locking clears them. Idle, screen lock and sleep end in `lock` too.
+import { draftStorageKeys } from '../shared/drafts'
 import type { CoreApi } from '../shared/api'
 import type { ToContent } from '../shared/messages'
 import { broadcastLocked, broadcastUnlocked, lockWatchPort } from '../shared/vault-lock'
 import { lockNever, type AutoLock } from './autolock'
-import { limitSessionToTrusted } from '../shared/capabilities'
+import { limitLocalToTrusted, limitSessionToTrusted } from '../shared/capabilities'
 import { indexedDbNeverWrapper, type NeverWrapper } from './core/never-key'
 import { newSessionSealKey, sessionSealKeyName } from './core/session-key'
 import { dropPasskeyScripts } from './passkey-scripts'
@@ -98,6 +99,7 @@ export class VaultSession {
 
   /** The worker started: takes the open vault back from the session, if there was one and it has not expired. */
   async restore(): Promise<void> {
+    await limitLocalToTrusted()
     // No content script may read the session. Where the browser can't promise it (Safari), nothing is kept in it
     this.sessionKept = await limitSessionToTrusted()
     await this.tabs.setSessionTrusted(this.sessionKept)
@@ -139,22 +141,30 @@ export class VaultSession {
       }
       await this.dropNeverCopy()
     }
-    await chrome.storage.session.remove(sessionKey)
+    // The vault is locked from here, as after any lock: what a form kept of an entry goes too (shared/drafts.ts)
+    await chrome.storage.session.remove([sessionKey, ...draftStorageKeys])
     await this.toolbar.setIcon('locked')
   }
 
   /** The vault is open (created, unlocked): the session, the idle time, the icon and the first sync. */
   async opened(keepKey?: string): Promise<void> {
-    if (this.sessionKept) {
-      if (this.core.setSessionKey !== undefined) {
-        const key = keepKey ?? newSessionSealKey()
-        await this.core.setSessionKey(key)
-        await chrome.storage.session.set({ [sessionSealKeyName]: key })
+    try {
+      // The idle time first: a vault must not stay open with nothing that would lock it
+      await this.autoLock?.unlocked()
+      if (this.sessionKept) {
+        if (this.core.setSessionKey !== undefined) {
+          const key = keepKey ?? newSessionSealKey()
+          await this.core.setSessionKey(key)
+          await chrome.storage.session.set({ [sessionSealKeyName]: key })
+        }
+        await chrome.storage.session.set({ [sessionKey]: await this.core.exportSession() })
       }
-      await chrome.storage.session.set({ [sessionKey]: await this.core.exportSession() })
+    } catch (error) {
+      // The session could not be kept (its storage is full): locked again, rather than open without its times
+      await this.lock().catch(() => undefined)
+      throw error
     }
     await this.keepOnDisk()
-    await this.autoLock?.unlocked()
     await this.toolbar.setIcon('unlocked')
     await this.sync.opened()
     await briefly(broadcastUnlocked())
@@ -196,7 +206,12 @@ export class VaultSession {
       await chrome.storage.local.remove(neverKey)
       return
     }
-    await chrome.storage.local.set({ [neverKey]: { blob, wrapped } satisfies NeverCopy })
+    try {
+      await chrome.storage.local.set({ [neverKey]: { blob, wrapped } satisfies NeverCopy })
+    } catch {
+      // A full disk: the vault stays open, without a copy that outlives the browser
+      await chrome.storage.local.remove(neverKey)
+    }
     await chrome.storage.session.set({ [sessionSealKeyName]: key, [sessionKey]: blob })
   }
 
@@ -205,6 +220,9 @@ export class VaultSession {
     const tabIds = await this.tabs.tabIds()
     for (const forget of this.forgetters) forget()
     try {
+      // The kept session goes before the core is waited for: a worker stopped meanwhile must not wake up open
+      await chrome.storage.session.remove([sessionKey, sessionSealKeyName, ...draftStorageKeys])
+      await this.dropNeverCopy()
       await this.core.lock()
       if (this.core.setSessionKey !== undefined) {
         await this.core.setSessionKey(newSessionSealKey()).catch(() => undefined)
@@ -223,7 +241,8 @@ export class VaultSession {
     if (tabIds === undefined) {
       for (const forget of this.forgetters) forget()
     }
-    await chrome.storage.session.remove([sessionKey, sessionSealKeyName])
+    // With the keys goes what a form was keeping of an entry (shared/drafts.ts)
+    await chrome.storage.session.remove([sessionKey, sessionSealKeyName, ...draftStorageKeys])
     await this.dropNeverCopy()
     await this.autoLock?.locked()
     await this.sync.closed()
@@ -240,7 +259,8 @@ export class VaultSession {
     const tabIds = await this.tabs.tabIds()
     for (const forget of this.forgetters) forget()
     // The server learns this device is gone while the keys to say so are still here; if it can't be reached, it goes on
-    await this.core.signOut().catch(() => undefined)
+    // Everything goes, shared items never sent among it: the page said this browser's data is removed
+    await this.core.signOut('leave').catch(() => undefined)
     await this.core.removeVault()
     await deleteDatabase(deviceKeysDatabase)
     // The sealed files of every vault the browser held, not only the one removed above

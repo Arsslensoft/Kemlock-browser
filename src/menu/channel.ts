@@ -31,6 +31,11 @@ export interface Channel {
   close(refocus: boolean, picked?: boolean): void
   /** The half second of plain view starts again, as when the menu moves (a new screen asking for a click of its own). */
   restart?(): void
+  /**
+   * Whether the browser itself witnesses that nothing is drawn over this frame (IntersectionObserver v2: Chrome and Edge). Without
+   * it a page may draw over the menu unseen, and what the site isn't offered is not filled from here.
+   */
+  tracked: boolean
 }
 
 const asksFor = 1500
@@ -76,8 +81,9 @@ function open(
   now: () => number,
   trusted?: (event: Event) => boolean,
 ): Promise<Connected> {
-  const gate = new Gate({ tracked: canTrackVisibility() })
-  if (canTrackVisibility()) trackVisibility(win.document.documentElement, gate, now)
+  const tracked = canTrackVisibility()
+  const gate = new Gate({ tracked })
+  if (tracked) trackVisibility(win.document.documentElement, gate, now)
   let seq = 0
   const waiting = new Map<number, (answer: { ok: boolean; why?: string }) => void>()
   return new Promise((resolve) => {
@@ -86,6 +92,7 @@ function open(
       if (data === null || typeof data !== 'object') return
       if (data.kind === 'init') {
         const channel: Channel = {
+          tracked,
           async permit(x, y) {
             // A key has no place; a press has one
             const click = x !== null

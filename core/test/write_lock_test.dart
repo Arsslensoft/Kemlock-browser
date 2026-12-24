@@ -41,6 +41,39 @@ void main() {
 
   Map<String, Object?> note(String title) => {'title': title, 'text': ''};
 
+  test('a dismissal and a key edit made while another write is under way keep what it wrote', () async {
+    await addLogin(core, 'Orbit');
+    await addLogin(core, 'Docs');
+    final key = await object(core, 'generateKey', [
+      {'kind': 'ssh', 'algorithm': 'ed25519', 'name': 'laptop'},
+    ]);
+    final report = await object(core, 'securityReport');
+    final reused = [
+      for (final finding in report['findings']! as List<Object?>)
+        if ((finding! as Map<String, Object?>)['kind'] == 'reused') finding as Map<String, Object?>,
+    ].single;
+
+    // What a sync writes, started first and not waited for: a new name for each login and a note on the key
+    final synced = core.vault.saveChanged(
+      (lists) => Lists(
+        logins: [for (final login in lists.logins) login.copyWith(name: '${login.name} (phone)')],
+        keys: [for (final held in lists.keys) held.copyWith(note: 'from the phone')],
+      ),
+    );
+    await Future.wait<Object?>([
+      synced,
+      core.call('dismissFinding', [reused['id']]),
+      core.call('saveKey', [
+        {'id': key['id'], 'name': 'work'},
+      ]),
+    ]);
+
+    final lists = core.vault.lists;
+    expect(lists.logins.map((login) => login.name), unorderedEquals(['Orbit (phone)', 'Docs (phone)']));
+    expect(lists.keys.single.name, 'work');
+    expect(lists.keys.single.note, 'from the phone');
+  });
+
   test('two saves and a sync applied together are all kept', () async {
     await addLogin(core, 'Orbit');
     final read = core.vault.lists;

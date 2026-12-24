@@ -56,10 +56,13 @@ import type {
   LiveUpgrade,
   SyncStatus,
   UnlockResult,
+  UnsentChoice,
+  UnsentSpace,
   VaultState,
   WebdavSignIn,
   WebsiteRuleView,
 } from '../../shared/api'
+import type { HeldItemView } from '../../shared/spaces-api'
 import { FakeSends } from './fake-sends'
 import { FakeTrash } from './fake-trash'
 import type { TrashCount, TrashEntry } from '../../shared/trash-api'
@@ -1469,6 +1472,10 @@ export class FakeCore implements CoreApi {
     return { step: 'done', status: structuredClone(status) }
   }
 
+  async forgetServerIdentity(): Promise<void> {
+    this.log('forgetServerIdentity')
+  }
+
   async signInKemlock(input: KemlockSignIn): Promise<SignInStep> {
     this.log('signInKemlock')
     this.need()
@@ -1566,6 +1573,29 @@ export class FakeCore implements CoreApi {
     return structuredClone(disk.sync)
   }
 
+  async acceptRestored(): Promise<SyncStatus> {
+    this.log('acceptRestored')
+    if (this.syncProblem === 'kemlockOlder') this.syncProblem = undefined
+    return this.syncNow()
+  }
+
+  /** Items of the own vault held back, as a test plants them. */
+  held: HeldItemView[] = []
+
+  async heldItems(): Promise<HeldItemView[]> {
+    return this.held
+  }
+
+  async keepHeld(item: string): Promise<void> {
+    this.log('keepHeld')
+    this.held = this.held.filter((other) => other.id !== item)
+  }
+
+  async deleteHeld(item: string): Promise<void> {
+    this.log('deleteHeld')
+    this.held = this.held.filter((other) => other.id !== item)
+  }
+
   async confirmRemovals(): Promise<SyncStatus> {
     this.log('confirmRemovals')
     this.guard = undefined
@@ -1587,9 +1617,14 @@ export class FakeCore implements CoreApi {
     if (this.need().sync !== null) await this.syncNow()
   }
 
-  async signOut(): Promise<void> {
+  /** Shared items the server was never sent, which a sign-out without a choice answers. */
+  unsent: UnsentSpace[] = []
+
+  async signOut(choice?: UnsentChoice): Promise<UnsentSpace[] | null> {
     this.log('signOut')
+    if (choice === undefined && this.unsent.length > 0) return this.unsent
     this.need().sync = null
+    return null
   }
 
   async settings(): Promise<Settings> {

@@ -77,6 +77,9 @@
   "account_kind_amethystora": "Amethystora Vault",
   "account_kind_other": "Other device",
 
+  "account_emergency_noMail": "This server sends no email. Only your signed-in devices will tell you when this contact asks for access. Access opens only after one of them has shown the request.",
+  "account_recovery_notice_title": "An emergency contact asks for access",
+  "account_recovery_notice_body": "{email} asked for access to your account. Open Kemlock to refuse or approve it.",
   "account_notice_title": "A device wants to sign in to Kemlock",
   "account_notice_body": "{device} is asking to sign in to your account. Open Kemlock to approve or deny it.",
 
@@ -112,9 +115,8 @@
   "account_emergency_none": "You have named no contact.",
   "account_emergency_email": "Their email",
   "account_emergency_emailHint": "They need a Kemlock account on this server.",
-  "account_emergency_kind": "What they can do",
   "account_emergency_kind_view": "Can view",
-  "account_emergency_kind_takeover": "Can take over",
+  "account_emergency_kind_takeover": "View only (taking over isn't offered)",
   "account_emergency_wait": "Days to wait, 1 to 90",
   "account_emergency_waitHint": "How long you have to refuse after they ask.",
   "account_emergency_invite": "Send the invitation",
@@ -122,6 +124,7 @@
   "account_emergency_line": "{kind} · {days}-day wait",
   "account_emergency_due": "{days} d left",
   "account_emergency_until": "can be approved from {date}",
+  "account_emergency_needsWarning": "Access opens a day after a warning has reached the owner.",
   "account_emergency_state_invited": "Invited",
   "account_emergency_state_accepted": "Needs confirming",
   "account_emergency_state_confirmed": "Confirmed",
@@ -158,9 +161,14 @@
   "account_emergency_leave": "Leave",
   "account_emergency_leaveFor": "Stop being the contact of {name}",
   "account_emergency_releasedTitle": "{name}'s key was released",
-  "account_emergency_released_view": "It opens with this account's key, so it lets you view their vault. The server has no route that reads their items yet, so there is nothing to show from here.",
-  "account_emergency_released_takeover": "It opens with this account's key. The server's part ends at releasing it, so taking over their account isn't something it offers yet.",
+  "account_emergency_released_view": "It opens with this account's key. Open the web vault to view their items and files.",
+  "account_emergency_released_takeover": "It opens with this account's key. Taking over an account isn't offered: open the web vault to view their items and files.",
   "account_emergency_releasedBad": "The key was released but doesn't open with this account's key. Ask them to confirm you again.",
+  "account_emergency_viewOnly": "Once their request is approved, they can view your items and files on the web vault. They can't change anything or take over your account.",
+  "account_emergency_openWeb": "Open the web vault",
+  "account_emergency_approveTitle": "Approve {name}'s request now?",
+  "account_emergency_approveBody": "{name} gets your account key at once, without the rest of the wait, and can view everything in your vault. Refusing afterwards can't take back what they have already seen.",
+  "account_emergency_approveNow": "Approve now",
 
   "account_recovery_title": "Recovery Kit",
   "account_recovery_lead": "Three pieces, any two of which open your account without its password or another device. Keep them apart, on paper or in a safe.",
@@ -420,5 +428,9 @@
   "account_breach_proofBody": "Your server wants the address of your account proven first. It mails you a code.",
   "account_breach_proofGo": "Confirm the code",
   "account_breach_none": "{email} is in no known breach.",
-  "account_breach_found": "{email} was found in known breaches: {count}."
+  "account_breach_found": "{email} was found in known breaches: {count}.",
+  "sync_problem_challengeExpired": "The second step came too late, so the sign-in starts again. Enter your password once more.",
+  "sync_problem_approvalMismatch": "The fingerprints didn't match, so nothing was saved and this browser was signed out. If they really differ, someone may be interfering with your server: don't try again until you know why.",
+  "account_fingerprint_title": "Your account's fingerprint",
+  "account_fingerprint_lead": "A device you approve shows these numbers. Check that they match, and type there the groups it asks for."
 }

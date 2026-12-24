@@ -27,6 +27,11 @@ const previewTab = {
   url: 'chrome-extension://kemlockid/src/preview/index.html',
   origin: 'chrome-extension://kemlockid',
 }
+const transferTab = {
+  id: 'kemlockid',
+  url: 'chrome-extension://kemlockid/src/transfer/index.html',
+  origin: 'chrome-extension://kemlockid',
+}
 const sendsTab = {
   id: 'kemlockid',
   url: 'chrome-extension://kemlockid/src/sends/index.html',
@@ -676,8 +681,8 @@ describe('the port the files tab and the popup hold', () => {
   }
   const accept = (port: chrome.runtime.Port) => acceptItemFilesPort(port, self, h.bg.fileHandles)
 
-  it('is kept for the files tab, the preview tab and the popup, which then only have to ping it', () => {
-    for (const sender of [filesTab, previewTab, popup]) {
+  it('is kept for the files, preview and import tabs and the popup, which then only have to ping it', () => {
+    for (const sender of [filesTab, previewTab, popup, transferTab]) {
       const { port, listeners } = portFrom(sender)
       accept(port)
       expect(port.disconnect).not.toHaveBeenCalled()

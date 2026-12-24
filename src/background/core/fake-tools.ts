@@ -361,7 +361,7 @@ export const fakeToolsMethods: ToolsCoreApi & ThisType<Internals> = {
     }
   },
 
-  async duplicateReview(key: string): Promise<MergePlan> {
+  async duplicateReview(key: string, keptId?: string): Promise<MergePlan> {
     const group = groupsOf(this.need()).find((held) => held.key === key)
     if (group === undefined) throw failure('notFound')
     const logins = group.items.map((item) => this.disk.logins.find((l) => l.id === item.id))
@@ -386,7 +386,8 @@ export const fakeToolsMethods: ToolsCoreApi & ThisType<Internals> = {
           options: passwords.map((o) => ({ itemId: o.itemId, text: '••••••••' })),
         })
     }
-    return { key, keptId: group.items[0]!.id, items: group.items, fields }
+    const kept = group.items.find((item) => item.id === keptId) ?? group.items[0]!
+    return { key, keptId: kept.id, leftOut: [], items: group.items, fields }
   },
 
   async duplicateMerge(

@@ -36,8 +36,8 @@ Map<String, Object?> codeView(
   'order': account.order ?? order,
   'pinned': ?(account.pinned == true ? true : null),
   'onSecurityKey': false,
-  'websites': lent?.hosts ?? [for (final rule in account.rules) ?rule.host],
-  'ownWebsites': [for (final rule in account.rules) ?rule.host],
+  'websites': lent?.hosts ?? shownSites(account.rules),
+  'ownWebsites': shownSites(account.rules),
   'websitesFrom': ?lent?.from,
   'note': ?_named(account.note),
   'loginId': ?loginId,
@@ -77,7 +77,7 @@ Map<String, Object?> liveCode(OtpAccount account, int nowMs) {
 
 /// [login] as a `LoginView`, with no password. [strength] is the estimator's score, 0 to 4 (the one the weak report and the meters use);
 /// when [hidden] (its password is hidden from this account in a shared space) the view has no `strength`: how strong a password is would
-/// tell what it is. [fields] and [links] are as in `noteView`.
+/// tell what it is. [codeId] is the login's code (`codeOfLogin`). [fields] and [links] are as in `noteView`.
 Map<String, Object?> loginView(
   Login login, {
   required int order,
@@ -87,6 +87,9 @@ Map<String, Object?> loginView(
   bool hidden = false,
   List<Map<String, Object?>> fields = const [],
   int links = 0,
+
+  /// The id of the login's code, however the two are tied (`codeOfLogin`).
+  String? codeId,
 }) {
   final warnings = health.of(login.id);
   final password = login.password ?? '';
@@ -94,7 +97,7 @@ Map<String, Object?> loginView(
     'id': login.id,
     'name': login.name,
     'username': login.username ?? '',
-    'websites': [for (final rule in login.rules) ?rule.host],
+    'websites': shownSites(login.rules),
     'websiteRules': ruleViews(login.rules),
     'fields': fields,
     'links': links,
@@ -106,7 +109,7 @@ Map<String, Object?> loginView(
     'strength': ?(hidden ? null : (password.isEmpty ? 0 : strength)),
     'passwordChangedAt': ?login.passwordChangedAt,
     'previousPasswords': login.previousPasswords?.length ?? 0,
-    'codeId': ?login.accountId,
+    'codeId': ?codeId,
     'space': ?space,
     'health': {
       'reused': warnings.contains(FindingKind.reused),
@@ -130,7 +133,7 @@ Map<String, Object?> backupView(
   'serviceId': service.id,
   'name': ?_named(service.name),
   'issuer': service.serviceName,
-  'websites': [for (final rule in service.rules) ?rule.host],
+  'websites': shownSites(service.rules),
   'note': ?_named(service.note),
   'fields': fields,
   'links': links,

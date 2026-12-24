@@ -1,7 +1,11 @@
 // What every call of the account's own routes has: a connection to the server with the session's tokens, the opened account, and the
 // words an approval is shown in. The connection renews the access token and seals each new session before it is used (KmConnection).
+import 'dart:typed_data';
+
 import 'package:kemlock_core/core/public_suffix_list.dart';
+import 'package:kemlock_core/crypto/account/bundle.dart' show KeyBundle;
 import 'package:kemlock_core/crypto/account/encoding.dart';
+import 'package:kemlock_core/crypto/account/sig2.dart' show SigSuite;
 import 'package:kemlock_core/features/sync/kemlock/km_account.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_approvals.dart';
@@ -11,7 +15,18 @@ import '../failure.dart';
 import 'kit_pieces.dart';
 
 class AccountContext {
-  AccountContext({required this.connection, required this.account, this.words, this.passkeys, this.suffixes, this.clock = DateTime.now});
+  AccountContext({
+    required this.connection,
+    required this.account,
+    this.words,
+    this.passkeys,
+    this.suffixes,
+    this.pinnedOpaque2ServerKey,
+    this.clock = DateTime.now,
+  });
+
+  /// The server's `opaque2` identity key as this browser first saw it: a password proof checks the server against it.
+  final Uint8List? pinnedOpaque2ServerKey;
 
   final KmConnection connection;
 
@@ -47,6 +62,22 @@ bool _carriesProof(Object? body) {
   if (proof is String) return proof.trim().isNotEmpty;
   if (proof is Map<String, Object?>) return proof.isNotEmpty;
   return false;
+}
+
+/// The 60 digits of [account]'s own public-key bundle, worked out from the keys it holds and never taken from the server: what
+/// the two devices of an approval each show.
+String fingerprintOfAccount(KmAccount account) => KeyBundle(
+  accountId: uuidBytes(account.accountId),
+  keyVersion: account.keyVersion,
+  kx1PublicKey: account.kx1PublicKey,
+  sig1PublicKey: account.sig1PublicKey,
+  sigSuite: SigSuite.fromPublicKeyLength(account.sig1PublicKey.length),
+).fingerprintDigits;
+
+/// [fingerprint] with the groups [asked] names (from 1) left out, for the person to type from the other device.
+String maskedFingerprint(String fingerprint, List<int> asked) {
+  final groups = fingerprint.split(' ');
+  return [for (final (i, group) in groups.indexed) asked.contains(i + 1) ? '.....' : group].join(' ');
 }
 
 /// A time as the pages take it: epoch milliseconds, or null.

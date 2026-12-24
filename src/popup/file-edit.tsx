@@ -40,6 +40,8 @@ export function EditFile(props: {
   const [notes, setNotes] = useState<string | undefined>()
   const [pinned, setPinned] = useState<boolean | undefined>()
   const [links, setLinks] = useState<ItemRef[] | undefined>()
+  // The links as the person first saw them when they changed them
+  const [linksBase, setLinksBase] = useState<ItemRef[]>()
   const [error, setError] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
 
@@ -108,12 +110,12 @@ export function EditFile(props: {
     try {
       const saved = await ask('saveFile', {
         id: props.id,
+        // Only what the person changed is sent: the rest may have changed elsewhere since the page opened
         input: {
-          name: shownName.trim(),
-          notes: shownNotes,
-          pinned: shownPin,
-          // Links the person didn't touch are left as they are
-          ...(links === undefined ? {} : { links }),
+          ...(name === undefined ? {} : { name: shownName.trim() }),
+          ...(notes === undefined ? {} : { notes: shownNotes }),
+          ...(pinned === undefined ? {} : { pinned: shownPin }),
+          ...(links === undefined ? {} : { links, linksBase }),
         },
       })
       props.onSaved(saved.id)
@@ -152,7 +154,10 @@ export function EditFile(props: {
             item={current ?? null}
             value={shownLinks}
             disabled={!linksKnown}
-            onChange={setLinks}
+            onChange={(next) => {
+              setLinksBase((before) => before ?? held.value)
+              setLinks(next)
+            }}
           />
           <div class="actions start">
             <Button icon="refresh" onClick={() => openFilesTab(`replace/${props.id}`)}>

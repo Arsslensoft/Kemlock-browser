@@ -375,6 +375,30 @@ void main() {
       expect((trusted['grant']! as Map<String, Object?>)['state'], 'accepted');
     });
 
+    test('passes on that the server sends no email, and says nothing for an older server', () async {
+      final server = serverWith(await view(grantee));
+      final older = (await emergencyOverview(_context(grantor, server.client)))! as Map<String, Object?>;
+      expect(older.containsKey('mailConfigured'), isFalse);
+      server.routes['GET /kem/v1/emergency'] = (_) =>
+          _json({'trustedContacts': <Object?>[], 'grantors': <Object?>[], 'mailConfigured': false});
+      final overview = (await emergencyOverview(_context(grantor, server.client)))! as Map<String, Object?>;
+      expect(overview['mailConfigured'], isFalse);
+    });
+
+    test('passes on whether the owner was told of a request, and says nothing for an older server', () async {
+      final contact = await view(grantee, state: 'recovery-initiated');
+      final server = serverWith(contact);
+      Future<Map<String, Object?>> shown() async {
+        final overview = (await emergencyOverview(_context(grantor, server.client)))! as Map<String, Object?>;
+        final trusted = (overview['trusted']! as List<Object?>).single! as Map<String, Object?>;
+        return trusted['grant']! as Map<String, Object?>;
+      }
+
+      expect((await shown()).containsKey('ownerTold'), isFalse);
+      (contact['grant']! as Map<String, Object?>)['ownerTold'] = false;
+      expect((await shown())['ownerTold'], isFalse);
+    });
+
     test('seals the root key to the contact\'s kx1 key, bound to their account, after their fingerprint is shown', () async {
       final server = serverWith(await view(grantee));
       final c = _context(grantor, server.client);
@@ -395,6 +419,22 @@ void main() {
         aad: uuidBytes(grantee.accountId),
       );
       expect(root, grantor.rootKey);
+      // Which root key is in the box
+      expect((server.sent('POST /kem/v1/emergency/grants/g1/confirm')! as Map<String, Object?>)['keyVersion'], grantor.keyVersion);
+    });
+
+    test('approves early only with a fresh proof, and invites a contact to view only', () async {
+      final contact = await view(grantee, state: 'recovery-initiated');
+      final server = serverWith(contact);
+      server.routes['POST /kem/v1/emergency/grants/g1/approve'] = (_) => _json(contact['grant']);
+      final c = _context(grantor, server.client);
+
+      await expectLater(emergencyStep(c, 'g1', 'approve'), _failure('proofNeeded'));
+      expect(server.requests, isNot(contains('POST /kem/v1/emergency/grants/g1/approve')));
+      await emergencyStep(c, 'g1', 'approve', code: '123456');
+      expect((server.sent('POST /kem/v1/emergency/grants/g1/approve')! as Map<String, Object?>)['proof'], '123456');
+
+      await expectLater(emergencyInvite(c, 'ada@example.com', 'takeover', 7), _failure(CoreFailure.invalid));
     });
 
     test('seals nothing when the fingerprint is not the one that was shown, or the keys are not the contact\'s', () async {
@@ -439,7 +479,13 @@ void main() {
         return emergencyKey(_context(grantee, server.client), 'g1');
       }
 
-      expect(await release(sealed), {'grantorId': grantor.accountId, 'kind': 'takeover', 'opens': true});
+      expect(await release(sealed), {
+        'grantorId': grantor.accountId,
+        'kind': 'takeover',
+        'opens': true,
+        // Where the contact views the vault
+        'server': _server.toString(),
+      });
       await expectLater(release(wrong), _failure('unreadable'));
     });
 
@@ -451,8 +497,8 @@ void main() {
       server.routes['POST /kem/v1/emergency/grants'] = (_) => _json({'id': 'g1', 'state': 'invited'}, 201);
       server.routes['DELETE /kem/v1/emergency/grants/g1'] = (_) => http.Response('', 204);
       final c = _context(grantor, server.client);
-      await emergencyInvite(c, ' ada@example.com ', 'takeover', 30);
-      expect(server.sent('POST /kem/v1/emergency/grants'), {'email': 'ada@example.com', 'kind': 'takeover', 'waitDays': 30});
+      await emergencyInvite(c, ' ada@example.com ', 'view', 30);
+      expect(server.sent('POST /kem/v1/emergency/grants'), {'email': 'ada@example.com', 'kind': 'view', 'waitDays': 30});
       await expectLater(emergencyInvite(c, 'a@b.c', 'owner', 7), _failure(CoreFailure.invalid));
       await expectLater(emergencyInvite(c, 'a@b.c', 'view', 91), _failure(CoreFailure.invalid));
       expect(((await emergencyStep(c, 'g1', 'reject'))! as Map<String, Object?>)['state'], 'reject');
@@ -594,6 +640,24 @@ void main() {
       expect(finish['inviteToken'], 'tok');
       // An empty name is not sent
       expect(finish.containsKey('name'), isFalse);
+      // This server named no key epoch, so none is sent back
+      expect(finish.containsKey('opaqueEpoch'), isFalse);
+    });
+
+    test('sends back the key epoch the server started the registration with', () async {
+      final server = _Server();
+      server.routes['POST /kem/v1/accounts/register/start'] = (_) => _json({'response': b64urlEncode(Uint8List(8)), 'opaqueEpoch': 2});
+      server.routes['POST /kem/v1/accounts/register/finish'] = (_) => _json({'userId': newUuid(), 'admin': false}, 201);
+      await registerAccount(
+        api: KmApi(server.client),
+        server: _server,
+        email: 'sam@example.com',
+        name: '',
+        password: 'pw',
+        opaque: _FakeOpaque(),
+        argon2: (password, salt, settings) async => Uint8List(32),
+      );
+      expect((server.sent('POST /kem/v1/accounts/register/finish')! as Map<String, Object?>)['opaqueEpoch'], 2);
     });
 
     test('lets the server\'s refusal through as its own error', () async {

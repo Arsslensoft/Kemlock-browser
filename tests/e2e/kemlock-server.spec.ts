@@ -137,7 +137,7 @@ test.describe('Kemlock Server', () => {
     await signIn(kemlock)
     await kemlock.call('syncNow')
     const before = (await kemlock.call('codes')).length
-    await kemlock.call('signOut')
+    await kemlock.call('signOut', {})
     expect(await kemlock.call('syncStatus')).toBeNull()
     expect(await kemlock.call('codes')).toHaveLength(before)
   })
@@ -208,12 +208,16 @@ test.describe('Kemlock Server', () => {
         })
         await expect
           .poll(
-            async () => (await kemlock.call('revealNote', { id: note.id })).attachments.length,
+            // The note names the file before it is up when the note itself is as new
+            async () =>
+              (await kemlock.call('revealNote', { id: note.id })).attachments.map(
+                (file) => file.onServer,
+              ),
             {
               timeout: 120_000,
             },
           )
-          .toBe(1)
+          .toEqual([true])
         const [attached] = (await kemlock.call('revealNote', { id: note.id })).attachments
         expect(attached).toMatchObject({ name, size: data.length, onServer: true })
         expect(attached!.sha256).toBe(sha256(data))
@@ -253,7 +257,8 @@ test.describe('Kemlock Server', () => {
         })
         await expect
           .poll(
-            async () => (await kemlock.call('files')).find((f) => f.fileName === fileName)?.id,
+            async () =>
+              (await kemlock.call('files')).find((f) => f.fileName === fileName)?.onServer,
             {
               timeout: 120_000,
             },

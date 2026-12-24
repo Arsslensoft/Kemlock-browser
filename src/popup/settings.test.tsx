@@ -100,6 +100,18 @@ describe('the settings', () => {
     expect(selectOf(root, 'Lock after')!.value).toBe('15')
   })
 
+  it('says a locked screen locks nothing where the browser never reports one', async () => {
+    const note = message('en', 'popup_lockOnSleepOnly')
+    const api = (globalThis as unknown as { chrome: { idle?: unknown } }).chrome
+    setUp()
+    // Firefox's idle API: the event is there, the list of states is not
+    api.idle = { onStateChanged: { addListener: () => {} } }
+    expect((await openSettings()).textContent).toContain(note)
+    unmountAll()
+    api.idle = { onStateChanged: { addListener: () => {} }, IdleState: { LOCKED: 'locked' } }
+    expect((await openSettings()).textContent).not.toContain(note)
+  })
+
   it('saves each switch', async () => {
     setUp()
     const root = await openSettings()
@@ -323,6 +335,20 @@ describe('the sync card', () => {
     )
   })
 
+  it('takes a restored server’s copy only after asking', async () => {
+    setUp()
+    status = syncStatus({ place: 'kemlock', problem: 'kemlockOlder' })
+    background.set({ acceptRestored: (() => ({ ...status!, problem: undefined })) as never })
+    // The banner above the lists offers it, not the settings card
+    const root = await openPopup()
+    await click(button(root, message('en', 'popup_restored')))
+    expect(background.of('acceptRestored')).toHaveLength(0)
+    expect(text(root)).toContain(message('en', 'popup_restoredTitle'))
+    const confirm = root.querySelector<HTMLElement>('.confirm')!
+    await click(button(confirm, message('en', 'popup_restored')))
+    expect(background.of('acceptRestored')).toHaveLength(1)
+  })
+
   it('opens setup to sign in again after a session the server ended', async () => {
     setUp()
     status = syncStatus({ place: 'kemlock', problem: 'sessionEnded' })
@@ -399,6 +425,26 @@ describe('the sync card', () => {
     expect(text(root)).not.toContain('would remove')
   })
 
+  it('says how many items of the vault are held back, and keeps or deletes each', async () => {
+    setUp()
+    status = syncStatus({ place: 'kemlock', account: 'sam@example.com' })
+    background.set({
+      heldItems: (() => [{ id: 'h1', kind: 'login', name: 'Bank', canKeep: true }]) as never,
+      keepHeld: (() => undefined) as never,
+      deleteHeld: (() => undefined) as never,
+    })
+    const root = await openSettings()
+    expect(text(root)).toContain('1 item is held back.')
+    await click(button(root, message('en', 'popup_heldShow')))
+    expect(text(root)).toContain('Bank')
+    await click(button(root, message('en', 'popup_heldKeep')))
+    expect(background.of('keepHeld')[0]?.args).toEqual({ item: 'h1' })
+    await click(button(root, message('en', 'popup_heldDelete')))
+    expect(background.of('deleteHeld')).toHaveLength(0)
+    await click(button(root.querySelector('.confirm')!, message('en', 'popup_heldDelete')))
+    expect(background.of('deleteHeld')[0]?.args).toEqual({ item: 'h1' })
+  })
+
   it('signs out only after confirming, and keeps nothing of the old sync on screen', async () => {
     setUp()
     status = syncStatus({ account: 'sam@example.com' })
@@ -410,5 +456,30 @@ describe('the sync card', () => {
     await click(button(root, 'Sign out'))
     expect(background.of('signOut')).toHaveLength(1)
     expect(text(root)).toContain(message('en', 'popup_syncOff'))
+  })
+
+  it('names the shared items never sent, and signs out only as the person then says', async () => {
+    setUp()
+    status = syncStatus({ account: 'sam@example.com' })
+    background.set({
+      signOut: ((message: { choice?: string }) =>
+        message.choice === undefined
+          ? [{ id: 's1', name: 'Team', count: 2, cannotKeep: 1 }]
+          : null) as never,
+    })
+    const root = await openSettings()
+    await click(button(root, 'Sign out'))
+    await click(button(root, 'Sign out'))
+    expect(text(root)).toContain(message('en', 'popup_unsentTitle'))
+    expect(text(root)).toContain('Team')
+    expect(text(root)).toContain('2 items')
+    await click(button(root, message('en', 'popup_unsentStay')))
+    expect(background.of('signOut')).toHaveLength(1)
+    expect(text(root)).not.toContain(message('en', 'popup_unsentTitle'))
+
+    await click(button(root, 'Sign out'))
+    await click(button(root, 'Sign out'))
+    await click(button(root, message('en', 'popup_unsentKeep')))
+    expect(background.of('signOut').at(-1)?.args).toEqual({ choice: 'keep' })
   })
 })

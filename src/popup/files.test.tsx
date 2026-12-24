@@ -425,7 +425,8 @@ describe('a File item’s edit page', () => {
     await submit(root.querySelector('form'))
     expect(background.of('saveFile')[0]?.args).toEqual({
       id: 'f1',
-      input: { name: 'Flat lease', notes: 'the flat on Rue Haute', pinned: true },
+      // The notes were left alone, so they aren't sent back over what another device wrote
+      input: { name: 'Flat lease', pinned: true },
     })
     // The file's page replaces the edit page
     expect(text(root)).toContain('lease.pdf')
@@ -437,7 +438,7 @@ describe('a File item’s edit page', () => {
     await click(button(root, 'Pick a link (0)'))
     await submit(root.querySelector('form'))
     expect(background.of('saveFile')[0]?.args).toMatchObject({
-      input: { links: [{ kind: 'note', id: 'n9' }] },
+      input: { links: [{ kind: 'note', id: 'n9' }], linksBase: [] },
     })
   })
 

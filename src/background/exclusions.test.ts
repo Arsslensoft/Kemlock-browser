@@ -26,6 +26,9 @@ describe('the host an address names', () => {
     ['example.com:8443', 'example.com'],
     ['  shop.example.co.uk. ', 'shop.example.co.uk'],
     ['http://192.168.1.20/admin', '192.168.1.20'],
+    ['http://NAS:5000/login', 'nas'],
+    ['http://[FD00:0::1]:8443/', '[fd00::1]'],
+    ['fd00::1', '[fd00::1]'],
   ])('is %s: %s', (typed, host) => {
     expect(normalizeHost(typed)).toBe(host)
   })
@@ -39,6 +42,14 @@ describe('the host an address names', () => {
 })
 
 describe('the prompt’s Never', () => {
+  it('is kept for a one-label and an IPv6 host as their pages give them', async () => {
+    for (const host of ['nas', '[fd00::1]']) {
+      await neverOffer(h.core, host)
+      expect(await isNeverSave(host), host).toBe(true)
+    }
+    expect(await isNeverSave('nas.example.com')).toBe(false)
+  })
+
   it('is kept for a host the list can name, and by digest for one it cannot', async () => {
     await neverOffer(h.core, 'shop.example.com')
     expect(await isNeverSave('shop.example.com')).toBe(true)

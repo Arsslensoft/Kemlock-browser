@@ -139,10 +139,10 @@ export function toolsHandlers(c: ToolsContext): ToolsImpl {
       await gate(sender)
       return core.duplicates()
     },
-    duplicateReview: async ({ key }, sender) => {
+    duplicateReview: async ({ key, keptId, picks }, sender) => {
       // It names the copies, and the merge's choices: the popup's page
       await gate(sender, popupOnly)
-      return core.duplicateReview(key)
+      return core.duplicateReview(key, keptId, picks)
     },
     duplicateMerge: async ({ key, keptId, picks }, sender) => {
       await gate(sender)

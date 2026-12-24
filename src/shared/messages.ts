@@ -100,10 +100,14 @@ export type ToContent =
   /** Added by passkeys: is this request still waiting in this frame? Answers `{ ok: true }` when it is. */
   | { kind: 'passkeyPing'; id: string }
   /**
-   * Asked of the top frame before a confirmed card or identity fill into a frame inside the page: is the frame `origin` drawn
-   * there, in plain view? The answer is `{ ok: true }` only when every iframe of that origin is.
+   * The three steps of asking the top frame about a frame inside the page, before a confirmed card or identity fill, or a picked
+   * login or code the site isn't offered, goes into it. The top frame says `token` to each of its iframes, only to those at
+   * `origin`; the frame to be filled says which of them it is (`{ at }`); the top frame says whether that iframe is drawn in
+   * plain view (`{ ok }`).
    */
-  | { kind: 'frameVisible'; origin: string }
+  | { kind: 'challengeFrames'; origin: string; token: string }
+  | { kind: 'frameIndex'; token: string }
+  | { kind: 'frameVisible'; origin: string; token: string; at: number }
   /** Added by fill: the field the person is in, as `contextTarget` answers for a right-click (a keyboard shortcut asks it). */
   | { kind: 'focusTarget' }
   /** Added by fill: the person hid Kemlock's button on this site; the frame takes its buttons away. */
@@ -326,10 +330,16 @@ const websiteRule = obj({ uri: req(text(2000)), match: req(oneOf(...matchRules))
 const itemExtras = {
   fields: opt(list(fieldInput, maxFieldRows)),
   links: opt(list(itemRef, maxLinks)),
+  // What the form opened with, so only what the person changed is written
+  fieldsBase: opt(list(fieldInput, maxFieldRows)),
+  linksBase: opt(list(itemRef, maxLinks)),
 }
 // Added by item format (end)
 
-const loginInput = obj({
+/** An input with, when a form edits an item, what that form would have sent when it opened. */
+const withBase = (members: Record<string, Field>) => obj({ ...members, base: opt(obj(members)) })
+
+const loginInput = withBase({
   name: req(text(512)),
   username: req(text(1024)),
   password: req(password),
@@ -345,7 +355,7 @@ const loginInput = obj({
 const optText = (max: number) => opt(text(max))
 const tagList = opt(list(text(100, 1), 50))
 
-const noteInput = obj({
+const noteInput = withBase({
   title: req(text(512)),
   text: req(text(10_000)),
   pinned: opt(bool),
@@ -371,18 +381,19 @@ const backupCodesInput = obj({
 const itemFileHandle = text(64, 1)
 const stagedFile = obj({ handle: req(itemFileHandle), name: req(text(255, 1)), type: optText(255) })
 const fileInput = obj({
-  name: req(text(512)),
+  name: opt(text(512)),
   notes: optText(20_000),
   pinned: opt(bool),
   tags: tagList,
   links: opt(list(itemRef, maxLinks)),
+  linksBase: opt(list(itemRef, maxLinks)),
   staged: opt(stagedFile),
 })
 /** A piece of a file crosses as base64: 1 MiB is 1,398,104 characters. */
 const itemFileChunk = text(1_398_104)
 // Added by item format (end)
 
-const cardInput = obj({
+const cardInput = withBase({
   name: req(text(512)),
   cardholder: optText(256),
   number: optText(64),
@@ -418,7 +429,7 @@ const identityDocumentInput = obj({
   expiresOn: optText(32),
 })
 
-const identityInput = obj({
+const identityInput = withBase({
   name: req(text(512)),
   title: optText(256),
   givenName: optText(512),
@@ -477,12 +488,18 @@ const stepAnswer: Parser<StepAnswer> = (value) => {
       })
     case 'approval':
       return spec('approval', { requestId: req(id) })
+    case 'compare':
+      return spec('compare', { groups: req(list(text(16), 12)) })
+    case 'rejectCompare':
+      return spec('rejectCompare', {})
     case 'masterPassword':
       return spec('masterPassword', { password: req(password) })
     case 'passphrase':
       return spec('passphrase', { passphrase: req(password) })
     case 'firstSync':
       return spec('firstSync', { go: req(bool) })
+    case 'unsent':
+      return spec('unsent', { choice: req(oneOf('keep', 'leave', 'stay')) })
     case 'recoveryKit':
       return spec('recoveryKit', { pieces: req(list(text(300, 1), 3)) })
     default:
@@ -622,10 +639,12 @@ const pageSpecs: PageSpecs = {
         'noteText',
         'field',
         'history',
+        'decrypted',
       ),
     ),
     id: req(text(128)),
-    value: opt(text(4096)),
+    // A decrypted message is far longer than any password
+    value: opt(text(1_048_576)),
     documentId: opt(id),
     ref: opt(itemRef),
     index: opt(int(0, 9999)),
@@ -641,7 +660,9 @@ const pageSpecs: PageSpecs = {
     newUsername: opt(text(1024, 1)),
     remember: opt(bool),
     picked: opt(bool),
+    tracked: opt(bool),
     confirmed: opt(bool),
+    shownOrigin: opt(text(2048, 1)),
     cardId: opt(id),
     identityId: opt(id),
     token: opt(menuToken),
@@ -703,6 +724,7 @@ const pageSpecs: PageSpecs = {
   // Added by item format (end)
   syncStatus: {},
   signInKemlock: { server: req(address), email: req(text(320, 1)), password: req(password) },
+  forgetServerIdentity: { server: req(address) },
   signInKemlockSso: { server: req(address), email: opt(text(320)) },
   signInKemlockPasskey: { server: req(address), email: opt(text(320)) },
   signInWebdav: { folder: req(address), username: req(text(1024)), password: req(password) },
@@ -710,9 +732,13 @@ const pageSpecs: PageSpecs = {
   checkServer: { server: req(address) },
   syncNow: {},
   confirmRemovals: {},
+  acceptRestored: {},
+  heldItems: {},
+  keepHeld: { item: req(text(128, 1)) },
+  deleteHeld: { item: req(text(128, 1)) },
   keepRemovals: {},
   restartSyncFile: { space: opt(text(128, 1)) },
-  signOut: {},
+  signOut: { choice: opt(oneOf('keep', 'leave')) },
   settings: {},
   saveSettings: { settings: req(settingsPatch), password: opt(text(4096, 1)) },
   allSitesGranted: {},
@@ -757,6 +783,7 @@ const pageSpecs: PageSpecs = {
   ...spacePageSpecs({
     req,
     opt,
+    list,
     text,
     bool,
     nullable,

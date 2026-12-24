@@ -23,11 +23,11 @@
   "sync_problem_older": "The server gave back an older copy of the sync file than this device already synced, so nothing was synced: entries deleted since would have come back. Kemlock will try again. If you put an older copy back yourself, set this sync up again on this device.",
   "sync_problem_removals": "This sync would remove many entries, so it waits for you.",
   "sync_problem_server": "The server reported an error. Try again later.",
-  "sync_problem_sessionEnded": "Kemlock Server ended this device’s session, as it does when you sign out from another device. Sign in again; your entries are kept.",
+  "sync_problem_sessionEnded": "Kemlock Server ended this device’s session, as it does when you sign out from another device or delete the account. Sign in again; your entries are kept.",
   "sync_problem_sessionReused": "Kemlock Server ended this session for safety: a sign-in token was used twice, which can mean it was copied. Sign in again; your entries are kept.",
   "sync_problem_signInAgain": "Your sign-in record was updated and this session ended. Sign in again.",
   "sync_problem_signedOut": "Your Vaultwarden session ended, as it does after a password change. Sign in again.",
-  "sync_problem_spaceCantBeChecked": "A shared space on Kemlock Server can’t be checked: its chain of changes goes back, forks or isn’t signed by who it should be. Nothing of it was synced, and the rest of your vault was. Kemlock will try again.",
+  "sync_problem_spaceCantBeChecked": "A shared space on Kemlock Server can’t be checked: its chain of changes goes back, forks or isn’t signed by who it should be. Nothing of it was synced, and the rest of your vault was. Kemlock will try again. If this stays, the space’s owner has to make the space again.",
   "sync_problem_spaceKeysPending": "A shared space on Kemlock Server is waiting for its keys to be replaced, so nothing of it was synced yet, and the rest of your vault was. Kemlock will try again after an Owner or Admin has replaced them.",
   "sync_problem_unsupported": "This Vaultwarden account uses something Kemlock can’t do yet."
 }

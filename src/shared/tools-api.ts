@@ -105,6 +105,11 @@ export interface MergePlan {
   /** How many of the group's items are left out because they are in a space this account may only read. */
   skipped?: number
   keptId: string
+  /**
+   * What only the copies that go hold, which the item that stays doesn't take: a count for each
+   * kind. It depends on the item that stays and on the picks.
+   */
+  leftOut: { kind: string; count: number }[]
   items: DuplicateItem[]
   fields: {
     id: string
@@ -122,9 +127,9 @@ export interface MergeDone {
 
 /**
  * What Undo merge did: `undone`; `edited` when the item that stayed was changed after the merge, which putting it back would lose
- * (nothing was changed; ask again with `overwrite`); `unavailable` when there is no such merge, or it is past its 30 days.
+ * (nothing was changed; ask again with `overwrite`); `moved` when an item of the merge is in another space now; `unavailable` when there is no such merge, or it is past its 30 days.
  */
-export type UndoResult = 'undone' | 'edited' | 'unavailable'
+export type UndoResult = 'undone' | 'edited' | 'moved' | 'unavailable'
 
 /* Breaches */
 
@@ -204,7 +209,7 @@ export interface ToolsCoreApi {
   setNoBackupCodes(codeId: string, none: boolean): Promise<void>
 
   duplicates(): Promise<DuplicatesView>
-  duplicateReview(key: string): Promise<MergePlan>
+  duplicateReview(key: string, keptId?: string, picks?: Record<string, string>): Promise<MergePlan>
   duplicateMerge(key: string, keptId: string, picks: Record<string, string>): Promise<MergeDone>
   duplicateDismiss(key: string): Promise<boolean>
   duplicateRestore(key: string): Promise<void>
@@ -256,7 +261,11 @@ export interface ToolsPageApi {
   setNoBackupCodes(args: { codeId: string; none: boolean }): Promise<void>
 
   duplicates(): Promise<DuplicatesView>
-  duplicateReview(args: { key: string }): Promise<MergePlan>
+  duplicateReview(args: {
+    key: string
+    keptId?: string
+    picks?: Record<string, string>
+  }): Promise<MergePlan>
   duplicateMerge(args: {
     key: string
     keptId: string

@@ -294,6 +294,7 @@
   "transfer_error_importCorrupt": "Ce fichier est endommagé : rien n’a été lu.",
   "transfer_error_importTooLarge": "Ce fichier est plus grand que ce que Kemlock lit (40 Mio).",
   "transfer_error_importNothing": "Il n’y a rien de nouveau à ajouter.",
+  "transfer_error_notStored": "Votre disque est plein : le navigateur n’a pas pu enregistrer l’import. Libérez de l’espace disque, puis vérifiez que vos éléments sont bien là.",
   "transfer_error_notFound": "Le fichier n’est plus ouvert. Choisissez-le à nouveau.",
   "transfer_error_badPassword": "Ce n’est pas votre mot de passe Kemlock.",
   "transfer_error_exportTooShort": "Le mot de passe du fichier doit comporter au moins 8 caractères.",

@@ -7,8 +7,17 @@
 // (src/content/gate.ts), and answers its `check` before it acts on a click or a key.
 
 import type { Geometry } from './dom'
-import { otherTopLayer, plainAt, plainView, signatureOf, type NotPlain } from './gate'
+import {
+  listedOnce,
+  otherTopLayer,
+  plainAt,
+  plainView,
+  signatureOf,
+  type Listing,
+  type NotPlain,
+} from './gate'
 import { placeMenu, placeMenuAt, placePrompt, type Box } from './place'
+import { stayAbove } from './top-layer'
 
 export type FrameMode = 'menu' | 'save' | 'passkey'
 
@@ -61,6 +70,10 @@ export interface FrameOptions {
   auto?: boolean
   /** The field's box (for the menu); the prompt ignores it. */
   anchor: () => Box | null
+  /** The dialog or popover the host belongs in (gate.ts), null for the page's body. */
+  into?: () => Element | null
+  /** The frame closed because [into] no longer says where it is: another one opened there would be usable. */
+  onMoved?: () => void
   /** The frame is gone: closed by the person, by Escape, or because its field went away. */
   onClose: (refocus: boolean, picked: boolean) => void
 }
@@ -144,6 +157,9 @@ export class MenuFrame {
   private readonly iframe: HTMLIFrameElement
   private port: MessagePort | null = null
   private timer: ReturnType<typeof setInterval> | undefined
+  /** The dialog or popover the host was put in, and what stops watching it. */
+  private container: Element | null = null
+  private unwatch: (() => void) | null = null
   private height: number
   /** A menu that opened by itself, until the person comes into it: its size and its place in the tab order say nothing. */
   private waiting: boolean
@@ -187,7 +203,9 @@ export class MenuFrame {
     env.ownHosts.add(this.host)
     this.reposition()
     if (this.closed) return
-    ;(doc.body ?? doc.documentElement).append(this.host)
+    this.container = options.into?.() ?? null
+    ;(this.container ?? doc.body ?? doc.documentElement).append(this.host)
+    if (this.container !== null) this.unwatch = stayAbove(this.container, this.host)
     if (typeof this.host.showPopover === 'function') {
       try {
         this.host.showPopover()
@@ -306,13 +324,32 @@ export class MenuFrame {
     if (this.closed) return
     if (!this.host.isConnected) {
       // The page took it away: it comes back or the menu ends, never half there
+      const held = this.container !== null
       this.lost = true
       this.close(false)
+      // Gone with its dialog, as when a sign-in closes it: the prompt is put back in the page
+      if (held) this.options.onMoved?.()
+      return
+    }
+    if (this.options.into !== undefined && this.options.into() !== this.container) {
+      // Its dialog closed, or one opened over it. A frame that is moved loads again with no port, so it is opened anew
+      this.lost = true
+      this.close(false)
+      this.options.onMoved?.()
       return
     }
     this.reposition()
-    this.keepLast()
-    const plain = plainView(this.host, this.env.geometry, undefined, this.env.ownHosts)
+    // The page cannot run between the two looks: one listing of its elements serves both
+    const listing = listedOnce(this.host, this.env.ownHosts)
+    this.keepLast(listing)
+    const plain = plainView(
+      this.host,
+      this.env.geometry,
+      undefined,
+      this.env.ownHosts,
+      false,
+      listing,
+    )
     const signature = signatureOf(this.env.geometry.rect(this.host))
     const arrived = this.arrival() ? { arrived: true } : {}
     this.send(
@@ -339,10 +376,10 @@ export class MenuFrame {
    * Keeps the menu last on the top layer: when the page opens a popover after it, the menu is shown
    * again, so what the page draws is behind it. (A page's popover still counts as covering it.)
    */
-  private keepLast(): void {
+  private keepLast(listing: Listing): void {
     const host = this.host
     if (typeof host.showPopover !== 'function' || typeof host.hidePopover !== 'function') return
-    const open = new Set(otherTopLayer(host, this.env.ownHosts))
+    const open = new Set(otherTopLayer(host, this.env.ownHosts, listing))
     const later = [...open].some((other) => !this.seen.has(other))
     this.seen = open
     if (!later) return
@@ -405,6 +442,7 @@ export class MenuFrame {
     if (this.closed) return
     this.closed = true
     clearInterval(this.timer)
+    this.unwatch?.()
     this.port?.close()
     this.port = null
     this.env.ownHosts.delete(this.host)

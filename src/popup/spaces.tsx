@@ -4,6 +4,7 @@ import { useState } from 'preact/hooks'
 import type { SpaceNote, SpaceRow, SpacesView } from '../shared/spaces-api'
 import {
   Button,
+  Confirm,
   Notice,
   PageHeader,
   SelectField,
@@ -16,6 +17,7 @@ import { t } from '../shared/ui/i18n'
 import { Icon } from '../shared/ui/icons'
 import type { Vault } from './data'
 import type { Route } from './route'
+import { moveItem } from './move'
 import { ask } from './send'
 import { SpaceContact } from './space-contact'
 import { SpacePage } from './space-page'
@@ -48,7 +50,9 @@ export function SpacesCard(props: { onOpen: () => void }) {
   if (!view.available && rows.length === 0) return null
   const waiting = view.server.filter(
     (row) =>
-      ['invited', 'compare', 'cantBeChecked'].includes(row.status) || row.problem !== undefined,
+      ['invited', 'compare', 'cantBeChecked'].includes(row.status) ||
+      row.gone === true ||
+      row.problem !== undefined,
   ).length
   const sub =
     rows.length === 0
@@ -156,12 +160,23 @@ export function SpacesPage(props: {
   }
 }
 
-function SpaceRows(props: { rows: SpaceRow[]; onOpen: (row: SpaceRow) => void }) {
+function SpaceRows(props: {
+  rows: SpaceRow[]
+  onOpen: (row: SpaceRow) => void
+  /** Takes off what is left of a space the server no longer names. */
+  onForget?: (row: SpaceRow) => void
+}) {
   return (
     <ul class="list">
       {props.rows.map((row) => (
         <li key={row.id} class="item">
-          <button type="button" class="item-main hov" onClick={() => props.onOpen(row)}>
+          {/* A space that is gone has no page: only its items can be taken off */}
+          <button
+            type="button"
+            class="item-main hov"
+            disabled={row.gone === true}
+            onClick={() => props.onOpen(row)}
+          >
             <Tile name={row.name} />
             <span class="grow lines">
               <span class="name ellipsis">{row.name}</span>
@@ -184,8 +199,13 @@ function SpaceRows(props: { rows: SpaceRow[]; onOpen: (row: SpaceRow) => void })
                 <span class="label warn-text">{problemText(row.problem)}</span>
               )}
             </span>
-            <Icon name="chevron" size={16} weight={2} />
+            {row.gone !== true && <Icon name="chevron" size={16} weight={2} />}
           </button>
+          {row.gone === true && (
+            <button type="button" class="link-btn hov" onClick={() => props.onForget?.(row)}>
+              {t('spaces_forget')}
+            </button>
+          )}
         </li>
       ))}
     </ul>
@@ -203,6 +223,20 @@ function SpaceList(props: {
   const loaded = useLoad<SpacesView>(() => ask('spaces'))
   const [busy, setBusy] = useState(false)
   const view = loaded.value
+  const [forgetting, setForgetting] = useState<SpaceRow | undefined>()
+  const forget = async (row: SpaceRow) => {
+    setForgetting(undefined)
+    setBusy(true)
+    try {
+      await ask('spaceLeave', { id: row.id })
+      await props.vault.reload()
+      await loaded.reload()
+    } catch (error) {
+      say(spaceError(error))
+    } finally {
+      setBusy(false)
+    }
+  }
   const refresh = async () => {
     setBusy(true)
     try {
@@ -237,8 +271,20 @@ function SpaceList(props: {
           <Notice kind="warn">{t('spaces_homeAway', view.homeAway)}</Notice>
         )}
         {view !== undefined && !view.available && <Notice>{t('spaces_noAccount')}</Notice>}
+        {forgetting !== undefined && (
+          <Confirm
+            title={t('spaces_forgetTitle', forgetting.name)}
+            body={t('spaces_forgetBody')}
+            confirmLabel={t('spaces_forget')}
+            cancelLabel={t('popup_cancel')}
+            danger
+            busy={busy}
+            onCancel={() => setForgetting(undefined)}
+            onConfirm={() => void forget(forgetting)}
+          />
+        )}
         {view !== undefined && view.server.length > 0 && (
-          <SpaceRows rows={view.server} onOpen={props.onOpen} />
+          <SpaceRows rows={view.server} onOpen={props.onOpen} onForget={setForgetting} />
         )}
         {view !== undefined && view.webdav.length > 0 && (
           <>
@@ -381,8 +427,8 @@ function JoinSpace(props: { onBack: () => void; onJoined: () => void }) {
 }
 
 /**
- * The places an item may go: the vault's own and each space the person confirmed in. A WebDAV space that moved to Kemlock Server is
- * not one: its entries are written there by the space's chain, which this page doesn't reach.
+ * The places an item may go: the vault's own and each space the person confirmed in and may edit something of. A WebDAV space that
+ * moved to Kemlock Server is not one: its entries are written there by the space's chain, which this page doesn't reach.
  */
 export function useSpaceChoices() {
   return useLoad(async () => {
@@ -392,7 +438,8 @@ export function useSpaceChoices() {
         !row.problem &&
         (row.kind === 'webdav'
           ? row.status !== 'moved'
-          : ['owner', 'admin', 'custom', 'member', 'keysNeedReplacing'].includes(row.status)),
+          : row.canAdd !== false &&
+            ['owner', 'admin', 'custom', 'member', 'keysNeedReplacing'].includes(row.status)),
     )
   })
 }
@@ -426,7 +473,8 @@ export function SpaceDetail(props: {
   kind: 'login' | 'code' | 'backupCodes' | 'passkey'
   id: string
   space: SpaceNote | undefined
-  onMoved: () => void
+  /** With the id the item has now, which a move to another owner may change. */
+  onMoved: (id: string) => void
   /** Said, as a warning, once the person picks a space to move the item into (a passkey: who can then sign in as them). */
   intoSpaceWarning?: string
 }) {
@@ -445,13 +493,13 @@ export function SpaceDetail(props: {
   const move = async () => {
     setBusy(true)
     try {
-      await ask('moveItem', {
+      const id = await moveItem({
         itemKind: props.kind,
         id: props.id,
         space: target === '' ? null : target,
       })
       setOpen(false)
-      props.onMoved()
+      props.onMoved(id)
     } catch (error) {
       say(spaceError(error))
     } finally {
@@ -477,7 +525,7 @@ export function SpaceDetail(props: {
           id={props.id}
           space={props.space}
           collection={props.space.collection}
-          onMoved={props.onMoved}
+          onMoved={() => props.onMoved(props.id)}
           {...(props.intoSpaceWarning === undefined
             ? {}
             : { intoSpaceWarning: props.intoSpaceWarning })}

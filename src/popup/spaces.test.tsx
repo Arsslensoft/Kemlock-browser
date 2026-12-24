@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { h } from 'preact'
+import { act } from 'preact/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Send from './send'
 import type { LoginView } from '../shared/api'
@@ -10,11 +11,14 @@ import { App } from './app'
 import {
   background,
   button,
+  change,
   click,
+  input,
   installChrome,
   login,
   message,
   mount,
+  submit,
   text,
   unlockedHandlers,
   unmountAll,
@@ -92,7 +96,7 @@ const spaceView = (over: Partial<SpaceView> = {}): SpaceView => ({
   ],
   policies: { flags: [] },
   accountRecovery: false,
-  keys: { spaceKeyVersion: 1, needReplacing: false, canReplace: false },
+  keys: { spaceKeyVersion: 1, needReplacing: false, itemsUnderOldKey: 0, canReplace: false },
   canInvite: true,
   canLeave: true,
   onlyOwner: false,
@@ -289,6 +293,51 @@ describe('a space’s page', () => {
     expect(button(root, 'Revoke')).toBeNull()
   })
 
+  it('asks before it removes a member', async () => {
+    const remove = vi.fn()
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([row()]),
+      space: () => spaceView(),
+      spaceRemove: remove as never,
+    })
+    const root = await openPopup()
+    await openList(root)
+    await click([...root.querySelectorAll<HTMLElement>('.item-main')][0] ?? null)
+    await click(button(root, 'Revoke'))
+    expect(remove).not.toHaveBeenCalled()
+    expect(text(root)).toContain('Revoke the invitation of Theo?')
+    await click([...root.querySelectorAll<HTMLButtonElement>('.confirm .btn.danger')][0] ?? null)
+    expect(remove).toHaveBeenCalledWith({ id: 's1', member: 'u2' })
+  })
+
+  it('puts a new login in the space on a second try, without saving another copy', async () => {
+    const save = vi.fn((args: { id: string | null }) => login({ id: args.id ?? 'new' }))
+    let refused = true
+    const move = vi.fn(() => {
+      if (!refused) return undefined
+      refused = false
+      throw new Error('space_notChecked')
+    })
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([row()]),
+      space: () => spaceView(),
+      saveLogin: save as never,
+      moveItem: move as never,
+    })
+    const root = await openPopup()
+    await openList(root)
+    await click([...root.querySelectorAll<HTMLElement>('.item-main')][0] ?? null)
+    await click(button(root, 'New login'))
+    await change(input(root, 'Username or email'), 'sam')
+    await submit(root.querySelector('form'))
+    await submit(root.querySelector('form'))
+    expect(save.mock.calls.map(([args]) => args.id)).toEqual([null, 'new'])
+    expect(move).toHaveBeenCalledTimes(2)
+    expect(move).toHaveBeenLastCalledWith({ itemKind: 'login', id: 'new', space: 's1' })
+  })
+
   it('shows what the chain’s check found instead of the space', async () => {
     background.reset({
       ...unlockedHandlers(world()),
@@ -307,7 +356,9 @@ describe('a space’s page', () => {
   it('leaves after a question, and says when the keys need replacing', async () => {
     const leave = vi.fn()
     const root = await open(
-      spaceView({ keys: { spaceKeyVersion: 2, needReplacing: true, canReplace: false } }),
+      spaceView({
+        keys: { spaceKeyVersion: 2, needReplacing: true, itemsUnderOldKey: 0, canReplace: false },
+      }),
       { spaceLeave: leave as never },
     )
     expect(text(root)).toContain('Keys need replacing')
@@ -334,9 +385,17 @@ describe('replacing the keys of a space', () => {
   }
 
   it('offers it to who may, runs it once, and says it is done', async () => {
-    const replace = vi.fn(() => ({ rotated: 1, rewritten: 3, held: 0 }))
+    const replace = vi.fn(() => ({
+      rotated: 1,
+      rewritten: 3,
+      held: 0,
+      left: 0,
+      reportStale: false,
+    }))
     const root = await open(
-      spaceView({ keys: { spaceKeyVersion: 2, needReplacing: true, canReplace: true } }),
+      spaceView({
+        keys: { spaceKeyVersion: 2, needReplacing: true, itemsUnderOldKey: 0, canReplace: true },
+      }),
       { spaceReplaceKeys: replace as never },
     )
     expect(text(root)).toContain('you may do it')
@@ -348,7 +407,9 @@ describe('replacing the keys of a space', () => {
 
   it('says why a stopped run stopped, and that running it again carries on', async () => {
     const root = await open(
-      spaceView({ keys: { spaceKeyVersion: 2, needReplacing: true, canReplace: true } }),
+      spaceView({
+        keys: { spaceKeyVersion: 2, needReplacing: true, itemsUnderOldKey: 0, canReplace: true },
+      }),
       {
         spaceReplaceKeys: (() => {
           throw new Error('space_keys_busy')
@@ -359,6 +420,49 @@ describe('replacing the keys of a space', () => {
     expect(text(root)).toContain('The space kept changing')
     expect(text(root)).toContain('carries on where it stopped')
     expect(button(root, 'Replace keys')).not.toBeNull()
+  })
+
+  it('offers to finish a replacement that stopped with items under the old key', async () => {
+    const replace = vi.fn(() => ({
+      rotated: 0,
+      rewritten: 2,
+      held: 0,
+      left: 0,
+      reportStale: true,
+    }))
+    const root = await open(
+      spaceView({
+        keys: { spaceKeyVersion: 2, needReplacing: false, itemsUnderOldKey: 2, canReplace: true },
+      }),
+      { spaceReplaceKeys: replace as never },
+    )
+    expect(text(root)).toContain('still sealed with the old keys')
+    await click(button(root, 'Finish replacing keys'))
+    expect(replace).toHaveBeenCalledWith({ id: 's1' })
+    expect(text(root)).toContain('An admin has to enter it again')
+  })
+
+  it('asks before it sets aside items that don’t open, then replaces the keys without them', async () => {
+    const replace = vi.fn((args: { id: string; hold?: string[] }) => ({
+      rotated: args.hold === undefined ? 0 : 1,
+      rewritten: 0,
+      held: args.hold?.length ?? 0,
+      left: 0,
+      reportStale: false,
+      ...(args.hold === undefined ? { unreadable: [{ id: 'i1', name: 'Router' }] } : {}),
+    }))
+    const root = await open(
+      spaceView({
+        keys: { spaceKeyVersion: 2, needReplacing: true, itemsUnderOldKey: 0, canReplace: true },
+      }),
+      { spaceReplaceKeys: replace as never },
+    )
+    await click(button(root, 'Replace keys'))
+    expect(text(root)).toContain('Router')
+    expect(text(root)).not.toContain('The keys were replaced.')
+    await click(button(root, 'Set aside and replace keys'))
+    expect(replace).toHaveBeenLastCalledWith({ id: 's1', hold: ['i1'] })
+    expect(text(root)).toContain('The keys were replaced.')
   })
 
   it('offers nothing when no key waits', async () => {
@@ -677,6 +781,45 @@ describe('items of a space', () => {
     expect(button(root, 'Copy the password of Orbit Cloud')).toBeNull()
   })
 
+  it('goes on with a login under the id a move to another owner gave it', async () => {
+    let logins: LoginView[] = [login({ id: 'l3', name: 'Mail' })]
+    const move = vi.fn(async () => {
+      logins = [
+        login({
+          id: 'l9',
+          name: 'Mail',
+          space: { id: 's1', name: 'Example Co', canEdit: true },
+        }),
+      ]
+      return 'l9'
+    })
+    background.reset({
+      ...unlockedHandlers(world()),
+      logins: (() => logins) as never,
+      spaces: () => listing([row()]),
+      space: () => spaceView(),
+      moveItem: move as never,
+    })
+    const root = await openPopup()
+    await click(button(root, 'Logins 1'))
+    await click(button(root, 'Open Mail'))
+    await click(button(root, 'Move'))
+    const select = root.querySelector<HTMLSelectElement>('.space-move select')!
+    await act(() => {
+      select.value = 's1'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await click(
+      [...root.querySelectorAll<HTMLButtonElement>('.space-move button')].find(
+        (b) => b.textContent?.trim() === 'Move',
+      ) ?? null,
+    )
+    expect(move).toHaveBeenCalledWith({ itemKind: 'login', id: 'l3', space: 's1' })
+    // The page is the same login's still, not the one that says it is gone
+    expect(text(root)).not.toContain(message('en', 'popup_loginGone', []))
+    expect(text(root)).toContain('Example Co')
+  })
+
   describe('between the collections of its space (SP-L1)', () => {
     const inTeam: LoginView = login({
       id: 'l1',
@@ -759,5 +902,151 @@ describe('items of a space', () => {
     await click(button(root, 'Open Docs'))
     expect(button(root, 'Edit')).toBeNull()
     expect(button(root, 'Delete login')).toBeNull()
+  })
+})
+
+describe('a held item this browser accepted no copy of', () => {
+  it('is kept only after its content and writer were shown, naming what was seen', async () => {
+    const keep = vi.fn()
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([row()]),
+      space: () => spaceView(),
+      spaceHeld: () => [{ id: 'h1', kind: 'login', name: '', canKeep: false }],
+      spaceHeldContent: () => ({
+        writer: 'Theo (u2)',
+        seen: 'c2Vlbg',
+        rows: [
+          { field: 'name', value: 'Door' },
+          { field: 'password', value: 'open-sesame', secret: true },
+        ],
+      }),
+      spaceKeepHeld: keep as never,
+    })
+    const root = await openPopup()
+    await openList(root)
+    await click([...root.querySelectorAll<HTMLElement>('.item-main')][0] ?? null)
+    await click(button(root, 'Show held items'))
+    expect(button(root, 'Keep')).toBeNull()
+    await click(button(root, 'Look at it'))
+    expect(text(root)).toContain('Written by Theo (u2)')
+    expect(text(root)).toContain('Door')
+    expect(text(root)).not.toContain('open-sesame')
+    await click(button(root, 'Show'))
+    expect(text(root)).toContain('open-sesame')
+    await click(button(root, 'Keep'))
+    expect(keep).toHaveBeenCalledWith({ id: 's1', item: 'h1', seen: 'c2Vlbg' })
+  })
+})
+
+describe('a space whose server was restored from a backup', () => {
+  const preview = {
+    head: 'aGVhZA',
+    complete: false,
+    returning: ['Theo (u2)'],
+    widened: [],
+    missing: [],
+    keysRolledBack: true,
+    canAccept: true,
+  }
+  const open = async (handlers: Parameters<typeof background.set>[0]) => {
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([row({ status: 'cantBeChecked', problem: 'spaceRolledBack' })]),
+      spaceRestorePreview: () => preview,
+      ...handlers,
+    })
+    const root = await openPopup()
+    await openList(root)
+    await click([...root.querySelectorAll<HTMLElement>('.item-main')][0] ?? null)
+    return root
+  }
+  const rolledBack = () => {
+    throw new Error('space_sync_rolledBack')
+  }
+
+  it('shows what accepting would change, and accepts only what was read, after a second yes', async () => {
+    let accepted = false
+    const accept = vi.fn(() => {
+      accepted = true
+    })
+    const root = await open({
+      space: () => (accepted ? spaceView({ compared: false }) : rolledBack()),
+      spaceRestoreAccept: accept as never,
+    })
+    expect(text(root)).toContain('Removed before, and back in the space: Theo (u2)')
+    expect(text(root)).toContain('can’t list everything that changed')
+    expect(text(root)).toContain('Keys that were replaced since')
+
+    await click(button(root, 'Accept the server’s copy'))
+    expect(accept).not.toHaveBeenCalled()
+    await click([...root.querySelectorAll<HTMLButtonElement>('.confirm .btn.danger')][0] ?? null)
+    expect(accept).toHaveBeenCalledWith({ id: 's1', head: 'aGVhZA' })
+    expect(button(root, 'Accept the server’s copy')).toBeNull()
+  })
+
+  it('reads the copy again when it changed, and accepts nothing by itself', async () => {
+    let reads = 0
+    const accept = vi.fn(() => {
+      throw new Error('space_restore_changed')
+    })
+    const root = await open({
+      space: rolledBack,
+      spaceRestorePreview: () => ({ ...preview, head: `head${++reads}` }),
+      spaceRestoreAccept: accept as never,
+    })
+    await click(button(root, 'Accept the server’s copy'))
+    await click([...root.querySelectorAll<HTMLButtonElement>('.confirm .btn.danger')][0] ?? null)
+    expect(accept).toHaveBeenCalledOnce()
+    expect(reads).toBe(2)
+    expect(text(root)).toContain('changed while you were reading')
+  })
+
+  it('offers no acceptance to someone who is not a confirmed member of the copy', async () => {
+    const root = await open({
+      space: rolledBack,
+      spaceRestorePreview: () => ({ ...preview, canAccept: false }),
+    })
+    expect(text(root)).toContain('not a confirmed member of the server’s copy')
+    expect(button(root, 'Accept the server’s copy')).toBeNull()
+  })
+
+  it('asks about a member a restore brought back, and keeps them only on request', async () => {
+    const keep = vi.fn()
+    const root = await open({
+      spaces: () => listing([row()]),
+      space: () => spaceView({ returned: [{ id: 'u2', name: 'Theo' }] }),
+      spaceKeepReturned: keep as never,
+    })
+    expect(text(root)).toContain('Theo had been removed and is back')
+    expect(keep).not.toHaveBeenCalled()
+    await click(button(root, 'Keep in the space'))
+    expect(keep).toHaveBeenCalledWith({ id: 's1', member: 'u2' })
+  })
+
+  it('words a member it can’t say was removed as a doubt, before and after accepting', async () => {
+    let root = await open({
+      space: rolledBack,
+      spaceRestorePreview: () => ({ ...preview, returning: [], unchecked: ['Ana (u3)'] }),
+    })
+    expect(text(root)).toContain('May have been removed since the backup: Ana (u3)')
+    root = await open({
+      spaces: () => listing([row()]),
+      space: () => spaceView({ returned: [{ id: 'u3', name: 'Ana', unchecked: true }] }),
+    })
+    expect(text(root)).toContain('Ana may have been removed before')
+    expect(text(root)).not.toContain('had been removed and is back')
+  })
+
+  it('sends a moved space, which has no server page here, to the app', async () => {
+    const root = await open({
+      spaces: () =>
+        listing([], {
+          webdav: [row({ id: 'd1', kind: 'webdav', status: 'moved', problem: 'spaceRolledBack' })],
+        }),
+    })
+    expect(text(root)).toContain('Review the space in the Kemlock app')
+    expect(button(root, 'Accept the server’s copy')).toBeNull()
+    expect(background.of('spaceRestorePreview')).toHaveLength(0)
   })
 })

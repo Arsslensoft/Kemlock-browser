@@ -99,6 +99,36 @@ describe('the vault', () => {
     expect(h.mock.icons.at(-1)).toBe('icons/unlocked-16.png')
   })
 
+  it('locks again when the session storage can’t keep the open vault', async () => {
+    await h.ok({ kind: 'lock' })
+    const session = h.mock.chrome.storage.session as unknown as Record<string, unknown>
+    const set = session.set
+    session.set = () => Promise.reject(new Error('QUOTA_BYTES quota exceeded'))
+    try {
+      expect(await h.send({ kind: 'unlock', password: 'correct horse' })).toMatchObject({
+        ok: false,
+      })
+      expect((await h.core.state()).unlocked).toBe(false)
+    } finally {
+      session.set = set
+    }
+  })
+
+  it('opens with the right password when the disk takes no write', async () => {
+    await h.ok({ kind: 'lock' })
+    const local = h.mock.chrome.storage.local as unknown as Record<string, unknown>
+    const set = local.set
+    local.set = () => Promise.reject(new Error('QUOTA_BYTES quota exceeded'))
+    try {
+      expect(await h.ok<UnlockResult>({ kind: 'unlock', password: 'correct horse' })).toMatchObject(
+        { ok: true },
+      )
+      expect((await h.core.state()).unlocked).toBe(true)
+    } finally {
+      local.set = set
+    }
+  })
+
   it('opens again after the worker stopped, without the password, and not in another browser session', async () => {
     const woken = await h.restart()
     expect((await woken.ok<PopupView>({ kind: 'popup' })).state.unlocked).toBe(true)
@@ -308,6 +338,13 @@ describe('what the vault holds', () => {
     const counter = Math.floor(start / 30_000)
     expect(live.code).toBe(await codeFor(decodeBase32('JBSWY3DPEHPK3PXP'), counter, 6, 'totp'))
     expect(live.expiresAt).toBe((counter + 1) * 30_000)
+  })
+
+  it('does not count a page that shows live codes as use of the vault', async () => {
+    const [code] = await codes()
+    const used = vi.spyOn(h.bg['d'].autoLock, 'used')
+    await h.ok({ kind: 'liveCodes', ids: [code.id] })
+    expect(used).not.toHaveBeenCalled()
   })
 
   it('saves, deletes and counts a change towards the next sync', async () => {
@@ -747,6 +784,16 @@ describe('the in-page menu', () => {
     expect(await ask()).toEqual({ ok: false, error: 'refused' })
   })
 
+  it('keeps the grant of a menu that is being used', async () => {
+    await open(orbit, loginFields)
+    await vi.advanceTimersByTimeAsync(45_000)
+    expect(await ask()).toMatchObject({ ok: true })
+    await vi.advanceTimersByTimeAsync(45_000)
+    expect(await ask()).toMatchObject({ ok: true })
+    await vi.advanceTimersByTimeAsync(61_000)
+    expect(await ask()).toEqual({ ok: false, error: 'refused' })
+  })
+
   it('refuses a field the frame did not report', async () => {
     await report(h, orbit, loginFields)
     expect(await h.send({ kind: 'openMenu', fieldId: 'ghost' }, content(orbit))).toEqual({
@@ -775,6 +822,7 @@ describe('the in-page menu', () => {
         loginId: login.id,
         remember: true,
         picked: true,
+        tracked: true,
         token,
       },
       menuFrame,
@@ -799,8 +847,13 @@ describe('the in-page menu', () => {
     })
     // Another page claiming a pick doesn't make one
     expect(await h.send({ ...args, picked: true }, popup)).toEqual({ ok: false, error: 'noMatch' })
+    // A menu the browser can't check for cover confirms nothing
+    expect(await h.send({ ...args, picked: true }, menuFrame)).toEqual({
+      ok: false,
+      error: 'elsewhere',
+    })
     expect(fills(h)).toEqual([])
-    await h.ok({ ...args, picked: true }, menuFrame)
+    await h.ok({ ...args, picked: true, tracked: true }, menuFrame)
     expect(fills(h)).toHaveLength(2)
   })
 
@@ -1112,6 +1165,31 @@ describe('saving logins', () => {
     expect(h.mock.alarms.has('kemlock-sync-soon')).toBe(true)
   })
 
+  it('keeps a sent login whose save failed, and never passes a second press off as a save', async () => {
+    await report(h, url, loginFields)
+    await sent({ username: 'sam', password: 'Harbor-Pass-2026' })
+    const save = vi.spyOn(h.core, 'saveLogin').mockRejectedValue(new Error('full'))
+    expect(await h.send({ kind: 'answerSave', tabId: 7, save: true })).toMatchObject({ ok: false })
+    expect(await pending()).toEqual({ site: 'harbornotes.app', username: 'sam' })
+    expect(await h.send({ kind: 'answerSave', tabId: 7, save: true })).toMatchObject({ ok: false })
+    expect(save).toHaveBeenCalledTimes(2)
+    save.mockRestore()
+    await h.ok({ kind: 'answerSave', tabId: 7, save: true })
+    expect((await logins()).filter((l) => l.username === 'sam')).toHaveLength(1)
+    expect(await pending()).toBeNull()
+  })
+
+  it('saves a sent login once however often Save is pressed meanwhile', async () => {
+    await report(h, url, loginFields)
+    await sent({ username: 'sam', password: 'Harbor-Pass-2026' })
+    const save = vi.spyOn(h.core, 'saveLogin')
+    await Promise.all([
+      h.ok({ kind: 'answerSave', tabId: 7, save: true }),
+      h.ok({ kind: 'answerSave', tabId: 7, save: true }),
+    ])
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
   it('takes the new password of a form that changes one', async () => {
     await sent({ username: 'sam', password: 'old-one', newPassword: 'Brand-New-Pass-9' })
     await h.ok({ kind: 'answerSave', tabId: 7, save: true })
@@ -1360,7 +1438,7 @@ describe('saving logins', () => {
       expect(await h.send({ kind: 'pendingSave', tabId: 7, token: tokenOf(1) }, menuFrame)).toEqual(
         {
           ok: true,
-          value: { site: 'harbornotes.app', username: 'sam' },
+          value: { site: 'harbornotes.app', username: 'sam', expiresInMs: expect.any(Number) },
         },
       )
       await h.ok({ kind: 'answerSave', tabId: 7, save: true, token: tokenOf(1) }, menuFrame)
@@ -1391,16 +1469,17 @@ describe('saving logins', () => {
       expect(kinds.filter((kind) => kind === 'savePrompt')).toHaveLength(1)
     })
 
-    it('lets a prompt be answered for as long as its offer comes back, and no longer', async () => {
+    it('lets a prompt be answered for as long as its offer is kept, and no longer', async () => {
       await next('https://harbornotes.app/signing-in')
-      await vi.advanceTimersByTimeAsync(90_000)
+      // Read the welcome page for a while: the prompt is still there, and Save still works
+      await vi.advanceTimersByTimeAsync(4 * 60_000)
       expect(await h.send({ kind: 'pendingSave', tabId: 7, token: tokenOf(0) }, menuFrame)).toEqual(
         {
           ok: true,
-          value: { site: 'harbornotes.app', username: 'sam' },
+          value: { site: 'harbornotes.app', username: 'sam', expiresInMs: expect.any(Number) },
         },
       )
-      await vi.advanceTimersByTimeAsync(40_000)
+      await vi.advanceTimersByTimeAsync(2 * 60_000)
       expect(await h.send({ kind: 'pendingSave', tabId: 7, token: tokenOf(0) }, menuFrame)).toEqual(
         {
           ok: false,
@@ -1621,7 +1700,7 @@ describe('saving logins', () => {
       await h.send({ kind: 'pendingSave', tabId: 7, token: promptMsg.token }, menuFrame),
     ).toEqual({
       ok: true,
-      value: { site: 'harbornotes.app', username: 'sam' },
+      value: { site: 'harbornotes.app', username: 'sam', expiresInMs: expect.any(Number) },
     })
     expect(
       await h.send({ kind: 'answerSave', tabId: 7, save: false, token: 'wrong' }, menuFrame),
@@ -1668,6 +1747,18 @@ describe('sync from the pages', () => {
     h.core.syncProblem = undefined
     await h.ok({ kind: 'syncNow' })
     expect(h.mock.icons.at(-1)).toBe('icons/unlocked-16.png')
+  })
+
+  it('keeps the locked icon when the vault locks while a sync waits on the server', async () => {
+    await signIn()
+    const run = h.core.syncNow.bind(h.core)
+    h.core.syncNow = async () => {
+      const status = await run()
+      await h.core.lock()
+      return status
+    }
+    await h.send({ kind: 'syncNow' })
+    expect(h.mock.icons.at(-1)).toBe('icons/locked-16.png')
   })
 
   it('says it cannot sync when it is not set up', async () => {
@@ -1858,6 +1949,20 @@ describe('what the popup asks besides', () => {
     expect(await left()).toBe(1)
   })
 
+  it('does not use a second code for “Mark used” long after the copy', async () => {
+    const left = async () => (await h.ok<{ left: number }[]>({ kind: 'backupCodes' }))[0].left
+    await h.ok({ kind: 'copy', what: 'backupCode', id: 'orbit' })
+    await vi.advanceTimersByTimeAsync(90_000)
+    expect(await h.ok({ kind: 'useBackupCode', serviceId: 'orbit' })).toEqual({
+      alreadyMarked: true,
+    })
+    expect(await left()).toBe(2)
+    expect(await h.ok({ kind: 'useBackupCode', serviceId: 'orbit' })).toEqual({
+      alreadyMarked: false,
+    })
+    expect(await left()).toBe(1)
+  })
+
   it('lists the sites a login was picked for, and forgets one', async () => {
     const [login] = await logins()
     await report(h, 'https://id.orbitauth.net/login', loginFields)
@@ -1874,6 +1979,7 @@ describe('what the popup asks besides', () => {
         loginId: login.id,
         remember: true,
         picked: true,
+        tracked: true,
         token,
       },
       menuFrame,
@@ -1908,6 +2014,7 @@ describe('what the popup asks besides', () => {
         loginId: login.id,
         remember: true,
         picked: true,
+        tracked: true,
         token,
       },
       menuFrame,
@@ -2137,6 +2244,7 @@ describe('audit security regressions (KB-1, KB-2, KB-5, KB-8, KB-10)', () => {
     expect(await h.ok({ kind: 'pendingSave', tabId: 7, token: saveToken }, menuFrame)).toEqual({
       site: 'harbornotes.app',
       username: 'sam',
+      expiresInMs: expect.any(Number),
     })
     await h.ok({ kind: 'answerSave', tabId: 7, save: false, token: saveToken }, menuFrame)
     expect(await h.send({ kind: 'pendingSave', tabId: 7, token: saveToken }, menuFrame)).toEqual({

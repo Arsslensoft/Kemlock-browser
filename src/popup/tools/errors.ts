@@ -9,7 +9,13 @@ export const isStale = (error: unknown): boolean =>
 
 /** What went wrong, in words: a change since the page looked is told as that, anything else as the popup tells it. */
 export const toolsError = (error: unknown): string =>
-  isStale(error) ? t('tools_stale') : errorMessage(error)
+  isStale(error)
+    ? t('tools_stale')
+    : error instanceof Error && error.message === 'mergeFileMissing'
+      ? t('tools_mergeFileMissing')
+      : error instanceof Error && error.message === 'mergeNotStored'
+        ? t('tools_mergeNotStored')
+        : errorMessage(error)
 
 /** The same for the text a `useLoad` kept of an error. */
 export const toolsLoadError = (text: string): string =>

@@ -7,8 +7,11 @@ export type ToolsRoute =
   | { name: 'itemTags'; kind: ItemKind; id: string }
   | { name: 'reorder'; kind: OrderedKind }
   | { name: 'backupService'; serviceId: string }
-  /** Add a service's backup codes; `prefill` is the service's name when it comes from the coverage list. */
-  | { name: 'addBackup'; prefill?: string }
+  /**
+   * Add a service's backup codes; `prefill` is the service's name when it comes from the coverage list, `restore` what a
+   * closed popup had typed.
+   */
+  | { name: 'addBackup'; prefill?: string; restore?: Record<string, unknown> }
   | { name: 'coverage' }
   | { name: 'duplicates' }
   | { name: 'duplicate'; key: string }

@@ -58,14 +58,10 @@ export function ReplaceFile(props: { id: string }) {
       )
       handle = staged.handle
       setStep('seal')
-      // The item's own members go back as they are; only the file changes
+      // Only the file is sent: the item keeps what it holds, changed elsewhere since this page read it or not
       await ask('saveFile', {
         id: current.id,
         input: {
-          name: current.name,
-          notes: current.notes,
-          pinned: current.pinned,
-          tags: current.tags,
           staged: { handle, name: file.name, ...(file.type === '' ? {} : { type: file.type }) },
         },
       })

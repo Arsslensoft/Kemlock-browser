@@ -318,6 +318,7 @@ describe('On this site', () => {
       loginId: 'l1',
       frameId: 2,
       confirmed: true,
+      shownOrigin: 'http://orbit-cloud.com',
     })
     expect(root.querySelector('.fill-confirm')).toBeNull()
   })

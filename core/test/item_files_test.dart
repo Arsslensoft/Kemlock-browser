@@ -7,11 +7,15 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kemlock_core/crypto/attachment_core.dart' show kma1Length;
+import 'package:kemlock_core/features/sync/kemlock/km_api.dart' show KmError, KmProblem;
 import 'package:kemlock_core/features/sync/kemlock/km_cache.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_files.dart' show kmServerFileId;
+import 'package:kemlock_core/features/sync/kemlock/km_host.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_kinds.dart' show KmEntry;
 import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_push.dart' show KmPushResult;
 import 'package:kemlock_core/features/sync/kemlock/km_session.dart' show keyKemlockCache;
-import 'package:kemlock_core/features/sync/sync.dart' show SyncTarget;
+import 'package:kemlock_core/features/sync/sync.dart' show ScopeState, SyncTarget, kemlockScope;
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
 import 'package:kemlock_core/features/sync/webdav.dart' show DavAccount;
 import 'package:kemlock_core/models/secure_note.dart';
@@ -19,9 +23,12 @@ import 'package:kemlock_core/models/vault_file.dart';
 import 'package:kemlock_core/vault/attachment_seal.dart';
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
+import 'package:kemlock_extension_core/src/item_extras.dart' show listsWithEntry;
 import 'package:kemlock_extension_core/src/item_files.dart';
 import 'package:kemlock_extension_core/src/platform.dart' show CoreData;
+import 'package:kemlock_extension_core/src/spaces_service.dart' show spaceCacheKey;
 import 'package:kemlock_extension_core/src/storage_area.dart';
+import 'package:kemlock_extension_core/src/sync_service.dart';
 import 'package:kemlock_extension_core/src/vault_service.dart' show keyExtensionPendingFiles;
 import 'package:test/test.dart';
 
@@ -68,6 +75,57 @@ NoteAttachment attachment(String id, {bool onServer = false}) => NoteAttachment(
   extra: onServer ? {'kemlockFile': 'server-$id'} : const {},
 );
 
+class _NoValues implements KmVaultValues {
+  @override
+  Future<Object?> load(String key) async => null;
+
+  @override
+  Future<void> save(String key, Object? value) async {}
+
+  @override
+  void remove(String key) {}
+}
+
+/// Records what a write of one item was told, and lets nothing go up.
+class _Host extends KmHost {
+  _Host() : super(values: _NoValues(), clientFor: (_) => MockClient((_) async => http.Response('', 404)), proofsFor: (_) async => null);
+
+  final asked = <int?>[];
+  Object? refusal;
+
+  @override
+  Future<KmPushResult> pushEntry(KemlockTarget target, KmEntry entry, {int? now, int? lastSyncAt}) async {
+    asked.add(lastSyncAt);
+    throw refusal ?? StateError('nothing goes up');
+  }
+}
+
+class _Sync extends SyncService {
+  _Sync(super.vault);
+
+  final host = _Host();
+
+  /// What a run does, when one is asked for.
+  Future<void> Function()? onSync;
+
+  @override
+  Future<Map<String, Object?>> syncNow() async {
+    await onSync?.call();
+    return const {};
+  }
+
+  @override
+  ({KmHost host, KemlockTarget target})? get kemlockPlace => (
+    host: host,
+    target: const KemlockTarget(
+      accountId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      email: 'sam@example.co',
+      servers: [KemlockServer(url: 'https://kem.example.co', role: KemlockServer.home)],
+      deviceId: 'device',
+    ),
+  );
+}
+
 void main() {
   late MemoryArea area;
   late CoreService core;
@@ -87,6 +145,166 @@ void main() {
     area = MemoryArea();
     core = await startCore(area);
     await core.call('createVault', [password]);
+  });
+
+  group('a restored server', () {
+    test('taking its copy keeps what this browser knew it to hold, so a deletion not sent yet is not undone', () async {
+      await useKemlock(core);
+      core.sync.scopeStates[kemlockScope] = const ScopeState(known: ['deleted-here'], lastSyncAt: 4);
+      await core.sync.acceptRestored();
+      expect(core.sync.scopeStates[kemlockScope]!.known, ['deleted-here']);
+    });
+  });
+
+  test('the server’s client stores a renewed session before it uses it', () async {
+    await useKemlock(core);
+    // The store's own, so a renewal waits for the write
+    expect(core.sync.kemlockPlace!.host.flush, equals(core.vault.store.flush));
+  });
+
+  group('held items of the own vault', () {
+    test('are listed with what may be done with them', () async {
+      await useKemlock(core);
+      await core.vault.vault.saveEncryptedValue(
+        keyKemlockCache,
+        KmCache(
+          items: {
+            f1: KmCachedItem(
+              revision: 1,
+              kind: 'login',
+              keyVersion: 1,
+              hash: 'hash',
+              entry: const {'id': f1, 'name': 'Bank'},
+              entryId: f1,
+              heldSince: 1,
+            ),
+          },
+        ).toJson(),
+        core.vault.session!,
+      );
+      expect(await list(core, 'heldItems'), [
+        {'id': f1, 'kind': 'login', 'name': 'Bank', 'canKeep': true},
+      ]);
+    });
+
+    test('are none without Kemlock Server, and can’t be kept or deleted', () async {
+      expect(await core.call('heldItems'), isEmpty);
+      await expectLater(core.call('keepHeld', [f1]), failure(CoreFailure.invalid));
+      await expectLater(core.call('deleteHeld', [f1]), failure(CoreFailure.invalid));
+    });
+  });
+
+  group('a file written outside a sync', () {
+    test('is told when this browser last synced, which dates what was deleted elsewhere since', () async {
+      await core.vault.applySynced(
+        Lists(
+          notes: [SecureNote(id: 'n1', title: 'Passport', text: '', addedAt: 1)],
+        ),
+      );
+      final sync = _Sync(core.vault);
+      sync.scopeStates[kemlockScope] = const ScopeState(known: [], lastSyncAt: 1234);
+      final files = ItemFiles(core.vault, sync);
+      final staged = (await files.call('stageItemFile', [piece(10), null]))! as Map<String, Object?>;
+      await expectLater(
+        files.call('addAttachments', [
+          'n1',
+          [
+            {'handle': staged['handle'], 'name': 'a.pdf', 'type': 'application/pdf'},
+          ],
+        ]),
+        failure(CoreFailure.failed),
+      );
+      expect(sync.host.asked, [1234]);
+    });
+
+    // Each step of a chain of renames is followed, one back to where it began among them
+    for (final chain in [
+      ['n2'],
+      ['n2', 'n3'],
+      ['n2', 'n1'],
+      ['n2', 'n1', 'n3'],
+    ]) {
+      test('of an item whose id another owner holds runs a sync, and follows the item through ${chain.join(', ')}', () async {
+        await core.vault.applySynced(
+          Lists(
+            notes: [SecureNote(id: 'n1', title: 'Passport', text: '', addedAt: 1)],
+          ),
+        );
+        final sync = _Sync(core.vault)..host.refusal = const KmError(KmProblem.server, status: 409, slug: 'already-exists');
+        final files = ItemFiles(core.vault, sync);
+        // What the run does with such an item: a new id, under which it writes it and sends its file
+        sync.onSync = () async {
+          final note = core.vault.lists.notes.single;
+          final sent = [
+            for (final file in note.files) NoteAttachment.fromJson({...file.toJson(), 'kemlockFile': 'server-1'}),
+          ];
+          await core.vault.applySynced(
+            Lists(
+              notes: [
+                SecureNote.fromJson({...note.copyWith(attachments: sent).toJson(), 'id': chain.last}),
+              ],
+            ),
+          );
+          var from = 'n1';
+          for (final to in chain) {
+            await files.renameItems({from: to});
+            from = to;
+          }
+        };
+        final staged = (await files.call('stageItemFile', [piece(10), null]))! as Map<String, Object?>;
+
+        final answer =
+            (await files.call('addAttachments', [
+                  'n1',
+                  [
+                    {'handle': staged['handle'], 'name': 'a.pdf', 'type': 'application/pdf'},
+                  ],
+                ]))!
+                as Map<String, Object?>;
+
+        expect(answer['id'], chain.last);
+        expect(answer['failed'], isNull);
+        expect(core.vault.lists.notes.single.files, hasLength(1));
+      });
+    }
+  });
+
+  group('an upload to an entry that holds an id another was renamed from', () {
+    test('is that entry’s own', () async {
+      // The vault's own n1 is n2 now, and a space's n1 has arrived
+      await core.vault.applySynced(
+        Lists(
+          notes: [
+            SecureNote(id: 'n2', title: 'Mine', text: '', addedAt: 1),
+            SecureNote(id: 'n1', title: 'Passport', text: '', addedAt: 1),
+          ],
+        ),
+      );
+      final sync = _Sync(core.vault)..host.refusal = const KmError(KmProblem.server, status: 409, slug: 'already-exists');
+      final files = ItemFiles(core.vault, sync);
+      await files.renameItems({'n1': 'n2'});
+      sync.onSync = () async {
+        final notes = core.vault.lists.notes;
+        final note = notes.firstWhere((note) => note.id == 'n1');
+        final sent = [
+          for (final file in note.files) NoteAttachment.fromJson({...file.toJson(), 'kemlockFile': 'server-1'}),
+        ];
+        await core.vault.applySynced(Lists(notes: [for (final held in notes) held.id == 'n1' ? held.copyWith(attachments: sent) : held]));
+      };
+      final staged = (await files.call('stageItemFile', [piece(10), null]))! as Map<String, Object?>;
+
+      final answer =
+          (await files.call('addAttachments', [
+                'n1',
+                [
+                  {'handle': staged['handle'], 'name': 'a.pdf', 'type': 'application/pdf'},
+                ],
+              ]))!
+              as Map<String, Object?>;
+
+      expect(answer['id'], 'n1');
+      expect(answer['failed'], isNull);
+    });
   });
 
   group('the files waiting to go up', () {
@@ -644,6 +862,49 @@ void main() {
       );
       expect(core.vault.lists.files.last.file.id, 'a2');
       expect(await pendingRecords(), isNull);
+    });
+
+    test('stay, with their file kept here, when the item may be on the server and the file did not go up', () async {
+      await useKemlock(core);
+      // A write of the item was sent, and the run ended there: it is noted beside the cache before sending
+      await kmCacheStore(SealedValues(core.vault.vault, core.vault.session!)).writeSent({
+        f2: [(revision: 1, hash: 'hash')],
+      });
+      final staged = await object(core, 'stageItemFile', [piece(10), null]);
+      await core.call('saveFile', [
+        f2,
+        {
+          'name': 'Draft',
+          'staged': {'handle': staged['handle'], 'name': 'again.pdf'},
+        },
+      ]);
+      final file = core.vault.lists.files.last.file;
+      expect(file.id, isNot('a2'));
+      expect(await core.sync.fileStore.readSealed(file.id), isNotNull);
+      expect(await pendingRecords(), isNull);
+    });
+
+    test('of a space stay too, when the space’s item may be on the server', () async {
+      await useKemlock(core);
+      const space = '33333333-3333-4333-8333-333333333333';
+      core.vault.editGuard = null;
+      core.vault.spaceNote = null;
+      await core.vault.saveChanged((held) => listsWithEntry(held, held.files.singleWhere((item) => item.id == f2).inSpace(space)));
+      // A write of the item was sent: it is noted beside the space's cache
+      await kmCacheStore(SealedValues(core.vault.vault, core.vault.session!), spaceCacheKey(space)).writeSent({
+        f2: [(revision: 1, hash: 'hash')],
+      });
+      final staged = await object(core, 'stageItemFile', [piece(10), null]);
+      await core.call('saveFile', [
+        f2,
+        {
+          'name': 'Draft',
+          'staged': {'handle': staged['handle'], 'name': 'again.pdf'},
+        },
+      ]);
+      final file = core.vault.lists.files.singleWhere((item) => item.id == f2).file;
+      expect(file.id, isNot('a2'));
+      expect(await core.sync.fileStore.readSealed(file.id), isNotNull);
     });
 
     test('are deleted', () async {

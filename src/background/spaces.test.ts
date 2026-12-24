@@ -116,9 +116,13 @@ describe('the spaces’ requests', () => {
 
   it('send a grant, a move and a confirmation to the core with exactly what was asked', async () => {
     const spaceGrant = vi.fn(async () => undefined)
-    const moveItem = vi.fn(async () => undefined)
+    const moveItem = vi.fn(async () => 'l1')
     const spaceConfirm = vi.fn(async () => undefined)
-    const handlers = handlersOf(coreWith({ spaceGrant, moveItem, spaceConfirm }))
+    // A sync that fails changes nothing of the answer: the change is made
+    const syncSpaces = vi.fn(async () => {
+      throw new Error('offline')
+    })
+    const handlers = handlersOf(coreWith({ spaceGrant, moveItem, spaceConfirm, syncSpaces }))
     await route(
       {
         kind: 'spaceGrant',
@@ -153,6 +157,8 @@ describe('the spaces’ requests', () => {
     expect(spaceGrant).toHaveBeenNthCalledWith(1, 's1', 'c1', 'u1', 'view-hide-passwords')
     expect(spaceGrant).toHaveBeenNthCalledWith(2, 's1', 'c1', 'u1', null)
     expect(spaceConfirm).toHaveBeenCalledWith('s1', 'u1', '12345 67890')
+    // Each change of who may write runs the spaces at once; a move and a confirmation don't
+    expect(syncSpaces).toHaveBeenCalledTimes(2)
     // A move names the kind of its entry: the one without it never got to the core
     expect(moveItem).toHaveBeenCalledTimes(1)
     expect(moveItem).toHaveBeenCalledWith('login', 'l1', 's1', 'c1')
@@ -161,7 +167,13 @@ describe('the spaces’ requests', () => {
 
 describe('replacing keys and moving a WebDAV space', () => {
   it('ask the core for the space named, and a change makes a sync follow', async () => {
-    const spaceReplaceKeys = vi.fn(async () => ({ rotated: 1, rewritten: 4, held: 0 }))
+    const spaceReplaceKeys = vi.fn(async () => ({
+      rotated: 1,
+      rewritten: 4,
+      held: 0,
+      left: 0,
+      reportStale: false,
+    }))
     const moveDavSpace = vi.fn(async () => undefined)
     const closeDavCopy = vi.fn(async () => undefined)
     const mergeDavSpace = vi.fn(async () => undefined)
@@ -173,7 +185,7 @@ describe('replacing keys and moving a WebDAV space', () => {
     )
     expect(await route({ kind: 'spaceReplaceKeys', id: 's1' }, popup, self, handlers)).toEqual({
       ok: true,
-      value: { rotated: 1, rewritten: 4, held: 0 },
+      value: { rotated: 1, rewritten: 4, held: 0, left: 0, reportStale: false },
     })
     for (const kind of ['moveDavSpace', 'closeDavCopy', 'mergeDavSpace', 'deleteDavFile']) {
       expect(await route({ kind, id: 'd1' }, popup, self, handlers)).toEqual({
@@ -181,7 +193,7 @@ describe('replacing keys and moving a WebDAV space', () => {
         value: undefined,
       })
     }
-    expect(spaceReplaceKeys).toHaveBeenCalledWith('s1')
+    expect(spaceReplaceKeys).toHaveBeenCalledWith('s1', undefined)
     for (const call of [moveDavSpace, closeDavCopy, mergeDavSpace, deleteDavFile]) {
       expect(call).toHaveBeenCalledOnce()
       expect(call).toHaveBeenCalledWith('d1')
@@ -190,7 +202,13 @@ describe('replacing keys and moving a WebDAV space', () => {
   })
 
   it('are refused to the in-page menu and to a page of a site', async () => {
-    const spaceReplaceKeys = vi.fn(async () => ({ rotated: 0, rewritten: 0, held: 0 }))
+    const spaceReplaceKeys = vi.fn(async () => ({
+      rotated: 0,
+      rewritten: 0,
+      held: 0,
+      left: 0,
+      reportStale: false,
+    }))
     const moveDavSpace = vi.fn(async () => undefined)
     const handlers = handlersOf(coreWith({ spaceReplaceKeys, moveDavSpace }))
     for (const sender of [menu, site]) {
@@ -227,5 +245,39 @@ describe('a password a grant hides', () => {
 
   it('is no business of a core that has no spaces', async () => {
     await expect(refuseHidden(coreWith({}), 'l1')).resolves.toBeUndefined()
+  })
+})
+
+describe('a space whose server was restored', () => {
+  it('is read, accepted by the head that was read, and its returned members kept, only by those requests', async () => {
+    const spaceRestorePreview = vi.fn(async () => ({ head: 'aGVhZA' }))
+    const spaceRestoreAccept = vi.fn(async () => undefined)
+    const spaceKeepReturned = vi.fn(async () => undefined)
+    const shared = steps()
+    const handlers = handlersOf(
+      coreWith({
+        spaceRestorePreview: spaceRestorePreview as never,
+        spaceRestoreAccept,
+        spaceKeepReturned,
+      }),
+      shared,
+    )
+    expect(await route({ kind: 'spaceRestorePreview', id: 's1' }, popup, self, handlers)).toEqual({
+      ok: true,
+      value: { head: 'aGVhZA' },
+    })
+    expect(shared.changed).not.toHaveBeenCalled()
+    for (const message of [
+      { kind: 'spaceRestoreAccept', id: 's1', head: 'aGVhZA' },
+      { kind: 'spaceKeepReturned', id: 's1', member: 'u2' },
+    ]) {
+      expect(await route(message, popup, self, handlers)).toEqual({ ok: true, value: undefined })
+    }
+    expect(spaceRestoreAccept).toHaveBeenCalledWith('s1', 'aGVhZA')
+    expect(spaceKeepReturned).toHaveBeenCalledWith('s1', 'u2')
+    // Nothing is accepted without naming what was read
+    expect(
+      await route({ kind: 'spaceRestoreAccept', id: 's1' }, popup, self, handlers),
+    ).toMatchObject({ ok: false })
   })
 })

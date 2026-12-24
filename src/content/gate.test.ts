@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Geometry } from './dom'
 import {
   coverOver,
+  coveredFrame,
   onTopAt,
   otherTopLayer,
   plainAt,
@@ -10,6 +11,8 @@ import {
   pressableAt,
   samplePoints,
   signatureOf,
+  containerOf,
+  pageModal,
 } from './gate'
 
 let host: HTMLElement
@@ -118,7 +121,9 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
   })
   /** jsdom has no top layer: the elements marked data-open count as open. */
   const open = (selector: string, element: Element) =>
-    element.hasAttribute('data-open') && (selector === ':popover-open' || selector === ':modal')
+    (element.hasAttribute('data-open') &&
+      (selector === ':popover-open' || selector === ':modal')) ||
+    (element.hasAttribute('data-popover') && selector === ':popover-open')
   let matches: ReturnType<typeof vi.spyOn>
   beforeEach(() => {
     matches = vi.spyOn(Element.prototype, 'matches').mockImplementation(function (
@@ -144,6 +149,37 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
     document.body.append(dialog)
     expect(plainView(host, layout())).toEqual({ ok: false, why: 'covered' })
     expect(plainAt(host, 250, 200, layout())).toEqual({ ok: false, why: 'covered' })
+  })
+
+  it('lets a popover elsewhere be, and not one whose box or shadow reaches the menu', () => {
+    const toast = document.createElement('div')
+    toast.setAttribute('popover', 'manual')
+    toast.setAttribute('data-popover', '')
+    // jsdom hides every popover: it doesn't know this one is open
+    toast.style.display = 'block'
+    document.body.append(toast)
+    const away = { left: 900, top: 600, width: 200, height: 60 }
+    expect(plainView(host, boxes(toast, away))).toEqual({ ok: true })
+    expect(plainView(host, boxes(toast))).toEqual({ ok: false, why: 'covered' })
+    toast.style.boxShadow = '0px 0px 0px 1000px white'
+    expect(plainView(host, boxes(toast, away))).toEqual({ ok: false, why: 'covered' })
+  })
+
+  it('does not count the dialog the menu is in, and does count what that dialog paints through', () => {
+    const dialog = document.createElement('dialog')
+    dialog.setAttribute('open', '')
+    dialog.setAttribute('data-open', '')
+    const field = document.createElement('input')
+    host.setAttribute('data-popover', '')
+    document.body.append(dialog)
+    dialog.append(field, host)
+    expect(containerOf(field)).toBe(dialog)
+    expect(pageModal(document)).toBe(dialog)
+    expect(plainView(host, layout())).toEqual({ ok: true })
+    const sheet = document.createElement('div')
+    sheet.style.cssText = 'pointer-events: none; background-color: white'
+    dialog.append(sheet)
+    expect(plainView(host, layout())).toEqual({ ok: false, why: 'covered' })
   })
 
   it('does not count our own hosts as the page covering the menu', () => {
@@ -365,6 +401,23 @@ describe('what the page draws over the menu, that elementsFromPoint cannot see',
     expect(coverOver(host, boxes(item))).toBe(true)
   })
 
+  it('sees a click-through cover between the sample points of a frame, and not a small icon there', () => {
+    const overlay = document.createElement('div')
+    overlay.style.cssText =
+      'position: fixed; z-index: 2147483647; pointer-events: none; background-color: white'
+    document.body.append(overlay)
+    // Inside the frame, clear of its corners and its middle
+    let over = { left: 120, top: 120, width: 80, height: 160 }
+    const geometry: Geometry = {
+      ...layout(),
+      rect: (element) =>
+        element === overlay ? over : { left: 100, top: 100, width: 320, height: 200 },
+    }
+    expect(coveredFrame(host, geometry)).toBe(true)
+    over = { left: 140, top: 140, width: 24, height: 16 }
+    expect(coveredFrame(host, geometry)).toBe(false)
+  })
+
   it('refuses a sticky or relative click-through overlay (B-3)', () => {
     const small = { width: 8, height: 8 }
     for (const position of ['sticky', 'relative'] as const) {
@@ -498,5 +551,44 @@ describe('helpers', () => {
     const a = signatureOf({ left: 1.2, top: 2, width: 3, height: 4 })
     expect(signatureOf({ left: 1.4, top: 2, width: 3, height: 4 })).toBe(a)
     expect(signatureOf({ left: 5, top: 2, width: 3, height: 4 })).not.toBe(a)
+  })
+})
+
+describe('what a page draws where it hides it', () => {
+  /** A popover in a closed shadow root, as Firefox hands it to a content script. */
+  function closedDecoy(): void {
+    const root = other.attachShadow({ mode: 'closed' })
+    Object.defineProperty(other, 'openOrClosedShadowRoot', { configurable: true, value: root })
+    const decoy = document.createElement('div')
+    decoy.setAttribute('popover', 'manual')
+    // jsdom hides every popover: it doesn't know this one is open
+    decoy.style.display = 'block'
+    const real = decoy.matches.bind(decoy)
+    decoy.matches = ((selector: string) =>
+      selector === ':popover-open' || real(selector)) as Element['matches']
+    root.append(decoy)
+  }
+
+  it('finds a popover inside a closed shadow root', () => {
+    closedDecoy()
+    expect(otherTopLayer(host)).toHaveLength(1)
+    expect(plainView(host, layout())).toEqual({ ok: false, why: 'covered' })
+  })
+
+  it('does not look inside our own hosts', () => {
+    closedDecoy()
+    expect(otherTopLayer(host, new Set([other]))).toEqual([])
+  })
+
+  it('refuses while a view transition is painted over the page', () => {
+    const running = [{ effect: { pseudoElement: '::view-transition-new(root)' } }]
+    Object.defineProperty(document, 'getAnimations', { configurable: true, value: () => running })
+    try {
+      expect(plainView(host, layout())).toEqual({ ok: false, why: 'covered' })
+      running[0]!.effect.pseudoElement = '::after'
+      expect(plainView(host, layout())).toEqual({ ok: true })
+    } finally {
+      delete (document as { getAnimations?: unknown }).getAnimations
+    }
   })
 })

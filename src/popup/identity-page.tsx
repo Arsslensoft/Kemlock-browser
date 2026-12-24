@@ -30,7 +30,15 @@ import { useCopy } from './copy'
 import type { Vault } from './data'
 import { allTags } from './format'
 import { addressLines, dateOk, dateText } from './items-data'
-import { FieldsEditor, FieldsSection, LinkPicker, LinksSection, useItemExtras } from './item-extras'
+import {
+  FieldsEditor,
+  FieldsSection,
+  LinkPicker,
+  LinksSection,
+  useItemExtras,
+  type ExtrasDraft,
+} from './item-extras'
+import { changedFrom, overNow, useDraft } from './use-draft'
 import { HistorySection } from './item-history'
 import { DeleteQuestion, DetailRow, ItemBar, SecretRow, uiLanguage, useFillForm } from './items-ui'
 import type { Route } from './route'
@@ -260,6 +268,8 @@ export function EditIdentity(props: {
   vault: Vault
   onBack: () => void
   onSaved: (id: string) => void
+  /** What was typed before the popup closed on this form. */
+  restore?: Record<string, unknown>
 }) {
   const full = useLoad<IdentityFull | undefined>(
     () =>
@@ -293,8 +303,32 @@ export function EditIdentity(props: {
       vault={props.vault}
       onBack={props.onBack}
       onSaved={props.onSaved}
+      {...(props.restore === undefined ? {} : { restore: props.restore })}
     />
   )
+}
+
+/**
+ * A draft's documents over [now], those of the identity as it is; [base] is what the form opened with. One added on another
+ * device stays, since a save replaces the whole list.
+ */
+function documentsOverNow(
+  documents: DocumentDraft[],
+  base: DocumentDraft[],
+  now: DocumentDraft[],
+): DocumentDraft[] {
+  const sameId = (a: DocumentDraft) => (b: DocumentDraft) => a.id !== undefined && a.id === b.id
+  const content = ({ key: _key, ...rest }: DocumentDraft) => JSON.stringify(rest)
+  return overNow(documents, base, now, {
+    made: (mine) => base.find(sameId(mine)),
+    held: (was) => now.find(sameId(was)),
+    changed: (mine, was) => content(mine) !== content(was),
+    moved: (mine, at) => {
+      if (at !== undefined) return mine
+      const { id: _id, ...added } = mine
+      return added
+    },
+  }).map((document, key) => ({ ...document, key }))
 }
 
 /** A document as the form holds it. */
@@ -473,10 +507,38 @@ function IdentityForm(props: {
   vault: Vault
   onBack: () => void
   onSaved: (id: string) => void
+  restore?: Record<string, unknown>
 }) {
+  const [kept] = useState(
+    () =>
+      (props.restore ?? {}) as Partial<IdentityDraft> & {
+        documentsBase?: DocumentDraft[]
+      } & ExtrasDraft,
+  )
   const language = uiLanguage()
-  const [draft, setDraft] = useState<IdentityDraft>(() => draftOf(props.initial, language))
-  const [next, setNext] = useState(() => (props.initial?.documents.length ?? 0) + 1)
+  const [start] = useState(() => draftOf(props.initial, language))
+  const [draft, setDraft] = useState<IdentityDraft>(() => {
+    const { fields: _f, fieldsBase: _fb, links: _l, linksBase: _lb, documentsBase, ...typed } = kept
+    if (typed.documents === undefined) return { ...start, ...typed }
+    return {
+      ...start,
+      ...typed,
+      documents: documentsOverNow(
+        typed.documents,
+        documentsBase ?? start.documents,
+        start.documents,
+      ),
+    }
+  })
+  // What the form would send as it opened, so a save writes only what was changed here
+  const [opened] = useState(() => {
+    if (props.initial === undefined) return undefined
+    const made = inputOf(draftOf(props.initial, language))
+    return 'input' in made ? made.input : undefined
+  })
+  const [next, setNext] = useState(
+    () => Math.max(0, ...draft.documents.map((document) => document.key)) + 1,
+  )
   const [shown, setShown] = useState<Record<number, boolean>>({})
   const [error, setError] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
@@ -486,7 +548,18 @@ function IdentityForm(props: {
     'identity',
     props.id === null ? null : { kind: 'identity', id: props.id },
     props.initial?.fields,
+    kept,
   )
+  const typed = changedFrom(draft, start)
+  const endDraft = useDraft('identity', props.id, {
+    ...typed,
+    ...(typed.documents === undefined ? {} : { documentsBase: start.documents }),
+    ...extras.changes,
+  })
+  const cancel = () => {
+    endDraft()
+    props.onBack()
+  }
   const change = (key: number, patch: Partial<DocumentDraft>) =>
     setDraft((before) => ({
       ...before,
@@ -508,11 +581,17 @@ function IdentityForm(props: {
     try {
       const saved = await ask('saveIdentity', {
         id: props.id,
-        input: { ...made.input, ...extras.members() },
+        input: {
+          ...made.input,
+          ...(opened === undefined ? {} : { base: opened }),
+          ...extras.members(),
+        },
       })
+      endDraft()
       await props.vault.reload()
       props.onSaved(saved.id)
     } catch (failure) {
+      if (failure instanceof Error && failure.message === 'notStored') endDraft()
       setError(errorMessage(failure))
       setBusy(false)
     }
@@ -537,7 +616,7 @@ function IdentityForm(props: {
     <div class="screen">
       <PageHeader
         title={props.id === null ? t('items_newIdentity') : t('items_editIdentity')}
-        onBack={props.onBack}
+        onBack={cancel}
         backLabel={t('popup_back')}
       />
       <form
@@ -702,7 +781,7 @@ function IdentityForm(props: {
           <LinkPicker {...extras.linkProps} />
         </div>
         <div class="foot-bar">
-          <Button tall onClick={props.onBack}>
+          <Button tall onClick={cancel}>
             {t('popup_cancel')}
           </Button>
           <Button kind="primary" tall type="submit" busy={busy} disabled={extras.loading}>

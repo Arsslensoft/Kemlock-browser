@@ -89,7 +89,11 @@ class _Opened {
     this.archiveFiles = 0,
     this.keepass,
     this.archive,
+    this.leftOut = const [],
   }) : isKeepass = keepass != null;
+
+  /// The files of another manager's archive that no reader takes, which the preview lists as left out.
+  final List<String> leftOut;
 
   /// The format's name for the page: `kemlock`, `google`, `aegis`, `twoFas`, `bitwarden`, `uris`, `cxf`, `csv`, `onePassword`, `lastPass`, `dashlane`, `protonPass`, `enpass`,
   /// `genericCsv`, `keepass`, or a QR transfer.
@@ -422,6 +426,7 @@ class TransferService {
         detected: detected,
         exporter: detected.exporter,
         archiveFiles: opened.archive?.files.length ?? 0,
+        leftOut: opened.leftOut,
         archive: opened.archive,
       );
       return _opening(_keep(held), held);
@@ -469,7 +474,14 @@ class TransferService {
           ? await _readKeePass(keepass, password, keyFile, emptyPassword)
           : texts != null
           ? await readQrImport(texts, password: password, now: vault.nowMs)
-          : await readImport(opened.text!, opened.detected!, password: password, now: vault.nowMs, csvMapping: mapping);
+          : await readImport(
+              opened.text!,
+              opened.detected!,
+              password: password,
+              now: vault.nowMs,
+              csvMapping: mapping,
+              leftOut: opened.leftOut,
+            );
     } on ImportReadError catch (error) {
       throw _failure(error);
     } on KdbxException catch (error) {
@@ -691,11 +703,13 @@ class TransferService {
       keepServices: opened.foreign,
     );
     final counts = countImport(part, accounts: lists.accounts, services: lists.backupServices, mode: mode);
+    // A code that went in under another id (one the vault held already, or a taken id) is named by that id in what comes with it
+    final rest = part.relinked(merged.accountIds);
     final keepChecks = options['keepChecks'] == true;
     // A file is outside input: each key it brings is read and checked again before it is kept, and comes in not checked
     // unless the person kept the checks the file records
     final contacts = [
-      for (final contact in await soundContacts(newContacts(part, lists.contacts), crypto.readPublicKeys))
+      for (final contact in await soundContacts(newContacts(rest, lists.contacts), crypto.readPublicKeys))
         keepChecks ? contact : contact.unchecked(),
     ];
     return _Merged(
@@ -703,16 +717,16 @@ class TransferService {
       services: merged.backupServices,
       newAccounts: counts.newAccounts,
       newServices: counts.newServices,
-      passkeys: newPasskeys(part, lists.passkeys),
-      keys: [...newKeys(part, lists.keys), ...keysToCombine(part, lists.keys)],
-      notes: newNotes(part, lists.notes),
-      keyAccounts: newKeyAccounts(part, lists.keyAccounts),
+      passkeys: newPasskeys(rest, lists.passkeys),
+      keys: [...newKeys(rest, lists.keys), ...keysToCombine(rest, lists.keys)],
+      notes: newNotes(rest, lists.notes),
+      keyAccounts: newKeyAccounts(rest, lists.keyAccounts),
       contacts: contacts,
-      logins: newLogins(part, lists.logins, accounts: lists.accounts, mode: mode, sites: sites),
+      logins: newLogins(rest, lists.logins, accounts: lists.accounts, mode: mode, sites: sites),
       // A card from another app matches on its number and expiry too, as the duplicate cleaner shows them
-      cards: opened.cxf ? planCards(part, lists.cards).adds : newCards(part, lists.cards),
-      identities: newIdentities(part, lists.identities),
-      files: newFiles(part, lists.files),
+      cards: opened.cxf ? planCards(rest, lists.cards).adds : newCards(rest, lists.cards),
+      identities: newIdentities(rest, lists.identities),
+      files: newFiles(rest, lists.files),
       held: _held(part),
     );
   }
@@ -779,7 +793,25 @@ class TransferService {
     final now = vault.nowMs;
     // What the vault held when the file was read: an item added since (by a save or a sync that went first) is not the file's to take away
     final before = vault.lists;
-    final keyPlan = await _planKeys(before.keys, merged.keys);
+    // A key the file brings back from the Trash takes the place of the one there, and is not combined with it
+    final trashed = {
+      for (final key in before.keys)
+        if (key.isTrashed) key.id,
+    };
+    final restored = [
+      for (final key in merged.keys)
+        if (trashed.contains(key.id)) key,
+    ];
+    final keyPlan = await _planKeys(
+      [
+        for (final key in before.keys)
+          if (!key.isTrashed) key,
+      ],
+      [
+        for (final key in merged.keys)
+          if (!trashed.contains(key.id)) key,
+      ],
+    );
 
     List<T> stamped<T extends VaultEntry<T>>(List<T> next, List<T> was) => stampChanged(next, was, now: now);
 
@@ -827,23 +859,29 @@ class TransferService {
     await vault.saveImported((held) {
       final heldKeys = {for (final key in held.keys) keyIdentity(key)};
       final keys = [
-        for (final key in held.keys) keyPlan.combined[keyIdentity(key)] ?? key,
+        for (final key in held.keys) key.isTrashed ? key : keyPlan.combined[keyIdentity(key)] ?? key,
         for (final key in keyPlan.added)
           if (!heldKeys.contains(keyIdentity(key))) key,
       ];
-      final passkeyIds = {for (final passkey in held.passkeys) passkey.credentialId};
+      // A passkey in the Trash is not held: the one the file has comes back in its place
+      final passkeyIds = {
+        for (final passkey in held.passkeys)
+          if (!passkey.isTrashed) passkey.credentialId,
+      };
       final contactIds = {for (final contact in held.contacts) contact.id};
       final next = Lists(
         accounts: stamped(keepingNew(merged.accounts, before.accounts, held.accounts), held.accounts),
         backupServices: stamped(keepingNew(merged.services, before.backupServices, held.backupServices), held.backupServices),
-        keys: stamped(keys, held.keys),
+        keys: stamped(bringing(keys, restored), held.keys),
         notes: stamped(bringing(held.notes, merged.notes), held.notes),
-        passkeys: stamped([
-          ...held.passkeys,
-          for (final passkey in merged.passkeys)
-            if (passkeyIds.add(passkey.credentialId))
-              passkey.copyWith(addedAt: passkey.addedAt == 0 ? now : passkey.addedAt, updatedAt: unset),
-        ], held.passkeys),
+        passkeys: stamped(
+          bringing(held.passkeys, [
+            for (final passkey in merged.passkeys)
+              if (passkeyIds.add(passkey.credentialId))
+                passkey.copyWith(addedAt: passkey.addedAt == 0 ? now : passkey.addedAt, updatedAt: unset),
+          ]),
+          held.passkeys,
+        ),
         keyAccounts: stamped([...held.keyAccounts, ...merged.keyAccounts], held.keyAccounts),
         contacts: stamped([
           ...held.contacts,
@@ -905,7 +943,7 @@ class TransferService {
   /// What an export of the open vault could hold, by kind, and what no format carries: nothing secret.
   Map<String, Object?> exportInfo() {
     vault.requireSession();
-    final plan = CredentialExportPlan.of(vault.live);
+    final plan = CredentialExportPlan.of(vault.live, owner: vault.accountOwner?.call());
     final scope = exportScope(vault.lists);
     final lists = scope.lists;
     final kinds = {for (final kind in ExportKind.values) kind};
@@ -1092,7 +1130,7 @@ class TransferService {
             if (wanted.contains(kind.name)) kind,
         };
         if (kinds.isEmpty) throw const CoreFailure(CoreFailure.invalid, 'no kind picked');
-        final plan = CredentialExportPlan.of(vault.live);
+        final plan = CredentialExportPlan.of(vault.live, owner: vault.accountOwner?.call());
         final written = writeCxf(plan.pick(kinds), now: vault.nowMs, accountId: vault.registry.active);
         return file(
           'kemlock-credentials-${_stamp()}.json',

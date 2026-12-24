@@ -35,7 +35,14 @@ import {
 } from './file-actions'
 import './files.css'
 import { allTags } from './format'
-import { FieldsEditor, FieldsSection, LinkPicker, LinksSection, useItemExtras } from './item-extras'
+import {
+  FieldsEditor,
+  FieldsSection,
+  LinkPicker,
+  LinksSection,
+  useItemExtras,
+  type ExtrasDraft,
+} from './item-extras'
 import { HistorySection } from './item-history'
 import { DeleteQuestion, ItemBar } from './items-ui'
 import type { Route } from './route'
@@ -43,6 +50,7 @@ import { ask } from './send'
 import { openSendsTab } from './sends'
 import { useSyncStatus } from './sync-state'
 import { TagEditor } from './tools/tag-editor'
+import { useDraft } from './use-draft'
 
 /** The most characters a note holds (the app's limit). */
 export const noteTextLimit = 10_000
@@ -288,23 +296,42 @@ export function EditNote(props: {
   vault: Vault
   onBack: () => void
   onSaved: (id: string) => void
+  /** What was typed before the popup closed on this form. */
+  restore?: Record<string, unknown>
 }) {
   const { vault } = props
+  const [kept] = useState(
+    () =>
+      (props.restore ?? {}) as { title?: string; text?: string; pinned?: boolean } & ExtrasDraft,
+  )
   const note = props.id === null ? undefined : vault.notes.find((item) => item.id === props.id)
   const full = useLoad<NoteFull | undefined>(
     () => (props.id === null ? Promise.resolve(undefined) : ask('revealNote', { id: props.id })),
     [props.id],
   )
-  const [title, setTitle] = useState<string | undefined>()
-  const [text, setText] = useState<string | undefined>()
-  const [pinned, setPinned] = useState<boolean | undefined>()
+  // The note as the form started from it: a sync may change `note` while the form is open
+  const [opened] = useState(() => note)
+  const [title, setTitle] = useState(kept.title)
+  const [text, setText] = useState(kept.text)
+  const [pinned, setPinned] = useState(kept.pinned)
   const [error, setError] = useState<string | undefined>()
   const [busy, setBusy] = useState(false)
   const extras = useItemExtras(
     'note',
     props.id === null ? null : { kind: 'note', id: props.id },
     note?.fields,
+    kept,
   )
+  const endDraft = useDraft('note', props.id, {
+    ...(title === undefined ? {} : { title }),
+    ...(text === undefined ? {} : { text }),
+    ...(pinned === undefined ? {} : { pinned }),
+    ...extras.changes,
+  })
+  const cancel = () => {
+    endDraft()
+    props.onBack()
+  }
 
   if (props.id !== null && note === undefined) return <Gone onBack={props.onBack} />
   // An existing note saves only once its text is read: saving the empty box would erase it
@@ -330,13 +357,25 @@ export function EditNote(props: {
     setBusy(true)
     setError(undefined)
     try {
+      const input = { title: shownTitle.trim(), text: shownText, pinned: shownPin }
+      // What was not typed here is not written over what the note holds by now
+      const base =
+        opened === undefined
+          ? undefined
+          : {
+              title: title === undefined ? input.title : opened.title.trim(),
+              text: full.value?.text ?? '',
+              pinned: pinned === undefined ? input.pinned : (opened.pinned ?? false),
+            }
       const saved = await ask('saveNote', {
         id: props.id,
-        input: { title: shownTitle.trim(), text: shownText, pinned: shownPin, ...extras.members() },
+        input: { ...input, ...(base === undefined ? {} : { base }), ...extras.members() },
       })
+      endDraft()
       await vault.reload()
       props.onSaved(saved.id)
     } catch (failure) {
+      if (failure instanceof Error && failure.message === 'notStored') endDraft()
       setError(errorMessage(failure))
       setBusy(false)
     }
@@ -346,7 +385,7 @@ export function EditNote(props: {
     <div class="screen">
       <PageHeader
         title={props.id === null ? t('items_newNote') : t('items_editNote')}
-        onBack={props.onBack}
+        onBack={cancel}
         backLabel={t('popup_back')}
       />
       <form
@@ -378,7 +417,7 @@ export function EditNote(props: {
           <LinkPicker {...extras.linkProps} />
         </div>
         <div class="foot-bar">
-          <Button tall onClick={props.onBack}>
+          <Button tall onClick={cancel}>
             {t('popup_cancel')}
           </Button>
           <Button

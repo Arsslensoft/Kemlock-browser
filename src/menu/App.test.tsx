@@ -80,6 +80,7 @@ let channel: {
   permit: Mock<Channel['permit']>
   size: Mock<Channel['size']>
   close: Mock<Channel['close']>
+  tracked: boolean
 }
 
 function mount(options: Init = init()) {
@@ -93,6 +94,16 @@ const rows = () => Array.from(document.querySelectorAll<HTMLElement>('[data-row]
 const button = (label: string) =>
   Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes(label))!
 const shown = () => document.body.textContent ?? ''
+/** A click of the mouse, and one a key made: only their `detail` tells them apart. */
+const click = (target: Element, detail: number) =>
+  void act(
+    () =>
+      void target.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, detail }),
+      ),
+  )
+const press = (target: Element) => click(target, 1)
+const keyed = (target: Element) => click(target, 0)
 
 beforeEach(() => {
   handlers = {}
@@ -106,6 +117,7 @@ beforeEach(() => {
     }
   })
   channel = {
+    tracked: true,
     permit: vi.fn<Channel['permit']>(async (): Promise<Verdict> => ({ ok: true })),
     size: vi.fn<Channel['size']>(),
     close: vi.fn<Channel['close']>(),
@@ -304,6 +316,7 @@ describe('an unknown site', () => {
       remember: true,
       token: 'tok',
       picked: true,
+      tracked: true,
     })
   })
 
@@ -364,6 +377,38 @@ describe('the look-alike guard', () => {
 })
 
 describe('a locked vault', () => {
+  it('does not call a password wrong that the background never looked at', async () => {
+    handlers.menu = () =>
+      view({ state: { exists: true, unlocked: false, wrongPasswords: 0, fileSync: 'readOnly' } })
+    const answer = sendMessage.getMockImplementation() as (request: {
+      kind: string
+    }) => Promise<unknown>
+    sendMessage.mockImplementation(async (request: { kind: string }) =>
+      request.kind === 'unlock' ? { ok: false, error: 'refused' } : answer(request),
+    )
+    mount()
+    await vi.waitFor(() => expect(shown()).toContain(en.menu_locked_title))
+    const field = document.querySelector<HTMLInputElement>('input[type=password]')!
+    field.value = 'correct horse'
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await vi.waitFor(() => expect(button(en.menu_unlock).disabled).toBe(false))
+    document
+      .querySelector('form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await vi.waitFor(() => expect(shown()).toContain(en.menu_reopen))
+    expect(shown()).not.toContain(en.menu_wrong)
+  })
+
+  it('closes a save prompt once its offer is no longer kept', async () => {
+    handlers.pendingSave = (): PendingSave => ({
+      site: 'a.example',
+      username: 'sam',
+      expiresInMs: 20,
+    })
+    mount(init({ mode: 'save', fieldId: '' }))
+    await vi.waitFor(() => expect(channel.close).toHaveBeenCalledWith(false))
+  })
+
   it('asks for the password in the menu, then lists', async () => {
     let unlocked = false
     handlers.menu = () =>
@@ -461,7 +506,7 @@ describe('the save prompt', () => {
     await vi.waitFor(() => expect(shown()).toContain(en.menu_save_title))
     expect(shown()).toContain('harbornotes.app')
     expect(shown()).toContain('sam')
-    button(en.menu_save).click()
+    press(button(en.menu_save))
     await vi.waitFor(() => expect(sent('answerSave')).toHaveLength(1))
     expect(sent('answerSave')[0]).toEqual({
       kind: 'answerSave',
@@ -490,7 +535,7 @@ describe('the save prompt', () => {
     channel.permit.mockResolvedValue({ ok: false, why: 'covered' })
     mount(prompt)
     await vi.waitFor(() => expect(shown()).toContain(en.menu_save_title))
-    button(en.menu_save).click()
+    press(button(en.menu_save))
     await vi.waitFor(() => expect(shown()).toContain(en.menu_gate_covered))
     expect(sent('answerSave')).toEqual([])
   })
@@ -500,7 +545,7 @@ describe('the save prompt', () => {
     handlers.answerSave = () => undefined
     mount(prompt)
     await vi.waitFor(() => expect(shown()).toContain(en.menu_save_title))
-    button(en.menu_never).click()
+    press(button(en.menu_never))
     await vi.waitFor(() => expect(sent('answerSave')).toHaveLength(1))
     expect(sent('answerSave')[0]).toEqual({
       kind: 'answerSave',
@@ -519,7 +564,7 @@ describe('the save prompt', () => {
     await vi.waitFor(() => expect(shown()).toContain(en.menu_save_title))
     button(en.menu_not_now).click()
     await vi.waitFor(() => expect(shown()).toContain(en.menu_gate_covered))
-    button(en.menu_never).click()
+    press(button(en.menu_never))
     await vi.waitFor(() => expect(channel.permit).toHaveBeenCalledTimes(2))
     expect(sent('answerSave')).toEqual([])
     expect(channel.close).not.toHaveBeenCalled()
@@ -539,6 +584,23 @@ describe('the save prompt', () => {
       token: 'tok',
     })
     expect(channel.permit).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes no key for an answer until the person has moved into the prompt', async () => {
+    handlers.pendingSave = (): PendingSave => ({ site: 'harbornotes.app', username: 'sam' })
+    handlers.answerSave = () => undefined
+    mount(prompt)
+    await vi.waitFor(() => expect(shown()).toContain(en.menu_save_title))
+    // Enter pressed while typing in the page, which the prompt took
+    keyed(button(en.menu_save))
+    keyed(button(en.menu_never))
+    await vi.waitFor(() => expect(shown()).toContain(en.menu_save_click))
+    expect(sent('answerSave')).toEqual([])
+    expect(channel.permit).not.toHaveBeenCalled()
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+    keyed(button(en.menu_save))
+    await vi.waitFor(() => expect(sent('answerSave')).toHaveLength(1))
   })
 
   it('closes itself when nothing is pending or no token was given', async () => {
@@ -648,5 +710,26 @@ describe('choosing a passkey', () => {
     await vi.waitFor(() => expect(rows()).toHaveLength(1))
     rows()[0].click()
     await vi.waitFor(() => expect(channel.close).toHaveBeenCalledWith(true, true))
+  })
+})
+
+describe('in a browser that can’t tell whether the menu is covered', () => {
+  const unknown = view({
+    match: { site: 'evil.example', logins: [], codes: [] },
+    logins: [login('l1', 'Orbit Cloud', 'alice')],
+  })
+
+  it('does not fill a login the site is not offered, and opens Kemlock’s own window', async () => {
+    channel.tracked = false
+    handlers.menu = () => unknown
+    handlers.openUnlock = () => undefined
+    mount()
+    await vi.waitFor(() => expect(rows()).toHaveLength(1))
+    rows()[0].click()
+    await vi.waitFor(() => expect(shown()).toContain(en.menu_elsewhere))
+    expect(button(en.menu_fill)).toBeUndefined()
+    button(en.menu_elsewhere_open).click()
+    await vi.waitFor(() => expect(sent('openUnlock')).toHaveLength(1))
+    expect(sent('fill')).toEqual([])
   })
 })

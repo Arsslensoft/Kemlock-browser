@@ -26,8 +26,9 @@ import { LoginPage } from './login-page'
 import { EditNote, NotePage } from './note-page'
 import { PasskeyPage } from './passkeys'
 import { Recent } from './recent'
+import { dropDraft, readDraft, type DraftForm, type FormDraft } from '../shared/drafts'
 import type { Route } from './route'
-import { ask, lockedEvent } from './send'
+import { ask, lockedEvent, notStoredEvent } from './send'
 import { SendPage } from './send-page'
 import { SendsPage } from './sends'
 import { SettingsPage } from './settings'
@@ -44,6 +45,8 @@ function Unlocked(props: {
   notice?: string
   onLocked: () => void
   onRemoved: () => void
+  /** The browser didn't store a change: the state is asked for again, for Home to say so. */
+  onNotStored: () => void
 }) {
   const loaded = useLoad(loadVault)
   // The vault again when the person comes back to this page: another tab may have changed it meanwhile
@@ -55,6 +58,11 @@ function Unlocked(props: {
   const [choice, setChoice] = useState(0)
   const route = stack[stack.length - 1] ?? { name: 'home' }
   const go = (next: Route) => setStack((previous) => [...previous, next])
+  // A move gave the item of a page a new id: the pages on the old one go on under it, wherever the person is by now
+  const follow = (from: string, next: Route) =>
+    setStack((previous) =>
+      previous.map((at) => (at.name === next.name && 'id' in at && at.id === from ? next : at)),
+    )
   const back = () =>
     setStack((previous) => (previous.length > 1 ? previous.slice(0, -1) : previous))
   const { tab } = props.view
@@ -71,6 +79,30 @@ function Unlocked(props: {
       },
       () => undefined,
     )
+  }, [])
+
+  // A form the popup closed on, offered again while Home shows
+  const atHome = route.name === 'home'
+  const [kept, setKept] = useState<FormDraft | null>(null)
+  useEffect(() => {
+    if (!atHome) return
+    let alive = true
+    void readDraft().then((draft) => alive && setKept(draft))
+    return () => {
+      alive = false
+    }
+  }, [atHome])
+
+  // The disk is full: the change is in the vault but not stored. What made it closes, so that a second press can't make the item
+  // again, and Home shows it with what happened
+  useEffect(() => {
+    const onNotStored = () => {
+      setStack([{ name: 'home' }])
+      void loaded.reload()
+      props.onNotStored()
+    }
+    window.addEventListener(notStoredEvent, onNotStored)
+    return () => window.removeEventListener(notStoredEvent, onNotStored)
   }, [])
 
   if (loaded.value === undefined) {
@@ -93,6 +125,44 @@ function Unlocked(props: {
       props.onLocked()
     })
 
+  /** What Home offers of a form left half filled; nothing for an entry that is gone or may no longer be edited. */
+  const draftOffer = (onRoute: (next: Route) => void) => {
+    if (kept === null || !atHome) return {}
+    const { form, id, values: restore } = kept
+    const lists: Record<DraftForm, readonly { id: string; space?: object }[]> = {
+      login: vault.logins,
+      note: vault.notes,
+      card: vault.cards,
+      identity: vault.identities,
+      // Only ever a new service's codes: there is no entry to look for
+      backup: [],
+    }
+    const editable = (entry: { space?: object }) =>
+      (entry.space as { canEdit?: boolean } | undefined)?.canEdit !== false
+    if (id !== null && !lists[form].some((entry) => entry.id === id && editable(entry))) return {}
+    const names = {
+      login: 'edit',
+      note: 'noteEdit',
+      card: 'cardEdit',
+      identity: 'identityEdit',
+    } as const
+    const route: Route =
+      form === 'backup' ? { name: 'addBackup', restore } : { name: names[form], id, restore }
+    return {
+      draft: {
+        form,
+        onContinue: () => {
+          setKept(null)
+          onRoute(route)
+        },
+        onDiscard: () => {
+          setKept(null)
+          void dropDraft(form, id)
+        },
+      },
+    }
+  }
+
   // The list: Home, over which `onRoute` opens a page
   const home = (onRoute: (next: Route) => void) => (
     <Home
@@ -101,11 +171,14 @@ function Unlocked(props: {
       ui={homeUi}
       onUi={setHomeUi}
       notice={
-        props.notice ??
-        (props.view.state.syncNotice === undefined ? undefined : t('popup_syncRemoved'))
+        props.view.state.storageFailed === true
+          ? t('popup_notStored')
+          : (props.notice ??
+            (props.view.state.syncNotice === undefined ? undefined : t('popup_syncRemoved')))
       }
       onRoute={onRoute}
       onLock={lock}
+      {...draftOffer(onRoute)}
     />
   )
 
@@ -117,13 +190,33 @@ function Unlocked(props: {
 
     switch (route.name) {
       case 'login':
-        return <LoginPage id={route.id} vault={vault} tab={tab} onBack={back} onRoute={go} />
+        return (
+          <LoginPage
+            key={route.id}
+            id={route.id}
+            vault={vault}
+            tab={tab}
+            onBack={back}
+            onRoute={go}
+            onMoved={(id) => follow(route.id, { name: 'login', id })}
+          />
+        )
       case 'passkey':
-        return <PasskeyPage id={route.id} vault={vault} onBack={back} onRoute={go} />
+        return (
+          <PasskeyPage
+            key={route.id}
+            id={route.id}
+            vault={vault}
+            onBack={back}
+            onRoute={go}
+            onMoved={(id) => follow(route.id, { name: 'passkey', id })}
+          />
+        )
       case 'edit':
         return (
           <EditLogin
             id={route.id}
+            {...(route.restore === undefined ? {} : { restore: route.restore })}
             prefill={route.prefill}
             vault={vault}
             onBack={back}
@@ -184,6 +277,7 @@ function Unlocked(props: {
         return (
           <EditNote
             id={route.id}
+            {...(route.restore === undefined ? {} : { restore: route.restore })}
             vault={vault}
             onBack={back}
             onSaved={(id) => setStack([{ name: 'home' }, { name: 'note', id }])}
@@ -195,6 +289,7 @@ function Unlocked(props: {
         return (
           <EditCard
             id={route.id}
+            {...(route.restore === undefined ? {} : { restore: route.restore })}
             vault={vault}
             onBack={back}
             onSaved={(id) => setStack([{ name: 'home' }, { name: 'card', id }])}
@@ -206,6 +301,7 @@ function Unlocked(props: {
         return (
           <EditIdentity
             id={route.id}
+            {...(route.restore === undefined ? {} : { restore: route.restore })}
             vault={vault}
             onBack={back}
             onSaved={(id) => setStack([{ name: 'home' }, { name: 'identity', id }])}
@@ -374,6 +470,7 @@ export function App() {
           void refresh()
         }}
         onRemoved={() => void refresh()}
+        onNotStored={() => void refresh()}
       />
       <FillConfirmHost />
     </>

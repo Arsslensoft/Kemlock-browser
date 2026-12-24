@@ -5,7 +5,7 @@
 
 import { pageGeometry, type Geometry } from './dom'
 import { editable, type Registered } from './scan'
-import { inReach, strictlyVisible, type Box } from './strict'
+import { inReach, signInVisible, type Box } from './strict'
 
 /** The value setter of HTMLInputElement, taken once, before a page script could change it. */
 const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
@@ -46,7 +46,7 @@ export function fillEntry(
   for (const element of elements) {
     if (!element.isConnected || !editable(element)) return false
     const place = geometry ?? pageGeometry(element.ownerDocument)
-    if (!strictlyVisible(element, place) || !inReach(element, place, near)) return false
+    if (!signInVisible(element, place) || !inReach(element, place, near)) return false
   }
   if (elements.length === 1) {
     setValue(elements[0], value)

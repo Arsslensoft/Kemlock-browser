@@ -44,6 +44,9 @@ class CoreFailure implements Exception {
   /// More files than a note may hold (100).
   static const tooMany = 'tooMany';
 
+  /// The browser refused to store the change (a full disk): it is held, and tried again, only while the core runs.
+  static const notStored = 'notStored';
+
   /// Anything else; [message] says what.
   static const failed = 'failed';
 

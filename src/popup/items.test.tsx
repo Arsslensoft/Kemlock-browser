@@ -332,9 +332,20 @@ describe('adding and editing a card', () => {
     expect(input(root, t('items_fieldNumber'))?.value).toBe('4111 1111 1111 1111')
     await change(input(root, t('items_fieldName')), 'Everyday Visa 2')
     await submit(root.querySelector('form'))
+    // What the form opened with goes too, so only what was typed is written over what the card holds by now
     expect(background.of('saveCard')[0]?.args).toEqual({
       id: 'k1',
       input: {
+        base: {
+          name: 'Everyday Visa',
+          cardholder: 'Sam Rivera',
+          number: '4111111111111111',
+          brand: 'Visa',
+          expMonth: 5,
+          expYear: 2029,
+          code: '123',
+          pinned: false,
+        },
         name: 'Everyday Visa 2',
         cardholder: 'Sam Rivera',
         number: '4111111111111111',
@@ -503,7 +514,12 @@ describe('a note’s page', () => {
     await submit(root.querySelector('form'))
     expect(background.of('saveNote')[0]?.args).toEqual({
       id: 'n1',
-      input: { title: 'Wi-Fi 2', text: 'the password is hunter2', pinned: false },
+      input: {
+        title: 'Wi-Fi 2',
+        text: 'the password is hunter2',
+        pinned: false,
+        base: { title: 'Wi-Fi', text: 'the password is hunter2', pinned: false },
+      },
     })
   })
 

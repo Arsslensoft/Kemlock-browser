@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installChromeMock, type ChromeMock } from '../background/test/chrome-mock'
-import { detect, limitSessionToTrusted } from './capabilities'
+import { detect, limitLocalToTrusted, limitSessionToTrusted, shadowRootOf } from './capabilities'
 
 const fn = () => undefined
 
@@ -8,7 +8,7 @@ const fn = () => undefined
 const fullChrome = () => ({
   offscreen: { createDocument: fn },
   runtime: { getContexts: fn },
-  idle: { onStateChanged: { addListener: fn } },
+  idle: { onStateChanged: { addListener: fn }, IdleState: { LOCKED: 'locked' } },
   identity: { launchWebAuthFlow: fn, getRedirectURL: fn },
   contextMenus: { create: fn, onClicked: { addListener: fn } },
   commands: { onCommand: { addListener: fn } },
@@ -36,6 +36,7 @@ const safari = () => ({
 const nothing = {
   offscreen: false,
   idle: false,
+  idleReportsLocked: false,
   identity: false,
   contextMenus: false,
   commands: false,
@@ -50,6 +51,7 @@ describe('detect', () => {
     expect(detect(fullChrome())).toEqual({
       offscreen: true,
       idle: true,
+      idleReportsLocked: true,
       identity: true,
       contextMenus: true,
       commands: true,
@@ -60,10 +62,16 @@ describe('detect', () => {
     })
   })
 
+  it('knows the idle API of Firefox never says the screen is locked', () => {
+    const firefox = { idle: { onStateChanged: { addListener: fn } } }
+    expect(detect(firefox)).toMatchObject({ idle: true, idleReportsLocked: false })
+  })
+
   it('finds what Safari lacks: offscreen, idle, identity and the session access level', () => {
     expect(detect(safari())).toEqual({
       offscreen: false,
       idle: false,
+      idleReportsLocked: false,
       identity: false,
       contextMenus: true,
       commands: false,
@@ -161,5 +169,46 @@ describe('with the global chrome', () => {
     const session = mock.chrome.storage.session as unknown as Record<string, unknown>
     session.setAccessLevel = () => Promise.reject(new Error('refused'))
     await expect(limitSessionToTrusted()).resolves.toBe(false)
+  })
+})
+
+describe('shadowRootOf', () => {
+  /** An element as a content script sees it, without a DOM. */
+  const element = (localName: string, more: Record<string, unknown> = {}) =>
+    ({ localName, shadowRoot: null, ...more }) as unknown as Element
+
+  it('takes the open root, else the closed one the browser hands to extensions', () => {
+    const root = {} as ShadowRoot
+    expect(shadowRootOf(element('div', { shadowRoot: root }))).toBe(root)
+    expect(shadowRootOf(element('div', { openOrClosedShadowRoot: root }))).toBe(root)
+    expect(shadowRootOf(element('my-widget', { openOrClosedShadowRoot: root }))).toBe(root)
+  })
+
+  it('is null where the browser shows no closed root, and for elements that can have none', () => {
+    expect(shadowRootOf(element('div'))).toBeNull()
+    expect(shadowRootOf(element('input', { openOrClosedShadowRoot: {} }))).toBeNull()
+  })
+})
+
+describe('limitLocalToTrusted', () => {
+  let chromeMock: ChromeMock
+  beforeEach(() => {
+    chromeMock = installChromeMock()
+  })
+  afterEach(() => chromeMock.uninstall())
+
+  it('closes the vault’s storage to content scripts where the browser can', async () => {
+    const local = chromeMock.chrome.storage.local as unknown as Record<string, unknown>
+    const asked: unknown[] = []
+    local.setAccessLevel = (options: unknown) => Promise.resolve(void asked.push(options))
+    await limitLocalToTrusted()
+    expect(asked).toEqual([{ accessLevel: 'TRUSTED_CONTEXTS' }])
+  })
+
+  it('goes on where there is no such call, or it is refused', async () => {
+    const local = chromeMock.chrome.storage.local as unknown as Record<string, unknown>
+    await expect(limitLocalToTrusted()).resolves.toBeUndefined()
+    local.setAccessLevel = () => Promise.reject(new Error('refused'))
+    await expect(limitLocalToTrusted()).resolves.toBeUndefined()
   })
 })

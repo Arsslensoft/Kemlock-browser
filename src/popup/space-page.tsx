@@ -4,7 +4,9 @@
 import { useState } from 'preact/hooks'
 import type {
   CollectionPermission,
+  HeldContentView,
   HeldItemView,
+  HeldRow,
   SpaceCollectionView,
   SpaceItemKind,
   SpaceItemView,
@@ -28,8 +30,11 @@ import {
 import { t } from '../shared/ui/i18n'
 import type { Vault } from './data'
 import type { Route } from './route'
+import { moveItem } from './move'
+import { RowList } from './rows'
 import { ask } from './send'
 import { Digits } from './space-contact'
+import { RestoreReview } from './space-restore'
 import { MissingFileChoice } from './missing-file'
 import { kindOrder, kindText, memberText, problemText, roleText, spaceError } from './spaces-ui'
 
@@ -65,11 +70,16 @@ export function SpacePage(props: {
   onRoute: (route: Route) => void
   onContact: () => void
 }) {
+  // The server's copy ends before what this browser saw: it is read, and accepted or not, before anything else
+  const [restored, setRestored] = useState(false)
   const loaded = useLoad<SpaceView | undefined>(async () => {
     if (props.dav) return undefined
     try {
-      return await ask('space', { id: props.id })
+      const space = await ask('space', { id: props.id })
+      setRestored(false)
+      return space
     } catch (error) {
+      setRestored(error instanceof Error && error.message === 'space_sync_rolledBack')
       throw new Error(spaceError(error), { cause: error })
     }
   }, [props.id, props.dav])
@@ -87,6 +97,13 @@ export function SpacePage(props: {
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState<keyof typeof copyActions | 'leave' | undefined>()
   const [confirming, setConfirming] = useState<SpaceMemberView | undefined>()
+  // A change to a member that can't be taken back with one click waits for a yes
+  const [changing, setChanging] = useState<{
+    title: string
+    body: string
+    label: string
+    run: () => void
+  }>()
   const [inviting, setInviting] = useState(false)
   const [adding, setAdding] = useState(false)
   const view = loaded.value
@@ -144,15 +161,28 @@ export function SpacePage(props: {
     props.vault.logins.find((l) => l.space?.id === props.id)?.space?.name ??
     t('spaces_title')
 
+  /** Items that don't open, which a replacement waits on the person's word to set aside. */
+  const [unreadable, setUnreadable] = useState<{ id: string; name: string }[] | undefined>()
+
   /** The keys the chain marks, replaced and the items under them written again; a stopped run picks up where it left off when run again. */
-  const replaceKeys = () =>
+  const replaceKeys = (hold?: string[]) =>
     void (async () => {
       setBusy(true)
+      setUnreadable(undefined)
       try {
-        await ask('spaceReplaceKeys', { id: props.id })
+        const done = await ask('spaceReplaceKeys', { id: props.id, hold })
+        if (done.unreadable !== undefined && done.unreadable.length > 0) {
+          setUnreadable(done.unreadable)
+          return
+        }
         await loaded.reload()
         await props.vault.reload()
-        say(t('spaces_keysReplaced'))
+        say(
+          [
+            t(done.left > 0 ? 'spaces_keysPartly' : 'spaces_keysReplaced'),
+            ...(done.reportStale ? [t('spaces_reportStale')] : []),
+          ].join(' '),
+        )
       } catch (error) {
         say(`${spaceError(error)} ${t('spaces_keysFailed')}`)
       } finally {
@@ -187,6 +217,20 @@ export function SpacePage(props: {
       <PageHeader title={name} onBack={props.onBack} backLabel={t('popup_back')}>
         {view !== undefined && <Badge kind="accent">{roleText(view.role)}</Badge>}
       </PageHeader>
+      {unreadable !== undefined && (
+        <div class="login-confirm">
+          <Confirm
+            title={t('spaces_asideTitle', unreadable.length)}
+            body={t('spaces_asideBody', asideNames(unreadable))}
+            confirmLabel={t('spaces_asideConfirm')}
+            cancelLabel={t('popup_cancel')}
+            danger
+            busy={busy}
+            onCancel={() => setUnreadable(undefined)}
+            onConfirm={() => replaceKeys(unreadable.map((item) => item.id))}
+          />
+        </div>
+      )}
       {asking === 'leave' && (
         <div class="login-confirm">
           <Confirm
@@ -218,7 +262,15 @@ export function SpacePage(props: {
         </div>
       )}
       <div class="body tight space-page">
-        {loaded.error !== undefined && <Notice kind="error">{loaded.error}</Notice>}
+        {restored ? (
+          <RestoreReview id={props.id} onAccepted={() => void loaded.reload()} />
+        ) : (
+          loaded.error !== undefined && <Notice kind="error">{loaded.error}</Notice>
+        )}
+        {/* A moved space has no server page here: what a restore changed is read and accepted in the app */}
+        {['spaceRolledBack', 'spaceMembersReturned'].includes(davRow.value?.row?.problem ?? '') && (
+          <Notice kind="warn">{t('spaces_restored_inApp')}</Notice>
+        )}
         {davRow.value?.row?.canRestartFile === true && (
           <>
             <Notice kind="warn">{problemText('missing')}</Notice>
@@ -255,13 +307,38 @@ export function SpacePage(props: {
                 {view.keys.canReplace ? t('spaces_keysNeedYou') : t('spaces_keysNeed')}
               </Notice>
             )}
-            {view.keys.needReplacing && view.keys.canReplace && (
+            {view.keys.itemsUnderOldKey > 0 && (
+              <Notice kind="warn">{t('spaces_keysUnfinished')}</Notice>
+            )}
+            {view.keys.canReplace && (
               <div class="actions start">
-                <Button kind="primary" busy={busy} onClick={replaceKeys}>
-                  {busy ? t('spaces_keysReplacing') : t('spaces_keysReplace')}
+                <Button kind="primary" busy={busy} onClick={() => replaceKeys()}>
+                  {busy
+                    ? t('spaces_keysReplacing')
+                    : t(view.keys.needReplacing ? 'spaces_keysReplace' : 'spaces_keysFinish')}
                 </Button>
               </div>
             )}
+            {(view.returned ?? []).map((member) => (
+              <Notice key={member.id} kind="warn">
+                <p>
+                  {t(
+                    member.unchecked === true ? 'spaces_returnedUnchecked' : 'spaces_returned',
+                    member.name,
+                  )}
+                </p>
+                <div class="actions start">
+                  <Button
+                    busy={busy}
+                    onClick={() =>
+                      void act(() => ask('spaceKeepReturned', { id: props.id, member: member.id }))
+                    }
+                  >
+                    {t('spaces_returnedKeep')}
+                  </Button>
+                </div>
+              </Notice>
+            ))}
             {view.accountRecovery && <Notice>{t('spaces_recoveryNotice')}</Notice>}
           </>
         )}
@@ -284,7 +361,7 @@ export function SpacePage(props: {
               }
               onOut={(item) =>
                 void act(
-                  () => ask('moveItem', { itemKind: item.kind, id: item.id, space: null }),
+                  () => moveItem({ itemKind: item.kind, id: item.id, space: null }),
                   t('spaces_movedOut'),
                 )
               }
@@ -315,7 +392,7 @@ export function SpacePage(props: {
                 onMove={(kind, id, collection) =>
                   void act(
                     () =>
-                      ask('moveItem', {
+                      moveItem({
                         itemKind: kind,
                         id,
                         space: props.id,
@@ -339,20 +416,36 @@ export function SpacePage(props: {
                     member={member}
                     busy={busy}
                     onConfirm={() => setConfirming(member)}
-                    onRole={(role) =>
-                      void act(
-                        () => ask('spaceRole', { id: props.id, member: member.id, role }),
-                        t('spaces_roleChanged'),
-                      )
-                    }
-                    onRemove={() =>
-                      void act(
-                        () => ask('spaceRemove', { id: props.id, member: member.id }),
-                        member.status === 'invited' || member.status === 'accepted'
-                          ? t('spaces_revoked')
-                          : t('spaces_removed'),
-                      )
-                    }
+                    onRole={(role) => {
+                      const change = () =>
+                        void act(
+                          () => ask('spaceRole', { id: props.id, member: member.id, role }),
+                          t('spaces_roleChanged'),
+                        )
+                      if (role !== 'owner' && member.role !== 'owner') return change()
+                      setChanging({
+                        title: t('spaces_roleTitle', member.name, roleText(role)),
+                        body: t(role === 'owner' ? 'spaces_roleOwnerBody' : 'spaces_roleDownBody'),
+                        label: t('spaces_roleChange'),
+                        run: change,
+                      })
+                    }}
+                    onRemove={() => {
+                      const pending = member.status === 'invited' || member.status === 'accepted'
+                      setChanging({
+                        title: t(
+                          pending ? 'spaces_revokeTitle' : 'spaces_removeTitle',
+                          member.name,
+                        ),
+                        body: t(pending ? 'spaces_revokeBody' : 'spaces_removeBody'),
+                        label: t(pending ? 'spaces_revoke' : 'spaces_remove'),
+                        run: () =>
+                          void act(
+                            () => ask('spaceRemove', { id: props.id, member: member.id }),
+                            pending ? t('spaces_revoked') : t('spaces_removed'),
+                          ),
+                      })
+                    }}
                     onResend={() =>
                       void act(
                         () => ask('spaceResend', { id: props.id, member: member.id }),
@@ -362,6 +455,21 @@ export function SpacePage(props: {
                   />
                 ))}
               </Group>
+              {changing !== undefined && (
+                <Confirm
+                  title={changing.title}
+                  body={changing.body}
+                  confirmLabel={changing.label}
+                  cancelLabel={t('popup_cancel')}
+                  danger
+                  busy={busy}
+                  onCancel={() => setChanging(undefined)}
+                  onConfirm={() => {
+                    setChanging(undefined)
+                    changing.run()
+                  }}
+                />
+              )}
               {confirming !== undefined && confirming.digits !== undefined && (
                 <Group pad>
                   <p>{t('spaces_confirmWith', confirming.name)}</p>
@@ -616,8 +724,9 @@ function AddExisting(props: {
       {own.length === 0 ? (
         <p class="muted">{t('spaces_nothingToAdd')}</p>
       ) : (
-        <ul class="list">
-          {own.map((item) => (
+        <RowList
+          items={own}
+          row={(item) => (
             <li key={`${item.kind}:${item.id}`} class="item">
               <span class="item-main">
                 <span class="grow lines">
@@ -638,8 +747,8 @@ function AddExisting(props: {
                 {t('spaces_moveIn')}
               </button>
             </li>
-          ))}
-        </ul>
+          )}
+        />
       )}
     </Group>
   )
@@ -813,21 +922,97 @@ function CollectionCard(props: {
   )
 }
 
+/** The words for a value of a held item: a field this page knows, or the name it has in the item. */
+function heldLabel(row: HeldRow): string {
+  const known = {
+    name: 'popup_fieldName',
+    username: 'popup_fieldUsername',
+    password: 'popup_fieldPassword',
+    website: 'popup_fieldWebsite',
+    note: 'popup_fieldNote',
+    number: 'items_number',
+    cardholder: 'items_cardholder',
+    code: 'spaces_heldCode',
+    pin: 'items_pinLabel',
+    secret: 'spaces_heldSecret',
+    file: 'spaces_heldFile',
+  } as const
+  if (row.field === 'field' || row.field === 'other') return row.label ?? ''
+  return t(known[row.field])
+}
+
+/** What a held item holds, and who wrote it, before it may be kept. */
+function HeldContent(props: { content: HeldContentView; onKeep: (seen: string) => void }) {
+  const [shown, setShown] = useState<Record<number, boolean>>({})
+  const { writer, rows, seen } = props.content
+  return (
+    <Group pad>
+      <p class="muted">{t('spaces_heldCheck')}</p>
+      <p>{writer === undefined ? t('spaces_heldWriterUnknown') : t('spaces_heldWriter', writer)}</p>
+      {rows.map((row, index) => (
+        <div key={index} class="grant-row">
+          <span class="muted">{heldLabel(row)}</span>
+          <span class="grow">
+            {row.withheld === true
+              ? t('spaces_heldWithheld')
+              : row.secret === true && shown[index] !== true
+                ? '••••••••'
+                : row.value}
+          </span>
+          {row.secret === true && row.withheld !== true && (
+            <button
+              type="button"
+              class="link-btn quiet"
+              onClick={() => setShown((before) => ({ ...before, [index]: before[index] !== true }))}
+            >
+              {shown[index] === true ? t('popup_hide') : t('popup_show')}
+            </button>
+          )}
+        </div>
+      ))}
+      <div class="actions start">
+        <Button kind="primary" onClick={() => props.onKeep(seen)}>
+          {t('spaces_heldKeep')}
+        </Button>
+      </div>
+    </Group>
+  )
+}
+
 /** The items the server holds back: kept (written again under the current key) or deleted, by someone who may edit. */
 function Held(props: { id: string; onChanged: () => void }) {
   const [shown, setShown] = useState(false)
+  // A deleted held item is gone for good, so it is asked about first
+  const [deleting, setDeleting] = useState<HeldItemView | undefined>()
   const say = useToast()
   const held = useLoad<HeldItemView[]>(
     async () => (shown ? ask('spaceHeld', { id: props.id }) : []),
     [shown, props.id],
   )
   const items = held.value ?? []
-  const release = async (item: HeldItemView, keep: boolean) => {
+  // What an item with no accepted copy holds, once the person asked to see it; null when nothing of it can be read
+  const [looked, setLooked] = useState<{ id: string; content: HeldContentView | null }>()
+  const look = async (item: HeldItemView) => {
     try {
-      await ask(keep ? 'spaceKeepHeld' : 'spaceDeleteHeld', { id: props.id, item: item.id })
+      const content = await ask('spaceHeldContent', { id: props.id, item: item.id })
+      setLooked({ id: item.id, content })
+    } catch (error) {
+      say(spaceError(error))
+    }
+  }
+  const release = async (item: HeldItemView, keep: boolean, seen?: string) => {
+    try {
+      await ask(keep ? 'spaceKeepHeld' : 'spaceDeleteHeld', {
+        id: props.id,
+        item: item.id,
+        ...(seen === undefined ? {} : { seen }),
+      })
+      setLooked(undefined)
       await held.reload()
       props.onChanged()
     } catch (error) {
+      // The server serves another copy by now, or the item is no longer held: look again
+      setLooked(undefined)
       say(spaceError(error))
     }
   }
@@ -844,23 +1029,52 @@ function Held(props: { id: string; onChanged: () => void }) {
             <p class="muted">{t('spaces_heldNone')}</p>
           )}
           {items.length > 0 && <p class="muted">{t('spaces_heldHelp')}</p>}
+          {deleting !== undefined && (
+            <Confirm
+              title={t('spaces_heldDeleteTitle', deleting.name || deleting.id.slice(0, 8))}
+              body={t('spaces_heldDeleteBody')}
+              confirmLabel={t('spaces_heldDelete')}
+              cancelLabel={t('popup_cancel')}
+              danger
+              onCancel={() => setDeleting(undefined)}
+              onConfirm={() => {
+                setDeleting(undefined)
+                void release(deleting, false)
+              }}
+            />
+          )}
           {items.map((item) => (
-            <div key={item.id} class="grant-row">
-              <span class="grow ellipsis">
-                {item.name === '' ? item.id.slice(0, 8) : item.name}
-              </span>
-              {item.canKeep && (
-                <button type="button" class="link-btn hov" onClick={() => void release(item, true)}>
-                  {t('spaces_heldKeep')}
+            <div key={item.id}>
+              <div class="grant-row">
+                <span class="grow ellipsis">
+                  {item.name === '' ? item.id.slice(0, 8) : item.name}
+                </span>
+                {item.canKeep ? (
+                  <button
+                    type="button"
+                    class="link-btn hov"
+                    onClick={() => void release(item, true)}
+                  >
+                    {t('spaces_heldKeep')}
+                  </button>
+                ) : (
+                  <button type="button" class="link-btn hov" onClick={() => void look(item)}>
+                    {t('spaces_heldLook')}
+                  </button>
+                )}
+                <button type="button" class="link-btn quiet" onClick={() => setDeleting(item)}>
+                  {t('spaces_heldDelete')}
                 </button>
-              )}
-              <button
-                type="button"
-                class="link-btn quiet"
-                onClick={() => void release(item, false)}
-              >
-                {t('spaces_heldDelete')}
-              </button>
+              </div>
+              {looked?.id === item.id &&
+                (looked.content === null ? (
+                  <Notice kind="warn">{t('spaces_heldCantRead')}</Notice>
+                ) : (
+                  <HeldContent
+                    content={looked.content}
+                    onKeep={(seen) => void release(item, true, seen)}
+                  />
+                ))}
             </div>
           ))}
         </Group>
@@ -949,4 +1163,12 @@ function DavConfirm(props: {
       onConfirm={props.onConfirm}
     />
   )
+}
+
+/** The items that don't open, as the question names them: the ones this browser knows, then the others by their ids. */
+function asideNames(items: { id: string; name: string }[]): string {
+  const named = items.map((item) => item.name || item.id.slice(0, 8))
+  return named.length <= 10
+    ? named.join(', ')
+    : `${named.slice(0, 10).join(', ')} … (+${named.length - 10})`
 }

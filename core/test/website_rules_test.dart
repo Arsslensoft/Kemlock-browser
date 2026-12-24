@@ -31,6 +31,9 @@ String _addressOf(_Json c) {
 class _FixtureMatcher extends SiteMatcher {
   @override
   String registrable(String host) => _registrableOf(host);
+
+  @override
+  String? owned(String host) => _registrableOf(host);
 }
 
 void main() {

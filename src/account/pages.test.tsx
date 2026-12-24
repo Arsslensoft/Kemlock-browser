@@ -246,7 +246,7 @@ describe('emergency access', () => {
     expect(fake.state.trusted[0]!.grant.state).toBe('confirmed')
   })
 
-  it('lets the grantor approve or refuse a request before the wait ends', async () => {
+  it('approves before the wait ends only after saying what it gives, with a fresh proof', async () => {
     const view = {
       grant: {
         id: 'g1',
@@ -268,7 +268,44 @@ describe('emergency access', () => {
     expect(text()).toContain('Asked for access')
     expect(text()).toContain('3 d left')
     await click('Approve')
-    expect(asked).toContainEqual({ op: 'emergencyStep', id: 'g1', step: 'approve' })
+    expect(text()).toContain('gets your account key at once')
+    expect(sentOps()).not.toContain('emergencyStep')
+    await type('Master password', fakePassword)
+    await click('Approve now')
+    expect(asked).toContainEqual({
+      op: 'emergencyStep',
+      id: 'g1',
+      step: 'approve',
+      password: fakePassword,
+    })
+    expect(fake.state.trusted[0]!.grant.state).toBe('approved')
+  })
+
+  it('tells a contact that an ended wait still needs a warning to reach the owner', async () => {
+    const view = {
+      grant: {
+        id: 'g3',
+        grantorId: 'ben',
+        granteeEmail: 'me@example.com',
+        granteeId: 'me',
+        kind: 'view' as const,
+        waitDays: 1,
+        state: 'recovery-initiated' as const,
+        recoveryInitiatedAt: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+        dueAt: new Date(Date.now() - 86_400_000).toISOString(),
+        ownerTold: false,
+        createdAt: new Date().toISOString(),
+      },
+      grantorEmail: 'ben@example.com',
+      hasKeys: false,
+    }
+    fake.state.grantors.push(view)
+    await open('emergency')
+    expect(text()).toContain('Access opens a day after a warning has reached the owner.')
+    view.grant.ownerTold = true
+    await reopen('emergency')
+    expect(text()).not.toContain('a day after a warning has reached')
+    expect(text()).toContain('can be approved from')
   })
 
   it('lets a contact accept, ask, and fetch the key, and says whether it opens', async () => {
@@ -298,6 +335,28 @@ describe('emergency access', () => {
     await click('Get the key')
     expect(asked).toContainEqual({ op: 'emergencyKey', id: 'g2' })
     expect(text()).toContain("ben@example.com's key was released")
+    expect(text()).toContain('Open the web vault')
+  })
+})
+
+describe('the account’s own fingerprint', () => {
+  it('numbers the twelve groups, which the device being approved asks for by number', async () => {
+    await open('approvals')
+    const groups = [...container.querySelectorAll('.fingerprint.numbered li')]
+    expect(groups).toHaveLength(12)
+    expect(groups[11]?.textContent).toMatch(/^12 \d{5}$/)
+  })
+})
+
+describe('emergency access without mail', () => {
+  it('says where a contact is set up that only signed-in devices will tell of a request', async () => {
+    await open('emergency')
+    await click('Add a contact')
+    expect(text()).not.toContain('sends no email')
+    fake.state.mailConfigured = false
+    await reopen('emergency')
+    await click('Add a contact')
+    expect(text()).toContain('Only your signed-in devices will tell you')
   })
 })
 

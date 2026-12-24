@@ -17,6 +17,7 @@ import {
   Note,
   PasswordField,
   Status,
+  stepFailed,
   Tile,
   useBusy,
   type Dispatch,
@@ -50,7 +51,7 @@ export function SecondScreen({ state, dispatch }: Props) {
   const [code, setCode] = useState('')
   const [remember, setRemember] = useState(true)
   const [sent, setSent] = useState(false)
-  const [busy, run] = useBusy(dispatch)
+  const [busy, run] = useBusy(dispatch, stepFailed)
 
   const pick = (next: SecondMethod) => {
     setPicked(next)
@@ -230,8 +231,8 @@ export function ApprovalScreen({ state, dispatch }: Props) {
       try {
         const step = await ask('answerStep', { answer: { step: 'approval', requestId } })
         if (live) dispatch({ type: 'step', step })
-      } catch {
-        if (live) dispatch({ type: 'failed', problem: 'setup', message: t('setup_error_failed') })
+      } catch (error) {
+        if (live) stepFailed(dispatch, error)
       } finally {
         inFlight = false
       }
@@ -275,10 +276,79 @@ export function ApprovalScreen({ state, dispatch }: Props) {
   )
 }
 
+/** How many digits a group of the fingerprint has. */
+const groupDigits = 5
+
+/** After an approval: the person types the groups of the fingerprint that are hidden here, from the other device. */
+export function CompareScreen({ state, dispatch }: Props) {
+  const screen = state.screen
+  const groups = screen.name === 'compare' ? screen.fingerprint.split(' ') : []
+  const asked = screen.name === 'compare' ? screen.asked : []
+  const [typed, setTyped] = useState<string[]>([])
+  const [busy, run] = useBusy(dispatch)
+  const digits = asked.map((_, index) => (typed[index] ?? '').replace(/\s+/g, ''))
+  const complete = digits.every((group) => group.length === groupDigits)
+
+  const submit = (event: Event) => {
+    event.preventDefault()
+    if (busy || !complete) return
+    void run(async () => {
+      await answer(dispatch, { step: 'compare', groups: digits })
+    })
+  }
+
+  const differ = () =>
+    void run(async () => {
+      await answer(dispatch, { step: 'rejectCompare' })
+    })
+
+  return (
+    <Frame title={t('setup_compare_title')} lead={t('setup_compare_lead')} error={state.error}>
+      <div class="words-block">
+        <span id="fingerprint-label" class="legend">
+          {t('setup_compare_label')}
+        </span>
+        <p class="mono fingerprint" aria-labelledby="fingerprint-label">
+          {groups.join(' ')}
+        </p>
+      </div>
+      <form onSubmit={submit} noValidate>
+        <p class="hint">{t('setup_compare_type', asked.join(', '))}</p>
+        {asked.map((number, index) => (
+          <Field
+            key={number}
+            label={t('setup_compare_group', number)}
+            value={typed[index] ?? ''}
+            onInput={(value) =>
+              setTyped((before) =>
+                asked.map((_, at) => (at === index ? value : (before[at] ?? ''))),
+              )
+            }
+            inputMode="numeric"
+            code
+            autoComplete="off"
+            disabled={busy}
+            required
+          />
+        ))}
+        {busy ? <Status>{t('setup_compare_checking')}</Status> : null}
+        <Actions>
+          <button type="submit" class="primary" disabled={busy || !complete}>
+            {t('setup_compare_match')}
+          </button>
+          <button type="button" class="secondary" disabled={busy} onClick={differ}>
+            {t('setup_compare_differ')}
+          </button>
+        </Actions>
+      </form>
+    </Frame>
+  )
+}
+
 /** Kemlock Server: the account's key opens with the master password (no trusted device). */
 export function MasterPasswordScreen({ state, dispatch }: Props) {
   const [password, setPassword] = useState('')
-  const [busy, run] = useBusy(dispatch)
+  const [busy, run] = useBusy(dispatch, stepFailed)
   const submit = (event: Event) => {
     event.preventDefault()
     if (busy || password === '') return
@@ -322,7 +392,7 @@ export function MasterPasswordScreen({ state, dispatch }: Props) {
 /** The sync passphrase of a WebDAV folder. */
 export function PassphraseScreen({ state, dispatch }: Props) {
   const [passphrase, setPassphrase] = useState('')
-  const [busy, run] = useBusy(dispatch)
+  const [busy, run] = useBusy(dispatch, stepFailed)
   const wrong = state.error?.problem === 'key'
   const submit = (event: Event) => {
     event.preventDefault()
@@ -371,7 +441,8 @@ export function FirstSyncScreen({ state, dispatch }: Props) {
   const screen = state.screen
   const adds = screen.name === 'firstSync' ? screen.adds : 0
   const removes = screen.name === 'firstSync' ? screen.removes : 0
-  const [busy, run] = useBusy(dispatch)
+  const leaves = screen.name === 'firstSync' && screen.leaves === true
+  const [busy, run] = useBusy(dispatch, stepFailed)
 
   const go = (yes: boolean) =>
     void run(async () => {
@@ -379,7 +450,8 @@ export function FirstSyncScreen({ state, dispatch }: Props) {
         await answer(dispatch, { step: 'firstSync', go: true })
         return
       }
-      await ask('answerStep', { answer: { step: 'firstSync', go: false } })
+      // The person is done with it: a sign-in that is gone already is cancelled too
+      await ask('answerStep', { answer: { step: 'firstSync', go: false } }).catch(() => undefined)
       dispatch({ type: 'cancelled' })
     })
 
@@ -407,6 +479,7 @@ export function FirstSyncScreen({ state, dispatch }: Props) {
       </ul>
       {removes > 0 ? <Alert tone="warn">{t('setup_first_removes_warning')}</Alert> : null}
       {removes === 0 ? <p class="hint">{t('setup_first_nothing')}</p> : null}
+      {leaves ? <Alert tone="warn">{t('setup_first_leaves')}</Alert> : null}
       {busy ? <Status>{t('setup_first_busy')}</Status> : null}
       <Actions>
         <button type="button" class="primary" disabled={busy} onClick={() => go(true)}>
@@ -414,6 +487,55 @@ export function FirstSyncScreen({ state, dispatch }: Props) {
         </button>
         <button type="button" class="secondary" disabled={busy} onClick={() => go(false)}>
           {t('setup_first_cancel')}
+        </button>
+      </Actions>
+    </Frame>
+  )
+}
+
+/** Leaving the Kemlock Server account: the shared items never sent, and what becomes of them. */
+export function UnsentScreen({ state, dispatch }: Props) {
+  const screen = state.screen
+  const spaces = screen.name === 'unsent' ? screen.spaces : []
+  const hidden = spaces.reduce((sum, space) => sum + (space.cannotKeep ?? 0), 0)
+  const [busy, run] = useBusy(dispatch, stepFailed)
+
+  const choose = (choice: 'keep' | 'leave') =>
+    void run(async () => {
+      await answer(dispatch, { step: 'unsent', choice })
+    })
+
+  const stay = () =>
+    void run(async () => {
+      // Staying ends the sign-in that would have left: one that is gone already is cancelled too
+      await ask('answerStep', { answer: { step: 'unsent', choice: 'stay' } }).catch(() => undefined)
+      dispatch({ type: 'cancelled' })
+    })
+
+  return (
+    <Frame title={t('setup_unsent_title')} lead={t('setup_unsent_lead')} error={state.error}>
+      <ul class="counts">
+        {spaces.map((space) => (
+          <li key={space.id}>
+            <Tile name="arrowUp" accent />
+            <span class="count-text">
+              <strong>{space.name}</strong>
+              <span>{tCount('setup_unsent_items', space.count)}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {hidden > 0 ? <Alert tone="warn">{tCount('setup_unsent_hidden', hidden)}</Alert> : null}
+      {busy ? <Status>{t('setup_first_busy')}</Status> : null}
+      <Actions>
+        <button type="button" class="primary" disabled={busy} onClick={stay}>
+          {t('setup_unsent_stay')}
+        </button>
+        <button type="button" class="secondary" disabled={busy} onClick={() => choose('keep')}>
+          {t('setup_unsent_keep')}
+        </button>
+        <button type="button" class="secondary" disabled={busy} onClick={() => choose('leave')}>
+          {t('setup_unsent_leave')}
         </button>
       </Actions>
     </Frame>

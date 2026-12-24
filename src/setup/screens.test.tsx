@@ -15,6 +15,8 @@ const root = join(import.meta.dirname, '..', '..')
 const read = (file: string): Record<string, string> =>
   JSON.parse(readFileSync(join(root, file), 'utf8')) as Record<string, string>
 const messages = {
+  // The account's own screens are the setup tab's too
+  ...read('locales/parts/account.en.json'),
   ...read('locales/parts/setup.en.json'),
   ...read('locales/parts/safari.en.json'),
   ...read('locales/app/en.json'),
@@ -50,7 +52,12 @@ beforeEach(() => {
   vi.mocked(ask).mockImplementation(((kind: string, args?: Record<string, unknown>) => {
     const handler = handlers[kind]
     if (handler === undefined) throw new Error(`unexpected ask ${kind}`)
-    return Promise.resolve(handler(args ?? {}))
+    // As `ask` is: a refusal is a rejected promise, never a throw of the call
+    try {
+      return Promise.resolve(handler(args ?? {}))
+    } catch (error) {
+      return Promise.reject(error)
+    }
   }) as never)
   request = vi.fn(() => Promise.resolve(true))
   createTab = vi.fn()
@@ -295,6 +302,80 @@ describe('WebDAV', () => {
 })
 
 describe('Kemlock Server', () => {
+  it('keeps nothing of an approval until every hidden group of the fingerprint is typed', async () => {
+    await open()
+    await toForm('Kemlock Server', 'https://km.example')
+    handlers.signInKemlock = () => ({
+      step: 'compare',
+      fingerprint: '11111 ..... 33333 ..... 55555 66666 77777 88888 ..... 00000 ..... 67890',
+      asked: [2, 4, 9, 11],
+    })
+    await type('Email', 'me@km.example')
+    await type('Master password', 'pw')
+    await click('Sign in')
+    expect(heading()).toBe('Compare the fingerprint')
+    expect(container.textContent).toContain('33333 ..... 55555')
+    expect(container.textContent).toContain(
+      'Type these groups from your other device: 2, 4, 9, 11.',
+    )
+
+    handlers.answerStep = () => ({ step: 'firstSync', adds: 4, removes: 0 })
+    await type('Group 2', '22222')
+    await type('Group 4', '44444')
+    await type('Group 9', '99999')
+    await type('Group 11', '12345')
+    await click('They match')
+    expect(vi.mocked(ask)).toHaveBeenCalledWith('answerStep', {
+      answer: { step: 'compare', groups: ['22222', '44444', '99999', '12345'] },
+    })
+  })
+
+  it('accepts a server’s new identity only on a second press', async () => {
+    await open()
+    await toForm('Kemlock Server', 'https://km.example')
+    handlers.signInKemlock = () => ({ step: 'error', problem: 'serverIdentity' })
+    handlers.forgetServerIdentity = () => undefined
+    await type('Email', 'me@km.example')
+    await type('Master password', 'pw')
+    await click('Sign in')
+    expect(text()).toContain('shows another identity')
+
+    await click('Accept the new identity…')
+    expect(vi.mocked(ask)).not.toHaveBeenCalledWith('forgetServerIdentity', expect.anything())
+    await click('Yes, the server was set up again')
+    expect(vi.mocked(ask)).toHaveBeenCalledWith('forgetServerIdentity', {
+      server: 'https://km.example',
+    })
+    expect(text()).toContain('Sign in again')
+    expect(text()).not.toContain('shows another identity')
+  })
+
+  it('asks what becomes of shared items never sent before leaving the account', async () => {
+    await open()
+    await toForm('Kemlock Server', 'https://km.example')
+    handlers.signInKemlock = () => ({
+      step: 'unsent',
+      spaces: [{ id: 's1', name: 'Team', count: 2, cannotKeep: 1 }],
+    })
+    await type('Email', 'me@km.example')
+    await type('Master password', 'pw')
+    await click('Sign in')
+    expect(heading()).toBe("Some shared items haven't been sent")
+    expect(text()).toContain('Team')
+    expect(text()).toContain('2 items')
+    expect(text()).toContain("1 of them can't be kept")
+
+    handlers.answerStep = () => ({
+      step: 'done',
+      status: { place: 'kemlock', server: 'https://km.example', running: false },
+    })
+    await click('Keep them in my vault and go on')
+    expect(vi.mocked(ask)).toHaveBeenCalledWith('answerStep', {
+      answer: { step: 'unsent', choice: 'keep' },
+    })
+    expect(heading()).toBe('Kemlock is ready')
+  })
+
   it('shows the five words and polls the approval every two seconds until it is approved', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     await open()
@@ -390,6 +471,7 @@ describe('Kemlock Server, by SSO or a passkey', () => {
     expect(() => button('Sign in with SSO')).toThrow()
     expect(() => button('Use a passkey or security key')).toThrow()
     expect(button('Sign in')).toBeTruthy()
+    expect(button('Create an account')).toBeTruthy()
     expect(text()).toContain("Single sign-on and passkeys aren't available in this browser.")
   })
 
@@ -620,5 +702,38 @@ describe('the last step and access to all sites', () => {
     }
     await toEnd()
     expect(text()).toContain('Allow on all sites')
+  })
+})
+
+describe('a sign-in the background forgot', () => {
+  const forgotten = () => {
+    throw Object.assign(new Error('invalid'), { code: 'invalid' })
+  }
+  const toMasterPassword = async () => {
+    await open()
+    await toForm('Kemlock Server', 'https://km.example')
+    handlers.signInKemlock = () => ({ step: 'masterPassword' })
+    await type('Email', 'me@km.example')
+    await type('Master password', 'pw')
+    await click('Sign in')
+  }
+
+  it('goes back to the form and says to sign in again', async () => {
+    await toMasterPassword()
+    handlers.answerStep = forgotten
+    await type('Master password', 'pw')
+    await click('Continue')
+    expect(heading()).toBe('Sign in to Kemlock Server')
+    expect(text()).toContain('The sign-in was interrupted. Sign in again.')
+  })
+
+  it('still cancels the first sync', async () => {
+    await toMasterPassword()
+    handlers.answerStep = () => ({ step: 'firstSync', adds: 1, removes: 0 })
+    await type('Master password', 'pw')
+    await click('Continue')
+    handlers.answerStep = forgotten
+    await click('Not now')
+    expect(heading()).toBe('Where does your phone sync?')
   })
 })

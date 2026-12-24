@@ -201,7 +201,8 @@ describe('an identity being sent', () => {
 describe('the top frame vouching for a frame', () => {
   let controller: Controller
 
-  const make = (isTop = true) => {
+  const token = 'a'.repeat(32)
+  const make = (isTop = true, place: Geometry = geometry) => {
     const call = vi.fn(async () => undefined) as unknown as Call
     controller = new Controller({
       doc: document,
@@ -210,93 +211,84 @@ describe('the top frame vouching for a frame', () => {
       label: 'Fill with Kemlock',
       origin: 'https://shop.test',
       isTop,
-      geometry,
+      geometry: place,
     })
     return controller
   }
   afterEach(() => controller?.stop())
-  const ask = (c: Controller, origin: unknown) => c.handle({ kind: 'frameVisible', origin })
+  /** The challenge, then the question about the iframe that was number [at]. */
+  const ask = (c: Controller, at = 0, origin = 'https://pay.example') => {
+    c.handle({ kind: 'challengeFrames', origin, token })
+    return c.handle({ kind: 'frameVisible', origin, token, at })
+  }
 
-  it('says yes for an iframe of that origin in plain view', () => {
+  it('says the challenge only to documents of the frame’s origin', () => {
     page('<iframe src="https://pay.example/card"></iframe>')
-    expect(ask(make(), 'https://pay.example')).toEqual({ ok: true })
+    const frame = document.querySelector('iframe')!
+    const said = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => undefined)
+    expect(ask(make())).toEqual({ ok: true })
+    expect(said).toHaveBeenCalledWith({ kemlockFrame: token, at: 0 }, 'https://pay.example')
   })
 
-  it('says no for a frame it has none of, or of another origin, or that is not an origin', () => {
+  it('judges the one iframe asked about, whatever the page’s other frames are', () => {
+    page(
+      '<iframe src="https://pay.example/card"></iframe><iframe style="display: none"></iframe><iframe src="https://ads.example/" style="opacity: 0"></iframe>',
+    )
+    const c = make()
+    expect(ask(c, 0)).toEqual({ ok: true })
+    expect(ask(c, 2)).toEqual({ ok: false })
+    expect(ask(c, 9)).toEqual({ ok: false })
+  })
+
+  it('answers once, for the token it challenged with, and only as the top frame', () => {
     page('<iframe src="https://pay.example/card"></iframe>')
     const c = make()
-    expect(ask(c, 'https://other.example')).toEqual({ ok: false })
-    expect(ask(c, 42)).toEqual({ ok: false })
-    document.body.innerHTML = '<p>no frames</p>'
-    expect(ask(c, 'https://pay.example')).toEqual({ ok: false })
+    c.handle({ kind: 'challengeFrames', origin: 'https://pay.example', token })
+    expect(c.handle({ kind: 'frameVisible', token: 'b'.repeat(32), at: 0 })).toEqual({ ok: false })
+    expect(c.handle({ kind: 'frameVisible', token, at: 0 })).toEqual({ ok: true })
+    expect(c.handle({ kind: 'frameVisible', token, at: 0 })).toEqual({ ok: false })
+    c.stop()
+    expect(ask(make(false))).toEqual({ ok: false })
   })
 
-  it('says no when the page faded, shrank or moved off a frame it embeds', () => {
-    page('<iframe id="f" src="https://pay.example/card" style="opacity: 0.1"></iframe>')
-    expect(ask(make(), 'https://pay.example')).toEqual({ ok: false })
-    ;($('#f') as unknown as HTMLElement).style.opacity = '1'
-    expect(ask(controller, 'https://pay.example')).toEqual({ ok: true })
-    const hidden: Geometry = {
+  it('says no when the page faded or shrank the frame', () => {
+    page('<iframe src="https://pay.example/card" style="opacity: 0.1"></iframe>')
+    expect(ask(make())).toEqual({ ok: false })
+    controller.stop()
+    page('<iframe src="https://pay.example/card"></iframe>')
+    const small: Geometry = {
       ...geometry,
       rect: () => ({ left: 10, top: 10, width: 1, height: 1 }),
     }
-    controller.stop()
-    controller = new Controller({
-      doc: document,
-      call: vi.fn(async () => undefined) as unknown as Call,
-      pageUrl: 'chrome-extension://abc/src/menu/index.html',
-      label: 'x',
-      origin: 'https://shop.test',
-      isTop: true,
-      geometry: hidden,
-    })
-    expect(ask(controller, 'https://pay.example')).toEqual({ ok: false })
+    expect(ask(make(true, small))).toEqual({ ok: false })
   })
 
-  it('says no when every iframe of the origin is not in view, and only a top frame answers', () => {
+  it('says no when a layer that takes no press is painted over the frame', () => {
     page(
-      '<iframe src="https://pay.example/a"></iframe><iframe src="https://pay.example/b" style="opacity: 0"></iframe>',
+      '<iframe src="https://pay.example/card"></iframe><div style="position: fixed; pointer-events: none; background-color: rgb(255, 255, 255)"></div>',
     )
-    expect(ask(make(), 'https://pay.example')).toEqual({ ok: false })
-    page('<iframe src="https://pay.example/a"></iframe>')
-    expect(ask(make(false), 'https://pay.example')).toEqual({ ok: false })
+    expect(ask(make())).toEqual({ ok: false })
   })
 
-  it('rejects a visible decoy paired with a hidden cross-origin, blank, or redirected iframe (KB-9)', () => {
-    // Decoy + hidden cross-origin redirect iframe
+  it('says no when such a layer leaves the middle of the frame free', () => {
     page(
-      '<iframe src="https://pay.example/blank"></iframe><iframe src="https://evil.example/redir-to-pay" style="opacity: 0"></iframe>',
+      '<iframe src="https://pay.example/card"></iframe><div style="position: fixed; pointer-events: none; background-color: rgb(255, 255, 255)"></div>',
     )
-    expect(ask(make(), 'https://pay.example')).toEqual({ ok: false })
+    const beside: Geometry = {
+      ...geometry,
+      rect: (element) => (element.localName === 'div' ? { ...normal, width: 80 } : normal),
+    }
+    expect(ask(make(true, beside))).toEqual({ ok: false })
+  })
 
-    // Decoy + hidden blank/form-targeted iframe
-    page('<iframe src="https://pay.example/blank"></iframe><iframe style="opacity: 0"></iframe>')
-    expect(ask(make(), 'https://pay.example')).toEqual({ ok: false })
-
-    // Decoy + hidden same-origin iframe whose live document redirected cross-origin (SecurityError)
-    page(
-      '<iframe src="https://pay.example/blank"></iframe><iframe id="redir" src="https://shop.test/redir" style="opacity: 0"></iframe>',
-    )
-    const redir = document.getElementById('redir') as HTMLIFrameElement
-    Object.defineProperty(redir, 'contentWindow', {
-      value: {
-        get location(): never {
-          throw new DOMException('Blocked cross-origin frame', 'SecurityError')
-        },
-      },
-    })
-    expect(ask(make(), 'https://pay.example')).toEqual({ ok: false })
-
-    // Legitimate visible redirected iframe with no hidden cross-origin iframes passes
-    page('<iframe id="legit" src="https://shop.test/start-pay"></iframe>')
-    const legit = document.getElementById('legit') as HTMLIFrameElement
-    Object.defineProperty(legit, 'contentWindow', {
-      value: {
-        get location(): never {
-          throw new DOMException('Blocked cross-origin frame', 'SecurityError')
-        },
-      },
-    })
-    expect(ask(make(), 'https://pay.example')).toEqual({ ok: true })
+  it('tells the frame being filled which iframe it is, by the first challenge that reaches it', async () => {
+    const c = make(false)
+    const said = (data: unknown, isTrusted = true) =>
+      c.heardMessage({ isTrusted, data } as MessageEvent)
+    said({ kemlockFrame: token, at: 3 }, false)
+    const asked = c.handle({ kind: 'frameIndex', token })
+    said({ kemlockFrame: token, at: 1 })
+    said({ kemlockFrame: token, at: 2 })
+    await expect(asked).resolves.toEqual({ at: 1 })
   })
 })

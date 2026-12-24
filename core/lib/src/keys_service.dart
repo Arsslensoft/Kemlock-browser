@@ -235,13 +235,14 @@ class KeysService {
       if (key.kind == 'pgp') throw const CoreFailure(CoreFailure.invalid, 'a PGP key has its expiry in its key');
       if (expiresAtOfDate(expiresOn) == null) throw const CoreFailure(CoreFailure.invalid, 'expiresOn is not a date');
     }
-    final next = key.copyWith(
-      name: name == null || name.isEmpty ? key.name : name,
+    // The edit goes on the key the write holds once it has the lock, so what a sync is writing to it stays
+    VaultKey edited(VaultKey held) => held.copyWith(
+      name: name == null || name.isEmpty ? held.name : name,
       note: !args.containsKey('note') ? keep : (note == null || note.isEmpty ? unset : note),
       tags: tags == null ? keep : (tags.isEmpty ? unset : tags),
       expiresOn: !args.containsKey('expiresOn') ? keep : (expiresOn == null || expiresOn.isEmpty ? unset : expiresOn),
     );
-    await _saveKeys((held) => [for (final other in held) other.id == key.id ? next : other]);
+    await _saveKeys((held) => [for (final other in held) other.id == key.id ? edited(other) : other]);
     return keyView(_key(key.id), _factsFor(_key(key.id)), _now);
   }
 
@@ -358,9 +359,17 @@ class KeysService {
         throw CoreFailure(CoreFailure.duplicate, held.name);
       }
       vault.editGuard?.call(held.spaceId, held.id);
-      final grown = grownPgpKey(held, unb64(combined.privateKey), unb64(combined.publicKey!));
-      if (grown == null) throw const CoreFailure(CoreFailure.failed, 'the key could not be updated');
-      await _saveKeys((current) => [for (final key in current) key.id == held.id ? grown : key]);
+      // Grown from the key the write holds: what a sync changed on it stays. New packets under it make the combination out of
+      // date, and the person tries again
+      VaultKey grown(VaultKey current) {
+        if (current.privateKey != held.privateKey || current.publicKey != held.publicKey) {
+          throw const CoreFailure(CoreFailure.stale, 'the key changed: try again');
+        }
+        return grownPgpKey(current, unb64(combined.privateKey), unb64(combined.publicKey!)) ??
+            (throw const CoreFailure(CoreFailure.failed, 'the key could not be updated'));
+      }
+
+      await _saveKeys((current) => [for (final key in current) key.id == held.id ? grown(key) : key]);
       return keyView(_key(held.id), _factsFor(_key(held.id)), _now);
     }
     final name = (fieldString(args, 'name') ?? '').trim();
@@ -600,7 +609,7 @@ class KeysService {
         final note = fieldString(args, 'note')?.trim();
         next = next.copyWith(note: note == null || note.isEmpty ? unset : note);
       }
-      final fields = applyFields(next.fields, args['fields']);
+      final fields = editFields(next.fields, args);
       if (!identical(fields, next.fields)) next = next.copyWith(fields: fields);
       final checked = args['checked'];
       if (checked is bool && contact != null) {
@@ -620,7 +629,9 @@ class KeysService {
     await _saveContacts(
       (held) => contact == null ? [...held, saved] : [for (final other in held) other.id == saved.id ? edit(other) : other],
     );
-    final failures = refs == null ? const <String>[] : await vault.setLinksOf('contact', saved.id, refs);
+    final failures = refs == null
+        ? const <String>[]
+        : await vault.setLinksOf('contact', saved.id, vault.rebaseLinks('contact', saved.id, refs, args['linksBase']));
     return {..._view(_contact(saved.id), _now), if (failures.isNotEmpty) 'linkFailures': failures};
   }
 

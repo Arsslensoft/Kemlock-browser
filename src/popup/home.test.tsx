@@ -105,6 +105,19 @@ afterEach(() => {
   unmountAll()
 })
 
+describe('a long list', () => {
+  it('draws the first hundred logins, and the rest on Show more', async () => {
+    const logins = Array.from({ length: 130 }, (_, i) =>
+      login({ id: `x${i}`, name: `Login ${i}`, order: i }),
+    )
+    background.reset(unlockedHandlers(world({ logins })))
+    const root = await openPopup()
+    expect(names(root)).toHaveLength(100)
+    await click(button(root, 'Show more (30 left)'))
+    expect(names(root)).toHaveLength(130)
+  })
+})
+
 describe('the Codes list', () => {
   it('follows the vault order, and names a code kept on a security key without computing it', async () => {
     background.reset(unlockedHandlers(world()))

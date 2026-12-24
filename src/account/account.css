@@ -195,6 +195,21 @@ body {
   overflow-wrap: anywhere;
 }
 
+.fingerprint.numbered {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5em, 1fr));
+  gap: 6px 14px;
+  list-style: none;
+}
+
+.group-number {
+  display: inline-block;
+  min-width: 2ch;
+  text-align: right;
+  font-size: 12px;
+  opacity: 0.65;
+}
+
 /* The Recovery Kit's pieces, and a secret to type */
 
 .pieces {

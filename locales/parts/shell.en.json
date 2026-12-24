@@ -10,7 +10,7 @@
   "shell_lockAfter480": "8 hours",
   "shell_lockOnRestart": "When the browser restarts",
   "shell_lockNever": "Never",
-  "shell_restartNote": "The vault stays open while you use it and locks when the browser closes. Locking when the computer sleeps or the screen locks stays on, if you chose it.",
+  "shell_restartNote": "The vault stays open while you use it and locks when the browser closes. Locking when the computer sleeps, or the screen locks where the browser can tell, stays on, if you chose it.",
   "shell_neverWarn": "The vault stays open, even after the browser restarts. Its key is kept on this device without a password: anyone who can read this browser’s files can open your vault.",
   "shell_neverTitle": "Never lock the vault?",
   "shell_neverBody": "The vault’s key will be kept on this device, unprotected, so the browser can open it without the password, even after a restart. Anyone with access to this browser’s files could open your vault, and copies of those files, such as backups, may keep that key after you turn this off. Locking it yourself, or when the computer sleeps if that is on, puts the password back.",

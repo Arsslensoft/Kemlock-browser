@@ -287,7 +287,7 @@ describe('a new file', () => {
 })
 
 describe('a replacement file', () => {
-  it('puts the new file under the item and keeps its name, notes and pin', async () => {
+  it('sends the new file alone, so the item keeps what it holds now', async () => {
     location.hash = '#replace/f1'
     background.reset(
       handlers({ revealFile: () => fileFull({ notes: 'the flat', pinned: true, tags: ['home'] }) }),
@@ -298,13 +298,7 @@ describe('a replacement file', () => {
     await submit(root.querySelector('form'))
     expect(background.of('saveFile')[0]?.args).toEqual({
       id: 'f1',
-      input: {
-        name: 'Lease',
-        notes: 'the flat',
-        pinned: true,
-        tags: ['home'],
-        staged: { handle: 'h1', name: 'lease-v2.pdf', type: 'application/pdf' },
-      },
+      input: { staged: { handle: 'h1', name: 'lease-v2.pdf', type: 'application/pdf' } },
     })
     expect(text(root)).toContain(t('files_replaced', 'Lease'))
   })

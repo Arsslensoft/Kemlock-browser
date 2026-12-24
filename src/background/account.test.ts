@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AccountRequest, ApprovalView, DeviceView } from '../shared/account'
+import type { AccountRequest, ApprovalView, DeviceView, GrantView } from '../shared/account'
 import { AccountManager, approvalsAlarm } from './account'
 import { content, harness, popup, setup, start, useClock, type Harness } from './test/harness'
 
@@ -150,6 +150,15 @@ describe('the approval watcher', () => {
     await h.bg.onAlarm({ name: approvalsAlarm })
   }
 
+  it('takes a form’s draft away when the vault locks', async () => {
+    await chrome.storage.session.set({
+      kemlock_draft: { iv: 'a', data: 'b' },
+      kemlock_draft_key: 'k',
+    })
+    await h.ok({ kind: 'lock' })
+    expect(await chrome.storage.session.get(['kemlock_draft', 'kemlock_draft_key'])).toEqual({})
+  })
+
   it('sets its alarm when the vault opens, and takes it away when it locks', async () => {
     h.done()
     h = await harness({ sample: true })
@@ -203,6 +212,69 @@ describe('the approval watcher', () => {
     // Another extension's notification, or none of its own, opens nothing
     await h.bg.onNotificationClicked('other')
     expect(h.mock.createdTabs).toHaveLength(1)
+  })
+
+  it('shows a request made before this browser looked, at the next alarm, and again after a notice that failed', async () => {
+    await signIn()
+    h.core.accounts.state.trusted = [
+      {
+        grant: {
+          id: 'g2',
+          grantorId: 'me',
+          granteeEmail: 'ada@example.com',
+          granteeId: 'u2',
+          kind: 'view',
+          waitDays: 7,
+          state: 'recovery-initiated',
+          recoveryInitiatedAt: '2026-12-01T10:00:00Z',
+          dueAt: null,
+          createdAt: '2026-11-01T10:00:00Z',
+        },
+        grantorEmail: null,
+        hasKeys: true,
+      },
+    ]
+    const create = vi.spyOn(chrome.notifications, 'create')
+    create.mockRejectedValueOnce(new Error('refused') as never)
+    await h.bg.onAlarm({ name: approvalsAlarm })
+    expect(notice()).toEqual([])
+    await h.bg.onAlarm({ name: approvalsAlarm })
+    expect(notice()).toEqual(['kemlock-recovery:g2:2026-12-01T10:00:00Z'])
+    create.mockRestore()
+  })
+
+  it('shows a contact’s request for access when the server nudges, once for each time they ask', async () => {
+    await signIn()
+    const grant = {
+      id: 'g1',
+      grantorId: 'me',
+      granteeEmail: 'ada@example.com',
+      granteeId: 'u2',
+      kind: 'view' as const,
+      waitDays: 7,
+      state: 'recovery-initiated' as GrantView['grant']['state'],
+      recoveryInitiatedAt: '2026-12-01T10:00:00Z' as string | null,
+      dueAt: null,
+      createdAt: '2026-11-01T10:00:00Z',
+    }
+    h.core.accounts.state.trusted = [{ grant, grantorEmail: null, hasKeys: true }]
+    await h.bg.onSyncNudge()
+    expect(notice()).toEqual(['kemlock-recovery:g1:2026-12-01T10:00:00Z'])
+    expect(h.mock.notifications.get('kemlock-recovery:g1:2026-12-01T10:00:00Z')).toMatchObject({
+      title: 'account_recovery_notice_title',
+    })
+    h.mock.notifications.clear()
+    await h.bg.onSyncNudge()
+    expect(notice()).toEqual([])
+    // Refused, then asked again: told of again
+    grant.state = 'confirmed'
+    await h.bg.onSyncNudge()
+    grant.state = 'recovery-initiated'
+    grant.recoveryInitiatedAt = '2026-12-02T10:00:00Z'
+    await h.bg.onSyncNudge()
+    expect(notice()).toEqual(['kemlock-recovery:g1:2026-12-02T10:00:00Z'])
+    await h.bg.onNotificationClicked('kemlock-recovery:g1:2026-12-02T10:00:00Z')
+    expect(h.mock.createdTabs).toEqual([AccountManager.pageUrl('emergency')])
   })
 
   it('refuses to approve a request whose words differ', async () => {

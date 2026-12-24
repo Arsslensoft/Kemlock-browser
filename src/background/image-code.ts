@@ -15,7 +15,7 @@ import type { ToContent } from '../shared/messages'
 import type { Deps } from './deps'
 import { openPopup } from './popup-open'
 import { injectContentScript } from './site-access'
-import { hostOf } from './site'
+import { websiteOf } from './site'
 import { keepMs } from './tabs'
 
 export const imageMenuId = 'kemlock-add-code'
@@ -57,6 +57,8 @@ export function isPrivateHost(host: string): boolean {
   if (
     name === '' ||
     name === 'localhost' ||
+    // A name of one label is one a local network resolves (`nas`)
+    (!name.includes('.') && !name.includes(':')) ||
     /\.(?:localhost|local|internal|lan|home|corp|intranet)$/.test(name)
   )
     return true
@@ -186,7 +188,7 @@ export class ImageCodes {
       await this.hold({
         kind: 'link',
         link,
-        host: address === undefined ? null : hostOf(address),
+        host: address === undefined ? null : websiteOf(address),
         at: this.d.now(),
       })
       await openPopup(tabId)

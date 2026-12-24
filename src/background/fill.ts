@@ -10,7 +10,7 @@ import { rememberPick } from './picks'
 import { refuseHidden } from './spaces'
 import { checkFrames, pingFrame } from './liveness'
 import { injectContentScript } from './site-access'
-import { hostOf, siteMatch } from './site'
+import { hostOf, siteMatch, websiteOf } from './site'
 import type { Deps } from './deps'
 import type { FrameRecord } from './tabs'
 
@@ -165,6 +165,12 @@ export class Filler {
         await sleep(100)
       }
     }
+    // A confirmation was for the address the popup showed: a frame that went elsewhere since is not filled
+    if (
+      args.shownOrigin !== undefined &&
+      entries.some((e) => originOf(e.frame.address) !== args.shownOrigin)
+    )
+      throw new BackgroundError('moved')
     return entries
   }
 
@@ -253,6 +259,7 @@ export class Filler {
       const target = this.field(entry, args.fieldId)
       const { username, password } = signInFieldsOf(entry.frame.fields, target)
       if (target?.kind === 'code' || (username === undefined && password === undefined)) continue
+      if (!offered) await this.checkFrame(args.tabId, entry)
       secret ??= await core.revealLogin(loginId)
       if (username !== undefined && secret.username !== '')
         await this.send(args.tabId, entry, username.id, secret.username)
@@ -291,7 +298,10 @@ export class Filler {
       )
       if (wanted.length === 0) return []
       const values = new Map(
-        (await core.revealFields({ kind: 'login', id: loginId })).map((v) => [v.index, v.value]),
+        (await core.revealFields({ kind: 'login', id: loginId }, true)).map((v) => [
+          v.index,
+          v.value,
+        ]),
       )
       return wanted.flatMap((field) => {
         const value = values.get(field.index)
@@ -361,6 +371,7 @@ export class Filler {
       const target =
         this.field(entry, args.fieldId) ?? entry.frame.fields.find((f) => f.kind === 'code')
       if (target === undefined) continue
+      if (!offered) await this.checkFrame(args.tabId, entry)
       digits ??= (await core.liveCodes([codeId], now()))[0]?.code
       if (digits === undefined) throw new BackgroundError('failed')
       await this.send(args.tabId, entry, target.id, digits)
@@ -483,11 +494,7 @@ export class Filler {
         continue
       }
       // A frame the page embeds is drawn by the page, which may fade or cover it: the top frame says it is in plain view
-      if (
-        confirmed &&
-        entry.frameId !== 0 &&
-        !(await this.topSees(args.tabId, entry.frameId, address))
-      )
+      if (confirmed && entry.frameId !== 0 && !(await this.topSees(args.tabId, entry)))
         throw new BackgroundError('unverified')
       if (item === undefined && cardId !== undefined) item = await core.revealCard(cardId)
       if (item === undefined && identityId !== undefined)
@@ -525,9 +532,10 @@ export class Filler {
     }
   }
 
-  /** Whether the tab's top frame draws the frame at [address] in plain view; false when it can't be asked. */
-  private async topSees(tabId: number, frameId: number, address: string): Promise<boolean> {
-    const origin = originOf(address)
+  /** Whether the tab's top frame draws the frame of [entry] in plain view; false when it can't be asked. */
+  private async topSees(tabId: number, entry: Entry): Promise<boolean> {
+    const { frameId } = entry
+    const origin = originOf(entry.frame.address)
     if (origin === null) return false
     // When webNavigation is granted, verify the target frame is a direct child of the top frame
     // (a nested frame-inside-a-frame cannot be verified by the top document alone)
@@ -547,13 +555,36 @@ export class Filler {
     } catch {
       // Proceed with top-frame visibility check when webNavigation is unavailable
     }
-    const message: ToContent = { kind: 'frameVisible', origin }
+    const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+      byte.toString(16).padStart(2, '0'),
+    ).join('')
+    const top = (message: ToContent) => chrome.tabs.sendMessage(tabId, message, { frameId: 0 })
     try {
-      const answer = await chrome.tabs.sendMessage(tabId, message, { frameId: 0 })
+      // Which iframe it is: the top frame says the token to those of this origin, the frame says which number reached it
+      await top({ kind: 'challengeFrames', origin, token })
+      const said = await chrome.tabs.sendMessage(
+        tabId,
+        { kind: 'frameIndex', token } satisfies ToContent,
+        entry.frame.documentId === undefined
+          ? { frameId }
+          : { frameId, documentId: entry.frame.documentId },
+      )
+      const at = (said as { at?: unknown } | undefined)?.at
+      if (typeof at !== 'number') return false
+      const answer = await top({ kind: 'frameVisible', origin, token, at })
       return (answer as { ok?: unknown } | undefined)?.ok === true
     } catch {
       return false
     }
+  }
+
+  /**
+   * A frame inside the page can't see what the page draws over it, or how faded it is. An item the person picked that the frame's
+   * site isn't offered goes into one only when the top frame says it is in plain view.
+   */
+  private async checkFrame(tabId: number, entry: Entry): Promise<void> {
+    if (entry.frameId !== 0 && !(await this.topSees(tabId, entry)))
+      throw new BackgroundError('unverified')
   }
 
   /** A suggested password: kept under Recently generated first, then in the field and its confirmation. */
@@ -569,7 +600,11 @@ export class Filler {
       target.kind === 'newPassword'
         ? entry.frame.fields.filter((f) => f.kind === 'newPassword')
         : [target]
-    await this.addRecent({ value, at: now(), site: hostOf(entry.frame.address ?? '') ?? undefined })
+    await this.addRecent({
+      value,
+      at: now(),
+      site: websiteOf(entry.frame.address ?? '') ?? undefined,
+    })
     for (const field of fields) await this.send(args.tabId, entry, field.id, value)
   }
 
@@ -585,7 +620,7 @@ export class Filler {
       throw new BackgroundError('unknownField')
     const target = this.field(entry, args.fieldId)!
     if (target.kind !== 'username') throw new BackgroundError('unknownField')
-    const site = hostOf(entry.frame.address ?? '')
+    const site = websiteOf(entry.frame.address ?? '')
     await this.addRecent({ value, at: now(), kind: 'username', ...(site === null ? {} : { site }) })
     await this.send(args.tabId, entry, target.id, value)
   }

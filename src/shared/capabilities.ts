@@ -11,6 +11,8 @@ export interface Capabilities {
   offscreen: boolean
   /** `chrome.idle`: the system's idle state, whose `locked` is a locked screen. Safari has none. */
   idle: boolean
+  /** The idle state can be `locked`: the browser tells when the screen locks. Firefox's knows only active and idle. */
+  idleReportsLocked: boolean
   /** `chrome.identity.launchWebAuthFlow`: the browser's sign-in window, which single sign-on and passkeys ride on. Safari has none. */
   identity: boolean
   /** `chrome.contextMenus`: the right-click menu. Safari on iOS has none. */
@@ -50,6 +52,9 @@ export function detect(api: unknown = (globalThis as { chrome?: unknown }).chrom
     offscreen:
       hasFunction(api, 'offscreen', 'createDocument') && hasFunction(api, 'runtime', 'getContexts'),
     idle: hasFunction(api, 'idle', 'onStateChanged', 'addListener'),
+    idleReportsLocked:
+      (api as { idle?: { IdleState?: { LOCKED?: unknown } } | null } | undefined)?.idle?.IdleState
+        ?.LOCKED === 'locked',
     identity:
       hasFunction(api, 'identity', 'launchWebAuthFlow') &&
       hasFunction(api, 'identity', 'getRedirectURL'),
@@ -105,5 +110,67 @@ export async function limitSessionToTrusted(): Promise<boolean> {
   } catch {
     // Refused: as if the browser could not say
     return false
+  }
+}
+
+/**
+ * Keeps `storage.local`, which holds the sealed vault, from content scripts, where the browser can say so (Chrome, Edge and
+ * Opera): a page that takes over its own process runs where Kemlock's content script does, and could otherwise copy, replace or
+ * delete the vault. No content script reads it. Firefox and Safari have no such call, and there the area stays as it is.
+ */
+export async function limitLocalToTrusted(): Promise<void> {
+  const local = chrome.storage.local as {
+    setAccessLevel?: (options: { accessLevel: 'TRUSTED_CONTEXTS' }) => Promise<void>
+  }
+  if (typeof local.setAccessLevel !== 'function') return
+  try {
+    await local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })
+  } catch {
+    // Refused: the area is as open as in a browser that can't say
+  }
+}
+
+/** The elements, beside custom ones (their name has a `-`), that a page can give a shadow root. */
+const shadowHosts = new Set([
+  'article',
+  'aside',
+  'blockquote',
+  'body',
+  'div',
+  'footer',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'header',
+  'main',
+  'nav',
+  'p',
+  'section',
+  'span',
+])
+
+type ReadShadow = (element: HTMLElement) => ShadowRoot | null
+
+/**
+ * The shadow root of [element], closed ones included where the browser lets a content script read them: Firefox on the element
+ * itself (`openOrClosedShadowRoot`), Chrome through `chrome.dom`. Safari has neither, so there a closed root stays unseen: what
+ * rests on seeing into it is not trusted there (src/menu/gate.ts, `canTrackVisibility`).
+ */
+export function shadowRootOf(element: Element): ShadowRoot | null {
+  if (element.shadowRoot) return element.shadowRoot
+  const name = element.localName
+  if (!name.includes('-') && !shadowHosts.has(name)) return null
+  const gecko = (element as { openOrClosedShadowRoot?: ShadowRoot | null }).openOrClosedShadowRoot
+  if (gecko !== undefined) return gecko
+  const dom = (globalThis as { chrome?: { dom?: { openOrClosedShadowRoot?: ReadShadow } } }).chrome
+    ?.dom
+  if (dom?.openOrClosedShadowRoot === undefined || !(element instanceof HTMLElement)) return null
+  try {
+    return dom.openOrClosedShadowRoot(element)
+  } catch {
+    return null
   }
 }

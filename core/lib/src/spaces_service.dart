@@ -10,10 +10,13 @@
 // The account's keys are open for one request at a time (`SpacesHost.withAccount`, which wipes them when it returns), so
 // nothing here keeps them. What the app keeps beside Kemlock-core (the listing, invitation, members, first-contact and fingerprint
 // code of `mobile/lib/features/spaces`) is copied in `spaces/`, until the app moves it to Kemlock-core.
+import 'dart:typed_data';
+
 import 'package:http/http.dart' as http;
 import 'package:kemlock_core/core/ids.dart';
 import 'package:kemlock_core/crypto/account/bundle.dart';
-import 'package:kemlock_core/crypto/account/encoding.dart' show CorruptedException, MalformedException, uuidBytes;
+import 'package:kemlock_core/crypto/account/encoding.dart' show CorruptedException, MalformedException, Owner, b64urlEncode, uuidBytes;
+import 'package:kemlock_core/crypto/account/sig2.dart' show SigSuite;
 import 'package:kemlock_core/crypto/bytes.dart' show b64;
 import 'package:kemlock_core/features/reports/change_password_requests.dart';
 import 'package:kemlock_core/features/reports/space_report_access.dart';
@@ -25,12 +28,14 @@ import 'package:kemlock_core/features/spaces/space_chain.dart';
 import 'package:kemlock_core/features/spaces/space_chain_client.dart';
 import 'package:kemlock_core/features/spaces/space_head_store.dart';
 import 'package:kemlock_core/features/spaces/space_keys.dart' show SpaceKeyring;
+import 'package:kemlock_core/features/spaces/space_manifest.dart' show SpaceManifestCrypto, SpaceManifestProblem;
 import 'package:kemlock_core/features/spaces/space_move.dart';
 import 'package:kemlock_core/features/spaces/space_mover.dart';
 import 'package:kemlock_core/features/spaces/space_passkey_access.dart';
 import 'package:kemlock_core/features/spaces/space_records.dart';
-import 'package:kemlock_core/features/spaces/space_replace.dart' show KeyReplacementError;
+import 'package:kemlock_core/features/spaces/space_replace.dart' show KeyReplacementError, KeyReplacementProblem;
 import 'package:kemlock_core/features/spaces/space_report_store.dart';
+import 'package:kemlock_core/features/spaces/space_restore.dart' show SpaceRestoreError, SpaceRestorePreview;
 import 'package:kemlock_core/features/spaces/space_scope.dart';
 import 'package:kemlock_core/features/spaces/space_state.dart';
 import 'package:kemlock_core/features/spaces/space_verify.dart' show ChainAnchor;
@@ -39,8 +44,10 @@ import 'package:kemlock_core/features/sync/kemlock/km_account.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_cache.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_failover.dart' show KmHomeAway;
-import 'package:kemlock_core/features/sync/kemlock/km_files.dart' show KmFileStore, KmFiles, kmServerFileId;
+import 'package:kemlock_core/features/sync/kemlock/km_files.dart' show KmFileStore, KmFiles, kmServerFileId, kmUnnamedFile, kmUnsentFilesOf;
+import 'package:kemlock_core/features/sync/kemlock/km_kinds.dart' show kmDocOf;
 import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_move.dart' show kmRefusedIds;
 import 'package:kemlock_core/features/sync/kemlock/km_space_reports_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_sync.dart' show KmAnchors;
 import 'package:kemlock_core/features/sync/removal_guard.dart' show RemovalChoice;
@@ -52,6 +59,7 @@ import 'package:kemlock_core/features/sync/sync_merge.dart';
 import 'package:kemlock_core/features/sync/sync_personal.dart';
 import 'package:kemlock_core/features/sync/webdav.dart';
 import 'package:kemlock_core/models/backup_service.dart';
+import 'package:kemlock_core/models/custom_field.dart' show CustomFieldKind, readFields;
 import 'package:kemlock_core/models/identity.dart';
 import 'package:kemlock_core/models/item_history.dart' show movedIntoSpace;
 import 'package:kemlock_core/models/login.dart';
@@ -60,10 +68,13 @@ import 'package:kemlock_core/models/passkey.dart';
 import 'package:kemlock_core/models/payment_card.dart';
 import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_core/models/vault_entry.dart';
+import 'package:kemlock_core/models/vault_file.dart';
 import 'package:kemlock_core/models/vault_key.dart';
-import 'package:kemlock_core/vault/item_links.dart' show entriesOf, linkIdOf, relinkedAfterMove;
+import 'package:kemlock_core/vault/item_links.dart'
+    show entriesOf, linkIdOf, needsNewIdToMove, relinkedAfterMove, renamesMade, renamesStillNamed, withNewIds;
 import 'package:kemlock_core/vault/vault_store.dart' show VaultSession;
 
+import 'entry_names.dart';
 import 'failure.dart';
 import 'item_extras.dart' show listsWithEntry;
 import 'spaces/space_contact.dart';
@@ -109,6 +120,10 @@ abstract interface class SpacesHost {
   /// Runs [action] with a connection to the server in use and the open account, whose keys are wiped when it returns.
   Future<T> withAccount<T>(Future<T> Function(KmConnection connection, KmAccount account) action);
 
+  /// The key `kmRefusedIds` makes ids with (`kmCopyKey`), from the account this browser holds, for the caller to wipe; null
+  /// when it holds no open account. No request is made.
+  Future<Uint8List?> copyKey();
+
   /// The name of the home server while it can't be reached, or null.
   String? homeAway();
 
@@ -144,14 +159,26 @@ class SpaceHold {
   final bool compared;
 }
 
+/// Stands in for the checks of a space chain's and manifest's signatures, which a test gives a [SpacesService]; the real ones
+/// otherwise.
+typedef SpaceChecks = ({
+  ChainCrypto chain,
+  SpaceManifestCrypto manifest,
+  Future<SignedChainEntry> Function(SpaceChainEntry entry, Uint8List key) signRecord,
+});
+
+/// What a space holds here that its server doesn't (`SpacesService._unsent`).
+typedef _Unsent = ({List<VaultEntry<Object?>> keep, Set<String> sent, Set<String> held});
+
 /// A space's own item as the space page lists it.
 typedef _Item = ({String id, String kind, String name});
 
 class SpacesService {
-  SpacesService(this._vault, this._host);
+  SpacesService(this._vault, this._host, {this._testCrypto});
 
   final VaultService _vault;
   final SpacesHost _host;
+  final SpaceChecks? _testCrypto;
 
   /// Brings the sealed [files] of an entry of [space] (null: the vault's own) into this browser's store, from where they are kept
   /// (item_files.dart `bringHere`). A WebDAV space's run uploads files from the store and never fetches them, so a note that moves into
@@ -162,6 +189,16 @@ class SpacesService {
   /// Server once the space moved there are fetched from it on demand, so the copies kept here are no longer needed. Set by the core
   /// service.
   Future<void> Function(List<NoteAttachment> files)? dropFiles;
+
+  /// Brings the bytes of each of [files], which [entry] names, into this browser's store, and answers the ids of those it
+  /// now holds (item_files.dart `holdWhatCanBe`). Set by the core service.
+  Future<Set<String>> Function(VaultEntry<Object?> entry, List<NoteAttachment> files)? holdFiles;
+
+  /// The collection of each held item as [held] last listed it.
+  final Map<String, String?> _heldCollections = {};
+
+  /// The files [holdKeptFiles] brought here, until the items that name them are taken into the person's own vault.
+  final Set<String> _heldFiles = {};
 
   /// The chains this session verified, by the id the entries carry as their `spaceId`. Memory only: a locked core has none, so
   /// the logins of a space stay hidden until its chain is read again (fail closed).
@@ -192,6 +229,10 @@ class SpacesService {
   List<Object?> _rows = const [];
   String? _listProblem;
 
+  /// The server spaces this browser still holds items of that the last listing no longer named: the account was removed from
+  /// them, or they were deleted.
+  final Set<String> _gone = {};
+
   /// Forgets what the session knew.
   void unload() {
     _holds.clear();
@@ -202,6 +243,10 @@ class SpacesService {
     _groupNames.clear();
     _requests.clear();
     _rows = const [];
+    _gone.clear();
+    _restoreReviews.clear();
+    _heldFiles.clear();
+    _heldCollections.clear();
     _listProblem = null;
   }
 
@@ -230,26 +275,44 @@ class SpacesService {
     final session = _vault.requireSession();
     final key = spaceCacheKey(space);
     final anchors = _host.anchors;
+    final signOuts = _signOuts;
+    final cache = KmCacheStore(
+      key,
+      load: (key) => _vault.vault.loadEncryptedValue(key, session),
+      save: (key, value) async {
+        // A run still under way at a sign-out must not put back a cache, or a space key kept in it, that the sign-out removed
+        if (signOuts != _signOuts) throw const CoreFailure(CoreFailure.stale, 'signed out since the run began');
+        await _vault.vault.saveEncryptedValue(key, value, session);
+        await _vault.store.flush();
+      },
+    );
     return KmSpaceSync(
       connection: connection,
       server: connection.server,
       account: account,
       space: space,
-      loadCache: () async => KmCache.fromJson(await _vault.vault.loadEncryptedValue(key, session)),
-      saveCache: (cache) async {
-        await _vault.vault.saveEncryptedValue(key, cache.toJson(), session);
-        await _vault.store.flush();
-      },
+      loadCache: cache.read,
+      saveCache: cache.write,
+      saveSent: cache.writeSent,
       // A file waiting to go up is sent once its item is in the space; the browser keeps no other, so none is fetched
       files: _host.fileStore == null
           ? null
           : KmFiles(store: _host.fileStore!, connection: connection, server: connection.server, fetchMissing: false),
       loadAnchor: (id) async => (await anchors.load(session)).of(id),
       loadCompared: (id) async => (await anchors.load(session)).hasCompared(id),
+      // A restore the person accepted travels with the anchors, so the old anchor is dropped on every device of the account
+      loadRestores: (id) async => (await anchors.load(session)).restoresOf(id),
+      saveRestore: (id, restore) async {
+        await anchors.restore(id, restore, session);
+        await _vault.store.flush();
+      },
       saveAnchor: (id, anchor, {afterFence = false, compared = false}) async {
         await anchors.remember(id, anchor, session, afterFence: afterFence, compared: compared);
         await _vault.store.flush();
       },
+      chainCrypto: _testCrypto?.chain ?? const RealChainCrypto(),
+      manifestCrypto: _testCrypto?.manifest,
+      signRecord: _testCrypto?.signRecord,
       clock: () => DateTime.fromMillisecondsSinceEpoch(_millis),
       onChain: asSpace == null ? report : (_, who, chain, {collections}) => report(asSpace, who, chain, collections: collections),
       onComparedChain: asSpace == null
@@ -277,6 +340,10 @@ class SpacesService {
     _holds[space] = SpaceHold(chain: chain, account: account, collections: collections ?? known, compared: true);
   }
 
+  /// The name a space's row words a failed run by.
+  String _problemName(Object error) =>
+      error is SpaceSyncError && error.manifest == SpaceManifestProblem.formerSigner ? 'spaceFormerSigner' : problemOf(error).name;
+
   /// A failure of the engine as the failure the popup words (`space.*`): what a person can act on keeps its name.
   Future<T> _wrap<T>(Future<T> Function() body) async {
     try {
@@ -296,7 +363,10 @@ class SpacesService {
     } on SpaceMoveError catch (e) {
       throw CoreFailure('space_move_${e.problem.name}', e.detail ?? '');
     } on SpaceSyncError catch (e) {
-      throw CoreFailure('space_sync_${e.issue.name}', e.detail ?? '');
+      final former = e.manifest == SpaceManifestProblem.formerSigner;
+      throw CoreFailure('space_sync_${former ? 'formerSigner' : e.issue.name}', e.detail ?? '');
+    } on SpaceRestoreError catch (e) {
+      throw CoreFailure('space_restore_${e.problem.name}', '');
     } on ChainRefusal catch (e) {
       throw CoreFailure('space_sync_cantBeChecked', e.detail);
     } on KmHomeAway {
@@ -383,12 +453,12 @@ class SpacesService {
           'lastSync': ?states[space.id]?.lastSyncAt,
           'problem': ?_problems[space.id],
           if (_problems[space.id] == SyncProblem.missing.name && _restartable.contains(space.id)) 'canRestartFile': true,
-          if (space.onServer != null) 'copy': _copyOf(space.onServer!),
+          if (space.onServer != null) 'copy': _serverCopyOf(space.onServer!),
         },
     ];
   }
 
-  Map<String, Object?> _copyOf(SpaceOnServer note) => {
+  Map<String, Object?> _serverCopyOf(SpaceOnServer note) => {
     'state': note.state.name,
     'serverId': note.uuid,
     'reason': ?note.reason?.name,
@@ -396,19 +466,514 @@ class SpacesService {
     'fileDeleted': note.fileDeleted,
   };
 
+  /// The ids WebDAV spaces go by here and on a server: none of them is a server space's own.
+  Set<String> _webdavIds() => {
+    for (final space in _host.syncSettings.spaces) ...[space.id, ?serverSpaceUuidOrNull(space.id)],
+  };
+
+  /// [goneSpaces] for what this browser holds now.
+  ({List<String> gone, List<String> dropped}) _goneFrom(
+    Map<String, ScopeState> states,
+    List<ListedSpace> listed, {
+    int droppedLately = 0,
+    Set<String> unsent = const {},
+  }) {
+    // A replica answering for the home may not have every space yet: nothing is called gone on its word
+    if (_host.homeAway() != null) return (gone: const [], dropped: const []);
+    return goneSpaces(
+      states,
+      listed: {for (final space in listed) space.id},
+      webdav: _webdavIds(),
+      held: _vault.live,
+      droppedLately: droppedLately,
+      unsent: unsent,
+    );
+  }
+
+  /// The entries taken off on the server's word in the last day, each time with how many.
+  Future<List<(int at, int count)>> _drops(VaultSession session) async {
+    final since = _millis - const Duration(days: 1).inMilliseconds;
+    return switch (await _vault.vault.loadEncryptedValue(keySpaceDrops, session)) {
+      final List<Object?> list => [
+        for (final entry in list)
+          if (entry case [final int at, final int count] when at > since) (at, count),
+      ],
+      _ => const [],
+    };
+  }
+
+  List<Object?> _goneRows() => [
+    for (final id in _gone)
+      {
+        'id': id,
+        'kind': 'server',
+        'name': _knownName(id) ?? _shortId(id),
+        'status': 'removed',
+        'compared': false,
+        'items': _itemCount(id),
+        'gone': true,
+      },
+  ];
+
+  /// The spaces whose items are on this browser only because of the account: every server space it holds or knows, but
+  /// not a WebDAV space, moved or not.
+  List<String> _accountSpaces() {
+    final webdav = _webdavIds();
+    return <String>{
+      for (final entry in entriesOf(_vault.lists))
+        if (entry.spaceId case final String id) id,
+      ..._host.scopeStates.keys,
+    }.where((id) => isServerSpaceId(id) && !webdav.contains(id)).toList();
+  }
+
+  /// The entries of the server spaces that their server does not hold as this browser does, by space: new since the
+  /// space's last run accepted anything, changed since, or naming a file that has not gone up. `keep` may go into the
+  /// person's own vault; `held` are those the server has an older copy of whose password or passkey this account may not
+  /// take. `sent` are the ids in `keep` the server may hold already.
+  Future<Map<String, _Unsent>> _unsent() async {
+    final session = _vault.requireSession();
+    final found = <String, _Unsent>{};
+    final live = entriesOf(_vault.live).toList();
+    for (final id in _accountSpaces()) {
+      final here = [
+        for (final entry in live)
+          if (entry.spaceId == id) entry,
+      ];
+      if (here.isEmpty) continue;
+      final cache = KmCache.fromJson(await _vault.vault.loadEncryptedValue(spaceCacheKey(id), session));
+      final accepted = kmDocOf([
+        for (final item in cache.items.values)
+          if (item.applied && !item.deleted) (kind: item.kind, json: item.entry!),
+      ]);
+      final onServer = {for (final entry in entriesOf(applyScope(const Lists(), id, accepted))) entry.id: entry.changedAt};
+      final state = _host.scopeStates[id];
+      final refused = kmUnsentFilesOf(state?.extra ?? const {});
+      final keep = <VaultEntry<Object?>>[];
+      final sent = <String>{};
+      final held = <String>{};
+      for (final entry in here) {
+        final at = onServer[entry.id];
+        final waits = _filesOf(entry).any((file) => kmServerFileId(file) == null || refused.contains(file.id));
+        if (at != null && entry.changedAt <= at && !waits) continue;
+        // With no record of what the server holds (a restore took it), an item a run knew may well be there
+        final maybeThere = at != null || (cache.items.isEmpty && (state?.known.contains(entry.id) ?? false));
+        // What was never sent is the person's own, and the only copy: it may always be kept
+        final hidden = maybeThere && ((entry is Login && hides(id, entry.id)) || (entry is Passkey && !mayExportPasskey(id, entry.id)));
+        if (hidden) {
+          held.add(entry.id);
+        } else {
+          keep.add(entry);
+          if (maybeThere) sent.add(entry.id);
+        }
+      }
+      if (keep.isNotEmpty || held.isNotEmpty) found[id] = (keep: keep, sent: sent, held: held);
+    }
+    return found;
+  }
+
+  /// What leaving the account would lose, as a page says it: for each space its name, how many items were not sent, and
+  /// how many of those can't be kept either.
+  Future<List<Map<String, Object?>>> unsentServerItems() async => [
+    for (final MapEntry(key: id, :value) in (await _unsent()).entries)
+      {
+        'id': id,
+        'name': _knownName(id) ?? _shortId(id),
+        'count': value.keep.length + value.held.length,
+        if (value.held.isNotEmpty) 'cannotKeep': value.held.length,
+      },
+  ];
+
+  /// Brings the files of the items [forgetServerSpaces] would keep into this browser's store, as far as they can be had.
+  /// Asked while the account is still signed in: its server keeps them under the space's item, which the kept copy leaves.
+  Future<void> holdKeptFiles() async {
+    for (final found in (await _unsent()).values) {
+      for (final entry in found.keep) {
+        final named = [
+          for (final file in _filesOf(entry))
+            if (kmServerFileId(file) != null) file,
+        ];
+        if (named.isNotEmpty) _heldFiles.addAll(await holdFiles?.call(entry, named) ?? const <String>{});
+      }
+    }
+  }
+
+  /// How many times the account's spaces were forgotten: a run begun before the last one writes no cache.
+  var _signOuts = 0;
+
+  /// Takes the space keys kept to seal report settings again (core's `reportKeys`, in a space's cache) out of every cache on this
+  /// browser: a moved WebDAV space keeps its cache, and so does a space whose keys were replaced before its first run here.
+  Future<void> _forgetKeptKeys() async {
+    final session = _vault.requireSession();
+    for (final key in _vault.store.storedKeys()) {
+      if (!key.startsWith(spaceCacheKey(''))) continue;
+      try {
+        final cache = await _vault.vault.loadEncryptedValue(key, session);
+        if (cache is! Map<String, Object?> || !cache.containsKey('reportKeys')) continue;
+        await _vault.vault.saveEncryptedValue(key, {...cache}..remove('reportKeys'), session);
+      } catch (_) {
+        // A cache that can't be read gives its keys to nobody, and one that can't be written must not stop a sign-out
+      }
+    }
+    await _vault.store.flush();
+  }
+
+  /// Takes the server's spaces off this browser, as signing out does: their items stay in the space, and here they could be
+  /// neither opened nor removed without the account. The anchors stay, so a later sign-in checks each chain against what was
+  /// compared. A WebDAV space is left as it is, moved or not. With [keepUnsent] what the server was never sent goes into the
+  /// person's own vault instead of away: the caller has asked ([unsentServerItems]).
+  Future<void> forgetServerSpaces({bool keepUnsent = false}) async {
+    _signOuts++;
+    await _forgetKeptKeys();
+    final ids = _accountSpaces();
+    if (ids.isEmpty) return;
+    // What the server may hold gets a new id: its own stays the space's item on the server, which the next account is refused
+    final kept = <VaultEntry<Object?>>[];
+    final newIds = <String, String>{};
+    if (keepUnsent) {
+      for (final found in (await _unsent()).values) {
+        kept.addAll(found.keep);
+        for (final id in found.sent) {
+          if (needsNewIdToMove(id)) newIds[id] = newUuid();
+        }
+      }
+    }
+    // What a run knew of each space goes first: items taken off while it is kept would read as deleted for everyone
+    for (final id in ids) {
+      _dropSpace(id);
+    }
+    await _host.saveScopeStates();
+    await _vault.store.flush();
+    await _vault.expectRenames(newIds);
+    var made = const <String, String>{};
+    await _vault.applyReshaped((held) {
+      var next = held;
+      for (final entry in kept) {
+        final from = entry.spaceId;
+        final now = entriesOf(next).where((e) => e.id == entry.id && e.spaceId == from).firstOrNull;
+        if (now == null) continue;
+        next = _relinkedAfterMove(next, listsWithEntry(next, now.inSpace(null) as VaultEntry<Object?>), now.id, from, null);
+      }
+      final (lists: renamedLists, ids: renames) = renamedIn(next, newIds);
+      next = renamedLists;
+      made = renames;
+      for (final id in ids) {
+        next = applyScope(next, id, const Lists());
+      }
+      return next;
+    });
+    await _forgetUnmade(newIds, made);
+    if (made.isNotEmpty) await renamed?.call(made);
+    _heldFiles.clear();
+    _rows = const [];
+    await _vault.store.flush();
+  }
+
+  List<NoteAttachment> _filesOf(VaultEntry<Object?> entry) => switch (entry) {
+    final SecureNote note => note.files,
+    final VaultFile item => [item.file],
+    _ => const [],
+  };
+
+  /// [entry] as it takes a new id: a file whose bytes are held here ([holdKeptFiles]) no longer names the server's copy,
+  /// which is the old item's, so that it goes up again under the new one.
+  VaultEntry<Object?> _unnamedIfHeld(VaultEntry<Object?> entry) {
+    NoteAttachment moved(NoteAttachment file) => _heldFiles.contains(file.id) ? kmUnnamedFile(file) : file;
+    return switch (entry) {
+      final SecureNote note when note.files.isNotEmpty => note.copyWith(attachments: [for (final file in note.files) moved(file)]),
+      final VaultFile item => item.copyWith(file: moved(item.file)),
+      _ => entry,
+    };
+  }
+
+  // ─── New ids ────────────────────────────────────────────────────────
+
+  /// Moves what this browser keeps by entry id, besides the entries, to new ids (set by the core service).
+  Future<void> Function(Map<String, String> ids)? renamed;
+
+  /// Puts the vault's entries under the ids [ids] maps to, what this browser keeps by id with them, and has the vault stored:
+  /// what a move to Kemlock Server asks when another owner holds an id there. Answers the renames made ([renamedIn]).
+  Future<Map<String, String>> renameVault(Map<String, String> ids) async {
+    await _vault.expectRenames(ids);
+    var made = const <String, String>{};
+    await _vault.applyReshaped((held) {
+      final (:lists, ids: renames) = renamedIn(held, ids);
+      made = renames;
+      return lists;
+    });
+    await _vault.store.flush();
+    await _forgetUnmade(ids, made);
+    if (made.isNotEmpty) await renamed?.call(made);
+    return made;
+  }
+
+  /// Takes out of what was written down the renames of [asked] that were not [made].
+  Future<void> _forgetUnmade(Map<String, String> asked, Map<String, String> made) => _vault.renamesDone([
+    for (final id in asked.keys)
+      if (!made.containsKey(id)) id,
+  ]);
+
+  /// Finishes the renames a stopped worker left: the entry is stored under its new id, and its pick, place, waiting files, draft,
+  /// collection and what links to it may still name the old one. One whose old id is still held was never stored, and is
+  /// forgotten, after what was stored before it and names the new id names the old one again.
+  Future<void> finishRenames() async {
+    final written = await _vault.pendingRenames();
+    if (written.isEmpty) {
+      await _mendLinks();
+      return;
+    }
+    final held = {for (final entry in entriesOf(_vault.lists)) entry.id};
+    final ids = <String, String>{};
+    final unstored = <String, String>{};
+    for (final from in written.keys) {
+      if (held.contains(from)) {
+        final to = written[from]!;
+        if (!held.contains(to)) unstored[to] = from;
+        continue;
+      }
+      final seen = {from};
+      for (var to = written[from]; to != null && seen.add(to); to = written[to]) {
+        if (held.contains(to)) {
+          ids[from] = to;
+          break;
+        }
+      }
+    }
+    // The lists are stored one kind after another: what a stop left naming the other id. Written down before the names are
+    // forgotten, until nothing names it: no space is checked yet, so an entry of a Kemlock Server space waits for a run
+    await _vault.expectLinks({...ids, ...unstored});
+    await _mendLinks();
+    await _vault.renamesDone([
+      for (final from in written.keys)
+        if (!ids.containsKey(from)) from,
+    ]);
+    if (ids.isEmpty) return;
+    for (final MapEntry(:key, value: state) in _host.scopeStates.entries.toList()) {
+      if (!spaceCollectionsOf(state.extra).keys.any(ids.containsKey)) continue;
+      _host.scopeStates[key] = ScopeState(known: state.known, lastSyncAt: state.lastSyncAt, extra: spaceExtraWithNewIds(state.extra, ids));
+    }
+    await _host.saveScopeStates();
+    await renamed?.call(ids);
+  }
+
+  /// Writes down the renames of [renames], old to new, that an entry this account may yet edit still names: one of a space
+  /// that wasn't checked when they were made ([_mendLinks]).
+  Future<void> keepNamed(Map<String, String> renames) async {
+    final named = renamesStillNamed(_vault.lists, renames, mayWrite: _mayYetWrite);
+    await _vault.expectLinks({
+      for (final MapEntry(:key, :value) in renames.entries)
+        if (named.contains(key)) key: value,
+    });
+  }
+
+  /// Whether [entry] may be rewritten here now, or may be once its space has been checked and its fingerprint compared. False
+  /// for one this account only reads.
+  bool _mayYetWrite(VaultEntry<Object?> entry) {
+    if (_mayWrite(entry)) return true;
+    final hold = _holds[entry.spaceId];
+    return hold == null || !hold.compared;
+  }
+
+  /// Rewrites what still names an id a rename left behind ([VaultService.pendingLinks]), where this account may edit the entry,
+  /// and forgets those no entry names that it may yet edit. Answers whether anything was rewritten.
+  Future<bool> _mendLinks() async {
+    final written = await _vault.pendingLinks();
+    if (written.isEmpty) return false;
+    // An id an entry holds is that entry's (again): what names it is right
+    Map<String, String> wanted(Lists lists) {
+      final held = {for (final entry in entriesOf(lists)) entry.id};
+      return {
+        for (final MapEntry(:key, :value) in written.entries)
+          if (!held.contains(key)) key: value,
+      };
+    }
+
+    Lists mended(Lists lists) => withNewIds(lists, wanted(lists), now: _millis, mayWrite: _mayWrite);
+    final changed = !sameLists(mended(_vault.lists), _vault.lists);
+    if (changed) {
+      await _vault.applyReshaped(mended);
+      await _vault.store.flush();
+    }
+    final lists = _vault.lists;
+    final named = renamesStillNamed(lists, wanted(lists), mayWrite: _mayYetWrite);
+    await _vault.linksMended([
+      for (final id in written.keys)
+        if (!named.contains(id)) id,
+    ]);
+    return changed;
+  }
+
+  /// The ids [newIdsFor] made since [startSync].
+  final Set<String> _madeIds = {};
+
+  void startSync() => _madeIds.clear();
+
+  /// [lists] and the state [extra] of the space [scope] (null: the vault's own) once the entries [taken], whose ids the server
+  /// holds for another owner, have new ones ([newIdsFor]). An entry stays in its collection: under an id the space says
+  /// nothing of it would go to the first one, which more members may read.
+  Future<({Lists lists, Map<String, Object?> extra, Map<String, String> ids})> withIdsTaken(
+    String? scope,
+    Lists lists,
+    Map<String, Object?> extra,
+    Iterable<String> taken,
+  ) async {
+    final ids = await newIdsFor(scope, lists, taken);
+    if (ids.isEmpty) return (lists: lists, extra: extra, ids: ids);
+    final (lists: next, ids: made) = renamedIn(lists, ids);
+    _madeIds.addAll(made.values);
+    if (made.isEmpty) return (lists: lists, extra: extra, ids: made);
+    if (scope == null) return (lists: next, extra: extra, ids: made);
+    // The hold says which collection each entry is in, which decides what of it is hidden. The old ids stay in it: the write
+    // of these lists can still be dropped for a change made meanwhile
+    if (_holds[scope] case final hold?) {
+      _holds[scope] = SpaceHold(
+        chain: hold.chain,
+        account: hold.account,
+        // An entry held under its new id already keeps the collection it is in
+        collections: {for (final MapEntry(:key, :value) in made.entries) value: ?hold.collections[key], ...hold.collections},
+        compared: hold.compared,
+      );
+    }
+    return (lists: next, extra: spaceExtraWithNewIds(extra, made), ids: made);
+  }
+
+  /// A new id for each of [taken], the entries of [lists] (the whole vault) a run of [scope] left off because another owner
+  /// holds their id on the server: `kmRefusedIds`, the one every device that sees the refusal makes, so none makes a second copy.
+  /// The new item can't name the old one's server files, so their bytes are held here first, to go up again: an entry with a
+  /// file that can't be had keeps its id, and its names, for a later run. One that got its id this sync is left as it is: a
+  /// server that refuses every id would otherwise have it renamed without end.
+  Future<Map<String, String>> newIdsFor(String? scope, Lists lists, Iterable<String> taken) async {
+    final movable = <String>[];
+    for (final id in taken) {
+      if (_madeIds.contains(id)) continue;
+      final entry = entriesOf(lists).where((entry) => entry.id == id).firstOrNull;
+      if (entry == null) continue;
+      final named = [
+        for (final file in _filesOf(entry))
+          if (kmServerFileId(file) != null) file,
+      ];
+      if (named.isNotEmpty) {
+        final held = await holdFiles?.call(entry, named) ?? const <String>{};
+        if (held.length < named.length) continue;
+        _heldFiles.addAll(held);
+      }
+      movable.add(id);
+    }
+    if (movable.isEmpty) return const {};
+    final account = scope == null ? _host.kemlockTarget?.accountId : null;
+    final owner = scope != null ? Owner.space(serverSpaceUuidOrNull(scope) ?? scope) : (account == null ? null : Owner.user(account));
+    // A vault with no account has no server to refuse an id
+    if (owner == null) return {for (final id in movable) id: newUuid()};
+    // The id of a copy kept apart is made under the account's key: without it the rename waits for a later run
+    final copyKey = await _host.copyKey();
+    if (copyKey == null) return const {};
+    try {
+      return kmRefusedIds(lists, movable, owner, copyKey: copyKey);
+    } finally {
+      copyKey.fillRange(0, copyKey.length, 0);
+    }
+  }
+
+  /// [lists] with each entry of [ids] under its new id, its files held here to go up again, and what names it following, but for
+  /// an entry this account may not edit. `ids` answers the renames made (`renamesMade`): one that would lose something is not, and
+  /// what is kept by entry id follows these alone.
+  ({Lists lists, Map<String, String> ids}) renamedIn(Lists lists, Map<String, String> ids) {
+    final made = renamesMade(lists, ids);
+    // An entry's server files are named under its old id: of those that take a new one, the files held here go up again. Joining
+    // compares files without the server file each names, so this changes none of what is made
+    final next = [
+      for (final entry in entriesOf(lists))
+        if (made.containsKey(entry.id)) _unnamedIfHeld(entry),
+    ].fold(lists, listsWithEntry);
+    return (lists: withNewIds(next, made, now: _millis, mayWrite: _mayWrite), ids: made);
+  }
+
+  /// Whether [entry] may be rewritten here: not one of a space that isn't checked, or that this account may only read.
+  bool _mayWrite(VaultEntry<Object?> entry) {
+    try {
+      requireEdit(entry.spaceId, entry.id);
+      return true;
+    } on CoreFailure {
+      return false;
+    }
+  }
+
+  /// What the last run of each space stopped on, by space id.
+  Map<String, String> get problems => _problems;
+
+  /// Whether a space's last run stopped on older data: its server was restored from a backup.
+  bool get anyRestored => _problems.values.contains(SyncProblem.kemlockOlder.name);
+
+  /// Takes what the server serves now as the base of each space that stopped so, as the app does: only the deletions of its
+  /// cache stay, and the next run reads the space again, sends what this browser holds that is newer and deletes again what it
+  /// saw deleted. False when none had stopped.
+  Future<bool> forgetRestored() async {
+    final session = _vault.requireSession();
+    // The list is stored too: a worker started since has not run any space yet
+    final stored = await _vault.vault.loadEncryptedValue(keySpacesOlder, session);
+    final stopped = <String>{
+      if (stored is List<Object?>) ...stored.whereType<String>(),
+      for (final MapEntry(:key, :value) in _problems.entries)
+        if (value == SyncProblem.kemlockOlder.name) key,
+    };
+    for (final id in stopped) {
+      final moved = _host.syncSettings.spaces.where((space) => space.id == id).firstOrNull?.onServer;
+      final key = spaceCacheKey(moved?.uuid ?? id);
+      final cache = await _vault.vault.loadEncryptedValue(key, session);
+      if (cache != null) {
+        await KmCacheStore(
+          key,
+          load: (key) => _vault.vault.loadEncryptedValue(key, session),
+          save: (key, value) => _vault.vault.saveEncryptedValue(key, value, session),
+          flush: _vault.store.flush,
+        ).write(spaceCacheForRestored(KmCache.fromJson(cache), now: _millis));
+      }
+      _problems.remove(id);
+    }
+    _vault.vault.removeEncryptedValue(keySpacesOlder);
+    await _vault.store.flush();
+    return stopped.isNotEmpty;
+  }
+
+  /// What this browser keeps of the space [id] beside its items and its anchor.
+  void _dropSpace(String id) {
+    _host.scopeStates.remove(id);
+    _vault.vault
+      ..removeEncryptedValue(spaceCacheKey(id))
+      ..removeEncryptedValue(kmSentKey(spaceCacheKey(id)));
+    _holds.remove(id);
+    _problems.remove(id);
+    _gone.remove(id);
+  }
+
   /// The spaces of the account on its server, each with its chain verified, and the WebDAV ones. A server that can't be reached
   /// leaves the rows of the last listing, with the problem.
   Future<Map<String, Object?>> list({bool refresh = true}) async {
     final dav = _davRows();
     if (_host.kemlockTarget == null) return {'available': false, 'server': const <Object?>[], 'webdav': dav};
     try {
-      if (!refresh) return {'available': true, 'server': _rows, 'webdav': dav, 'problem': ?_listProblem, 'homeAway': ?_host.homeAway()};
+      if (!refresh) {
+        return {
+          'available': true,
+          'server': [..._rows, ..._goneRows()],
+          'webdav': dav,
+          'problem': ?_listProblem,
+          'homeAway': ?_host.homeAway(),
+        };
+      }
       final rows = await _run((connection, account) async {
         final rows = <Object?>[];
         final states = _host.scopeStates;
         // A space that moved is listed once, as the WebDAV space it was, which opens its server space
         final movedIds = _movedServerIds();
-        for (final listed in await _listed(connection)) {
+        final listing = await _listed(connection);
+        final gone = _goneFrom(states, listing).gone;
+        for (final id in gone) {
+          _holds.remove(id);
+        }
+        _gone
+          ..clear()
+          ..addAll(gone.where((id) => _itemCount(id) > 0));
+        for (final listed in listing) {
           if (movedIds.contains(listed.id)) continue;
           final sync = _sync(listed.id, connection, account);
           SpaceState? state;
@@ -427,11 +992,17 @@ class SpacesService {
                 name = null;
               }
             }
-          } on SpaceSyncError {
+          } on SpaceSyncError catch (error) {
             state = null;
+            // Its page is where the server's restored copy is read and accepted, not the first contact screen
+            if (error.issue == SpaceSyncIssue.rolledBack) {
+              compared = true;
+              _problems[listed.id] = _problemName(error);
+            }
           }
           if (name != null) _names[listed.id] = name;
           final me = state?.member(account.accountId);
+          final chain = state;
           rows.add({
             'id': listed.id,
             'kind': 'server',
@@ -440,6 +1011,12 @@ class SpacesService {
             'compared': compared,
             if (me != null && me.inSpace) 'role': me.role.wire,
             if (state != null) 'members': state.members.values.where((member) => member.inSpace).length,
+            // Whether a new item can be put in it: some collection this account may edit
+            if (chain != null)
+              'canAdd':
+                  compared &&
+                  (me?.isConfirmed ?? false) &&
+                  chain.collections.keys.any((c) => chain.accessOf(account.accountId, c)?.edit ?? false),
             'items': _itemCount(listed.id),
             'lastSync': ?states[listed.id]?.lastSyncAt,
             'problem': ?_problems[listed.id],
@@ -454,7 +1031,13 @@ class SpacesService {
     } catch (error) {
       _listProblem = problemOf(error).name;
     }
-    return {'available': true, 'server': _rows, 'webdav': dav, 'problem': ?_listProblem, 'homeAway': ?_host.homeAway()};
+    return {
+      'available': true,
+      'server': [..._rows, ..._goneRows()],
+      'webdav': dav,
+      'problem': ?_listProblem,
+      'homeAway': ?_host.homeAway(),
+    };
   }
 
   // ─── One space ──────────────────────────────────────────────────────
@@ -755,7 +1338,16 @@ class SpacesService {
       });
     }
     final onlyOwner = me.isConfirmed && me.role == SpaceRole.owner && state.confirmedOwners == 1;
+    // What a key replacement that stopped left under an old key, and this browser can write again
+    final leftUnderOld = confirmed ? await sync.itemsUnderOldKey(state) : 0;
+    // Members a restore brought back, for whom nothing is written until each is removed again or kept
+    final returned = compared ? await sync.returnedMembers(state) : const <String>{};
+    // Those this browser can't say had been removed are worded as a doubt
+    final unchecked = returned.isEmpty ? const <String>{} : await sync.uncheckedMembers(state);
     return {
+      'returned': [
+        for (final member in returned) {'id': member, 'name': named(member), if (unchecked.contains(member)) 'unchecked': true},
+      ],
       'id': id,
       'name': name ?? _shortId(id),
       'status': _status(state, account.accountId, accepted: accepted, compared: compared),
@@ -779,7 +1371,8 @@ class SpacesService {
       'keys': {
         'spaceKeyVersion': state.spaceKeyVersion,
         'needReplacing': state.keysNeedReplacing,
-        'canReplace': canAct && _mayReplace(state, me),
+        'itemsUnderOldKey': leftUnderOld,
+        'canReplace': canAct && (_mayReplace(state, me) || leftUnderOld > 0),
       },
       'canInvite':
           canAct &&
@@ -789,11 +1382,13 @@ class SpacesService {
     };
   });
 
-  /// Whether [me] may replace the keys the chain marks, as the page offers it: an Owner or an Admin, or a member with edit on a collection
-  /// whose key is marked. The chain's own authority check (`chainAuthorityProblem`) decides again when the record is built.
+  /// Whether [me] may replace a key the chain marks, as the page offers it: the space key for an Owner or an Admin, a collection's
+  /// for a member who may edit it. While the space key is marked nothing is written, so only who may replace that one is offered.
+  /// The core leaves out what this account may not replace, and the chain's own authority check decides again.
   bool _mayReplace(SpaceState state, SpaceMember me) {
     if (!state.keysNeedReplacing || !me.isConfirmed) return false;
-    if (me.role == SpaceRole.owner || me.role == SpaceRole.admin) return true;
+    final admin = me.role == SpaceRole.owner || me.role == SpaceRole.admin;
+    if (state.spaceKeyMarked) return admin;
     return state.markedCollections.any((collection) => state.accessOf(me.id, collection)?.edit ?? false);
   }
 
@@ -820,6 +1415,9 @@ class SpacesService {
       'name': _knownName(id) ?? _shortId(id),
       'kind': first.kind.name,
       'invited': state.member(account.accountId)?.status == MemberStatus.invited,
+      'restored': read.restored,
+      // Alone in a restored space, what is compared is this account's own fingerprint as the space records it
+      'own': first.person == account.accountId,
       'person': ?first.person,
       'personName': ?(first.person == null ? null : named(first.person!)),
       'digits': ?first.bundle?.fingerprintDigits,
@@ -833,7 +1431,62 @@ class SpacesService {
     };
   });
 
-  Future<({SpaceState state, FirstContact first, ChainAnchor? anchor, bool ownKeyMismatch})> _readContact(
+  // ─── A server restored from a backup ────────────────────────────────
+
+  /// What was read of each restored space, so that only that can be accepted.
+  final _restoreReviews = <String, SpaceRestorePreview>{};
+
+  /// What accepting the server's shorter chain of [id] would change, for the person to read. Nothing is stored.
+  Future<Map<String, Object?>> restorePreview(String id) => _run((connection, account) async {
+    _requireServerSpace(id);
+    final preview = await _sync(id, connection, account).restorePreview();
+    _restoreReviews[id] = preview;
+    var names = const <String, String>{};
+    try {
+      names = (await SpaceMembersClient(connection: connection, server: connection.server, space: id).read(preview.state)).names;
+    } catch (_) {
+      names = const {};
+    }
+    // The names are the server's: the start of the id stands beside each
+    List<String> named(Set<String> members) => [
+      for (final member in members) names[member] == null ? _shortId(member) : '${names[member]} (${_shortId(member)})',
+    ];
+    final me = preview.state.member(account.accountId);
+    return {
+      'head': b64urlEncode(preview.head),
+      'complete': preview.complete,
+      'returning': named(preview.returning),
+      'unchecked': named(preview.unchecked),
+      'widened': named(preview.widened),
+      'missing': named(preview.missing),
+      'keysRolledBack': preview.keysRolledBack,
+      'canAccept': me != null && me.inSpace && me.isConfirmed,
+    };
+  });
+
+  /// Accepts the chain the person read, named by its [head]: the space is then compared again before anything of it moves.
+  Future<void> acceptRestore(String id, String head) => _run((connection, account) async {
+    _requireServerSpace(id);
+    final reviewed = _restoreReviews[id];
+    if (reviewed == null || b64urlEncode(reviewed.head) != head) throw const CoreFailure('space_restore_changed', 'read it again');
+    final me = reviewed.state.member(account.accountId);
+    if (me == null || !me.inSpace || !me.isConfirmed) throw const CoreFailure('space_restore_notMember', '');
+    await _sync(id, connection, account).acceptRestoredChain(reviewed);
+    _restoreReviews.remove(id);
+    _problems.remove(id);
+    _holds.remove(id);
+  });
+
+  /// Writes go on although a restore brought [member] back: the person chose to keep them.
+  Future<void> keepReturned(String id, String member) => _run((connection, account) async {
+    _requireServerSpace(id);
+    final sync = _sync(id, connection, account);
+    if (!await sync.isCompared()) throw const CoreFailure('space_notCompared', 'compare the fingerprint first');
+    await sync.keepReturned({member});
+    _problems.remove(id);
+  });
+
+  Future<({SpaceState state, FirstContact first, ChainAnchor? anchor, bool ownKeyMismatch, bool restored})> _readContact(
     KmConnection connection,
     KmAccount account,
     String id, {
@@ -844,7 +1497,9 @@ class SpacesService {
     final state = contact.state;
     final me = state.member(account.accountId);
     if (me == null || !me.inSpace) throw const CoreFailure('space_action_cantApply', 'not in the space');
-    final FirstContact first;
+    // After a restore a fingerprint is compared whatever first contact would skip
+    final restored = await sync.awaitsRestoreComparison();
+    FirstContact first;
     if (person != null) {
       first = compareWith(
         state: state,
@@ -862,7 +1517,8 @@ class SpacesService {
       final own = await _host.ownBundle();
       ownKeyMismatch = own == null || !confirmRecordsOwnBundle(state, account.accountId, own);
     }
-    return (state: state, first: first, anchor: contact.anchor, ownKeyMismatch: ownKeyMismatch);
+    if (restored) first = restoredContact(first, state, contact.records, account.accountId);
+    return (state: state, first: first, anchor: contact.anchor, ownKeyMismatch: ownKeyMismatch, restored: restored);
   }
 
   /// The digits matched (or there was nothing to compare): stores the space's anchor as compared. [digits] is what the screen
@@ -874,9 +1530,10 @@ class SpacesService {
     final first = read.first;
     final anchor = read.anchor;
     if (anchor == null) throw const CoreFailure('space_invalid', 'the chain gives no anchor');
+    if (read.ownKeyMismatch) throw const CoreFailure('space_ownKey', 'the chain records another key for this account');
     switch (first.kind) {
       case ContactKind.creator || ContactKind.vouched:
-        if (read.ownKeyMismatch) throw const CoreFailure('space_ownKey', 'the chain records another key for this account');
+        break;
       case ContactKind.compare:
         final bundle = first.bundle;
         if (!first.canCompare || bundle == null || digits == null || bundle.fingerprintDigits != digits) {
@@ -885,7 +1542,7 @@ class SpacesService {
       case ContactKind.pickOwner:
         throw const CoreFailure('space_invalid', 'an Owner to compare with has to be picked first');
     }
-    await _sync(id, connection, account).rememberAnchor(anchor);
+    await _sync(id, connection, account).rememberAnchor(anchor, comparedAfterRestore: read.restored && first.kind == ContactKind.compare);
   });
 
   /// Accepts or declines the invitation to [id]. Accepting waits for first contact: nothing is accepted from a chain no one compared.
@@ -922,6 +1579,8 @@ class SpacesService {
       keyVersion: account.keyVersion,
       kx1PublicKey: account.kx1PublicKey,
       sig1PublicKey: account.sig1PublicKey,
+      // The account's own suite: a sig2 key is not a sig1 one
+      sigSuite: SigSuite.fromPublicKeyLength(account.sig1PublicKey.length),
     );
     final built = await buildCreateSpace(
       account: account.accountId,
@@ -935,7 +1594,7 @@ class SpacesService {
     );
     final SignedChainEntry signed;
     try {
-      signed = await signChainEntry(built.action.entry, account.sig1PrivateKey);
+      signed = await signChainEntry(built.action.entry, account.sig1PrivateKey, suite: bundle.sigSuite);
       await SpaceChainClient(connection: connection, server: connection.server, space: space).append(built.action.request(signed));
     } finally {
       built.spaceKey.fillRange(0, built.spaceKey.length, 0);
@@ -948,6 +1607,8 @@ class SpacesService {
 
   /// Leaves the space, and takes its items, state and anchor off this browser.
   Future<void> leave(String id) async {
+    // A space the server no longer names has no chain to ask: the person's word takes what is left of it off
+    if (_gone.contains(id)) return _forget(id);
     await _act(id, (actions, account, connection) async {
       final state = await actions.readChain();
       final me = state.member(account.accountId);
@@ -962,15 +1623,21 @@ class SpacesService {
   /// The space's entries of every kind, its state, its cache and its anchor go; the vault's own and other spaces' stay.
   Future<void> _forget(String id) async {
     final session = _vault.requireSession();
-    await _vault.applyReshaped((held) => applyScope(held, id, const Lists()));
+    // What a run knew goes first, and is stored before the items go: taken off while it is kept, they would read as deleted
+    // here, and for everyone, should the space come back
     _host.scopeStates.remove(id);
     await _host.saveScopeStates();
-    _vault.vault.removeEncryptedValue(spaceCacheKey(id));
+    _vault.vault
+      ..removeEncryptedValue(spaceCacheKey(id))
+      ..removeEncryptedValue(kmSentKey(spaceCacheKey(id)));
+    await _vault.store.flush();
+    await _vault.applyReshaped((held) => applyScope(held, id, const Lists()));
     final held = await _host.anchors.load(session);
     await _host.anchors.save(held.forgetting(id), session);
     await _vault.store.flush();
     _holds.remove(id);
     _problems.remove(id);
+    _gone.remove(id);
     _rows = [
       for (final row in _rows)
         if (row is Map<String, Object?> && row['id'] != id) row,
@@ -1039,28 +1706,58 @@ class SpacesService {
   Future<List<Object?>> held(String id) => _run((connection, account) async {
     _requireServerSpace(id);
     final found = await _sync(id, connection, account).heldItems(now: _millis);
+    for (final item in found) {
+      _heldCollections[item.id] = item.collection;
+    }
     return [
       for (final item in found) {'id': item.id, 'kind': item.kind, 'name': item.name ?? '', 'canKeep': item.canKeep},
     ];
   });
 
-  Future<void> keepHeld(String id, String item) => _run((connection, account) async {
+  /// What the held item [item] of [id] holds when this browser has no accepted copy of it (`canKeep` false), for the person
+  /// to look at before they keep it: who wrote it, its content as rows ([heldRows]), and `seen`, which [keepHeld] asks for.
+  /// Null when there is nothing to show.
+  Future<Map<String, Object?>?> heldContent(String id, String item) => _run((connection, account) async {
     _requireServerSpace(id);
-    await _sync(id, connection, account).keepHeld(item, now: _millis);
+    final sync = _sync(id, connection, account);
+    final content = await sync.heldContent(item, now: _millis);
+    if (content == null) return null;
+    final chain = await sync.actions().readChain();
+    var writer = content.writer;
+    if (writer != null) {
+      var names = const <String, String>{};
+      try {
+        names = (await SpaceMembersClient(connection: connection, server: connection.server, space: id).read(chain)).names;
+      } catch (_) {
+        names = const {};
+      }
+      writer = names[writer] == null ? _shortId(writer) : '${names[writer]} (${_shortId(writer)})';
+    }
+    // With its collection unknown, nothing secret is shown
+    final collection = _heldCollections[item];
+    final hidden = collection == null || hidesPasswordsFrom(chain, account.accountId, collection);
+    return {'writer': ?writer, 'seen': content.seen, 'rows': heldRows(content.entry, hidden: hidden)};
+  });
+
+  /// Writes the held item [item] again. [seen], from [heldContent], says which content the person looked at, for an item
+  /// with no accepted copy.
+  Future<void> keepHeld(String id, String item, {String? seen}) => _run((connection, account) async {
+    _requireServerSpace(id);
+    await _sync(id, connection, account).keepHeld(item, now: _millis, seen: seen);
   });
 
   Future<void> deleteHeld(String id, String item) async {
     // Looked for before the server deletes it: a space sync that follows takes the entry away, and then nothing says what names it
-    final entry = _heldEntry(id, item);
+    final entry = heldEntry(id, item);
     await _run((connection, account) async {
       _requireServerSpace(id);
       await _sync(id, connection, account).deleteHeld(item, now: _millis);
     });
-    await _dropLinksToHeld(id, item, entry);
+    await dropLinksToHeld(id, item, entry);
   }
 
   /// The entry of [space] this device holds for the held item [item], by its id or its item id; null when it holds none.
-  VaultEntry<Object?>? _heldEntry(String space, String item) {
+  VaultEntry<Object?>? heldEntry(String? space, String item) {
     final owner = _vault.accountOwner?.call();
     final wanted = item.toLowerCase();
     bool named(VaultEntry<Object?> entry) =>
@@ -1068,13 +1765,14 @@ class SpacesService {
     return entriesOf(_vault.lists).where(named).firstOrNull;
   }
 
-  /// Takes the links to the held item [item] of [space], which the server has just deleted, off the entries that named it. [entry] is the
+  /// Takes the links to the held item [item] of [space] (null: the own vault), which the server has just deleted, off the
+  /// entries that named it. [entry] is the
   /// copy this device held, which says every id that names it; without one the item's own id is all there is, and a stand-in with that id
   /// finds the `links` that name it (not a login's `accountId`, which needs the kind). The entries are saved apart from the delete, which
   /// is the server's: a link that can't be taken off (an end this account may not edit, or a write that fails, even one that leaves
   /// storage in part written) stays one-way, since the item is gone and nothing mends a link to it, and the delete must not fail for it:
   /// it is done on the server, and a retry would be refused as no longer held.
-  Future<void> _dropLinksToHeld(String space, String item, VaultEntry<Object?>? entry) async {
+  Future<void> dropLinksToHeld(String? space, String item, VaultEntry<Object?>? entry) async {
     final gone = entry ?? SecureNote(id: item.toLowerCase(), title: '', addedAt: _millis).inSpace(space);
     try {
       await _vault.saveChanged((lists) => _vault.withLinksDroppedTo(lists, gone));
@@ -1088,13 +1786,39 @@ class SpacesService {
   /// Replaces the keys the chain marks after a member left or was removed, and re-wraps the items of the replaced collections: the
   /// app's `KmSpaceSync.replaceKeys`, with the names read from the server through the chain's commitments. The `keys` record is signed
   /// with the account's key and sent to the space's home alone, and the chain's own authority check decides whether this account may
-  /// make it. A run that stopped is run again: what is still under an old key version is the progress. Answers what it did.
-  Future<Map<String, Object?>> replaceKeys(String id) => _run((connection, account) async {
+  /// make it. A run that stopped is run again: what is still under an old key version is the progress. Answers what it did, with
+  /// how many marked keys are left to a member who may replace them, and whether the critical sites' list has to be entered again.
+  ///
+  /// Items that don't open stop it with nothing changed, and are answered as `unreadable`; called again with their ids in
+  /// [hold], they are set aside as held, from where they can only be deleted. Without that, one bad item written by a member
+  /// since removed would keep the old keys in use for good.
+  Future<Map<String, Object?>> replaceKeys(String id, {Set<String> hold = const {}}) => _run((connection, account) async {
     _requireServerSpace(id);
     final sync = _sync(id, connection, account);
     if (!await sync.isCompared()) throw const CoreFailure('space_notCompared', 'compare the fingerprint first');
-    final done = await sync.replaceKeys(now: _millis, readNames: sync.readNames);
-    return {'rotated': done.rotated.length, 'rewritten': done.rewritten, 'held': done.held};
+    try {
+      final done = await sync.replaceKeys(now: _millis, readNames: sync.readNames, holdUnreadable: hold);
+      return {
+        'rotated': done.rotated.length,
+        'rewritten': done.rewritten,
+        'held': done.held,
+        'left': done.left.length,
+        'reportStale': done.reportStale,
+      };
+    } on KeyReplacementError catch (error) {
+      if (error.problem != KeyReplacementProblem.unreadable) rethrow;
+      final names = entryNames(_vault.lists);
+      return {
+        'rotated': 0,
+        'rewritten': 0,
+        'held': 0,
+        'left': 0,
+        'reportStale': false,
+        'unreadable': [
+          for (final item in error.items) {'id': item, 'name': names[heldEntry(id, item)?.id]?.name ?? ''},
+        ],
+      };
+    }
   });
 
   /// This account's own fingerprint, 12 groups of 5 digits, for the other side's comparison; null without an opened account.
@@ -1104,7 +1828,7 @@ class SpacesService {
 
   /// Puts the entry [id] of [kind] in the space [space] (null: the vault's own), in [collection] when it is a server space's. When
   /// the entry is in [space] already, only [collection] changes (`_recollect`). Needs edit where the entry is, and where it goes.
-  Future<void> moveItem(String kind, String id, String? space, {String? collection}) async {
+  Future<String> moveItem(String kind, String id, String? space, {String? collection}) async {
     _vault.requireSession();
     final target = space == null || space.isEmpty ? null : space;
     // Where the entry is now, and how it moves: the move is made on the lists the write holds once it has the lock, never on a copy
@@ -1144,8 +1868,16 @@ class SpacesService {
     if ((from ?? '') == (target ?? '')) {
       // Another collection of the space the entry is in: it stays where it is, with its password and key as hidden as they were
       if (target != null && collection != null) await _recollect(kind, id, target, collection);
-      return;
+      return id;
     }
+    // Between the vault and a server space, or two of them, the item changes owner on the server, which keeps a UUID id for the
+    // owner that first wrote it: it goes under a new one, and the old one is deleted where it was. So does one between a vault
+    // that syncs to a server and a WebDAV space, which moves to the server under an owner of its own
+    final changesOwner =
+        (from != null && !_plainDav(from)) ||
+        (target != null && !_plainDav(target)) ||
+        (_host.kemlockTarget != null && (from == null || target == null));
+    final newId = changesOwner && needsNewIdToMove(id) ? newUuid() : id;
     // The server keeps a file under one item's id, and the browser holds no file's bytes to send again under the new owner's: a note
     // with files on the server stays where it is (the app moves such a note, which sends them again)
     if (kind == 'note' && lists.notes.any((note) => note.id == id && note.files.any((file) => kmServerFileId(file) != null))) {
@@ -1172,7 +1904,9 @@ class SpacesService {
         }
         final hold = _holds[target];
         if (hold == null) throw const CoreFailure('space_notChecked', 'the space has not been checked yet');
-        final chosen = collection ?? hold.chain.collections.keys.firstOrNull;
+        // With none named, the first one this account may edit: the space's first may be one it only views
+        final ids = hold.chain.collections.keys;
+        final chosen = collection ?? ids.where((c) => hold.chain.accessOf(hold.account, c)?.edit ?? false).firstOrNull ?? ids.firstOrNull;
         final info = chosen == null ? null : hold.chain.collections[chosen];
         if (chosen == null || info == null) throw const CoreFailure(CoreFailure.invalid, 'no such collection');
         // The account must be confirmed in a space it compared: an invited or uncompared one holds nothing here, and wipes what is put in
@@ -1187,9 +1921,17 @@ class SpacesService {
         _host.scopeStates[target] = ScopeState(
           known: held.known,
           lastSyncAt: held.lastSyncAt,
-          extra: withSpaceCollections(held.extra, {...spaceCollectionsOf(held.extra), id: chosen}),
+          extra: withSpaceCollections(held.extra, {...spaceCollectionsOf(held.extra), newId: chosen}),
         );
         await _host.saveScopeStates();
+        // And for this session, until the run says it: what may be done with the item, and what of it is hidden, is the
+        // chosen collection's, not the first one's
+        _holds[target] = SpaceHold(
+          chain: hold.chain,
+          account: hold.account,
+          collections: {...hold.collections, newId: chosen},
+          compared: hold.compared,
+        );
       }
     }
     // A note's files that only the folder it comes from holds are fetched before it goes into a WebDAV space, whose run would name them in
@@ -1198,13 +1940,18 @@ class SpacesService {
       final files = lists.notes.where((note) => note.id == id).expand((note) => note.files).toList();
       if (files.isNotEmpty) await bringFiles?.call(from, files);
     }
+    if (newId != id) await _vault.expectRenames({id: newId});
     await _vault.saveChanged((held) {
       // The entry may have gone, or moved, while the waits above went on: then there is nothing to move, and nothing is written
       final now = find(liveListsOf(held));
       if (now == null) throw const CoreFailure(CoreFailure.notFound, 'no such item');
       if ((now.space ?? '') != (from ?? '')) throw const CoreFailure(CoreFailure.stale, 'the item is not where it was');
-      return _relinkedAfterMove(held, move(held), id, from, target);
+      final moved = _relinkedAfterMove(held, move(held), id, from, target);
+      // Nothing holds the new id, so the rename is made (`renamesMade`), and what follows it below may
+      return newId == id ? moved : renamedIn(moved, {id: newId}).lists;
     });
+    if (newId != id) await renamed?.call({id: newId});
+    return newId;
   }
 
   /// Puts the entry [id] of [kind], which is in the server space [space], in its collection [collection] (SP-L1; the web vault's
@@ -1384,6 +2131,10 @@ class SpacesService {
     final settings = _host.syncSettings;
     final space = settings.spaces.where((s) => s.id == id).firstOrNull;
     if (space == null) throw const CoreFailure(CoreFailure.notFound, 'no such space');
+    // The same order as a server space's: what a run knew, then the items
+    _host.scopeStates.remove(id);
+    await _host.saveScopeStates();
+    await _vault.store.flush();
     await _vault.applyReshaped((held) => applyScope(held, id, const Lists()));
     await _host.saveSyncSettings(
       settings.copyWith(
@@ -1393,8 +2144,6 @@ class SpacesService {
         ],
       ),
     );
-    _host.scopeStates.remove(id);
-    await _host.saveScopeStates();
     _problems.remove(id);
   }
 
@@ -1448,18 +2197,44 @@ class SpacesService {
       throw const CoreFailure('space_move_exists', 'the space is on Kemlock Server already');
     }
     _moving.add(id);
+    // The space's entries as the move last read them, and the ids it read in any round: what is added, changed or deleted here
+    // since is not in what it sent
+    var read = const Lists();
+    final sent = <String>{};
+    var edited = false;
     try {
       await _wrap(
         () => moveWebDavSpace(
           space: space,
           mover: _mover(),
-          lists: _vault.lists,
+          currentLists: () {
+            final lists = _vault.lists;
+            read = scopeLists(lists, id);
+            sent.addAll(read.ids);
+            return lists;
+          },
+          // An id the server refused: the entry has its new one here before the move sends it
+          applyNewIds: (ids) async {
+            final made = await renameVault(ids);
+            sent.removeAll(made.keys);
+          },
           save: _saveDavSpace,
           now: () => _millis,
-          // What the server holds after the move's run, which the read-back checked: this browser takes it
-          applyMerged: (merged) => _vault.applyReshaped((held) => applyScope(held, id, merged)),
+          // What the server holds after the move's run, which the read-back checked: this browser takes it, keeping what was
+          // done here meanwhile
+          applyMerged: (merged) => _vault.applyReshaped((held) {
+            final here = scopeLists(held, id);
+            edited = !sameLists(here, read) || !here.ids.toSet().containsAll(sent);
+            return takeMovedSpace(held, id, read, merged, now: _millis, known: sent);
+          }),
         ),
       );
+      if (edited) {
+        // What the move sent counts as known, so the next run deletes on the server what was deleted here
+        final state = _host.scopeStates[id] ?? const ScopeState(known: []);
+        _host.scopeStates[id] = ScopeState(known: {...state.known, ...sent}.toList(), lastSyncAt: state.lastSyncAt, extra: state.extra);
+        await _host.saveScopeStates();
+      }
     } finally {
       _moving.remove(id);
     }
@@ -1552,7 +2327,10 @@ class SpacesService {
     // What the run learns is kept on a copy, and written to the host only once the run is known to be current: an edit made meanwhile
     // would otherwise leave a `known` that lists items never applied, and the next run would delete them for everyone
     final states = {..._host.scopeStates};
+    final started = {...states};
     final learned = <String>{};
+    // The new ids of the entries whose own another owner holds on the server
+    final taken = <String, String>{};
     final now = _millis;
     final problems = <String, String?>{};
     final restartable = <String>{};
@@ -1563,24 +2341,32 @@ class SpacesService {
     final startNotes = {for (final space in settings.spaces) space.id: space.onServer};
 
     /// Runs one scope; true when it went through with nothing of it failing on either side (a bridged run's failed side is a failure).
-    Future<bool> scope(String key, Future<_ScopeRun> Function(Lists, ScopeState) sync) async {
+    Future<bool> scope(String key, Future<_ScopeRun?> Function(Lists, ScopeState) sync) async {
       try {
         final held = states[key] ?? const ScopeState(known: []);
         final result = await sync(
           scopeLists(lists, key),
           deletedAt.isEmpty ? held : ScopeState(known: held.known, lastSyncAt: held.lastSyncAt, extra: held.extra, deletedAt: deletedAt),
         );
+        // Nothing of the space was run: its entries and its state stay as they were
+        if (result == null) {
+          problems[key] = null;
+          return false;
+        }
         // What the document holds under the id of an entry kept in another scope stays out of this one, and out of what it held
         final keptOut = heldElsewhere(lists, key, result.doc);
         lists = applyScope(lists, key, result.doc);
-        final known = keptOut.isEmpty ? result.known : [...result.known.where((id) => !keptOut.contains(id))];
-        states[key] = ScopeState(known: known, lastSyncAt: now, extra: result.state);
+        final known = knownOfScope(key, lists, result.known, held: held, keptOut: keptOut);
+        final renamedNow = await withIdsTaken(key, lists, result.state, result.takenIds);
+        lists = renamedNow.lists;
+        taken.addAll(renamedNow.ids);
+        states[key] = ScopeState(known: known, lastSyncAt: now, extra: renamedNow.extra);
         learned.add(key);
         final failure = result.failure;
-        problems[key] = failure == null ? null : problemOf(failure).name;
+        problems[key] = failure == null ? null : _problemName(failure);
         return failure == null;
       } catch (error) {
-        problems[key] = problemOf(error).name;
+        problems[key] = _problemName(error);
         return false;
       }
     }
@@ -1606,7 +2392,14 @@ class SpacesService {
             }
           }
           if (name != null) _names[id] = name;
-          return (doc: run.doc, known: run.known, state: {...run.state, 'name': ?name}, skipped: run.skipped, failure: null);
+          return (
+            doc: run.doc,
+            known: run.known,
+            state: {...run.state, 'name': ?name},
+            skipped: run.skipped,
+            takenIds: run.takenIds,
+            failure: null,
+          );
         });
 
     List<ListedSpace>? listed;
@@ -1628,14 +2421,14 @@ class SpacesService {
           };
     // A WebDAV space under the same id keeps its own scope, and so does the server space it moved to, which the device knows by the
     // space's WebDAV id and the server by its legacy-id UUID
-    final taken = <String>{};
+    final handled = <String>{};
     if (davSpaces.isNotEmpty) {
       final client = _host.clientFor();
       try {
         final dav = WebDav(client);
         for (final space in davSpaces) {
           final uuid = serverSpaceUuidOrNull(space.id);
-          if (uuid != null) taken.add(uuid);
+          if (uuid != null) handled.add(uuid);
           // A move of this space runs on this browser: it is copying the entries, so a run leaves the space alone until it ends
           if (_moving.contains(space.id)) continue;
           final note = space.onServer;
@@ -1659,7 +2452,7 @@ class SpacesService {
             if (readOnly) {
               // A bridged space whose server can't be asked: the file is read and never written, since the copy may be closed
               final read = await readWebDavOnce(dav, space.target, local, state, now);
-              return (doc: read.doc, known: read.known, state: read.state, skipped: 0, failure: null);
+              return (doc: read.doc, known: read.known, state: read.state, skipped: 0, takenIds: const <String>[], failure: null);
             }
             final restart = restartFiles?.remove(space.id) ?? false;
             final PersonalRun run;
@@ -1677,7 +2470,7 @@ class SpacesService {
               if (error.problem == SyncFileProblem.missing) restartable.add(space.id);
               rethrow;
             }
-            return (doc: run.doc, known: run.known, state: run.state, skipped: 0, failure: null);
+            return (doc: run.doc, known: run.known, state: run.state, skipped: 0, takenIds: const <String>[], failure: null);
           }
 
           // The server space and the file together; [writeFile] false merges the file in once and writes it no more
@@ -1694,16 +2487,16 @@ class SpacesService {
               allowMissingFile: writeFile && (restartFiles?.remove(space.id) ?? false),
               server: (entries, kept) async {
                 final run = await server(uuid!, rescopedTo(entries, uuid), kept, joining: !writeFile, bridged: true, asSpace: space.id);
-                return (doc: run.doc, known: run.known, state: run.state, skipped: run.skipped);
+                return (doc: run.doc, known: run.known, state: run.state, skipped: run.skipped, takenIds: run.takenIds);
               },
             );
             if (run.failure case SyncFileError(problem: SyncFileProblem.missing) when writeFile) restartable.add(space.id);
             told(run.signal, run.reason);
-            return (doc: run.doc, known: run.known, state: run.state, skipped: run.skipped, failure: run.failure);
+            return (doc: run.doc, known: run.known, state: run.state, skipped: run.skipped, takenIds: run.takenIds, failure: run.failure);
           }
 
           // A moved space that no longer syncs its file: the server space alone, under the WebDAV id here
-          Future<_ScopeRun> movedServer(Lists local, ScopeState state) async {
+          Future<_ScopeRun?> movedServer(Lists local, ScopeState state) async {
             final _ScopeRun run;
             try {
               run = await server(uuid!, rescopedTo(local, uuid), state, bridged: true, asSpace: space.id);
@@ -1714,12 +2507,21 @@ class SpacesService {
             }
             final got = takeBridgeSignal(run.state);
             told(got.signal, got.reason);
-            if (got.signal == BridgeSignal.gone || got.signal == BridgeSignal.uncompared) {
-              // This account isn't a confirmed member, or no fingerprint was compared for the space: the empty answer deletes nothing
-              // here, and the entries and the ids the scope knew stay as they were
-              return (doc: listsAsDoc(local), known: state.known, state: state.extra, skipped: 0, failure: null);
+            // No fingerprint was compared for the space: the empty answer is no state of it
+            if (got.signal == BridgeSignal.uncompared) return null;
+            if (got.signal == BridgeSignal.gone) {
+              // This account isn't a confirmed member: the empty answer deletes nothing here, and the entries and the ids the scope
+              // knew stay as they were
+              return (
+                doc: listsAsDoc(local),
+                known: state.known,
+                state: state.extra,
+                skipped: 0,
+                takenIds: const <String>[],
+                failure: null,
+              );
             }
-            return (doc: run.doc, known: run.known, state: got.state, skipped: run.skipped, failure: null);
+            return (doc: run.doc, known: run.known, state: got.state, skipped: run.skipped, takenIds: run.takenIds, failure: null);
           }
 
           switch (bridgeStepFor(note, listed: isListed, serverUp: serverUp)) {
@@ -1760,12 +2562,19 @@ class SpacesService {
         // A space this vault synced before, which the server no longer lists as confirmed, is run too: its chain says whether the
         // account is still in it, and an account that is no longer takes its items off
         if (space.state != 'confirmed' && !states.containsKey(space.id)) continue;
-        if (!taken.add(space.id)) continue;
+        if (!handled.add(space.id)) continue;
         // Not through [_wrap]: what the run throws is what the space's problem is named from
         await scope(space.id, (local, state) async {
-          final result = await _host.withAccount((connection, account) async {
+          final result = await _host.withAccount<_ScopeRun?>((connection, account) async {
             final syncer = _sync(space.id, connection, account);
+            // A restore the person accepted waits for its fingerprint: nothing of the space runs, and nothing is editable, until then
+            if (await syncer.awaitsRestoreComparison()) {
+              _holds.remove(space.id);
+              return null;
+            }
             final run = await syncer.sync(local, state, now: now, choice: choice);
+            // No fingerprint was compared for the space: the run answers with nothing, which is not what the space holds
+            if (takeBridgeSignal(run.state).signal == BridgeSignal.uncompared) return null;
             // The change-password requests of the space, for the banners: read once the space is confirmed, and never a reason to fail
             if (run.confirmed) {
               final found = await _readPasswordRequests(space.id, connection);
@@ -1786,17 +2595,70 @@ class SpacesService {
             }
             if (name != null) _names[space.id] = name;
             final kept = takeBridgeSignal(run.state).state;
-            return (doc: run.doc, known: run.known, state: {...kept, 'name': ?name}, skipped: run.skipped, failure: null);
+            return (
+              doc: run.doc,
+              known: run.known,
+              state: {...kept, 'name': ?name},
+              skipped: run.skipped,
+              takenIds: run.takenIds,
+              failure: null,
+            );
           });
           return result;
         });
       }
     }
+    // A server space the listing no longer names is not run: its chain is closed to this account, so its hold goes at once. On
+    // the server's word alone only a few entries are taken off; more waits for the person, on the space's row
+    if (session == null) return false;
+    final drops = await _drops(session);
+    // What the server never had is not taken off unasked, whatever a space's state says it knew
+    final unsent = <String>{};
+    if (target != null && listed != null && identical(session, _vault.session)) {
+      final names = {for (final space in listed) space.id};
+      if (states.keys.any((id) => isServerSpaceId(id) && !names.contains(id))) {
+        for (final found in (await _unsent()).values) {
+          unsent.addAll([for (final entry in found.keep) entry.id, ...found.held]);
+        }
+      }
+    }
+    final (:gone, :dropped) = target == null || listed == null
+        ? (gone: const <String>[], dropped: const <String>[])
+        : _goneFrom(states, listed, droppedLately: drops.fold(0, (sum, drop) => sum + drop.$2), unsent: unsent);
+    for (final id in gone) {
+      _holds.remove(id);
+    }
+    final takenOff = entriesOf(lists).where((entry) => dropped.contains(entry.spaceId)).length;
+    for (final id in dropped) {
+      lists = applyScope(lists, id, const Lists());
+    }
     if (!identical(session, _vault.session)) return false;
     // The person changed something meanwhile: what the run read is out of date, and a new run merges that in
     if (_vault.revision != revision) return true;
+    // What a run knew of a space that goes is forgotten first, as when leaving the server: kept, a worker stopped between the two
+    // would send the removal to everyone, should the space be listed again
+    final before = {for (final id in dropped) id: ?_host.scopeStates[id]};
+    for (final MapEntry(:key, :value) in before.entries) {
+      _host.scopeStates[key] = ScopeState(known: const [], lastSyncAt: value.lastSyncAt, extra: value.extra, deletedAt: value.deletedAt);
+    }
+    if (before.isNotEmpty) {
+      await _host.saveScopeStates();
+      await _vault.store.flush();
+    }
+    await _vault.expectRenames(taken);
     // The vault's write lock checks the revision again once this has its turn: a save ahead of it makes the run out of date too
-    if (!sameLists(lists, _vault.lists) && !await _vault.applySynced(lists, ifRevision: revision)) return true;
+    if (!sameLists(lists, _vault.lists) && !await _vault.applySynced(lists, ifRevision: revision)) {
+      _host.scopeStates.addAll(before);
+      await _host.saveScopeStates();
+      return true;
+    }
+    // The entries are on disk before the states that say they were taken
+    await _vault.store.flush();
+    if (takenOff > 0) {
+      await _vault.vault.saveEncryptedValue(keySpaceDrops, [
+        for (final (at, count) in [...drops, (_millis, takenOff)]) [at, count],
+      ], session);
+    }
     for (final MapEntry(:key, :value) in fetchedRequests.entries) {
       takePasswordRequests(key, value, session: session);
     }
@@ -1810,15 +2672,38 @@ class SpacesService {
         _problems[key] = value;
       }
     }
+    // Kept for a worker started before the next run; a run that reached no space says nothing of them
+    if (problems.isNotEmpty) {
+      final older = [
+        for (final MapEntry(:key, :value) in _problems.entries)
+          if (value == SyncProblem.kemlockOlder.name) key,
+      ];
+      if (older.isEmpty) {
+        _vault.vault.removeEncryptedValue(keySpacesOlder);
+      } else {
+        await _vault.vault.saveEncryptedValue(keySpacesOlder, older, session);
+      }
+    }
     for (final key in learned) {
-      _host.scopeStates[key] = states[key]!;
+      _host.scopeStates[key] = keepingMoves(states[key]!, started: started[key], held: _host.scopeStates[key]);
+    }
+    if (target != null && listed != null) {
+      dropped.forEach(_dropSpace);
+      _gone
+        ..clear()
+        ..addAll(gone.where((id) => !dropped.contains(id)));
     }
     await _host.saveScopeStates();
+    if (dropped.isNotEmpty) await _vault.store.flush();
     await _keepNotes(noted, startNotes);
     lastRunClean = problems.values.every((problem) => problem == null);
     // A request whose login's password changed since is taken back (a `DELETE` an edit missed), now that the logins are the run's
     await clearRequestsByDate();
-    return false;
+    if (taken.isNotEmpty) await renamed?.call(taken);
+    // The spaces this run checked may be written to now
+    final mended = await _mendLinks();
+    // The entries under new ids, and those whose links were mended, are still to be sent
+    return taken.isNotEmpty || mended;
   }
 
   /// The Owner of the server space [uuid], as the person is shown it, when it may be offered to merge a WebDAV space into; null when it
@@ -1866,4 +2751,220 @@ class SpacesService {
 
 /// What one scope's run gives back: the merged document, what the scope held, its state, how many items were left alone, and the
 /// failure of one side of a bridged run that the other side went on without.
-typedef _ScopeRun = ({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped, Object? failure});
+typedef _ScopeRun = ({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped, List<String> takenIds, Object? failure});
+
+/// What a run may keep as [scope]'s own (null: the vault's) of [learned], the ids it says the scope holds: none of [keptOut]
+/// (`heldElsewhere`), and none this browser holds only outside the scope, however old the copy that came under it: the scope
+/// never held it here, and the next run would read its absence as a deletion for everyone. One [held] knew already is an entry
+/// moved out on purpose, whose deletion is still to be sent. [lists] is the vault with the run's answer in it.
+List<String> knownOfScope(String? scope, Lists lists, List<String> learned, {required ScopeState held, required Set<String> keptOut}) {
+  final outside = {...lists.ids}.difference({...scopeLists(lists, scope).ids});
+  return [
+    for (final id in learned)
+      if (!keptOut.contains(id) && (!outside.contains(id) || held.known.contains(id))) id,
+  ];
+}
+
+/// [held] once the move of the WebDAV space [id] is done: [merged], what the server holds, in place of the space's entries.
+/// [start] is what the move read of them, and [known] the ids it sent, when they are more than [start]'s: one an earlier round
+/// sent may be gone since. An entry added, changed or deleted here since then isn't in [merged], so it is merged back in, and the
+/// run after the move takes it to the server.
+Lists takeMovedSpace(Lists held, String id, Lists start, Lists merged, {required int now, Iterable<String>? known}) {
+  final here = scopeLists(held, id);
+  final learned = [...known ?? start.ids];
+  if (sameLists(here, start) && here.ids.toSet().containsAll(learned)) return applyScope(held, id, merged);
+  final server = SyncDoc(
+    accounts: merged.accounts,
+    backupServices: merged.backupServices,
+    keys: merged.keys,
+    notes: merged.notes,
+    passkeys: merged.passkeys,
+    logins: merged.logins,
+    cards: merged.cards,
+    identities: merged.identities,
+    files: merged.files,
+  );
+  return applyScope(held, id, mergeScope(here, learned, server, now: now).doc);
+}
+
+/// What [account] compares after a restore, where first contact gave [first]. A comparison is made even where first contact
+/// would skip it: with an Owner, or else another confirmed member, or, alone in the space, of the account's own fingerprint as
+/// the space records it. [chain] is the verified chain [state] comes from. As the phone does.
+FirstContact restoredContact(FirstContact first, SpaceState state, List<SignedChainEntry> chain, String account) {
+  if (first.kind != ContactKind.creator && first.kind != ContactKind.vouched) return first;
+  final others = [
+    for (final member in state.confirmedMembers)
+      if (member.id != account) member,
+  ];
+  if (others.isEmpty) return compareWith(state: state, chain: chain, person: account, admittedAt: 0);
+  final owners = [
+    for (final member in others)
+      if (member.role == SpaceRole.owner) member,
+  ];
+  return FirstContact(
+    kind: ContactKind.pickOwner,
+    admittedAt: 0,
+    candidates: [for (final member in owners.isEmpty ? others : owners) member.id],
+  );
+}
+
+/// [learned], the scope state a run worked out from [started], with the entries moved to another collection while it ran ([held]
+/// is the state as it is by now): a move names the collection there before any run sees it, and is not to be written over.
+ScopeState keepingMoves(ScopeState learned, {ScopeState? started, ScopeState? held}) {
+  final before = spaceCollectionsOf(started?.extra ?? const {});
+  final moved = {
+    for (final MapEntry(:key, :value) in spaceCollectionsOf(held?.extra ?? const {}).entries)
+      if (before[key] != value) key: value,
+  };
+  if (moved.isEmpty) return learned;
+  return ScopeState(
+    known: learned.known,
+    lastSyncAt: learned.lastSyncAt,
+    extra: withSpaceCollections(learned.extra, {...spaceCollectionsOf(learned.extra), ...moved}),
+  );
+}
+
+/// Members of an entry that only the app reads, which are not content to look at.
+const _heldSkipped = {
+  'id',
+  'spaceId',
+  'addedAt',
+  'updatedAt',
+  'trashedAt',
+  'accountId',
+  'linkedLoginId',
+  'links',
+  'credentialId',
+  'userHandle',
+};
+
+/// Private keys, which never leave the core, and the members whose values are shown only on request.
+const _heldWithheld = {'private', 'privateKey', 'key', 'seed'};
+const _heldSecret = {'password', 'secret', 'code', 'codes', 'pin', 'number', 'passphrase', 'totp'};
+
+/// The members a page has words for; any other is shown under its own name.
+const _heldFields = {
+  'name': 'name',
+  'title': 'name',
+  'username': 'username',
+  'password': 'password',
+  'websites': 'website',
+  'uri': 'website',
+  'note': 'note',
+  'text': 'note',
+  'number': 'number',
+  'cardholder': 'cardholder',
+  'code': 'code',
+  'pin': 'pin',
+  'secret': 'secret',
+};
+
+/// The content of [entry] as rows for a person to look at before they keep it: every value it holds, under the field it is.
+/// A secret one is marked, and with [hidden] (the account's grant hides passwords) not given out; a private key never is.
+List<Map<String, Object?>> heldRows(Map<String, Object?> entry, {required bool hidden}) {
+  final rows = <Map<String, Object?>>[];
+  void add(String field, String? label, String value, {bool secret = false, bool withheld = false}) {
+    final kept = withheld || (secret && hidden);
+    rows.add({
+      'field': field,
+      'label': ?label,
+      'value': kept ? '' : value,
+      if (secret || withheld) 'secret': true,
+      if (kept) 'withheld': true,
+    });
+  }
+
+  void walk(List<String> path, Object? value) {
+    if (value is Map<String, Object?>) {
+      for (final MapEntry(:key, value: inner) in value.entries) {
+        if (!_heldSkipped.contains(key)) walk([...path, key], inner);
+      }
+    } else if (value is List<Object?>) {
+      for (final inner in value) {
+        walk(path, inner);
+      }
+    } else if (value != null && value != '') {
+      final known = _heldFields[path.last];
+      add(
+        known ?? 'other',
+        known == null ? path.join(' ') : null,
+        '$value',
+        secret: path.any(_heldSecret.contains),
+        withheld: path.any(_heldWithheld.contains),
+      );
+    }
+  }
+
+  for (final MapEntry(:key, :value) in entry.entries) {
+    if (_heldSkipped.contains(key)) continue;
+    switch (key) {
+      case 'fields':
+        for (final field in readFields(value)) {
+          add('field', field.name, field.value, secret: field.kind == CustomFieldKind.hidden);
+        }
+      // A file is shown by its name: the record also holds the key that opens it
+      case 'attachments' when value is List<Object?>:
+        for (final file in value.whereType<Map<String, Object?>>()) {
+          add('file', null, '${file['name'] ?? ''}');
+        }
+      case 'file' when value is Map<String, Object?>:
+        add('file', null, '${value['name'] ?? ''}');
+      // Earlier versions are counted, not listed
+      case 'history' || 'previousPasswords' when value is List<Object?>:
+        add('other', key, '${value.length}');
+      default:
+        walk([key], value);
+    }
+  }
+  return rows;
+}
+
+/// Where this browser keeps the spaces whose last run stopped on a restored server.
+const keySpacesOlder = 'kemlock_spaces_older';
+
+/// Where this browser keeps what it took off on the server's word lately.
+const keySpaceDrops = 'kemlock_space_drops';
+
+/// The most entries of spaces the server no longer names that are taken off on its word alone in a day, as the removal guard
+/// counts.
+const _goneUnasked = 3;
+
+/// The server spaces of [states] that the server no longer names ([gone]), and those of them to take off this browser without
+/// asking ([dropped]). All of them go when they hold only a few entries between them and those [droppedLately], each one the
+/// server had as it is here; else only the empty ones, and the rest wait for the person. [webdav] is the ids WebDAV spaces go
+/// by, which are never a server's to drop.
+({List<String> gone, List<String> dropped}) goneSpaces(
+  Map<String, ScopeState> states, {
+  required Set<String> listed,
+  required Set<String> webdav,
+  required Lists held,
+  int droppedLately = 0,
+  Set<String> unsent = const {},
+}) {
+  final gone = [
+    for (final id in states.keys)
+      if (isServerSpaceId(id) && !listed.contains(id) && !webdav.contains(id)) id,
+  ];
+  if (gone.isEmpty) return (gone: gone, dropped: const []);
+  final items = [
+    for (final entry in entriesOf(held))
+      if (gone.contains(entry.spaceId)) entry,
+  ];
+  // One that was never sent, or changed since the last run, is the only copy there is: it isn't taken off unasked
+  bool asSent(VaultEntry<Object?> entry) {
+    if (unsent.contains(entry.id)) return false;
+    final state = states[entry.spaceId]!;
+    final last = state.lastSyncAt;
+    return state.known.contains(entry.id) && (last == null || entry.changedAt <= last);
+  }
+
+  final unasked = droppedLately + items.length <= _goneUnasked && items.every(asSent);
+  final full = {for (final entry in items) entry.spaceId};
+  return (
+    gone: gone,
+    dropped: [
+      for (final id in gone)
+        if (unasked || !full.contains(id)) id,
+    ],
+  );
+}
