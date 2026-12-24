@@ -28,6 +28,11 @@ export interface Live {
   hold: (id: string, code: LiveCode) => void
 }
 
+const inGroups = (ids: string[], size = 500): string[][] =>
+  Array.from({ length: Math.ceil(ids.length / size) }, (_, i) =>
+    ids.slice(i * size, (i + 1) * size),
+  )
+
 export function useLiveCodes(ids: string[]): Live {
   const [entries, setEntries] = useState<Record<string, LiveEntry>>({})
   const [now, setNow] = useState(() => Date.now())
@@ -40,17 +45,23 @@ export function useLiveCodes(ids: string[]): Live {
     let stopped = false
     let running = false
     const tick = async () => {
-      if (running) return
+      // A page nobody sees shows no codes: it asks again once it is in front
+      if (running || document.visibilityState === 'hidden') return
       running = true
       try {
-        const live = await ask('liveCodes', { ids: wanted })
+        // The background takes at most 500 ids a message, and refuses a longer one whole
+        const live = (
+          await Promise.all(inGroups(wanted).map((ids) => ask('liveCodes', { ids })))
+        ).flat()
         const at = Date.now()
         const ending = live
           .filter(
             (code) => code.expiresAt !== undefined && code.expiresAt - at <= warnSeconds * 1000,
           )
           .map((code) => code.id)
-        const upcoming = ending.length > 0 ? await ask('nextCodes', { ids: ending }) : []
+        const upcoming = (
+          await Promise.all(inGroups(ending).map((ids) => ask('nextCodes', { ids })))
+        ).flat()
         if (stopped) return
         const next: Record<string, LiveEntry> = {}
         for (const code of live) {

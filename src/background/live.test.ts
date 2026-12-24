@@ -96,7 +96,11 @@ beforeEach(() => {
   capable = true
   autoFail = false
   vi.stubGlobal('chrome', {
-    runtime: { id: 'kemlock-extension-id' },
+    // As Firefox has it: the add-on's id is not the host of its pages
+    runtime: {
+      id: 'kemlock@arsslensoft.com',
+      getURL: (path: string) => `moz-extension://kemlock-extension-id/${path}`,
+    },
     declarativeNetRequest: {
       updateSessionRules: async (update: {
         removeRuleIds?: number[]

@@ -77,6 +77,9 @@
   "account_kind_amethystora": "Amethystora Vault",
   "account_kind_other": "Autre appareil",
 
+  "account_emergency_noMail": "Ce serveur n’envoie aucun e-mail. Seuls vos appareils connectés vous avertiront quand ce contact demandera l’accès. L’accès ne s’ouvre qu’après que l’un d’eux a affiché la demande.",
+  "account_recovery_notice_title": "Un contact d’urgence demande l’accès",
+  "account_recovery_notice_body": "{email} a demandé l’accès à votre compte. Ouvrez Kemlock pour refuser ou approuver.",
   "account_notice_title": "Un appareil veut se connecter à Kemlock",
   "account_notice_body": "{device} demande à se connecter à votre compte. Ouvrez Kemlock pour l'approuver ou le refuser.",
 
@@ -112,9 +115,8 @@
   "account_emergency_none": "Vous n'avez désigné aucun contact.",
   "account_emergency_email": "Son e-mail",
   "account_emergency_emailHint": "Il lui faut un compte Kemlock sur ce serveur.",
-  "account_emergency_kind": "Ce qu'il peut faire",
   "account_emergency_kind_view": "Peut consulter",
-  "account_emergency_kind_takeover": "Peut prendre la main",
+  "account_emergency_kind_takeover": "Consultation seule (la prise en main n'est pas proposée)",
   "account_emergency_wait": "Jours d'attente, de 1 à 90",
   "account_emergency_waitHint": "Le temps dont vous disposez pour refuser après sa demande.",
   "account_emergency_invite": "Envoyer l'invitation",
@@ -122,6 +124,7 @@
   "account_emergency_line": "{kind} · attente de {days} j",
   "account_emergency_due": "{days} j restants",
   "account_emergency_until": "approuvable à partir du {date}",
+  "account_emergency_needsWarning": "L’accès s’ouvre un jour après qu’un avertissement est parvenu au propriétaire.",
   "account_emergency_state_invited": "Invité",
   "account_emergency_state_accepted": "À confirmer",
   "account_emergency_state_confirmed": "Confirmé",
@@ -158,9 +161,14 @@
   "account_emergency_leave": "Quitter",
   "account_emergency_leaveFor": "Ne plus être le contact de {name}",
   "account_emergency_releasedTitle": "La clé de {name} a été libérée",
-  "account_emergency_released_view": "Elle s'ouvre avec la clé de ce compte : elle vous permet donc de consulter son coffre. Le serveur n'a pas encore de route pour lire ses éléments, il n'y a donc rien à afficher d'ici.",
-  "account_emergency_released_takeover": "Elle s'ouvre avec la clé de ce compte. La part du serveur s'arrête à sa libération : prendre la main sur le compte n'est pas encore offert.",
+  "account_emergency_released_view": "Elle s'ouvre avec la clé de ce compte. Ouvrez le coffre web pour consulter ses éléments et ses fichiers.",
+  "account_emergency_released_takeover": "Elle s'ouvre avec la clé de ce compte. La prise en main d'un compte n'est pas proposée : ouvrez le coffre web pour consulter ses éléments et ses fichiers.",
   "account_emergency_releasedBad": "La clé a été libérée mais ne s'ouvre pas avec la clé de ce compte. Demandez-lui de vous confirmer à nouveau.",
+  "account_emergency_viewOnly": "Une fois sa demande approuvée, cette personne peut consulter vos éléments et vos fichiers sur le coffre web. Elle ne peut rien modifier ni prendre la main sur votre compte.",
+  "account_emergency_openWeb": "Ouvrir le coffre web",
+  "account_emergency_approveTitle": "Approuver maintenant la demande de {name} ?",
+  "account_emergency_approveBody": "{name} obtient la clé de votre compte immédiatement, sans la fin du délai, et peut consulter tout votre coffre. Refuser ensuite ne reprend pas ce qui a déjà été vu.",
+  "account_emergency_approveNow": "Approuver maintenant",
 
   "account_recovery_title": "Kit de récupération",
   "account_recovery_lead": "Trois pièces, dont deux suffisent pour ouvrir votre compte sans son mot de passe ni un autre appareil. Gardez-les séparées, sur papier ou dans un coffre.",
@@ -420,5 +428,9 @@
   "account_breach_proofBody": "Votre serveur veut d'abord une preuve de l'adresse de votre compte. Il vous envoie un code par courriel.",
   "account_breach_proofGo": "Confirmer le code",
   "account_breach_none": "{email} ne figure dans aucune fuite connue.",
-  "account_breach_found": "{email} figure dans des fuites connues : {count}."
+  "account_breach_found": "{email} figure dans des fuites connues : {count}.",
+  "sync_problem_challengeExpired": "La deuxième étape est arrivée trop tard : la connexion recommence. Saisissez à nouveau votre mot de passe.",
+  "sync_problem_approvalMismatch": "Les empreintes ne correspondaient pas : rien n'a été enregistré et ce navigateur a été déconnecté. Si elles diffèrent vraiment, quelqu'un interfère peut-être avec votre serveur : ne réessayez pas avant de savoir pourquoi.",
+  "account_fingerprint_title": "L'empreinte de votre compte",
+  "account_fingerprint_lead": "Un appareil que vous approuvez affiche ces chiffres. Vérifiez qu'ils correspondent, et saisissez-y les groupes qu'il demande."
 }

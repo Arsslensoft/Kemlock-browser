@@ -69,6 +69,7 @@ import 'platform.dart';
 import 'pwned.dart';
 import 'qr.dart';
 import 'session_seal.dart';
+import 'storage_area.dart';
 import 'views.dart';
 
 part 'vault_history.dart';
@@ -121,6 +122,20 @@ const keyExtensionPendingFiles = 'backmycodes_extension_pending_files';
 /// The order the person gave their logins in this browser, sealed in the vault and never synced: the app keeps no order for logins
 /// (it sorts them by name), and a key of its own on a login would be a format change, so the order stays in the extension.
 const keyExtensionLoginOrder = 'backmycodes_extension_login_order';
+
+/// The new ids entries are being given, `{old: new}`, sealed in the vault and never synced: written before the lists that hold the
+/// new ones are stored, and taken out once the worker has taken them (`takeRenamedIds`), so that a worker stopped in between
+/// finishes at the next unlock what is kept by an entry's id.
+const keyExtensionPendingRenames = 'backmycodes_extension_pending_renames';
+
+/// The ids something may still name after a rename that stopped halfway, `{named: meant}`, sealed in the vault and never synced:
+/// kept until nothing names the first, since an entry of a space waits until a run has checked the space.
+const keyExtensionPendingLinks = 'backmycodes_extension_pending_links';
+
+/// [held] followed by [next], old id to new: an id renamed twice goes from the first to the last, and one that got its old id back
+/// is not renamed. Nothing in the answer needs following further.
+Map<String, String> composedRenames(Map<String, String> held, Map<String, String> next) =>
+    {for (final MapEntry(:key, :value) in held.entries) key: next[value] ?? value, ...next}..removeWhere((from, to) => from == to);
 
 /// The extension's settings, as `Settings` in src/shared/api.ts, with their defaults (browser-vault and browser-popup specs).
 Map<String, Object?> defaultSettings() => {
@@ -200,19 +215,23 @@ String comparableSecret(String secret) => normalizeSecret(secret).replaceAll('='
 
 /// The vault.
 class VaultService {
-  VaultService._(this.platform, this.data, this.store, this.registry, this.vault);
+  VaultService._(this.platform, this.data, this.storage, this.store, this.registry, this.vault);
 
   /// Opens the browser's storage and what the core reads from it.
   static Future<VaultService> start(CorePlatform platform, CoreData data) async {
-    final store = await KeyValueStore.open(platform.storage);
+    final storage = OrderedPreferences(platform.storage, independent: const [keyUnlockFailures, keyPasskeyFailures, keyPasswordUnlockedAt]);
+    final store = await KeyValueStore.open(storage);
     final registry = VaultRegistry(store);
     // An erase of the vault that the browser stopped in the middle of is finished before anything reads it
     registry.finishCutShortErase();
-    return VaultService._(platform, data, store, registry, VaultStore(store, registry, clock: platform.clock));
+    return VaultService._(platform, data, storage, store, registry, VaultStore(store, registry, clock: platform.clock));
   }
 
   final CorePlatform platform;
   final CoreData data;
+
+  /// What [store] writes through, which says whether a write was refused.
+  final OrderedPreferences storage;
   final KeyValueStore store;
   final VaultRegistry registry;
   final VaultStore vault;
@@ -332,14 +351,14 @@ class VaultService {
     final before = _failures();
     final key = registry.vaultKey(keyUnlockFailures);
     store.setItem(key, jsonEncode(UnlockCount(count: before.count + 1, last: nowMs).toJson()));
-    await store.flush();
+    await _flushIfItCan();
     if (!await vault.passwordOpens(password, registry.active)) {
       _confirmFailures++;
       return false;
     }
     _confirmFailures = 0;
     store.setItem(key, jsonEncode(const UnlockCount().toJson()));
-    await store.flush();
+    await _flushIfItCan();
     return true;
   }
 
@@ -496,8 +515,16 @@ class VaultService {
   Future<void> createVault(String password) async {
     if (vault.isVaultSetup()) throw const CoreFailure(CoreFailure.exists);
     if (password.isEmpty) throw const CoreFailure(CoreFailure.invalid, 'the password is empty');
-    final session = await vault.setupVault(password);
-    await store.flush();
+    final VaultSession session;
+    try {
+      session = await vault.setupVault(password);
+      await store.flush();
+    } on StorageWriteError {
+      // Nothing half made stays: there was no vault before, and it is made again once there is room
+      vault.wipeVault();
+      await _flushIfItCan();
+      rethrow;
+    }
     await _open(session);
     await passkeyUnlock.passwordUsed();
   }
@@ -508,7 +535,7 @@ class VaultService {
     final before = _failures();
     final key = registry.vaultKey(keyUnlockFailures);
     store.setItem(key, jsonEncode(UnlockCount(count: before.count + 1, last: nowMs).toJson()));
-    await store.flush();
+    await _flushIfItCan();
     final UnlockStep step;
     try {
       step = await vault.beginUnlock(password, registry.active);
@@ -522,7 +549,7 @@ class VaultService {
         throw const CoreFailure(CoreFailure.keyNeeded);
       case UnlockOpened(:final session):
         store.setItem(key, jsonEncode(const UnlockCount().toJson()));
-        await store.flush();
+        await _flushIfItCan();
         await _open(session);
         await passkeyUnlock.passwordUsed();
         return (ok: true, wrongPasswords: before.count);
@@ -538,7 +565,7 @@ class VaultService {
     final before = _failures();
     final key = registry.vaultKey(keyUnlockFailures);
     store.setItem(key, jsonEncode(UnlockCount(count: before.count + 1, last: nowMs).toJson()));
-    await store.flush();
+    await _flushIfItCan();
     final UnlockStep step;
     try {
       step = await vault.beginUnlock(password, registry.active);
@@ -598,7 +625,7 @@ class VaultService {
     }
     await passkeyUnlock.opened(credential);
     store.setItem(registry.vaultKey(keyUnlockFailures), jsonEncode(const UnlockCount().toJson()));
-    await store.flush();
+    await _flushIfItCan();
     return (ok: true, reason: null, wrongPasswords: before.count);
   }
 
@@ -668,7 +695,29 @@ class VaultService {
     final session = _session;
     _forget();
     if (session != null) session.secretKey.fillRange(0, session.secretKey.length, 0);
-    await store.flush();
+    await _flushIfItCan();
+  }
+
+  /// Waits for what an unlock, a lock or a removal writes. A full disk stops none of them: what wasn't stored stays held, the
+  /// state says so, and it is tried again.
+  Future<void> _flushIfItCan() async {
+    try {
+      await store.flush();
+    } on StorageWriteError {
+      // Said by the state's storageFailed, and by the next save
+    }
+  }
+
+  /// A copy of [session]'s keys, for what is wrapped or sealed after a wait: a lock clears the open session's key where it lies,
+  /// and a wrap of the cleared bytes would replace a good one with one that opens nothing. `locked` when [session] is not the
+  /// open one any more. The caller wipes the copy.
+  VaultSession keysOf(VaultSession session) {
+    if (!identical(_session, session)) throw const CoreFailure(CoreFailure.locked);
+    return VaultSession(
+      publicKey: session.publicKey,
+      secretKey: Uint8List.fromList(session.secretKey),
+      authenticated: session.authenticated,
+    );
   }
 
   /// Deletes the vault and everything under it.
@@ -682,7 +731,8 @@ class VaultService {
       // A store that can't be opened leaves bytes nobody can read
     }
     vault.wipeVault();
-    await store.flush();
+    // Removing is what frees room: a write still refused is cleared with the rest of the browser's storage
+    await _flushIfItCan();
   }
 
   /// The open vault's keys, sealed for `storage.session` (design decision 5).
@@ -1072,13 +1122,7 @@ class VaultService {
   }
 
   Map<String, Object?> _codeView(OtpAccount account, int order) {
-    String? loginId;
-    for (final login in live.logins) {
-      if (login.accountId == account.id) {
-        loginId = login.id;
-        break;
-      }
-    }
+    final loginId = _codeLinks().loginOf[account.id];
     final backup = backupFor(account);
     final links = linkCount(account.id);
     return codeView(
@@ -1153,33 +1197,86 @@ class VaultService {
         throw const CoreFailure(CoreFailure.duplicate, 'this code is saved already');
       }
     }
-    final host = website == null ? null : normaliseWebsite(website);
-    final account = parsed.copyWith(id: newUuid(), addedAt: nowMs, websites: host == null ? keep : [host]);
+    final sites = website == null ? null : readSites([website], const [], isSuffix: _readSuffixes()?.isListed);
+    final account = parsed.copyWith(id: newUuid(), addedAt: nowMs, websites: sites?.websites ?? keep, uris: sites?.uris ?? keep);
     await _saveAccounts((held) => [...held, account]);
     if (linkTo != null) await linkCode(account.id, linkTo);
     return _codeView(_account(account.id), live.accounts.length - 1);
   }
+
+  /// Which code each login has (`codeOfLogin`: by the login's `accountId`, the code's `linkedLoginId` or a two-way link),
+  /// and the first login of each code, worked out once for the lists as they are.
+  ({Map<String, String> codeOf, Map<String, String> loginOf}) _codeLinks() {
+    final lists = live;
+    final owner = accountOwner?.call();
+    final held = _codeLinksHeld;
+    if (held != null && identical(held.lists, lists) && held.owner == owner) return held.links;
+    final ids = {for (final code in lists.accounts) code.id};
+    final tying = [
+      for (final code in lists.accounts)
+        if (code.linkedLoginId != null || code.links.isNotEmpty) code,
+    ];
+    final codeOf = <String, String>{};
+    final loginOf = <String, String>{};
+    for (final login in lists.logins) {
+      final named = login.accountId;
+      final code = named != null && ids.contains(named) ? named : (tying.isEmpty ? null : codeOfLogin(login, tying, account: owner)?.id);
+      if (code == null) continue;
+      codeOf[login.id] = code;
+      loginOf.putIfAbsent(code, () => login.id);
+    }
+    final links = (codeOf: codeOf, loginOf: loginOf);
+    _codeLinksHeld = (lists: lists, owner: owner, links: links);
+    return links;
+  }
+
+  ({Lists lists, Owner? owner, ({Map<String, String> codeOf, Map<String, String> loginOf}) links})? _codeLinksHeld;
 
   /// Links the code to a login, or unlinks it; a login holds one code, and a code is linked from one login.
   Future<void> linkCode(String codeId, String? loginId) async {
     requireSession();
     editGuard?.call(_account(codeId).spaceId, codeId);
     if (loginId != null) editGuard?.call(_login(loginId).spaceId, loginId);
+    final owner = accountOwner?.call();
+    // The logins that have this code now, whichever client tied them, lose it
+    final losing = {
+      for (final login in _lists.logins)
+        if (login.id != loginId && (login.accountId == codeId || codeOfLogin(login, _lists.accounts, account: owner)?.id == codeId))
+          login.id,
+    };
     // Every login the change touches, the ones it unlinks too, is one the person must be allowed to edit
     for (final login in _lists.logins) {
-      if (login.id != loginId && login.accountId == codeId) editGuard?.call(login.spaceId, login.id);
+      if (losing.contains(login.id)) editGuard?.call(login.spaceId, login.id);
     }
-    await _saveLogins(
-      (held) => [
-        for (final login in held)
-          if (login.id == loginId)
-            login.copyWith(accountId: codeId)
-          else if (login.accountId == codeId)
-            login.copyWith(accountId: unset)
-          else
-            login,
-      ],
-    );
+    await saveChanged((held) {
+      var code = held.accounts.firstWhere((account) => account.id == codeId);
+      final logins = <Login>[];
+      for (final login in held.logins) {
+        if (login.id == loginId) {
+          logins.add(login.copyWith(accountId: codeId));
+        } else if (losing.contains(login.id)) {
+          // `accountId` alone doesn't undo a tie the web vault made, on the code or in both items' links
+          final cut = unlinkEntries(code, login, now: nowMs, account: owner);
+          code = cut.a as OtpAccount;
+          logins.add(cut.b as Login);
+        } else {
+          logins.add(login);
+        }
+      }
+      return Lists(
+        accounts: [for (final account in held.accounts) account.id == codeId ? code : account],
+        backupServices: held.backupServices,
+        keys: held.keys,
+        notes: held.notes,
+        passkeys: held.passkeys,
+        keyAccounts: held.keyAccounts,
+        contacts: held.contacts,
+        logins: logins,
+        cards: held.cards,
+        identities: held.identities,
+        files: held.files,
+      );
+    });
   }
 
   /// The text of the QR code in an image (a data URL, e.g. a screenshot of the tab), or null when there is none.
@@ -1240,8 +1337,9 @@ class VaultService {
   /// This device's dismissals of findings about items it may only read, by login id, merged into the report. Never synced.
   Map<String, Map<String, HealthIgnoreEntry>> _deviceIgnores = {};
 
-  /// The estimator's score of each login's password, by a digest of what it was worked out from, so it is worked out once.
-  final Map<String, ({String key, int score})> _strengths = {};
+  /// The estimator's answer for each login's password, by a digest of what it was worked out from, so it is worked out once: the
+  /// report and the rows share it, and a save works out only what changed.
+  final Map<String, ({String key, StrengthResult result})> _strengths = {};
 
   StrengthData? _strengthData;
   ReportLists? _bundledLists;
@@ -1261,6 +1359,7 @@ class VaultService {
           hidden: _hidden(login),
           fields: fieldViews(login.fields),
           links: linkCount(login.id),
+          codeId: _codeLinks().codeOf[login.id],
         ),
     ];
   }
@@ -1277,9 +1376,9 @@ class VaultService {
     final username = asString(input['username']);
     // A password a grant hides is kept as it is (docs/plans/add-spaces.md): the form never held it
     final password = id != null && input['keepPassword'] == true ? (_login(id).password ?? '') : asString(input['password']);
-    final websites = <String>[
-      for (final site in (input['websites'] as List<Object?>? ?? const []).whereType<String>()) ?normaliseWebsite(site),
-    ];
+    final isSuffix = _readSuffixes()?.isListed;
+    final typed = (input['websites'] as List<Object?>? ?? const []).whereType<String>().toList();
+    final websites = <String>[for (final site in typed) ?normaliseWebsite(site, isSuffix: isSuffix)];
     final note = asOptionalString(input['note']);
     final tags = asStrings(input['tags']);
     final fromAutofill = input['fromAutofill'] == true;
@@ -1288,8 +1387,11 @@ class VaultService {
     }
     // Websites with a rule each win over the plain hosts when the input has them; the rest of what the login holds there is kept
     final existing = id == null ? null : _login(id);
-    final rules = input['websiteRules'] == null ? null : readRules(input['websiteRules'], existing?.rules ?? const []);
-    final fields = applyFields(existing?.fields ?? const [], input['fields']);
+    // A name of one label and an IPv6 address are held by `uris` alone, so websites that have one are written as rules
+    final ruleInput = input['websiteRules'] ?? (typed.any(isOwnAddress) ? rowsOfSites(typed, existing?.rules ?? const []) : null);
+    final rules = ruleInput == null ? null : readRules(ruleInput, existing?.rules ?? const [], isSuffix: isSuffix);
+    final fields = editFields(existing?.fields ?? const [], input);
+    final changed = changedMembers(input);
     final refs = input.containsKey('links') ? parseRefs(input['links']) : null;
     final Login saved;
     if (id == null) {
@@ -1317,18 +1419,18 @@ class VaultService {
       // website a sync brought) is not put back by the copy read above. What the form sends back as it was given changed nothing, and is
       // decided against the copy the form was built from: the password, the website rules and the plain websites then stay the held
       // login's, byte for byte, and only what the person changed is written
-      final passwordChanged = input['keepPassword'] != true && password != (current.password ?? '');
-      final websitesChanged = rules != null
-          ? !sameRules(rules, current.rules)
-          : jsonEncode(websites) != jsonEncode(current.websites ?? const <String>[]);
+      final passwordChanged = input['keepPassword'] != true && changed('password') && password != (current.password ?? '');
+      final websitesChanged =
+          (changed('websites') || changed('websiteRules')) &&
+          (rules != null ? !sameRules(rules, current.rules) : jsonEncode(websites) != jsonEncode(current.websites ?? const <String>[]));
       Login edit(Login held) {
         final heldPassword = passwordChanged ? password : (held.password ?? '');
-        final heldFields = applyFields(held.fields, input['fields']);
+        final heldFields = editFields(held.fields, input);
         Object? hosts = keep;
         Object? uris = keep;
         if (websitesChanged) {
           if (rules != null) {
-            final sites = websitesOf(readRules(input['websiteRules'], held.rules));
+            final sites = websitesOf(readRules(ruleInput, held.rules, isSuffix: isSuffix));
             hosts = sites.websites ?? unset;
             uris = sites.uris ?? unset;
           } else {
@@ -1336,12 +1438,12 @@ class VaultService {
           }
         }
         final next = held.copyWith(
-          name: name,
-          username: username.isEmpty ? unset : username,
+          name: changed('name') ? name : null,
+          username: !changed('username') ? keep : (username.isEmpty ? unset : username),
           websites: hosts,
           uris: uris,
-          note: note == null || note.isEmpty ? unset : note,
-          tags: tags == null ? keep : (tags.isEmpty ? unset : tags),
+          note: !changed('note') ? keep : (note == null || note.isEmpty ? unset : note),
+          tags: !changed('tags') || tags == null ? keep : (tags.isEmpty ? unset : tags),
           fields: identical(heldFields, held.fields) ? null : heldFields,
         );
         // A changed password keeps the one it replaces among the previous passwords
@@ -1372,7 +1474,9 @@ class VaultService {
         await store.flush();
       });
     }
-    final failures = refs == null ? const <String>[] : await VaultLinks(this).setLinksOf('login', saved.id, refs);
+    final failures = refs == null
+        ? const <String>[]
+        : await VaultLinks(this).setLinksOf('login', saved.id, VaultLinks(this).rebaseLinks('login', saved.id, refs, input['linksBase']));
     final index = live.logins.indexWhere((login) => login.id == saved.id);
     // Deleted since the write: the person is told so, not handed a view of nothing
     if (index < 0) throw const CoreFailure(CoreFailure.notFound, 'no such login');
@@ -1387,6 +1491,7 @@ class VaultService {
         hidden: _hidden(stored),
         fields: fieldViews(stored.fields),
         links: linkCount(stored.id),
+        codeId: _codeLinks().codeOf[stored.id],
       ),
       if (failures.isNotEmpty) 'linkFailures': failures,
     };
@@ -1443,6 +1548,101 @@ class VaultService {
   Future<void> saveUsernameSettings(UsernameSettings settings) => _locked(() async {
     final session = requireSession();
     await vault.saveUsernameSettings(settings, session);
+    await store.flush();
+  });
+
+  /// The renames written down and not yet done with (`keyExtensionPendingRenames`), old id to new.
+  Future<Map<String, String>> pendingRenames() => _idMap(keyExtensionPendingRenames);
+
+  /// The links still to be mended (`keyExtensionPendingLinks`), the id named to the id meant.
+  Future<Map<String, String>> pendingLinks() => _idMap(keyExtensionPendingLinks);
+
+  Future<Map<String, String>> _idMap(String key) async {
+    final held = await vault.loadEncryptedValue(key, requireSession());
+    return {
+      if (held is Map<String, Object?>)
+        for (final MapEntry(:key, :value) in held.entries)
+          if (value is String) key: value,
+    };
+  }
+
+  /// Writes [ids] down, before the lists that hold the new ids are stored (`keyExtensionPendingRenames`). Each step is kept as
+  /// it is: the lists of the last one may never be stored.
+  Future<void> expectRenames(Map<String, String> ids) async {
+    if (ids.isEmpty) return;
+    await _changeIdMap(keyExtensionPendingRenames, (held) => held.addAll(ids));
+  }
+
+  /// Forgets the renames of [ids], which are done with.
+  Future<void> renamesDone(Iterable<String> ids) async {
+    if (ids.isEmpty) return;
+    await _changeIdMap(keyExtensionPendingRenames, (held) => ids.forEach(held.remove));
+  }
+
+  /// Writes down links to mend: [links], the id named to the id meant.
+  Future<void> expectLinks(Map<String, String> links) => _changeIdMap(keyExtensionPendingLinks, (held) => held.addAll(links));
+
+  /// The links still to be mended follow the ids [renames] gives (old to new): one to an entry renamed since is meant for its new id.
+  Future<void> followLinks(Map<String, String> renames) => _changeIdMap(keyExtensionPendingLinks, (held) {
+    for (final MapEntry(:key, :value) in held.entries.toList()) {
+      held[key] = renames[value] ?? value;
+    }
+    held.removeWhere((named, meant) => named == meant);
+  });
+
+  /// Forgets the links of [named], which nothing names now.
+  Future<void> linksMended(Iterable<String> named) => _changeIdMap(keyExtensionPendingLinks, (held) => named.forEach(held.remove));
+
+  Future<void> _changeIdMap(String key, void Function(Map<String, String> held) change) => _locked(() async {
+    final session = requireSession();
+    final held = await _idMap(key);
+    final next = {...held};
+    change(next);
+    if (next.length == held.length && next.entries.every((entry) => held[entry.key] == entry.value)) return;
+    if (next.isEmpty) {
+      vault.removeEncryptedValue(key);
+    } else {
+      await vault.saveEncryptedValue(key, next, session);
+    }
+    await store.flush();
+  });
+
+  /// Moves what this browser keeps by entry id, besides the entries, to the ids [ids] maps to: the picks of "Always suggest
+  /// here", the order of the logins and this device's dismissals, with the ids a `reused` one says its group had.
+  Future<void> renameKept(Map<String, String> ids) => _locked(() async {
+    final session = requireSession();
+    String to(String id) => ids[id] ?? id;
+    // Two entries joined under one id keep what was kept of the one that had it
+    List<String> renamed(List<String> held) => [
+      for (final id in held)
+        if (!held.contains(ids[id])) to(id),
+    ];
+    if (_picks.values.any((picked) => picked.any(ids.containsKey))) {
+      final next = {for (final MapEntry(:key, :value) in _picks.entries) key: renamed(value)};
+      await vault.saveEncryptedValue(keyExtensionPicks, next, session);
+      _picks = next;
+    }
+    if (_loginOrder.any(ids.containsKey)) {
+      final next = renamed(_loginOrder);
+      await vault.saveEncryptedValue(keyExtensionLoginOrder, next, session);
+      _loginOrder = next;
+    }
+    bool namesOne(Map<String, HealthIgnoreEntry> found) => found[FindingKind.reused]?.context.split(',').any(ids.containsKey) ?? false;
+    if (_deviceIgnores.keys.any(ids.containsKey) || _deviceIgnores.values.any(namesOne)) {
+      // The ids of the group, sorted, each once, as the report engine writes them
+      HealthIgnoreEntry group(HealthIgnoreEntry held) =>
+          HealthIgnoreEntry(at: held.at, context: ({for (final id in held.context.split(',')) to(id)}.toList()..sort()).join(','));
+      _deviceIgnores = {
+        for (final MapEntry(:key, :value) in _deviceIgnores.entries)
+          if (!_deviceIgnores.containsKey(ids[key]))
+            to(key): {
+              for (final MapEntry(key: kind, value: ignore) in value.entries)
+                kind: kind == FindingKind.reused && namesOne(value) ? group(ignore) : ignore,
+            },
+      };
+      await VaultReports(this)._storeDeviceIgnores(session);
+    }
+    _revision++;
     await store.flush();
   });
 

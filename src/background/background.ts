@@ -66,7 +66,7 @@ import { frameAddress, type ContentSender, type ExtensionPage, type PageSender }
 import { sendsHandlers } from './sends'
 import { allSitesGranted, injectContentScript, syncContentScripts } from './site-access'
 import { refuseHidden, spacePageHandlers } from './spaces'
-import { hostOf, sameOrParentHost, siteMatch } from './site'
+import { hostOf, sameOrParentHost, siteMatch, websiteOf } from './site'
 import { SyncScheduler } from './sync'
 import {
   keepMs,
@@ -144,6 +144,9 @@ interface Offer {
 }
 
 const backupKey = 'kemlock_backup_used'
+
+/** The backup code last used of each service, until a copy and a "Mark used" have been paired. */
+type UsedBackup = Record<string, { code: string; at: number; copied: boolean }>
 const autoFilledKey = 'kemlock_autofilled'
 const unknownMatch = (site: string): SiteMatch => ({ site, logins: [], codes: [] })
 
@@ -157,6 +160,8 @@ export class Background {
   private waiting: WaitingCommand | undefined
   /** The documents fill on page load has handled already: once each (`tabId:documentId`). */
   private readonly autoFilled = new Set<string>()
+  /** The answers to save prompts under way, by tab and kind of offer. */
+  private readonly answering = new Map<string, Promise<void>>()
   private autoFilledChain: Promise<unknown> = Promise.resolve()
   /** The account's own calls and its approval watcher (account.ts). */
   private readonly account: AccountManager
@@ -168,7 +173,7 @@ export class Background {
   /** Tabs that are loading a page right now. */
   private readonly loading = new Set<number>()
   /** In-memory backup code fallback when `storage.session` is not restricted to trusted contexts (Safari). */
-  private backupMemory: { serviceId: string; code: string; at: number } | undefined
+  private backupMemory: UsedBackup | undefined
 
   constructor(private readonly d: Deps) {
     this.filler = new Filler(d)
@@ -192,10 +197,7 @@ export class Background {
     // The live socket nudges a sync (and a look at the approvals) at once; the alarms stay as the floor
     this.live = new LiveManager({
       upgrade: async () => (await d.core.liveUpgrade?.()) ?? null,
-      onSync: async () => {
-        await d.sync.run()
-        await d.sync.showIcon()
-      },
+      onSync: () => this.onSyncNudge(),
       onApproval: () => this.account.check(),
       capable: () => detect().liveHeaders && d.core.liveUpgrade !== undefined,
       now: () => d.now(),
@@ -244,7 +246,7 @@ export class Background {
     }
     const link = await this.d.core.readQr(image)
     if (link === null || !link.toLowerCase().startsWith('otpauth://')) return null
-    return { link, host: tab.url === undefined ? null : hostOf(tab.url) }
+    return { link, host: tab.url === undefined ? null : websiteOf(tab.url) }
   }
 
   /** Kemlock was used: the idle time starts over (at most every few seconds). */
@@ -259,9 +261,12 @@ export class Background {
   private async opened(): Promise<void> {
     await this.d.vault.opened()
     const settings = await this.d.core.settings()
-    await mirrorPrefs(settings)
-    await mirrorPasskeyPrefs(settings)
+    // Copies in the clear for the content scripts: a full disk keeps the ones of before, and the vault open
+    await mirrorPrefs(settings).catch(() => undefined)
+    await mirrorPasskeyPrefs(settings).catch(() => undefined)
     await syncPasskeyScripts().catch(() => false)
+    // A contact may have asked for access while the vault was locked: not waited for, the server may be slow
+    void this.account.checkRecovery().catch(() => undefined)
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
     if (tab?.id !== undefined) void this.refreshBadge(tab.id)
     // The fields whose lists were closed for the lock, or that asked the person to unlock, show the logins on their next selection
@@ -366,7 +371,15 @@ export class Background {
       this.d.now() - grant.at > menuGraceMs
     )
       throw new BackgroundError('refused')
+    await this.renewMenu(tabId, token)
     return grant
+  }
+
+  /** A menu in use keeps its grant: each call it makes in time counts from then again. */
+  private async renewMenu(tabId: number, token: string): Promise<void> {
+    await this.d.tabs.update(tabId, (state) => {
+      if (state.menu?.token === token) state.menu.at = this.d.now()
+    })
   }
 
   /** The menu frame may list the vault or generate only while a menu was opened for its tab with its one-time secret. */
@@ -377,6 +390,7 @@ export class Background {
     const grant = (await this.d.tabs.get(sender.tabId)).menu
     if (grant === undefined || grant.token !== token || this.d.now() - grant.at > menuGraceMs)
       throw new BackgroundError('refused')
+    await this.renewMenu(sender.tabId, token)
   }
 
   /** The menu frame may unlock only with a live menu grant or a live passkey card's secret. */
@@ -386,7 +400,7 @@ export class Background {
       throw new BackgroundError('refused')
     const grant = (await this.d.tabs.get(sender.tabId)).menu
     if (grant !== undefined && grant.token === token && this.d.now() - grant.at <= menuGraceMs)
-      return
+      return this.renewMenu(sender.tabId, token)
     if (await this.passkeys.hasToken(sender.tabId, token)) return
     throw new BackgroundError('refused')
   }
@@ -401,8 +415,8 @@ export class Background {
     if (sender.tabId !== tabId || token === undefined || token === '')
       throw new BackgroundError('refused')
     const grant = (await this.d.tabs.get(tabId)).savePrompt
-    // A prompt may stay open as long as its offer is due to come back, not only for a menu's minute
-    if (grant === undefined || grant.token !== token || this.d.now() - grant.at > reshowMs)
+    // A prompt may stay open as long as its offer is kept, not only for a menu's minute
+    if (grant === undefined || grant.token !== token || this.d.now() - grant.at > keepMs)
       throw new BackgroundError('refused')
     return grant
   }
@@ -419,6 +433,64 @@ export class Background {
     if (grant === undefined) return
     if (grant.shown === undefined || grant.shown.kind !== kind || grant.shown.at !== sentAt)
       throw new BackgroundError('refused')
+  }
+
+  /**
+   * What the person said of the offer of [kind] the tab holds. The offer is let go only once that is done: after a save that
+   * failed it is still there, and the next press tries it again rather than find nothing and look like a save.
+   */
+  private async answerOffer(
+    tabId: number,
+    kind: 'login' | 'card' | 'identity',
+    grant: SavePromptGrant | undefined,
+    { save, never }: { save?: boolean; never?: boolean },
+  ): Promise<void> {
+    const { core, tabs, now } = this.d
+    const field = ({ login: 'pending', card: 'pendingCard', identity: 'pendingIdentity' } as const)[
+      kind
+    ]
+    // One sent while this was carried out keeps its own prompt
+    const letGo = (sentAt: number) =>
+      tabs.update(tabId, (state) => {
+        const held = state[field]
+        if (held !== undefined && held.at !== sentAt) return
+        delete state[field]
+        delete state.savePrompt
+      })
+    if (kind === 'card') {
+      const sent = (await tabs.get(tabId)).pendingCard
+      if (sent === undefined) return
+      this.refuseUnlessShown(grant, kind, sent.at)
+      const offered = (await offerForCard(core, sent, now())) !== null
+      if (offered && never === true) await neverOffer(core, sent.host)
+      if (offered && save) {
+        await this.needOpen()
+        await saveCard(core, sent)
+        await this.changed()
+      }
+      await letGo(sent.at)
+      return
+    }
+    if (kind === 'identity') {
+      const sent = (await tabs.get(tabId)).pendingIdentity
+      if (sent === undefined) return
+      this.refuseUnlessShown(grant, kind, sent.at)
+      const offered = (await offerForIdentity(core, sent, now())) !== null
+      if (offered && never === true) await neverOffer(core, sent.host)
+      if (offered && save) {
+        await this.needOpen()
+        await saveIdentityFrom(core, sent)
+        await this.changed()
+      }
+      await letGo(sent.at)
+      return
+    }
+    const pending = (await tabs.get(tabId)).pending
+    if (pending === undefined) return
+    this.refuseUnlessShown(grant, kind, pending.at)
+    if (never === true) await neverOffer(core, pending.host)
+    if (save) await this.save(pending)
+    await letGo(pending.at)
   }
 
   /**
@@ -450,29 +522,37 @@ export class Background {
   }
 
   /**
-   * The next backup code of a service, marked used, and the same one for a minute: copying it and
-   * marking it used, in either order, are one code and not two.
+   * The next backup code of a service, marked used. Copying it and marking it used, in either order, are one code and not
+   * two: a copy pairs with what happened in the minute before, and "Mark used" also with a copy however long ago, since the
+   * popup closes while the code is typed into the site. `alreadyMarked` says a "Mark used" found its code copied, and
+   * marked no other.
    */
-  private async backupCode(serviceId: string): Promise<string> {
+  private async backupCode(
+    serviceId: string,
+    from: 'copy' | 'mark',
+  ): Promise<{ code: string; alreadyMarked: boolean }> {
     const trusted = this.d.vault.sessionTrusted
-    const stored = trusted
-      ? ((await chrome.storage.session.get(backupKey))[backupKey] as
-          { serviceId: string; code: string; at: number } | undefined)
-      : this.backupMemory
-    const fresh =
-      stored !== undefined && stored.serviceId === serviceId && this.d.now() - stored.at < 60_000
-    if (fresh) {
-      // The second of the two: it takes the one the first used, and the pair is done
-      if (trusted) await chrome.storage.session.remove(backupKey)
-      else this.backupMemory = undefined
-      return stored.code
+    const stored =
+      (trusted
+        ? ((await chrome.storage.session.get(backupKey))[backupKey] as UsedBackup | undefined)
+        : this.backupMemory) ?? {}
+    const held = stored[serviceId]
+    const paired =
+      held !== undefined && (this.d.now() - held.at < 60_000 || (from === 'mark' && held.copied))
+    const next: UsedBackup = { ...stored }
+    let code: string
+    if (paired) {
+      code = held.code
+      // A second copy leaves the code waiting for its "Mark used"; anything else completes the pair
+      if (!(from === 'copy' && held.copied)) delete next[serviceId]
+    } else {
+      code = await this.d.core.useBackupCode(serviceId)
+      next[serviceId] = { code, at: this.d.now(), copied: from === 'copy' }
     }
-    const code = await this.d.core.useBackupCode(serviceId)
-    const entry = { serviceId, code, at: this.d.now() }
-    if (trusted) await chrome.storage.session.set({ [backupKey]: entry })
-    else this.backupMemory = entry
-    await this.changed()
-    return code
+    if (trusted) await chrome.storage.session.set({ [backupKey]: next })
+    else this.backupMemory = next
+    if (!paired) await this.changed()
+    return { code, alreadyMarked: paired && from === 'mark' && held.copied }
   }
 
   /** A saved login holds this password now, so it isn't "recently generated" any more. */
@@ -551,7 +631,7 @@ export class Background {
       liveCodes: async ({ ids }, sender) => {
         this.check(sender, pages)
         await this.needOpen()
-        await this.touch()
+        // No touch: a page that shows codes asks every second, which is not the person using Kemlock
         return core.liveCodes(ids, now())
       },
       nextHotp: async ({ id }, sender) => {
@@ -629,8 +709,9 @@ export class Background {
       ),
 
       copy: async ({ what, id, value, documentId, ref, index, key }, sender) => {
-        // A custom field of a contact, and a secret of a contact's earlier version, are copied from the keys tab too
-        this.check(sender, what === 'field' || what === 'history' ? [...pages, 'keys'] : pages)
+        // A custom field of a contact, a secret of a contact's earlier version and a decrypted message are copied from the keys tab too
+        const fromKeys = what === 'field' || what === 'history' || what === 'decrypted'
+        this.check(sender, fromKeys ? [...pages, 'keys'] : pages)
         await this.needOpen()
         await this.touch()
         let text: string | undefined
@@ -639,7 +720,7 @@ export class Background {
           await refuseHidden(core, id)
           text = (await core.revealLogin(id)).password
         } else if (what === 'code') text = (await core.liveCodes([id], now()))[0]?.code
-        else if (what === 'backupCode') text = await this.backupCode(id)
+        else if (what === 'backupCode') text = (await this.backupCode(id, 'copy')).code
         else if (itemCopies.has(what))
           text = await copyText(core, what, id, documentId, {
             ref,
@@ -664,7 +745,12 @@ export class Background {
           )
         // A pick is the person using Kemlock, whatever opened the list
         await this.touch()
-        await this.filler.fill(
+        // Without IntersectionObserver v2 (Firefox, Safari) nothing can tell that the page drew nothing over the menu, so a
+        // confirmation made there counts for nothing: it fills only what the site is offered, and never a card or an identity
+        const unchecked = fromMenu && message.tracked !== true
+        if (unchecked && (message.cardId !== undefined || message.identityId !== undefined))
+          throw new BackgroundError('elsewhere')
+        const filling = this.filler.fill(
           {
             tabId: message.tabId,
             ...(message.frameId === undefined ? {} : { frameId: message.frameId }),
@@ -676,15 +762,31 @@ export class Background {
             ...(message.newPassword === undefined ? {} : { newPassword: message.newPassword }),
             ...(message.newUsername === undefined ? {} : { newUsername: message.newUsername }),
             ...(message.remember === undefined ? {} : { remember: message.remember }),
+            ...(message.shownOrigin === undefined ? {} : { shownOrigin: message.shownOrigin }),
           },
           // Only the menu's Confirm screen, after the person saw the address, or the popup's, after it showed the
           // frame it would fill, may fill an item the frame's site doesn't offer; every other fill is checked against
           // the sender's frame
-          (fromMenu && message.picked === true) ||
-            (sender.page === 'popup' && message.confirmed === true),
+          (fromMenu && message.picked === true && !unchecked) ||
+            (sender.page === 'popup' &&
+              message.confirmed === true &&
+              message.shownOrigin !== undefined),
           // The popup's fill holds http pages to the confirmation too
           sender.page === 'popup',
         )
+        try {
+          await filling
+        } catch (error) {
+          // A pick of an item the site isn't offered, which this browser's menu can't confirm
+          if (
+            unchecked &&
+            message.picked === true &&
+            error instanceof BackgroundError &&
+            error.code === 'noMatch'
+          )
+            throw new BackgroundError('elsewhere')
+          throw error
+        }
         // A menu grant is single-use: once it fills, it cannot be replayed
         if (fromMenu && message.token !== undefined)
           await this.revokeMenu(message.tabId, message.token)
@@ -738,7 +840,8 @@ export class Background {
       useBackupCode: async ({ serviceId }, sender) => {
         this.check(sender, pages)
         await this.needOpen()
-        await this.backupCode(serviceId)
+        const { alreadyMarked } = await this.backupCode(serviceId, 'mark')
+        return { alreadyMarked }
       },
       rememberedSites: async ({ loginId, token }, sender) => {
         this.check(sender, pagesAndMenu)
@@ -767,6 +870,11 @@ export class Background {
         this.check(sender, pages)
         await this.needOpen()
         return this.afterSignIn(await core.signInKemlock({ server, email, password }))
+      },
+      forgetServerIdentity: async ({ server }, sender) => {
+        this.check(sender, pages)
+        await this.needOpen()
+        await core.forgetServerIdentity(server)
       },
       signInKemlockSso: async ({ server, email }, sender) => {
         this.check(sender, pages)
@@ -809,6 +917,30 @@ export class Background {
         if (status === null) throw new BackgroundError('failed')
         return status
       },
+      acceptRestored: async (_message, sender) => {
+        this.check(sender, pages)
+        await this.needOpen()
+        const status = await core.acceptRestored()
+        await this.d.sync.showIcon()
+        return status
+      },
+      heldItems: async (_message, sender) => {
+        this.check(sender, pages)
+        await this.needOpen()
+        return core.heldItems()
+      },
+      keepHeld: async ({ item }, sender) => {
+        this.check(sender, pages)
+        await this.needOpen()
+        await core.keepHeld(item)
+        await this.d.sync.showIcon()
+      },
+      deleteHeld: async ({ item }, sender) => {
+        this.check(sender, pages)
+        await this.needOpen()
+        await core.deleteHeld(item)
+        await this.d.sync.showIcon()
+      },
       confirmRemovals: async (_message, sender) => {
         this.check(sender, pages)
         await this.needOpen()
@@ -829,11 +961,12 @@ export class Background {
         await core.restartSyncFile(space)
         await this.d.sync.showIcon()
       },
-      signOut: async (_message, sender) => {
+      signOut: async ({ choice }, sender) => {
         this.check(sender, pages)
         await this.needOpen()
-        await core.signOut()
+        const unsent = await core.signOut(choice)
         await this.d.sync.showIcon()
+        return unsent
       },
       account: ({ request }, sender) => this.account.handle(request, sender),
 
@@ -895,55 +1028,28 @@ export class Background {
             grant.kind = served.kind
             grant.shown = { kind: served.kind, at: served.at }
           })
-        return served?.offer ?? null
+        // The prompt closes itself when the offer it shows is no longer kept, rather than stay with a Save that fails
+        if (served === undefined) return null
+        return sender.page === 'menu'
+          ? { ...served.offer, expiresInMs: Math.max(0, served.at + keepMs - now()) }
+          : served.offer
       },
       answerSave: async ({ tabId, save, never, card, identity, token }, sender) => {
         this.check(sender, menuAndPopup)
         const grant = await this.authorizeSave(sender, tabId, token)
         // The answer says which offer it is for, and only that one is acted on
-        if (card === true) {
-          const sent = (await tabs.get(tabId)).pendingCard
-          if (sent === undefined) return
-          this.refuseUnlessShown(grant, 'card', sent.at)
-          const offered = (await offerForCard(core, sent, now())) !== null
-          await tabs.update(tabId, (state) => {
-            delete state.pendingCard
-            delete state.savePrompt
-          })
-          if (offered && never === true) await neverOffer(core, sent.host)
-          if (offered && save) {
-            await this.needOpen()
-            await saveCard(core, sent)
-            await this.changed()
-          }
-          return
+        const kind = card === true ? 'card' : identity === true ? 'identity' : 'login'
+        // A press while one is being carried out gets its outcome, and saves nothing twice
+        const key = `${tabId}:${kind}`
+        const running = this.answering.get(key)
+        if (running !== undefined) return running
+        const answer = this.answerOffer(tabId, kind, grant, { save, never })
+        this.answering.set(key, answer)
+        try {
+          await answer
+        } finally {
+          this.answering.delete(key)
         }
-        if (identity === true) {
-          const sent = (await tabs.get(tabId)).pendingIdentity
-          if (sent === undefined) return
-          this.refuseUnlessShown(grant, 'identity', sent.at)
-          const offered = (await offerForIdentity(core, sent, now())) !== null
-          await tabs.update(tabId, (state) => {
-            delete state.pendingIdentity
-            delete state.savePrompt
-          })
-          if (offered && never === true) await neverOffer(core, sent.host)
-          if (offered && save) {
-            await this.needOpen()
-            await saveIdentityFrom(core, sent)
-            await this.changed()
-          }
-          return
-        }
-        const pending = (await tabs.get(tabId)).pending
-        if (pending === undefined) return
-        this.refuseUnlessShown(grant, 'login', pending.at)
-        await tabs.update(tabId, (state) => {
-          delete state.pending
-          delete state.savePrompt
-        })
-        if (never === true) await neverOffer(core, pending.host)
-        if (save) await this.save(pending)
       },
 
       // Added by fill: the excluded sites, the popup's confirmation and an image's code (fill-handlers.ts)
@@ -1205,7 +1311,6 @@ export class Background {
         await tabs.update(sender.tabId, (state) => {
           state.frames[sender.frameId] = {
             ...(sender.documentId === undefined ? {} : { documentId: sender.documentId }),
-            url: sender.url,
             origin: sender.origin,
             address,
             fields,
@@ -1554,7 +1659,7 @@ export class Background {
         name: pending.host.replace(/^www\./, ''),
         username: pending.username,
         password: pending.password,
-        websites: [pending.host],
+        websites: [websiteOf(pending.address) ?? pending.host],
         fromAutofill: true,
       })
     } else {
@@ -1705,6 +1810,14 @@ export class Background {
     await createMenus()
     await syncContentScripts()
     await syncPasskeyScripts().catch(() => false)
+  }
+
+  /** The server's live socket says something changed: a sync, and a look at whether a contact has asked for access. */
+  async onSyncNudge(): Promise<void> {
+    await Promise.all([
+      this.d.sync.run().then(() => this.d.sync.showIcon()),
+      this.account.checkRecovery(),
+    ])
   }
 
   async onAlarm(alarm: { name: string }): Promise<void> {
@@ -1896,7 +2009,7 @@ export class Background {
       const frame =
         known !== undefined && known.address === address
           ? known
-          : { url: url ?? '', origin: null, address, fields: [] }
+          : { origin: null, address, fields: [] }
       // The field's form is as the frame last reported it: the target names no form
       const form = frame.fields.find((field) => field.id === target.fieldId)?.form
       frame.fields = [

@@ -8,6 +8,9 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kemlock_core/features/spaces/space_bridge.dart';
 import 'package:kemlock_core/features/spaces/space_head_store.dart';
+import 'package:kemlock_core/features/spaces/space_restore.dart' show ChainRestore;
+import 'package:kemlock_core/features/sync/kemlock/km_cache.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
 import 'package:kemlock_core/features/sync/sync.dart';
 import 'package:kemlock_core/features/sync/sync_crypto.dart';
 import 'package:kemlock_core/features/sync/sync_merge.dart';
@@ -17,7 +20,7 @@ import 'package:kemlock_core/vault/vault_store.dart' show VaultSession;
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
 import 'package:kemlock_extension_core/src/platform.dart';
-import 'package:kemlock_extension_core/src/spaces_service.dart' show kmAnchorsOf;
+import 'package:kemlock_extension_core/src/spaces_service.dart' show keySpacesOlder, kmAnchorsOf, spaceCacheKey;
 import 'package:kemlock_extension_core/src/storage_area.dart';
 import 'package:test/test.dart';
 
@@ -44,6 +47,9 @@ class HeldAnchors implements SpaceAnchorStorage {
 
   @override
   Future<SpaceAnchors> load(VaultSession session) async => held;
+
+  @override
+  Future<SpaceAnchors> restore(String space, ChainRestore restore, VaultSession session) async => held = held.restoring(space, restore);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -179,6 +185,282 @@ void main() {
     expect(file.body, isNot(stripped));
   });
 
+  group('a vault that syncs with a folder', () {
+    late Folder file;
+    late CoreService syncing;
+
+    setUp(() async {
+      file = Folder(syncFile);
+      syncing = await CoreService.start(
+        fakePlatform(MemoryArea(), clientFor: (_) => file.client()),
+        CoreData(publicSuffixList: smallSuffixList),
+      );
+      await syncing.call('createVault', [password]);
+      await syncing.call('signInWebdav', [
+        {'folder': folder, 'username': '', 'password': ''},
+      ]);
+      await syncing.call('answerStep', [
+        {'step': 'passphrase', 'passphrase': 'a long sync passphrase'},
+      ]);
+      await syncing.call('answerStep', [
+        {'step': 'firstSync', 'go': true},
+      ]);
+    });
+
+    Future<String> save(String name) async =>
+        (await object(syncing, 'saveLogin', [
+              null,
+              {'name': name, 'username': 'sam', 'password': 'p4ss-$name'},
+            ]))['id']!
+            as String;
+
+    test('"Remove" answers the run it was given to, and no later one', () async {
+      final ids = [for (var i = 0; i < 5; i++) await save('login $i')];
+      await syncing.call('syncNow');
+      for (final id in ids) {
+        await syncing.call('deleteLogin', [id]);
+      }
+      // Trashed entries stay in the file: only deleting them for good removes anything
+      await syncing.call('deleteFromTrash', [ids]);
+      expect((await object(syncing, 'syncNow'))['problem'], 'removals');
+
+      file.onGet = () async => throw http.ClientException('unreachable');
+      await syncing.call('confirmRemovals');
+      final held = file.body;
+      expect((await object(syncing, 'syncNow'))['problem'], 'removals');
+      expect(file.body, held);
+    });
+
+    test('a sync asked for while the work after a merge runs is made', () async {
+      Future<Object?>? asked;
+      var writes = 0;
+      syncing.sync.afterMerge = () async {
+        if (asked != null) return;
+        await save('late');
+        writes = file.writes;
+        asked = syncing.sync.syncNow();
+      };
+      await syncing.call('syncNow');
+      await asked;
+      expect(file.writes, greaterThan(writes));
+    });
+  });
+
+  /// Makes the vault one that syncs with a Kemlock Server account (nobody is signed in: a run of it fails).
+  Future<void> useKemlock() => core.sync.saveSyncSettings(
+    core.sync.syncSettings.copyWith(
+      kemlock: const KemlockTarget(
+        accountId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        email: 'sam@example.co',
+        servers: [KemlockServer(url: 'https://kem.example.co', role: KemlockServer.home)],
+        deviceId: 'device',
+      ),
+    ),
+  );
+
+  /// A login in the WebDAV space, one in a server space and one of the person's own: their ids.
+  Future<({String shared, String server, String own})> threePlaces() async {
+    await join();
+    final shared = await addLogin('orbit');
+    await core.call('moveItem', ['login', shared, 'team', null]);
+    final server = await addLogin('docs');
+    final own = await addLogin('mail');
+    await core.vault.saveChanged(
+      (lists) => Lists(logins: [for (final login in lists.logins) login.id == server ? login.inSpace(serverSpace) : login]),
+    );
+    await useKemlock();
+    return (shared: shared, server: server, own: own);
+  }
+
+  Future<List<Object?>> ids() async => [for (final login in await list(core, 'logins')) login['id']];
+
+  test('a space that stopped on a restored server offers its copy, and taking it keeps only what was deleted here', () async {
+    await useKemlock();
+    const gone = '5c3e4d1a-7b9c-4e2f-8a1d-6f0e9c8b7a65';
+    await core.vault.vault.saveEncryptedValue(
+      spaceCacheKey(serverSpace),
+      KmCache(
+        cursor: '7',
+        extra: {
+          kmRestoredDeletionsKey: {gone: 5},
+        },
+      ).toJson(),
+      core.vault.session!,
+    );
+    core.sync.spaces.problems[serverSpace] = 'kemlockOlder';
+    expect(core.sync.status(), containsPair('problem', 'kemlockOlder'));
+    await core.sync.acceptRestored();
+    final left = KmCache.fromJson(await core.vault.vault.loadEncryptedValue(spaceCacheKey(serverSpace), core.vault.session!));
+    expect(left.cursor, isNull);
+    expect(left.restoredDeletions, {gone: 5});
+  });
+
+  test('a worker started since a space stopped still takes the space’s copy, not the vault’s', () async {
+    await useKemlock();
+    await core.vault.vault.saveEncryptedValue(spaceCacheKey(serverSpace), KmCache(cursor: '7').toJson(), core.vault.session!);
+    await core.vault.vault.saveEncryptedValue(keySpacesOlder, [serverSpace], core.vault.session!);
+    await core.sync.acceptRestored();
+    final left = KmCache.fromJson(await core.vault.vault.loadEncryptedValue(spaceCacheKey(serverSpace), core.vault.session!));
+    expect(left.cursor, isNull);
+    expect(await core.vault.vault.loadEncryptedValue(keySpacesOlder, core.vault.session!), isNull);
+  });
+
+  test('signing out with a shared item never sent takes nothing, and says where it is', () async {
+    final at = await threePlaces();
+    final asked = await list(core, 'signOut');
+    expect(asked.single, containsPair('id', serverSpace));
+    expect(asked.single, containsPair('count', 1));
+    expect(await ids(), unorderedEquals([at.shared, at.server, at.own]));
+    expect(core.sync.syncSettings.kemlock, isNotNull);
+  });
+
+  test('signing out can keep what was never sent in the person’s own vault', () async {
+    final at = await threePlaces();
+    expect(await core.call('signOut', ['keep']), isNull);
+    expect(await ids(), unorderedEquals([at.shared, at.server, at.own]));
+    expect(core.vault.lists.logins.singleWhere((login) => login.id == at.server).spaceId, isNull);
+    expect(core.sync.syncSettings.kemlock, isNull);
+  });
+
+  test('signing out can leave it behind, and a WebDAV space’s items stay', () async {
+    final at = await threePlaces();
+    expect(await core.call('signOut', ['leave']), isNull);
+    expect(await ids(), unorderedEquals([at.shared, at.own]));
+  });
+
+  test('signing out takes the kept space keys out of every cache it leaves', () async {
+    await threePlaces();
+    // A space this browser knows nothing else of: its keys were replaced before its first run here
+    const unknown = '44444444-4444-4444-8444-444444444444';
+    await core.vault.vault.saveEncryptedValue(
+      spaceCacheKey(unknown),
+      KmCache(
+        cursor: '7',
+        extra: {
+          'reportKeys': {'1': 'a2V5'},
+        },
+      ).toJson(),
+      core.vault.session!,
+    );
+
+    expect(await core.call('signOut', ['leave']), isNull);
+
+    final left = KmCache.fromJson(await core.vault.vault.loadEncryptedValue(spaceCacheKey(unknown), core.vault.session!));
+    expect(left.cursor, '7');
+    expect(left.extra, isNot(contains('reportKeys')));
+  });
+
+  test('what the server holds as it is here goes without a question', () async {
+    final at = await threePlaces();
+    final login = core.vault.lists.logins.singleWhere((login) => login.id == at.server);
+    await core.vault.vault.saveEncryptedValue(
+      spaceCacheKey(serverSpace),
+      KmCache(
+        items: {
+          at.server: KmCachedItem(revision: 1, kind: 'login', keyVersion: 1, hash: 'hash', entry: login.toJson(), entryId: at.server),
+        },
+      ).toJson(),
+      core.vault.session!,
+    );
+    expect(await core.call('signOut'), isNull);
+    expect(await ids(), unorderedEquals([at.shared, at.own]));
+  });
+
+  test('an item kept that the server holds gets another id, so the space’s own stays apart from it', () async {
+    await threePlaces();
+    // A note: the password of a login of a space not checked this session is hidden, and it would not be kept at all
+    const id = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+    final note = SecureNote(id: id, title: 'plans', text: 'changed here', spaceId: serverSpace, addedAt: 1);
+    await core.vault.saveChanged((lists) => Lists(logins: lists.logins, notes: [note]));
+    await core.vault.vault.saveEncryptedValue(
+      spaceCacheKey(serverSpace),
+      KmCache(
+        items: {
+          // What the server holds is older than what is here: the change was never sent
+          id: KmCachedItem(
+            revision: 1,
+            kind: 'note',
+            keyVersion: 1,
+            hash: 'hash',
+            entry: {...note.toJson(), 'text': '', 'updatedAt': 1},
+            entryId: id,
+          ),
+        },
+      ).toJson(),
+      core.vault.session!,
+    );
+    expect(await core.call('signOut', ['keep']), isNull);
+    final kept = core.vault.lists.notes.single;
+    expect(kept.id, isNot(id));
+    expect(kept.spaceId, isNull);
+    expect(kept.text, 'changed here');
+  });
+
+  test('a shared note whose file never went up is not sent, though its text was', () async {
+    await useKemlock();
+    const id = '5c3e4d1a-7b9c-4e2f-8a1d-6f0e9c8b7a65';
+    final note = SecureNote(
+      id: id,
+      title: 'plans',
+      addedAt: 1,
+      spaceId: serverSpace,
+      attachments: const [NoteAttachment(id: 'ZmlsZS1vbmUtMDAwMDAwMA', name: 'a.pdf', size: 3, key: 'a2V5', addedAt: 1)],
+    );
+    await core.vault.saveChanged((lists) => Lists(notes: [note]));
+    await core.vault.vault.saveEncryptedValue(
+      spaceCacheKey(serverSpace),
+      KmCache(
+        items: {id: KmCachedItem(revision: 1, kind: 'note', keyVersion: 1, hash: 'hash', entry: note.toJson(), entryId: id)},
+      ).toJson(),
+      core.vault.session!,
+    );
+    final asked = await list(core, 'signOut');
+    expect(asked.single, containsPair('count', 1));
+  });
+
+  test('leaving Kemlock Server for a WebDAV folder says so, and takes the server spaces’ items off', () async {
+    final file = Folder(syncFile);
+    final leaving = await CoreService.start(
+      fakePlatform(MemoryArea(), clientFor: (_) => file.client()),
+      CoreData(publicSuffixList: smallSuffixList),
+    );
+    await leaving.call('createVault', [password]);
+    final saved = await object(leaving, 'saveLogin', [
+      null,
+      {'name': 'docs', 'username': 'sam', 'password': 'p4ss', 'websites': <String>[]},
+    ]);
+    await leaving.vault.saveChanged((lists) => Lists(logins: [for (final login in lists.logins) login.inSpace(serverSpace)]));
+    await leaving.sync.saveSyncSettings(
+      leaving.sync.syncSettings.copyWith(
+        kemlock: const KemlockTarget(
+          accountId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+          email: 'sam@example.co',
+          servers: [KemlockServer(url: 'https://kem.example.co', role: KemlockServer.home)],
+          deviceId: 'device',
+        ),
+      ),
+    );
+    await leaving.call('signInWebdav', [
+      {'folder': folder, 'username': '', 'password': ''},
+    ]);
+    final step = await object(leaving, 'answerStep', [
+      {'step': 'passphrase', 'passphrase': 'a long sync passphrase'},
+    ]);
+    expect(step, containsPair('leaves', true));
+    // The login in the server space was never sent: asked about before anything goes
+    final asked = await object(leaving, 'answerStep', [
+      {'step': 'firstSync', 'go': true},
+    ]);
+    expect(asked, containsPair('step', 'unsent'));
+    expect((asked['spaces']! as List<Object?>).single, containsPair('count', 1));
+    expect(leaving.sync.syncSettings.kemlock, isNotNull);
+    await leaving.call('answerStep', [
+      {'step': 'unsent', 'choice': 'leave'},
+    ]);
+    expect(leaving.sync.syncSettings.kemlock, isNull);
+    expect((await list(leaving, 'logins')).map((login) => login['id']), isNot(contains(saved['id'])));
+  });
+
   group('a vault that syncs nowhere', () {
     test('has no spaces on a server, and says so', () async {
       final view = await object(core, 'spaces');
@@ -263,6 +545,19 @@ void main() {
       expect(await core.call('hiddenLoginIds'), isEmpty);
       await core.call('moveItem', ['login', id, null, null]);
       expect((await list(core, 'logins')).single.containsKey('space'), isFalse);
+    });
+
+    test('gives an item a new id between the vault and the space when the vault syncs to a server', () async {
+      await join();
+      final id = await addLogin('orbit');
+      await useKemlock();
+      final into = (await core.call('moveItem', ['login', id, 'team', null]))! as String;
+      expect(into, isNot(id));
+      expect(await ids(), [into]);
+      final out = (await core.call('moveItem', ['login', into, null, null]))! as String;
+      expect(out, isNot(into));
+      expect(await ids(), [out]);
+      expect(await core.call('takeRenamedIds'), containsPair(into, out));
     });
 
     test('leaves an item’s history behind when it goes into a space, and keeps it when it comes out (TH-H3)', () async {

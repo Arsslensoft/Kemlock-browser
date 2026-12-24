@@ -5,6 +5,7 @@
 // press counts only when it is a person's (`isTrusted`) on a button in plain view (decision 9).
 
 import type { Box } from './place'
+import { raise, stayAbove } from './top-layer'
 
 const hostStyle = `
 :host {
@@ -86,6 +87,8 @@ function glyph(doc: Document): SVGElement {
 
 export class Badge {
   readonly host: HTMLElement
+  private container: Element | null = null
+  private unwatch: (() => void) | null = null
 
   constructor(doc: Document, label: string, onPress: (event: MouseEvent) => void) {
     this.host = doc.createElement('div')
@@ -102,6 +105,33 @@ export class Badge {
     button.addEventListener('mousedown', (event) => event.preventDefault())
     button.addEventListener('click', onPress)
     root.append(style, button)
+  }
+
+  /**
+   * Puts the host into the page: into [container], the dialog or popover its field is in, on the top layer there (a dialog that
+   * is moved by a transform would otherwise place a fixed element by its own box), else at the end of [fallback].
+   */
+  attach(container: Element | null, fallback: Element): void {
+    this.unwatch?.()
+    this.unwatch = null
+    this.container = container
+    if (container === null) this.host.removeAttribute('popover')
+    else this.host.setAttribute('popover', 'manual')
+    ;(container ?? fallback).append(this.host)
+    if (container === null) return
+    raise(this.host)
+    this.unwatch = stayAbove(container, this.host)
+  }
+
+  /** Whether the host is where [attach] put it for this [container]. */
+  attachedTo(container: Element | null): boolean {
+    return this.host.isConnected && this.container === container
+  }
+
+  remove(): void {
+    this.unwatch?.()
+    this.unwatch = null
+    this.host.remove()
   }
 
   /** Puts the button at [box] in the viewport, or hides it when [box] is null. */

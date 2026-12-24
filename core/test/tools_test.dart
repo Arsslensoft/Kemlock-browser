@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
+import 'package:kemlock_core/models/login.dart';
 import 'package:kemlock_core/models/passkey.dart';
 import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_core/models/vault_file.dart';
@@ -80,7 +81,8 @@ void main() {
       expect((await list(core, 'codes')).single['tags'], ['Work', 'Café', 'x' * 24]);
       final account = core.vault.lists.accounts.single;
       expect(account.tags, ['Work', 'Café', 'x' * 24]);
-      expect(account.updatedAt, now);
+      // A change is dated after the copy it was made on, which the same clock time gave it
+      expect(account.updatedAt, now + 1);
       // The app's storage: the same value after a new start
       final again = await startCore(MemoryArea(area.values));
       await again.call('unlock', [password]);
@@ -155,7 +157,7 @@ void main() {
       ]);
       expect((await list(core, 'passkeys')).single['tags'], ['Work']);
       expect(core.vault.lists.passkeys.single.tags, ['Work']);
-      expect(core.vault.lists.passkeys.single.updatedAt, now);
+      expect(core.vault.lists.passkeys.single.updatedAt, now + 1);
       expect(await list(core, 'tags'), [
         {'name': 'Work', 'count': 2},
       ]);
@@ -238,7 +240,7 @@ void main() {
       expect(stored.firstWhere((x) => x.id == c).order, 0);
       expect(stored.firstWhere((x) => x.id == a).order, 1);
       expect(stored.firstWhere((x) => x.id == b).order, isNull);
-      expect(stored.firstWhere((x) => x.id == c).updatedAt, now);
+      expect(stored.firstWhere((x) => x.id == c).updatedAt, now + 1);
     });
 
     test('logins are ordered in this browser only: sealed, kept across a lock, never in the login itself', () async {
@@ -322,7 +324,7 @@ void main() {
       expect(await core.call('addBackupCodes', [id, 'bbbb2222\ncccc3333']), {'added': 1, 'duplicates': 1});
       expect((await object(core, 'backupDetail', [id]))['codes'], hasLength(3));
       expect(await object(core, 'removeBackupCode', [id, 0, 'aaaa1111']), containsPair('total', 2));
-      expect(core.vault.lists.backupServices.single.updatedAt, now);
+      expect(core.vault.lists.backupServices.single.updatedAt, now + 2);
       await core.call('deleteBackupService', [id]);
       expect(await list(core, 'backupCodes'), isEmpty);
       await expectLater(core.call('backupDetail', [id]), failure(CoreFailure.notFound));
@@ -427,11 +429,45 @@ void main() {
       // The password that wasn't kept is among the previous passwords, and the kept one is the other login's
       expect(left.single['previousPasswords'], 1);
       expect((await object(core, 'revealLogin', [a]))['password'], 'Newer-secret-88');
-      expect(core.vault.lists.logins.single.updatedAt, now);
+      expect(core.vault.lists.logins.single.updatedAt, now + 1);
       // The merge's record is kept sealed, with Undo
       final view = await object(core, 'duplicates');
       expect((view['records']! as List<Object?>).single, containsPair('count', 1));
       expect(await groups(), isEmpty);
+    });
+
+    test('says what only the copy that goes holds, for the item chosen to stay', () async {
+      final first = await addCode(core, 'Orbit');
+      final second = await addCode(core, 'Orbit two', secret: 'KRSXG5CTMVRXEZLU');
+      Future<String> login(String name, String code) async {
+        final id =
+            (await object(core, 'saveLogin', [
+                  null,
+                  {
+                    'name': name,
+                    'username': 'sam',
+                    'password': 'Hunter2-hunter2',
+                    'websites': ['orbit-cloud.com'],
+                  },
+                ]))['id']!
+                as String;
+        await core.call('linkCode', [code, id]);
+        return id;
+      }
+
+      final a = await login('Orbit', first);
+      final b = await login('Orbit again', second);
+      final key = (await groups()).singleWhere(
+        (group) => (group['items']! as List<Object?>).length == 2 && group['reason'] == 'sameSignIn',
+      )['key']!;
+      for (final kept in [a, b]) {
+        final plan = await object(core, 'duplicateReview', [key, kept, <String, Object?>{}]);
+        expect(plan['keptId'], kept);
+        // The other login's code is no longer tied to a login
+        expect(plan['leftOut'], [
+          {'kind': 'codes', 'count': 1},
+        ]);
+      }
     });
 
     test('undoes a merge: both items come back as they were, and the record goes', () async {
@@ -444,6 +480,57 @@ void main() {
       expect({for (final l in await list(core, 'logins')) l['id']}, {a, b});
       expect((await object(core, 'duplicates'))['records'], isEmpty);
       expect(await core.call('duplicateUndo', [done['recordId']]), 'unavailable');
+    });
+
+    const renamed = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+    const space = '33333333-3333-4333-8333-333333333333';
+
+    Future<(String, String, Object?)> merged() async {
+      final a = await addLogin(core, 'Orbit');
+      final b = await addLogin(core, 'Orbit again');
+      final done = await object(core, 'duplicateMerge', [(await groups()).single['key'], a, <String, Object?>{}]);
+      return (a, b, done['recordId']);
+    }
+
+    test('follows items given new ids: Undo takes the merge back, and what was not a duplicate stays so', () async {
+      final (a, b, record) = await merged();
+      const other = '8b2c3d4e-5f60-4b7c-9d8e-0f1a2b3c4d5e';
+      final x = await addLogin(core, 'Mail', username: 'kim', websites: ['example.net']);
+      final y = await addLogin(core, 'Mail again', username: 'kim', websites: ['example.net']);
+      await core.call('duplicateDismiss', [(await groups()).single['key']]);
+      expect(await groups(), isEmpty);
+
+      await core.sync.spaces.renameVault({a: renamed, x: other});
+
+      expect(await groups(), isEmpty);
+      expect(await core.call('duplicateUndo', [record]), 'undone');
+      expect([for (final l in await list(core, 'logins')) l['id']], unorderedEquals([renamed, b, other, y]));
+    });
+
+    test('never writes over a space’s item that arrived under the id the merged one left', () async {
+      final (a, b, record) = await merged();
+      await core.sync.spaces.renameVault({a: renamed});
+      final theirs = Login(id: a, name: 'Theirs', username: 'kim', password: 'pw', spaceId: space, addedAt: 1);
+      await core.vault.applySynced(Lists(logins: [...core.vault.lists.logins, theirs]));
+
+      expect(await core.call('duplicateUndo', [record]), 'undone');
+
+      final logins = core.vault.lists.logins;
+      expect([for (final login in logins) login.id], unorderedEquals([renamed, b, a]));
+      final left = logins.singleWhere((login) => login.id == a);
+      expect((left.name, left.spaceId), ('Theirs', space));
+    });
+
+    test('says an item of the merge was moved to a space, and undoes it once that is moved back', () async {
+      final (a, b, record) = await merged();
+      await core.vault.applySynced(Lists(logins: [core.vault.lists.logins.single.inSpace(space)]));
+
+      expect(await core.call('duplicateUndo', [record]), 'moved');
+
+      expect(core.vault.lists.logins.single.spaceId, space);
+      await core.vault.applySynced(Lists(logins: [core.vault.lists.logins.single.inSpace(null)]));
+      expect(await core.call('duplicateUndo', [record]), 'undone');
+      expect({for (final login in core.vault.lists.logins) login.id}, {a, b});
     });
 
     test('does not undo a merge that removed a file the server holds, which its next run deletes', () async {
@@ -727,7 +814,7 @@ void main() {
         <String>[],
       ]);
       expect(core.vault.lists.accounts.firstWhere((a) => a.id == code).breachesDismissed, ['OrbitCloud']);
-      expect(core.vault.lists.accounts.firstWhere((a) => a.id == code).updatedAt, now);
+      expect(core.vault.lists.accounts.firstWhere((a) => a.id == code).updatedAt, now + 1);
       view = await object(core, 'breaches');
       // The backup codes still have it
       expect(((view['alerts']! as List<Object?>).single! as Map<String, Object?>)['entries'], hasLength(1));

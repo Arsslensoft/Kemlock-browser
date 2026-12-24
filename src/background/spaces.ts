@@ -55,6 +55,13 @@ export function spacePageHandlers(d: Pick<Deps, 'core'>, steps: SpaceSteps): Imp
     await steps.changed()
     return value
   }
+  /**
+   * Who may write what changed: the space is run at once, not at the next sync, so that this device signs a new manifest
+   * over one the member who lost a right signed last. Not waited for: the change itself is made.
+   */
+  const rerun = () => {
+    void core.syncSpaces?.().catch(() => undefined)
+  }
   return {
     spaces: async ({ refresh }, sender) => {
       await read(sender)
@@ -71,6 +78,18 @@ export function spacePageHandlers(d: Pick<Deps, 'core'>, steps: SpaceSteps): Imp
     spaceTrust: async ({ id, person, digits }, sender) => {
       await write(sender)
       await done(core.spaceTrust?.(id, person, digits))
+    },
+    spaceRestorePreview: async ({ id }, sender) => {
+      await read(sender)
+      return need(core.spaceRestorePreview?.(id))
+    },
+    spaceRestoreAccept: async ({ id, head }, sender) => {
+      await write(sender)
+      await done(core.spaceRestoreAccept?.(id, head))
+    },
+    spaceKeepReturned: async ({ id, member }, sender) => {
+      await write(sender)
+      await done(core.spaceKeepReturned?.(id, member))
     },
     spaceAnswer: async ({ id, accept }, sender) => {
       await write(sender)
@@ -99,22 +118,29 @@ export function spacePageHandlers(d: Pick<Deps, 'core'>, steps: SpaceSteps): Imp
     spaceRole: async ({ id, member, role }, sender) => {
       await write(sender)
       await done(core.spaceRole?.(id, member, role))
+      rerun()
     },
     spaceRemove: async ({ id, member }, sender) => {
       await write(sender)
       await done(core.spaceRemove?.(id, member))
+      rerun()
     },
     spaceGrant: async ({ id, collection, member, permission }, sender) => {
       await write(sender)
       await done(core.spaceGrant?.(id, collection, member, permission))
+      rerun()
     },
     spaceHeld: async ({ id }, sender) => {
       await read(sender)
       return need(core.spaceHeld?.(id))
     },
-    spaceKeepHeld: async ({ id, item }, sender) => {
+    spaceHeldContent: async ({ id, item }, sender) => {
+      await read(sender)
+      return need(core.spaceHeldContent?.(id, item))
+    },
+    spaceKeepHeld: async ({ id, item, seen }, sender) => {
       await write(sender)
-      await done(core.spaceKeepHeld?.(id, item))
+      await done(core.spaceKeepHeld?.(id, item, seen))
     },
     spaceDeleteHeld: async ({ id, item }, sender) => {
       await write(sender)
@@ -126,7 +152,7 @@ export function spacePageHandlers(d: Pick<Deps, 'core'>, steps: SpaceSteps): Imp
     },
     moveItem: async ({ itemKind, id, space, collection }, sender) => {
       await write(sender)
-      await done(core.moveItem?.(itemKind, id, space, collection))
+      return done(core.moveItem?.(itemKind, id, space, collection))
     },
     syncSpaces: async (_message, sender) => {
       await read(sender)
@@ -140,9 +166,9 @@ export function spacePageHandlers(d: Pick<Deps, 'core'>, steps: SpaceSteps): Imp
       await write(sender)
       await done(core.leaveDavSpace?.(id))
     },
-    spaceReplaceKeys: async ({ id }, sender) => {
+    spaceReplaceKeys: async ({ id, hold }, sender) => {
       await write(sender)
-      return done(core.spaceReplaceKeys?.(id))
+      return done(core.spaceReplaceKeys?.(id, hold))
     },
     moveDavSpace: async ({ id }, sender) => {
       await write(sender)

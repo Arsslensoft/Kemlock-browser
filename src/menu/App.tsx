@@ -17,7 +17,7 @@ import {
 import { ask } from './ask'
 import type { Channel, Init } from './channel'
 import { markDifference, type Part } from './diff'
-import { CardFacts, FormMenu, IdentityFacts } from './forms'
+import { CardFacts, Elsewhere, FormMenu, IdentityFacts } from './forms'
 import type { Ignored, Verdict } from './gate'
 import {
   codeWords,
@@ -88,8 +88,21 @@ export function useGuarded(channel: Channel) {
       setNotice(null)
       try {
         await action()
-      } catch {
-        setNotice(t('menu_fill_failed'))
+      } catch (error) {
+        const word = error instanceof Error ? error.message : ''
+        setNotice(
+          t(
+            word === 'refused'
+              ? 'menu_reopen'
+              : word === 'elsewhere'
+                ? 'menu_elsewhere'
+                : word === 'unverified'
+                  ? 'items_errorUnverified'
+                  : word === 'notStored'
+                    ? 'menu_not_stored'
+                    : 'menu_fill_failed',
+          ),
+        )
       }
     },
     [channel],
@@ -655,6 +668,13 @@ function Confirm({
   const alwaysBox = useRef<HTMLInputElement>(null)
   const name = chosen.login !== undefined ? loginTitle(chosen.login) : codeTitle(chosen.code!)
   const warn = fromGuard || view.match.lookAlikeOf !== undefined
+  // A confirmation on a screen the page may have drawn over is none: what the site isn't offered is filled elsewhere then
+  const offered =
+    chosen.login !== undefined
+      ? view.match.logins.includes(chosen.login.id)
+      : view.match.codes.includes(chosen.code!.id)
+  if (!channel.tracked && !offered)
+    return <Elsewhere channel={channel} init={init} onBack={onBack} />
   return (
     <>
       <p class="lead">{t('menu_confirm_title', name)}</p>
@@ -703,6 +723,7 @@ function Confirm({
                 ...((alwaysBox.current?.checked ?? always) && !warn ? { remember: true } : {}),
                 ...(init.token !== undefined ? { token: init.token } : {}),
                 picked: true,
+                ...(channel.tracked ? { tracked: true } : {}),
               })
               channel.close(true)
             })
@@ -823,6 +844,8 @@ function Unlock({
   const [tries, setTries] = useState(wrong)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
+  // A call the background did not take says nothing of the password
+  const [problem, setProblem] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (mayFocus()) input.current?.focus()
@@ -834,6 +857,7 @@ function Unlock({
         event.preventDefault()
         if (busy || password === '') return
         setBusy(true)
+        setProblem(null)
         ask('unlock', { password, ...(token !== undefined ? { token } : {}) }).then(
           (result) => {
             setBusy(false)
@@ -846,9 +870,11 @@ function Unlock({
               setPassword('')
             }
           },
-          () => {
+          (error: unknown) => {
             setBusy(false)
-            setFailed(true)
+            setFailed(false)
+            const refused = error instanceof Error && error.message === 'refused'
+            setProblem(t(refused ? 'menu_reopen' : 'menu_failed'))
           },
         )
       }}
@@ -866,9 +892,9 @@ function Unlock({
           onInput={(event) => setPassword((event.target as HTMLInputElement).value)}
         />
       </div>
-      {failed ? (
+      {failed || problem !== null ? (
         <p class="notice" role="alert">
-          {tries > 1 ? t('menu_wrong_count', tries) : t('menu_wrong')}
+          {problem ?? (tries > 1 ? t('menu_wrong_count', tries) : t('menu_wrong'))}
         </p>
       ) : null}
       <div class="buttons">
@@ -963,6 +989,16 @@ function Suggestions({ channel, init, view }: AppProps & { view: MenuView }) {
 function SavePrompt({ channel, init }: AppProps) {
   const [pending, setPending] = useState<PendingSave | null | undefined>(undefined)
   const { notice, guarded } = useGuarded(channel)
+  // The prompt appears by itself: a key answers it only once the person has moved into it with Tab or an arrow key
+  const keyboard = useRef(false)
+  const [pointerOnly, setPointerOnly] = useState(false)
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (['Tab', 'ArrowDown', 'ArrowUp'].includes(event.key)) keyboard.current = true
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [])
 
   useEffect(() => {
     const token = init.token ?? ''
@@ -979,9 +1015,20 @@ function SavePrompt({ channel, init }: AppProps) {
     )
   }, [channel, init.tabId, init.token])
   useFirstFocus(pending !== undefined && pending !== null)
+  useEffect(() => {
+    if (pending?.expiresInMs === undefined) return
+    const timer = setTimeout(() => channel.close(false), pending.expiresInMs)
+    return () => clearTimeout(timer)
+  }, [channel, pending])
 
   if (pending === undefined || pending === null) return <p class="muted">{t('menu_loading')}</p>
   const update = pending.updateOf !== undefined
+  // Whether this click is one the person may not have meant: a key pressed while they were typing somewhere else
+  const stray = (event: MouseEvent) => {
+    if (event.detail !== 0 || keyboard.current) return false
+    setPointerOnly(true)
+    return true
+  }
   const answer = async (save: boolean, never = false) => {
     // Which offer this answers: a tab may hold a login, a card and an identity
     await ask('answerSave', {
@@ -1022,9 +1069,9 @@ function SavePrompt({ channel, init }: AppProps) {
         <dd>{t('menu_save_vault_name')}</dd>
       </dl>
       {update ? <p class="muted">{t('menu_update_text')}</p> : null}
-      {notice !== null ? (
+      {notice !== null || pointerOnly ? (
         <p class="notice" role="alert">
-          {notice}
+          {notice ?? t('menu_save_click')}
         </p>
       ) : null}
       <div class="buttons">
@@ -1041,7 +1088,9 @@ function SavePrompt({ channel, init }: AppProps) {
           type="button"
           class="primary"
           data-row
-          onClick={(event) => void guarded(pressOf(event), () => answer(true))}
+          onClick={(event) => {
+            if (!stray(event)) void guarded(pressOf(event), () => answer(true))
+          }}
         >
           {update ? t('menu_update') : t('menu_save')}
         </button>
@@ -1050,11 +1099,12 @@ function SavePrompt({ channel, init }: AppProps) {
         <button
           type="button"
           class="link"
-          onClick={(event) =>
-            void guarded(pressOf(event), () =>
-              answer(false, true).catch(() => channel.close(false)),
-            )
-          }
+          onClick={(event) => {
+            if (!stray(event))
+              void guarded(pressOf(event), () =>
+                answer(false, true).catch(() => channel.close(false)),
+              )
+          }}
         >
           {t('menu_never')}
         </button>

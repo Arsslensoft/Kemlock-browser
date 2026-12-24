@@ -195,7 +195,11 @@ function PasswordGenerator(props: {
               size={16}
               label={t('popup_copy')}
               disabled={value === ''}
-              onClick={() => void copy('generated', 'generator', value)}
+              onClick={() => {
+                // Copied is used: it is kept under Recently generated, so a password pasted by hand is not lost
+                void ask('rememberGenerated', { value, what: 'password' }).catch(() => undefined)
+                void copy('generated', 'generator', value)
+              }}
             />
           </div>
         </Group>

@@ -138,7 +138,8 @@ function CodeForm(props: {
   onBack: () => void
   onSaved?: ((id: string) => void) | undefined
 }) {
-  const { code } = props
+  // The code as the form started from it: a sync may change the one in the vault while the form is open
+  const [code] = useState(() => props.code)
   const item: ItemRef = { kind: 'otp', id: code.id }
   const lent = code.websitesFrom !== undefined && code.websitesFrom.length > 0
   const ownSites = code.ownWebsites ?? code.websites
@@ -294,7 +295,8 @@ function BackupForm(props: {
   onBack: () => void
   onSaved?: ((id: string) => void) | undefined
 }) {
-  const { backup } = props
+  // As the form started from it: a sync may change the one in the vault while the form is open
+  const [backup] = useState(() => props.backup)
   const item: ItemRef = { kind: 'backup-codes', id: backup.serviceId }
   const [name, setName] = useState(backup.name ?? '')
   const [sites, setSites] = useState<string[]>(

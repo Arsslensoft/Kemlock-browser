@@ -375,13 +375,11 @@ extension SyncAccount on SyncService {
       }
     }
     final values = SealedValues(_store, session);
-    for (final key in [keyKemlockSession, keyKemlockAccount, keyKemlockCache]) {
+    for (final key in [keyKemlockSession, keyKemlockAccount, keyKemlockCache, kmSentKey(keyKemlockCache)]) {
       values.remove(key);
     }
     store.remove();
-    final tag = deviceKeyTag(_vault.registry.active);
-    _dpops.remove(tag);
-    await _vault.platform.deviceKeys.delete(tag);
+    await _deleteDeviceKeys();
     await _forgetScope(kemlockScope);
     if (_settings.kemlock != null) {
       await _replacePlaces(_settings.copyWith(kemlock: null));
@@ -428,7 +426,7 @@ extension SyncAccount on SyncService {
       final kept = await _keepFolder(dav, target, local, state, now);
       return KmMoveSynced(doc: kept.doc, known: kept.known, state: kept.state);
     }
-    final lost = await _guardFolder(dav, target, local, state, now);
+    final lost = await _guardFolder(dav, target, local, state, now, _removalChoice);
     final result = await runWebDavScope(webDav: dav, target: target, local: local, state: state, now: now);
     return KmMoveSynced(doc: result.doc, known: result.known, state: {...result.state, lostKey: lost});
   }
@@ -465,13 +463,17 @@ extension SyncAccount on SyncService {
     try {
       await _kmHost().withAccount(target, (connection, account) async {
         final accountSession = account.openSession();
+        final copyKey = kmCopyKey(account.rootKey);
         try {
           final runner = KmMoveRunner(
+            copyKey: copyKey,
             store: store,
             source: source,
             server: KmMoveServer(connection: connection, server: connection.server, crypto: account.itemCrypto(accountSession)),
             files: const _NoFiles(),
             oldStore: oldStore,
+            applyNewIds: spaces.renameVault,
+            wholeVault: () => _vault.lists,
             lists: () {
               readAt = _vault.revision;
               return scopeLists(_vault.lists, null);
@@ -518,15 +520,17 @@ extension SyncAccount on SyncService {
           final outcome = await runner.run(choice: _removalChoice);
           // The first Kemlock sync starts from what the check read back, instead of reading everything again
           final cache = outcome.cache;
-          if (cache != null) await values.save(keyKemlockCache, cache.toJson());
+          if (cache != null) await kmCacheStore(values).write(cache);
         } finally {
+          copyKey.fillRange(0, copyKey.length, 0);
           accountSession.dispose();
         }
       });
     } finally {
       dav?.close();
+      // The answer to the removal guard is for this run of the move; another try is given its own
+      _removalChoice = null;
     }
-    _removalChoice = null;
     // The browser syncs one place: the old store is left as it is
     _states.remove(personalScope);
     await _saveStates();

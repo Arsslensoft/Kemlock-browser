@@ -1,6 +1,7 @@
 // Settings: locking, the clipboard, pages, the security reports, sync, site access and removal.
 import { useState } from 'preact/hooks'
 import type { Settings as SettingsValue, TabView } from '../shared/api'
+import { detect } from '../shared/capabilities'
 import {
   Button,
   Group,
@@ -92,6 +93,7 @@ export function SettingsPage(props: {
     }
   }
 
+  const can = detect()
   return (
     <div class="screen">
       <PageHeader title={t('popup_settings')} onBack={props.onBack} backLabel={t('popup_back')} />
@@ -106,6 +108,8 @@ export function SettingsPage(props: {
             />
             <Switch
               label={t('popup_lockOnSleep')}
+              // Where the browser has an idle state that never says the screen is locked (Firefox), say what the switch does not do
+              detail={can.idle && !can.idleReportsLocked ? t('popup_lockOnSleepOnly') : undefined}
               checked={settings.lockOnSleep}
               onChange={(lockOnSleep) => void save({ lockOnSleep })}
             />

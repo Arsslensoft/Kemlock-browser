@@ -205,7 +205,11 @@ class ToolsService {
       case 'duplicates':
         return duplicates.view();
       case 'duplicateReview':
-        return duplicates.review(_string(args, 0));
+        return duplicates.review(
+          _string(args, 0),
+          args.length > 1 && args[1] is String ? args[1]! as String : null,
+          args.length > 2 && args[2] is Map ? _object(args, 2) : const {},
+        );
       case 'duplicateMerge':
         return duplicates.merge(_string(args, 0), _string(args, 1), _object(args, 2));
       case 'duplicateDismiss':

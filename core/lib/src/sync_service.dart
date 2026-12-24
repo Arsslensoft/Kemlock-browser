@@ -7,12 +7,11 @@ import 'dart:math' show max;
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:kemlock_core/core/storage/key_value_store.dart' show StorageWriteError, storagePrefix;
 import 'package:kemlock_core/crypto/account/bundle.dart' show KeyBundle;
 import 'package:kemlock_core/crypto/account/encoding.dart';
-import 'package:kemlock_core/crypto/account/keys.dart';
 import 'package:kemlock_core/crypto/account/kx1.dart';
 import 'package:kemlock_core/crypto/account/prf_wrap.dart' show prfEvalInput;
-import 'package:kemlock_core/crypto/account/sealed_box.dart';
 import 'package:kemlock_core/crypto/bytes.dart';
 import 'package:kemlock_core/features/duplicates/duplicate_normalise.dart' show SiteResolver;
 import 'package:kemlock_core/features/spaces/space_bridge.dart' show SpaceOnServerNote;
@@ -22,11 +21,12 @@ import 'package:kemlock_core/features/sync/kemlock/km_account.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_approvals.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_auth_api.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_cache.dart' show kmSentKey;
 import 'package:kemlock_core/features/sync/kemlock/km_dedup_api.dart' show KmHints;
 import 'package:kemlock_core/features/sync/kemlock/km_device_key.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_dpop.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_failover.dart' show KmHomeAway;
-import 'package:kemlock_core/features/sync/kemlock/km_files.dart' show KmFileStore;
+import 'package:kemlock_core/features/sync/kemlock/km_files.dart' show KmFileStore, kmUnsentFilesOf;
 import 'package:kemlock_core/features/sync/kemlock/km_host.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_move.dart';
@@ -52,12 +52,15 @@ import 'package:kemlock_core/features/sync/webdav.dart';
 import 'package:kemlock_core/vault/attachment_blob_store.dart';
 import 'package:kemlock_core/vault/vault_store.dart';
 
+import 'account/account_context.dart' show maskedFingerprint;
 import 'account/kit.dart' show openKitRoot;
 import 'account/kit_pieces.dart' show PieceError;
 import 'account/register.dart';
+import 'entry_names.dart';
 import 'failure.dart';
 import 'generate.dart' show parseWordList;
 import 'item_files.dart' show HeldFiles, PendingFiles;
+import 'kemlock_pins.dart';
 import 'matching.dart' show isSharedHost;
 import 'spaces_service.dart';
 import 'vault_service.dart';
@@ -85,8 +88,9 @@ const keySyncState = 'backmycodes_sync_state';
 const _removedPlaceSession = 'backmycodes_vaultwarden';
 const _removedPlaceCache = 'backmycodes_vaultwarden_cache';
 
-/// The tag of the vault's device key. Keys are tagged by vault, as the phone does.
-String deviceKeyTag(String vaultId) => 'dpop.$vaultId';
+/// The two tags of the vault's device key. Keys are tagged by vault, as the phone does; there are two so that a new sign-in makes
+/// its key beside the one the current session is bound to, which stays good until the new one is done.
+List<String> deviceKeyTags(String vaultId) => ['dpop.$vaultId', 'dpop.$vaultId.next'];
 
 /// How one scope's last run went.
 class ScopeStatus {
@@ -113,19 +117,6 @@ class ScopeStatus {
 typedef RemovalItem = ({String name, String kind});
 
 /// What each entry of [lists] is called and what kind it is, by id.
-Map<String, RemovalItem> _removalNames(Lists lists) => {
-  for (final account in lists.accounts) account.id: (name: account.issuer.isEmpty ? account.label : account.issuer, kind: 'code'),
-  for (final account in lists.keyAccounts) account.id: (name: account.issuer.isEmpty ? account.name : account.issuer, kind: 'code'),
-  for (final service in lists.backupServices) service.id: (name: service.serviceName, kind: 'backupCodes'),
-  for (final login in lists.logins) login.id: (name: login.name, kind: 'login'),
-  for (final note in lists.notes) note.id: (name: note.title, kind: 'note'),
-  for (final card in lists.cards) card.id: (name: card.name, kind: 'card'),
-  for (final identity in lists.identities) identity.id: (name: identity.name, kind: 'identity'),
-  for (final key in lists.keys) key.id: (name: key.name, kind: 'key'),
-  for (final passkey in lists.passkeys) passkey.id: (name: passkey.rpName ?? passkey.rpId, kind: 'passkey'),
-  for (final contact in lists.contacts) contact.id: (name: contact.name, kind: 'contact'),
-  for (final file in lists.files) file.id: (name: file.name, kind: 'file'),
-};
 
 /// The most entries a "Review" list names.
 const _removalListLimit = 200;
@@ -139,7 +130,7 @@ class _FolderRemovals extends KmSyncError {
 }
 
 /// The vault's sealed values as `KmHost` reads and writes them: the session, the account and the cache.
-class SealedValues implements KmVaultValues {
+class SealedValues implements KmFlushedValues {
   SealedValues(this.vault, this.session);
 
   final VaultStore vault;
@@ -153,6 +144,30 @@ class SealedValues implements KmVaultValues {
 
   @override
   void remove(String key) => vault.removeEncryptedValue(key);
+
+  @override
+  Future<void> flush() => vault.flush();
+}
+
+/// Holds back a renewal of the session while [stores] says this browser can't keep one. Renewing spends the stored token: a
+/// worker stopped before the new one is stored would be left with a spent token, which the server takes once more for a minute
+/// only, and after that ends the session.
+class RenewsOnlyWhenStored extends http.BaseClient {
+  RenewsOnlyWhenStored(this._inner, this.stores);
+
+  final http.Client _inner;
+  final Future<bool> Function() stores;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final renews = request is http.Request && request.url.path.endsWith('/auth/token') && request.body.contains('"refresh_token"');
+    // Not a network error, which would send the sync looking for another server
+    if (renews && !await stores()) throw const KmError(KmProblem.server, message: 'the browser has no room to keep a renewed session');
+    return _inner.send(request);
+  }
+
+  @override
+  void close() => _inner.close();
 }
 
 /// The hardware's side of "Trust this phone", which a browser has none of: nothing is trusted, so an account opens by an
@@ -200,11 +215,37 @@ class _PendingKemlock extends _Pending {
   KmSecondStep? second;
   _Approval? approval;
 
+  /// What an approval opened, held until the person has compared its fingerprint: nothing of it is saved before.
+  KmApprovalCompare? compare;
+
+  /// A sign-in with another account, held until the person has said what becomes of the shared items not sent yet.
+  KmSignedIn? leaving;
+
   @override
   void close() {
     approval?.close();
     signIn.close();
-    client.close();
+    final compared = compare;
+    final held = leaving;
+    compare = null;
+    leaving = null;
+    // Signed in and never confirmed: the session ends, and nothing of the account is kept
+    if (compared != null) {
+      unawaited(compared.reject().whenComplete(client.close));
+    } else if (held != null) {
+      held.account?.wipeSecrets();
+      unawaited(endSession(held.session).whenComplete(client.close));
+    } else {
+      client.close();
+    }
+  }
+
+  Future<void> endSession(KmSession session) async {
+    try {
+      await signIn.auth.signOutDevice(server, session.tokens.access, session.deviceId);
+    } catch (_) {
+      // A server that can't be asked keeps a session whose tokens this browser has thrown away
+    }
   }
 }
 
@@ -230,6 +271,9 @@ class _PendingDav extends _Pending {
   /// What the passphrase opened, once it has: the place to join, kept until the first sync is confirmed.
   SyncTarget? target;
 
+  /// The first sync waits for what becomes of the shared items not sent yet.
+  var asked = false;
+
   @override
   void close() {}
 }
@@ -248,6 +292,9 @@ class SyncService implements SpacesHost {
   Future<void>? _current;
   var _again = false;
   RemovalChoice? _removalChoice;
+
+  /// The person said to take what a restored server serves ([acceptRestored]): the next run of the vault's own scope does it first.
+  var _acceptRestored = false;
 
   /// The scopes whose WebDAV file the person said to start again from this browser, each until one run of it has used that.
   final _restartFiles = <String>{};
@@ -367,6 +414,7 @@ class SyncService implements SpacesHost {
     _states = {};
     _status.clear();
     _removalChoice = null;
+    _acceptRestored = false;
     _restartFiles.clear();
     kemlockHints = null;
     _dropPending();
@@ -428,11 +476,15 @@ class SyncService implements SpacesHost {
     if (place.isEmpty) return null;
     final status = _status[scope];
     final lastSync = status?.lastSyncAt ?? _states[scope]?.lastSyncAt;
-    final problem = status?.problem;
+    // A space that stopped on a restored server is said here too: this is where the person takes the server's copy
+    final problem = status?.problem ?? (place == 'kemlock' && spaces.anyRestored ? SyncProblem.kemlockOlder : null);
     // A move that stopped keeps the vault's own entries from syncing, and the status says so
     final stopped = place == 'kemlock' && _accountState.moveUnfinished;
+    final (:blocked, :unsent) = _notStoredThere();
     return {
       'place': place,
+      'blockedItems': ?(blocked.isEmpty ? null : blocked),
+      'unsentFiles': ?(unsent.isEmpty ? null : unsent),
       // Where files are kept: Kemlock Server, the WebDAV folder, or this browser alone
       'fileSync': fileSync,
       'server': server,
@@ -451,6 +503,24 @@ class SyncService implements SpacesHost {
     };
   }
 
+  /// By name, the entries and files the place refused to store at the last runs: they are in this browser only.
+  ({List<String> blocked, List<String> unsent}) _notStoredThere() {
+    final blockedIds = <String>{};
+    final fileIds = <String>{};
+    for (final state in _states.values) {
+      blockedIds.addAll(kmBlockedItemsOf(state.extra));
+      fileIds.addAll(kmUnsentFilesOf(state.extra));
+    }
+    if ((blockedIds.isEmpty && fileIds.isEmpty) || _vault.session == null) return (blocked: const [], unsent: const []);
+    final names = entryNames(_vault.lists);
+    final files = {
+      for (final note in _vault.lists.notes)
+        for (final file in note.files) file.id: file.name,
+      for (final item in _vault.lists.files) item.file.id: item.file.name,
+    };
+    return (blocked: [for (final id in blockedIds) ?names[id]?.name], unsent: [for (final id in fileIds) ?files[id]]);
+  }
+
   Map<String, Object?> _statusOrDone() => status() ?? (throw const CoreFailure(CoreFailure.invalid, 'sync is off'));
 
   // ─── Sign-in steps ─────────────────────────────────────────────────
@@ -463,6 +533,10 @@ class SyncService implements SpacesHost {
     final String problem;
     String? message;
     switch (failure) {
+      // The server's key is not the one this browser holds it to: said apart, since the person may know why
+      case KmSignInError(issue: KmSignInIssue.downgrade, :final detail) when _identityChanged.contains(detail):
+        problem = 'serverIdentity';
+        message = null;
       case KmSignInError(:final issue, :final detail):
         problem = issue == KmSignInIssue.wrongPassword ? 'auth' : issue.name;
         message = detail;
@@ -476,14 +550,19 @@ class SyncService implements SpacesHost {
   }
 
   /// Runs a step, and says how it failed as the step it ends with. A sign-in's first step that fails ends it; an answer that
-  /// fails ([keep]: a wrong code, a wrong passphrase) leaves the sign-in waiting for another.
+  /// fails ([keep]: a wrong code, a wrong passphrase) leaves the sign-in waiting for another, unless the second step came too
+  /// late, which only a sign-in started again can pass.
   Future<Map<String, Object?>> _guard(Future<Map<String, Object?>> Function() step, {bool keep = false}) async {
     try {
       return await step();
     } on CoreFailure {
       rethrow;
     } catch (error) {
-      if (!keep) _dropPending();
+      final tooLate = switch (kmSignInFailure(error)) {
+        KmSignInError(issue: KmSignInIssue.challengeExpired) => true,
+        _ => false,
+      };
+      if (!keep || tooLate) _dropPending();
       return _errorStep(error);
     }
   }
@@ -497,6 +576,7 @@ class SyncService implements SpacesHost {
     final step = answer['step'];
     if (pending == null) throw _noStep;
     return _guard(() async {
+      if (step == 'unsent') return _answerUnsent(pending, answer['choice']);
       switch (pending) {
         case _PendingKemlock():
           return _answerKemlock(pending, answer);
@@ -510,24 +590,73 @@ class SyncService implements SpacesHost {
     }, keep: true);
   }
 
+  /// Leaving the Kemlock Server account takes the shared spaces' items off this browser. What waits is sent by one run
+  /// first; what still has not gone is answered by space, empty when nothing would be lost.
+  Future<List<Map<String, Object?>>> _unsentOnLeaving() async {
+    if ((await spaces.unsentServerItems()).isEmpty) return const [];
+    try {
+      await syncNow();
+    } catch (_) {
+      // A run that does not go through is what leaves them unsent: they are listed
+    }
+    _vault.requireSession();
+    return spaces.unsentServerItems();
+  }
+
+  /// What the person said of the items not sent: `keep` (into their own vault) and `leave` go on with the sign-in that
+  /// leaves the account, anything else drops it and stays.
+  Future<Map<String, Object?>> _answerUnsent(_Pending pending, Object? choice) {
+    final held = pending is _PendingKemlock ? pending.leaving : null;
+    if (held == null && !(pending is _PendingDav && pending.asked)) throw _noStep;
+    if (choice != 'keep' && choice != 'leave') {
+      _dropPending();
+      return Future.value({'step': 'error', 'problem': 'cancelled'});
+    }
+    final spaceItems = choice as String;
+    switch (pending) {
+      case _PendingDav():
+        return _firstSyncDav(pending, go: true, spaceItems: spaceItems);
+      case _PendingKemlock():
+        return _finishLeaving(pending, held!, spaceItems);
+    }
+  }
+
+  Future<Map<String, Object?>> _finishLeaving(_PendingKemlock pending, KmSignedIn held, String spaceItems) async {
+    // Not held while it goes on: dropping the sign-in now mustn't end the session that is being kept
+    pending.leaving = null;
+    try {
+      return await _finishKemlock(pending, held.session, held.account!, spaceItems: spaceItems);
+    } catch (_) {
+      // The question can be answered again, and dropping the sign-in ends the session
+      if (identical(_pending, pending)) pending.leaving = held;
+      rethrow;
+    }
+  }
+
   // ─── Kemlock Server ─────────────────────────────────────────────────
 
   Future<_PendingKemlock> _startKemlock(String address, String email) async {
     _dropPending();
     final server = kmServerUrl(address);
-    final tag = deviceKeyTag(_vault.registry.active);
+    final tag = await _spareDeviceKeyTag();
     final key = await _vault.platform.deviceKeys.create(tag);
     final proofs = _dpops[tag] = KmDpop(key, clock: _clock);
     final client = _vault.platform.clientFor(null);
+    final account = email.trim();
+    final pins = kemlockPins();
     final signIn = KmSignIn(
       api: KmApi(client, proofs: proofs, clock: _clock),
       server: server,
       device: _deviceInfo(),
       opaque: OpaqueKmOpaque(),
       deviceKey: {'protection': DeviceKeyProtection.browser, 'tag': tag},
+      minAuthProtocolVersion: await pins.minAuthProtocolVersion(server, account),
+      rememberAuthProtocolVersion: (version) => pins.pinAuthProtocolVersion(server, account, version),
+      pinnedOpaque2ServerKey: await pins.opaque2ServerKey(server),
+      rememberOpaque2ServerKey: (identity) => pins.pinOpaque2ServerKey(server, identity),
       clock: _clock,
     );
-    final pending = _PendingKemlock(signIn: signIn, client: client, server: server, email: email.trim(), tag: tag);
+    final pending = _PendingKemlock(signIn: signIn, client: client, server: server, email: account, tag: tag);
     _pending = pending;
     try {
       await signIn.ways(pending.email);
@@ -536,6 +665,38 @@ class SyncService implements SpacesHost {
       rethrow;
     }
     return pending;
+  }
+
+  /// What the open vault holds a server's sign-in to.
+  KemlockPins kemlockPins() => KemlockPins(SealedValues(_store, _vault.requireSession()), flush: _vault.store.flush);
+
+  /// The tag a new sign-in makes its device key under: the one the stored session isn't bound to. A sign-in that is abandoned, or
+  /// refused, then leaves the working session and its key as they were.
+  Future<String> _spareDeviceKeyTag() async {
+    final held = await SealedValues(_store, _vault.requireSession()).load(keyKemlockSession);
+    final key = held is Map<String, Object?> ? held['deviceKey'] : null;
+    final inUse = key is Map<String, Object?> ? key['tag'] : null;
+    return deviceKeyTags(_vault.registry.active).firstWhere((tag) => tag != inUse);
+  }
+
+  /// What core's sign-in says when the server's identity is not the pinned one. A signature that doesn't verify is not said so:
+  /// every sign-in reads the server's configuration first, so a changed key is named as one.
+  static const _identityChanged = {'opaque2 server identity key changed'};
+
+  /// Forgets what this browser holds the server at [address] to be, when the person says it was set up again.
+  Future<void> forgetServerIdentity(Object? address) async {
+    _vault.requireSession();
+    if (addressProblem(address) != null) throw const CoreFailure(CoreFailure.invalid, 'not a server address');
+    await kemlockPins().forgetOpaque2ServerKey(kmServerUrl(address! as String));
+  }
+
+  /// Deletes the vault's device keys, but for [keep].
+  Future<void> _deleteDeviceKeys({String? keep}) async {
+    for (final tag in deviceKeyTags(_vault.registry.active)) {
+      if (tag == keep) continue;
+      _dpops.remove(tag);
+      await _vault.platform.deviceKeys.delete(tag);
+    }
   }
 
   Future<Map<String, Object?>> signInKemlock(Map<String, Object?> input) async {
@@ -662,12 +823,47 @@ class SyncService implements SpacesHost {
         pending.approval?.close();
         pending.approval = null;
         return _afterKemlock(pending, await pending.signIn.password(pending.email, answer['password'] as String? ?? ''));
+      case 'compare':
+        final held = pending.compare;
+        if (held == null) throw _noStep;
+        // The groups core picked, as the approving device shows them: without them, the root key may be one a server
+        // made. One answer only
+        final KmSignedIn signed;
+        try {
+          signed = await held.confirm([
+            for (final group in answer['groups'] as List<Object?>? ?? const []) (group as String).replaceAll(RegExp(r'\s'), ''),
+          ]);
+        } on KmApprovalError {
+          // The session ended with the answer
+          pending.compare = null;
+          return _refuseCompare();
+        }
+        pending.compare = null;
+        return _finishKemlock(pending, signed.session, signed.account!);
+      case 'rejectCompare':
+        if (pending.compare == null) throw _noStep;
+        return _refuseCompare();
       case 'approval':
+        if (pending.compare case final held?) return _compareStep(held);
         final approval = pending.approval;
         if (approval == null) return _openKemlock(pending);
         return _pollApproval(pending, approval);
     }
     throw _noStep;
+  }
+
+  /// The account an approval opened, shown by its fingerprint for the person to compare with the approving device's. The
+  /// groups to type are left out of it, so the page never holds the answer.
+  Map<String, Object?> _compareStep(KmApprovalCompare compare) => {
+    'step': 'compare',
+    'fingerprint': maskedFingerprint(compare.fingerprint, compare.asked),
+    'asked': compare.asked,
+  };
+
+  /// The fingerprints differ: the sign-in is dropped, its session ended, and nothing was saved.
+  Map<String, Object?> _refuseCompare() {
+    _dropPending();
+    return {'step': 'error', 'problem': 'approvalMismatch'};
   }
 
   /// One look at the request: the five words again while nobody has answered, the account once approved.
@@ -689,10 +885,17 @@ class SyncService implements SpacesHost {
       case 'approved':
         final sealed = poll.sealedKey;
         if (sealed == null) throw const KmSignInError(KmSignInIssue.unreadable, detail: 'approved with no key');
-        final signed = await _openApproved(pending, approval, sealed, poll.accountId ?? pending.signed?.session.userId);
+        final compare = await kmOpenApproval(
+          pending.signIn,
+          requestId: approval.ticket.id,
+          privateKey: approval.privateKey,
+          sealedKey: sealed,
+          accountId: poll.accountId ?? pending.signed?.session.userId,
+        );
         pending.approval = null;
         approval.close();
-        return _finishKemlock(pending, signed.session, signed.account!);
+        pending.compare = compare;
+        return _compareStep(compare);
       case 'denied':
         approval.close();
         pending.approval = null;
@@ -705,36 +908,36 @@ class SyncService implements SpacesHost {
     return {'step': 'approval', 'phrase': approval.phrase.split(' '), 'requestId': approval.ticket.id};
   }
 
-  /// The approved answer opens with the one-time key, the device key signs in for the approved request, and the account opens
-  /// from the root key (the steps of `KmApprovalFlow`, which waits instead of answering once).
-  Future<KmSignedIn> _openApproved(_PendingKemlock pending, _Approval approval, Uint8List sealed, String? account) async {
-    if (account == null || !isUuidText(account)) {
-      throw const KmSignInError(KmSignInIssue.unreadable, detail: 'the approval is bound to an account this browser doesn’t know');
+  Future<Map<String, Object?>> _finishKemlock(_PendingKemlock pending, KmSession session, KmAccount account, {String? spaceItems}) async {
+    // Another account takes this one's place: ask before anything of the old sign-in is replaced, which the run needs
+    if (_settings.kemlock case final old? when old.accountId != session.userId && spaceItems == null) {
+      final unsent = await _unsentOnLeaving();
+      if (unsent.isNotEmpty) {
+        if (!identical(_pending, pending)) {
+          account.wipeSecrets();
+          unawaited(pending.endSession(session));
+          throw _noStep;
+        }
+        pending.leaving = KmSignedIn(session: session, account: account);
+        return {'step': 'unsent', 'spaces': unsent};
+      }
     }
-    final Uint8List root;
-    try {
-      root = await openBox(sealed, approval.privateKey, context: SealContext.deviceApproval, aad: approvalAad(account, approval.ticket.id));
-    } on MalformedException catch (e) {
-      throw KmSignInError(KmSignInIssue.unreadable, detail: e.message);
-    } on CorruptedException {
-      throw const KmSignInError(KmSignInIssue.unreadable, detail: 'the approval doesn’t open with this browser’s key');
+    // The session this one replaces is ended on the server, while its key and tokens are still here
+    // The files of the items kept from the account that is left are fetched while its session still is one
+    if (_settings.kemlock case final old? when old.accountId != session.userId && spaceItems == 'keep') {
+      await spaces.holdKeptFiles();
     }
-    try {
-      if (root.length != rootKeyLength) throw const KmSignInError(KmSignInIssue.unreadable, detail: 'the approved key is the wrong size');
-      final challenge = await pending.signIn.auth.deviceChallenge(pending.server, approval.ticket.id);
-      final grant = await pending.signIn.auth.deviceVerify(pending.server, challenge);
-      final step = await pending.signIn.continueWith(KmSignInAnswer(grant: grant));
-      final signed = step as KmSignedIn;
-      final opened = await pending.signIn.openWithRoot(signed.session, root);
-      return KmSignedIn(session: signed.session, account: opened);
-    } finally {
-      wipe(root);
+    if (_settings.kemlock case final old? when old.deviceId != session.deviceId) {
+      try {
+        await _kmHost().signOut(old);
+      } catch (_) {
+        // It stays in the account's list of devices, where the person can end it
+      }
     }
-  }
-
-  Future<Map<String, Object?>> _finishKemlock(_PendingKemlock pending, KmSession session, KmAccount account) async {
     final values = SealedValues(_store, _vault.requireSession());
     await kmKeepSignIn(values, KmSignedIn(session: session, account: account));
+    // The session before this one is replaced: its key goes
+    await _deleteDeviceKeys(keep: pending.tag);
     final target = KemlockTarget(
       accountId: session.userId,
       email: pending.email,
@@ -743,6 +946,10 @@ class SyncService implements SpacesHost {
     );
     pending.close();
     _pending = null;
+    // Another account takes this one's place: the server spaces' items of the one before go with it
+    if (_settings.kemlock case final old? when old.accountId != session.userId) {
+      await spaces.forgetServerSpaces(keepUnsent: spaceItems == 'keep');
+    }
     // A vault that syncs with WebDAV moves into Kemlock Server before the old store is let go
     final move = await _holdForMove(this, target);
     if (move != null) return move;
@@ -797,18 +1004,34 @@ class SyncService implements SpacesHost {
     // What the first sync does, before it runs (spec): the entries it brings, and the ones it takes off
     final here = _vault.lists.ids.toSet();
     final gone = {for (final tombstone in doc.deleted) tombstone.id};
-    return {'step': 'firstSync', 'adds': doc.ids.where((id) => !here.contains(id)).length, 'removes': here.where(gone.contains).length};
+    return {
+      'step': 'firstSync',
+      'adds': doc.ids.where((id) => !here.contains(id)).length,
+      'removes': here.where(gone.contains).length,
+      // The switch signs this browser out of Kemlock Server, which the page says before it is agreed to
+      if (_settings.kemlock != null) 'leaves': true,
+    };
   }
 
-  Future<Map<String, Object?>> _firstSyncDav(_PendingDav pending, {required bool go}) async {
+  Future<Map<String, Object?>> _firstSyncDav(_PendingDav pending, {required bool go, String? spaceItems}) async {
     final target = pending.target;
     if (target == null) throw _noStep;
     if (!go) {
       _dropPending();
       return {'step': 'error', 'problem': 'cancelled'};
     }
+    if (_settings.kemlock != null && spaceItems == null) {
+      final unsent = await _unsentOnLeaving();
+      if (unsent.isNotEmpty) {
+        if (!identical(_pending, pending)) throw _noStep;
+        pending.asked = true;
+        return {'step': 'unsent', 'spaces': unsent};
+      }
+    }
     pending.close();
     _pending = null;
+    // A browser that leaves Kemlock Server signs out of it: a session kept there would be one nothing here can end
+    if (_settings.kemlock case final old?) await _leaveKemlock(old, keepUnsent: spaceItems == 'keep');
     await _forgetScope(personalScope);
     await _replacePlaces(_settings.copyWith(personal: target, kemlock: null));
     return _done();
@@ -844,9 +1067,23 @@ class SyncService implements SpacesHost {
     return key == null ? null : _dpops[tag] = KmDpop(key, clock: _clock);
   }
 
+  /// Whether this browser's storage takes a write now, one of about the size a session is.
+  Future<bool> storesWrites() async {
+    const probe = '${storagePrefix}storage_probe';
+    try {
+      _vault.store.setItem(probe, 'x' * 8192);
+      await _vault.store.flush();
+      return true;
+    } on StorageWriteError {
+      return false;
+    } finally {
+      _vault.store.removeItem(probe);
+    }
+  }
+
   KmHost _kmHost() => _kemlock ??= KmHost(
     values: SealedValues(_store, _vault.requireSession()),
-    clientFor: _vault.platform.clientFor,
+    clientFor: (pin) => RenewsOnlyWhenStored(_vault.platform.clientFor(pin), storesWrites),
     proofsFor: _proofsFor,
     // The files waiting to go up; a run fetches none (`fetchMissing: false`: they are opened on demand)
     fileStore: pendingFiles,
@@ -859,7 +1096,19 @@ class SyncService implements SpacesHost {
     dedupSites: () async => SiteResolver(registrable: _vault.matcher.registrable, isShared: isSharedHost),
     onHints: (hints) => kemlockHints = hints,
     onMatching: _followMatching,
+    // A renewed session is stored before it is used: the server has taken the old token by then
+    flush: _vault.store.flush,
   );
+
+  /// Waits, briefly, for a session renewal under way to be stored: a lock that wiped the key from under it would end the
+  /// session.
+  Future<void> settle() async {
+    try {
+      await _kemlock?.settle().timeout(const Duration(seconds: 3));
+    } catch (_) {
+      // The lock goes ahead
+    }
+  }
 
   // ─── Spaces (docs/plans/add-spaces.md) ──────────────────────────────
 
@@ -884,6 +1133,9 @@ class SyncService implements SpacesHost {
     if (target == null) throw const CoreFailure(CoreFailure.invalid, 'the vault does not sync with Kemlock Server');
     return _kmHost().withAccount(target, action);
   }
+
+  @override
+  Future<Uint8List?> copyKey() => _kmHost().copyKey();
 
   @override
   String? homeAway() {
@@ -972,26 +1224,31 @@ class SyncService implements SpacesHost {
   Future<void> _runLoop() async {
     _running = true;
     try {
-      _merged = false;
+      // Each entry gets a new id at most once a sync (`SpacesService.newIdsFor`)
+      spaces.startSync();
+      // A sync asked for while the work after the merge runs is told it is done when this ends, so it goes round once more
       do {
-        _again = false;
-        // What this pass dates the deletions from the Trash at; the ids are settled once every scope of it went through
-        final deletedAt = _vault.pendingDeletions.dates;
-        final carried = await _runOnce(deletedAt);
-        // The spaces go after the vault's own scope; one the person changed under is run again with the rest
-        if (!_again && await spaces.runAll(deletedAt: deletedAt, restartFiles: _restartFiles)) _again = true;
-        if (carried && !_again && spaces.lastRunClean) _vault.pendingDeletions.settle(deletedAt.keys);
-      } while (_again);
-      if (_merged) {
-        try {
-          await afterMerge?.call();
-        } catch (_) {
-          // A file entry that couldn't be settled is tried again after the next merge
+        _merged = false;
+        do {
+          _again = false;
+          // What this pass dates the deletions from the Trash at; the ids are settled once every scope of it went through
+          final deletedAt = _vault.pendingDeletions.dates;
+          final carried = await _runOnce(deletedAt);
+          // The spaces go after the vault's own scope; one the person changed under is run again with the rest
+          if (!_again && await spaces.runAll(deletedAt: deletedAt, restartFiles: _restartFiles)) _again = true;
+          if (carried && !_again && spaces.lastRunClean) _vault.pendingDeletions.settle(deletedAt.keys);
+        } while (_again);
+        if (_merged) {
+          try {
+            await afterMerge?.call();
+          } catch (_) {
+            // A file entry that couldn't be settled is tried again after the next merge
+          }
         }
-      }
-      // A merge of the vault's own entries is the moment to purge them; a vault that syncs spaces alone has no merge of its own, and
-      // its run is the next best
-      if (_merged || (!_settings.syncsOwnEntries && _settings.spaces.isNotEmpty)) await afterMergePurge?.call();
+        // A merge of the vault's own entries is the moment to purge them; a vault that syncs spaces alone has no merge of its own, and
+        // its run is the next best
+        if (_merged || (!_settings.syncsOwnEntries && _settings.spaces.isNotEmpty)) await afterMergePurge?.call();
+      } while (_again);
       afterRun?.call();
     } finally {
       _running = false;
@@ -1006,21 +1263,36 @@ class SyncService implements SpacesHost {
     final session = _vault.requireSession();
     // While a move is unfinished the vault's own entries don't sync: the move runs the old store's last run itself
     if (settings.kemlock != null && await _moveUnfinished(this, session)) return false;
+    if (_acceptRestored && settings.kemlock != null) {
+      // The scope's state stays as it is: what was deleted here and not sent yet, and what the backup brought back, are
+      // deleted again from it. The vault's record is forgotten when the vault stopped, or no space did
+      final vaultStopped = _status[kemlockScope]?.problem == SyncProblem.kemlockOlder;
+      final spacesStopped = await spaces.forgetRestored();
+      if (vaultStopped || !spacesStopped) await _kmHost().acceptRestored();
+      _acceptRestored = false;
+    }
     final String key;
-    final Future<({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped})> Function(Lists, ScopeState, int) run;
+    final Future<({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped, List<String> takenIds})> Function(
+      Lists,
+      ScopeState,
+      int,
+    )
+    run;
     http.Client? client;
     var restart = false;
+    // The person's answer to the removal guard, as this run was given it
+    final choice = _removalChoice;
     if (settings.kemlock case final target?) {
       key = kemlockScope;
-      run = (local, state, now) => _kmHost().sync(target, local, state, now: now, choice: _removalChoice);
+      run = (local, state, now) => _kmHost().sync(target, local, state, now: now, choice: choice);
     } else if (settings.personal case final target?) {
       key = personalScope;
       restart = _restartFiles.contains(personalScope);
       final dav = WebDav(client = _vault.platform.clientFor(null));
       run = (local, state, now) async {
         // The core's run of a folder has no removal guard of its own: look before it writes, and stop when it would remove much
-        if (_removalChoice == RemovalChoice.keep) return _keepFolder(dav, target, local, state, now, allowMissingFile: restart);
-        final lost = await _guardFolder(dav, target, local, state, now);
+        if (choice == RemovalChoice.keep) return _keepFolder(dav, target, local, state, now, allowMissingFile: restart);
+        final lost = await _guardFolder(dav, target, local, state, now, choice);
         final result = await runWebDavScope(
           webDav: dav,
           target: target,
@@ -1030,13 +1302,15 @@ class SyncService implements SpacesHost {
           files: filesOn(dav),
           allowMissingFile: restart,
         );
-        return (doc: result.doc, known: result.known, state: {...result.state, lostKey: lost}, skipped: 0);
+        return (doc: result.doc, known: result.known, state: {...result.state, lostKey: lost}, skipped: 0, takenIds: const <String>[]);
       };
     } else {
       // No scope of its own: nothing of the vault's own entries to carry
       return true;
     }
-    final keeping = _removalChoice == RemovalChoice.keep;
+    final keeping = choice == RemovalChoice.keep;
+    // The run was out of date and goes once more, with the same answer
+    var outOfDate = false;
     try {
       final revision = _vault.revision;
       var lists = _vault.lists;
@@ -1044,7 +1318,7 @@ class SyncService implements SpacesHost {
       final held = deletedAt.isEmpty
           ? state
           : ScopeState(known: state.known, lastSyncAt: state.lastSyncAt, extra: state.extra, deletedAt: deletedAt);
-      final ({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped}) result;
+      final ({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped, List<String> takenIds}) result;
       try {
         result = await run(scopeLists(lists, null), held, _clock().millisecondsSinceEpoch);
       } catch (error) {
@@ -1065,26 +1339,39 @@ class SyncService implements SpacesHost {
       if (!identical(session, _vault.session)) return false;
       if (_vault.revision != revision) {
         // The person changed something meanwhile: what the run read is out of date, and a new run merges that in
-        _again = true;
+        _again = outOfDate = true;
         return false;
       }
       final keptOut = heldElsewhere(lists, null, result.doc);
       lists = applyScope(lists, null, result.doc);
+      final known = knownOfScope(null, lists, result.known, held: state, keptOut: keptOut);
+      // What the server holds the id of for another owner was not sent: it takes a new one, and goes with the next pass
+      final (lists: renamedLists, ids: renames, extra: _) = await spaces.withIdsTaken(null, lists, const {}, result.takenIds);
+      lists = renamedLists;
       final at = _clock().millisecondsSinceEpoch;
-      final known = keptOut.isEmpty ? result.known : [...result.known.where((id) => !keptOut.contains(id))];
+      await _vault.expectRenames(renames);
       // The vault's write lock checks the revision again once this has its turn: a save ahead of it makes the run out of date too
       if (!sameLists(lists, _vault.lists) && !await _vault.applySynced(lists, ifRevision: revision)) {
-        _again = true;
+        _again = outOfDate = true;
         return false;
       }
+      // The entries are on disk before the state that says they were taken: with the state alone, the next run would read the
+      // ones that never got there as deletions. A full disk ends the run here, with its own problem
+      await _vault.store.flush();
       _states[key] = ScopeState(known: known, lastSyncAt: at, extra: result.state);
       await _saveStates();
       _status[key] = ScopeStatus(lastSyncAt: at);
-      _removalChoice = null;
       if (restart) _restartFiles.remove(key);
       _merged = true;
+      if (renames.isNotEmpty) {
+        await spaces.renamed?.call(renames);
+        _again = true;
+      }
       return !keeping;
     } finally {
+      // An answer is for the removals the person was shown: the run it was given to takes it along, whether it went through or
+      // not. One given while this run was under way is left for the next.
+      if (!outOfDate && choice != null && _removalChoice == choice) _removalChoice = null;
       client?.close();
     }
   }
@@ -1092,7 +1379,7 @@ class SyncService implements SpacesHost {
   /// The removal guard for a folder's run, which the core's run leaves to its caller (spec): the entries the merge would take off
   /// this browser or off the file, counted as the servers' runs count them. Throws when the run must stop and ask; otherwise
   /// answers the runs of the last day to keep in the scope's state.
-  Future<List<List<int>>> _guardFolder(WebDav dav, SyncTarget target, Lists local, ScopeState state, int now) async {
+  Future<List<List<int>>> _guardFolder(WebDav dav, SyncTarget target, Lists local, ScopeState state, int now, RemovalChoice? choice) async {
     final file = await dav.readFile(target.dav, target.file);
     final remote = file == null ? null : await decryptSyncFile(file.text, unb64(target.key));
     final merged = mergeScope(await combineKeyCopies(local, remote), state.known, remote, now: now).doc.ids.toSet();
@@ -1106,10 +1393,10 @@ class SyncService implements SpacesHost {
       scope: here.length > there.length ? here.length : there.length,
       recent: lostLately(state.extra, now),
       now: now,
-      choice: _removalChoice,
+      choice: choice,
     );
     if (guard.stop) {
-      final names = {..._removalNames(remote ?? const SyncDoc()), ..._removalNames(local)};
+      final names = {...entryNames(remote ?? const SyncDoc()), ...entryNames(local)};
       final items = [
         for (final id in {...here, ...there}.difference(merged)) ?names[id],
       ]..sort((a, b) => a.kind == b.kind ? a.name.toLowerCase().compareTo(b.name.toLowerCase()) : a.kind.compareTo(b.kind));
@@ -1121,7 +1408,7 @@ class SyncService implements SpacesHost {
   /// A folder's run that keeps everything ("Keep" after the removal guard): what the file's deletions and this browser's
   /// own missing entries would take off either side stays, and comes back from the other, as the servers' engines do with
   /// `RemovalChoice.keep`. The merge is `syncScope`'s, with the file's tombstones left out and no entry counted as known.
-  Future<({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped})> _keepFolder(
+  Future<({SyncDoc doc, List<String> known, Map<String, Object?> state, int skipped, List<String> takenIds})> _keepFolder(
     WebDav dav,
     SyncTarget target,
     Lists local,
@@ -1172,6 +1459,7 @@ class SyncService implements SpacesHost {
           lostKey: lostLately(state.extra, now).map((run) => [run.at, run.count]).toList(),
         },
         skipped: 0,
+        takenIds: const <String>[],
       );
     }
   }
@@ -1199,6 +1487,14 @@ class SyncService implements SpacesHost {
     _ => 0,
   };
 
+  /// The person's answer to a Kemlock Server that hands back older data than this browser saw, as one restored from a backup does:
+  /// what it serves now is the base, and what is newer here is sent to it.
+  Future<Map<String, Object?>> acceptRestored() {
+    if (_settings.kemlock == null) throw const CoreFailure(CoreFailure.invalid, 'the vault does not sync with Kemlock Server');
+    _acceptRestored = true;
+    return syncNow();
+  }
+
   /// The removal guard's question answered "remove": the run goes on with the removals.
   Future<Map<String, Object?>> confirmRemovals() {
     _removalChoice = RemovalChoice.remove;
@@ -1219,31 +1515,74 @@ class SyncService implements SpacesHost {
     return syncSpacesNow();
   }
 
+  // ─── Held items of the own vault ────────────────────────────────────
+
+  /// The items of the own vault the last run held out of the merge: nothing signed vouches for them, and the person says
+  /// whether they stay.
+  Future<List<Map<String, Object?>>> heldItems() async {
+    _vault.requireSession();
+    if (_settings.kemlock == null) return const [];
+    return [
+      for (final item in await _kmHost().heldItems()) {'id': item.id, 'kind': item.kind, 'name': item.name ?? '', 'canKeep': item.canKeep},
+    ];
+  }
+
+  /// Keeps the held item [id], or deletes it on every device, then syncs so that this browser holds what was said.
+  Future<void> releaseHeld(String id, {required bool keep}) async {
+    _vault.requireSession();
+    final target = _settings.kemlock;
+    if (target == null) throw const CoreFailure(CoreFailure.invalid, 'the vault does not sync with Kemlock Server');
+    // Looked for before the server deletes it: the run that follows takes the entry away, and then nothing says what names it
+    final entry = spaces.heldEntry(null, id);
+    final now = _vault.nowMs;
+    final lastSyncAt = _states[kemlockScope]?.lastSyncAt;
+    if (keep) {
+      await _kmHost().keepHeld(target, id, now: now, lastSyncAt: lastSyncAt);
+    } else {
+      await _kmHost().deleteHeld(target, id, now: now, lastSyncAt: lastSyncAt);
+      await spaces.dropLinksToHeld(null, id, entry);
+    }
+    await syncNow();
+  }
+
   // ─── Signing out ────────────────────────────────────────────────────
 
-  Future<void> signOut() async {
-    final session = _vault.requireSession();
+  /// Signs out of sync. When shared spaces hold items their server was never sent, nothing is done and they are answered
+  /// by space: the person says what becomes of them ([spaceItems]: `keep`, into their own vault, or `leave`).
+  Future<List<Map<String, Object?>>?> signOut([String? spaceItems]) async {
+    _vault.requireSession();
+    if (_settings.kemlock != null && spaceItems != 'keep' && spaceItems != 'leave') {
+      final unsent = await _unsentOnLeaving();
+      if (unsent.isNotEmpty) return unsent;
+    }
     final settings = _settings;
     _dropPending();
     _accountState.reset();
-    if (settings.kemlock case final target?) {
-      try {
-        // Ends this device's session on the server; one that can't be reached throws, and the session is forgotten here anyway
-        await _kmHost().signOut(target);
-      } catch (_) {
-        // Forgotten here all the same
-      }
-      final values = SealedValues(_store, session);
-      for (final key in [keyKemlockSession, keyKemlockAccount, keyKemlockCache, keyKemlockMove]) {
-        values.remove(key);
-      }
-      final tag = deviceKeyTag(_vault.registry.active);
-      _dpops.remove(tag);
-      await _vault.platform.deviceKeys.delete(tag);
-      await _forgetScope(kemlockScope);
-    }
+    if (settings.kemlock case final target?) await _leaveKemlock(target, keepUnsent: spaceItems == 'keep');
     if (settings.personal != null) await _forgetScope(personalScope);
     await _replacePlaces(settings.copyWith(personal: null, kemlock: null));
+    return null;
+  }
+
+  /// Ends this browser's session on [target]'s server and forgets what it kept of the account: the session and the account's
+  /// keys, the device key, and the items of server spaces, which could be neither opened nor removed without the account.
+  Future<void> _leaveKemlock(KemlockTarget target, {bool keepUnsent = false}) async {
+    final session = _vault.requireSession();
+    // While the session still is one: the files of the items that stay are on the server under the space's item
+    if (keepUnsent) await spaces.holdKeptFiles();
+    try {
+      // Ends this device's session on the server; one that can't be reached throws, and the session is forgotten here anyway
+      await _kmHost().signOut(target);
+    } catch (_) {
+      // Forgotten here all the same
+    }
+    final values = SealedValues(_store, session);
+    for (final key in [keyKemlockSession, keyKemlockAccount, keyKemlockCache, kmSentKey(keyKemlockCache), keyKemlockMove]) {
+      values.remove(key);
+    }
+    await _deleteDeviceKeys();
+    await spaces.forgetServerSpaces(keepUnsent: keepUnsent);
+    await _forgetScope(kemlockScope);
   }
 
   /// Takes the words of the word list, for the five words of an approval.

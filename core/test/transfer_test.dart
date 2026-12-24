@@ -6,11 +6,15 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:kemlock_core/crypto/account/encoding.dart' show Owner;
+import 'package:kemlock_core/crypto/account/legacy_ids.dart' show itemUuid;
 import 'package:kemlock_core/crypto/attachment_core.dart' show kma1Length;
 import 'package:kemlock_core/features/import/importers.dart' show parseGoogleMigration;
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
 import 'package:kemlock_core/models/backup_service.dart';
 import 'package:kemlock_core/models/login.dart';
+import 'package:kemlock_core/models/otp_account.dart';
+import 'package:kemlock_core/models/passkey.dart';
 import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_core/models/trash.dart' show TrashableItem;
 import 'package:kemlock_core/models/vault_file.dart';
@@ -171,6 +175,43 @@ void main() {
       expect(into.vault.lists.logins.single.isTrashed, isFalse);
       expect(await list(into, 'logins'), hasLength(1));
       expect(await list(into, 'trash'), isEmpty);
+    });
+
+    test('brings back a passkey the Trash holds, as it does a login', () async {
+      await from.vault.saveChanged(
+        (lists) => Lists(
+          logins: lists.logins,
+          accounts: lists.accounts,
+          passkeys: [
+            Passkey(
+              id: 'p1',
+              credentialId: 'Y3JlZGVudGlhbC0x',
+              rpId: 'orbit-cloud.com',
+              userHandle: 'dXNlcg',
+              userName: 'sam',
+              privateKey: 'a2V5',
+              addedAt: 1,
+            ),
+          ],
+        ),
+      );
+      final text =
+          (await object(from, 'transferExport', [
+                {'format': 'plain', 'password': password},
+              ]))['text']!
+              as String;
+      Future<Map<String, Object?>> importIt() async {
+        final token = (await object(into, 'transferOpen', [file(text)]))['token']! as String;
+        await object(into, 'transferPreview', [token]);
+        return object(into, 'transferApply', [token, {}]);
+      }
+
+      await importIt();
+      await into.call('deletePasskey', [into.vault.lists.passkeys.single.id]);
+
+      await importIt();
+
+      expect(into.vault.lists.passkeys.where((passkey) => !passkey.isTrashed), hasLength(1));
     });
 
     test('a second import of the same file finds everything held, and has nothing to add', () async {
@@ -711,6 +752,37 @@ void main() {
   });
 
   group('exporting', () {
+    test('puts a code tied by the account’s item id into its login’s entry', () async {
+      final core = await vaultWithItems();
+      final owner = Owner.user('11111111-2222-4333-8444-555555555555');
+      core.vault.accountOwner = () => owner;
+      await core.vault.applySynced(
+        Lists(
+          logins: const [Login(id: 'acc-1', name: 'GitHub', username: 'octocat', password: 'pw', addedAt: 1)],
+          accounts: [
+            OtpAccount(
+              id: 'code-1',
+              issuer: 'GitHub',
+              label: 'octocat',
+              secret: 'JBSWY3DPEHPK3PXP',
+              linkedLoginId: itemUuid('acc-1', owner),
+              addedAt: 1,
+            ),
+          ],
+        ),
+      );
+      final cxf = await object(core, 'transferExport', [
+        {
+          'format': 'cxf',
+          'password': password,
+          'kinds': ['logins', 'codes'],
+        },
+      ]);
+      final written = jsonDecode(cxf['text']! as String) as Map<String, Object?>;
+      final accounts = (written['accounts']! as List<Object?>).cast<Map<String, Object?>>();
+      expect(accounts.single['items'], hasLength(1));
+    });
+
     late CoreService core;
 
     setUp(() async {

@@ -337,7 +337,7 @@ test.describe('sync with a WebDAV folder', () => {
     await expect(popup.getByText(new RegExp(new URL(FOLDER).host, 'i')).first()).toBeVisible()
 
     const before = site.dav.text(SYNC_PATH)
-    await kemlock.call('signOut')
+    await kemlock.call('signOut', {})
     expect(await kemlock.call('syncStatus')).toBeNull()
     expect(await kemlock.call('codes')).toHaveLength(3)
     expect(site.dav.text(SYNC_PATH)).toBe(before)

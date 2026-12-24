@@ -42,6 +42,7 @@ describe('the Safari manifest', () => {
       expect(permissions, gone).not.toContain(gone)
     for (const kept of [
       'storage',
+      'unlimitedStorage',
       'alarms',
       'contextMenus',
       'activeTab',

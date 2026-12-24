@@ -1,40 +1,17 @@
 // Reads a frame's inputs, selects and text areas into the descriptions src/content/forms.ts takes: what each says of itself, what
 // format it shows, which form it is in, and whether the person can see it. Inside open shadow roots too.
-import { pageGeometry, parentOf, type FieldElement, type Geometry } from './dom'
+import {
+  controlsIn,
+  pageGeometry,
+  parentOf,
+  type Controls,
+  type FieldElement,
+  type Geometry,
+} from './dom'
 import { sectionOf, type FormDescription } from './forms'
 import { strictlyVisible } from './strict'
 
-// Inputs that never take text typed into them
-const notText = new Set([
-  'hidden',
-  'submit',
-  'button',
-  'reset',
-  'image',
-  'checkbox',
-  'radio',
-  'file',
-  'range',
-  'color',
-])
-
 const text = (value: string | null | undefined) => value?.replace(/\s+/g, ' ').trim() ?? ''
-
-/** Every input, select and text area of [root] that can take a value, in page order, inside open shadow roots too. */
-function controlsOf(root: Document | ShadowRoot): FieldElement[] {
-  const out: FieldElement[] = []
-  const doc = root instanceof Document ? root : root.ownerDocument
-  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_ELEMENT)
-  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-    const element = node as Element
-    const tag = element.localName
-    if (tag === 'input' && !notText.has((element as HTMLInputElement).type))
-      out.push(element as HTMLInputElement)
-    else if (tag === 'select' || tag === 'textarea') out.push(element as FieldElement)
-    if (element.shadowRoot) out.push(...controlsOf(element.shadowRoot))
-  }
-  return out
-}
 
 /** What [element] says of itself: its name and id, placeholder, title and what its labels and screen readers say. */
 function wordsOf(element: FieldElement): string[] {
@@ -114,10 +91,11 @@ export function readFormFields(
   doc: Document,
   nameOf: (element: FieldElement) => string,
   geometry: Geometry = pageGeometry(doc),
+  controls: Controls = controlsIn(doc),
 ): FormDescription[] {
   const focused = focusedElement(doc)
   const forms = new Map<Element, number>()
-  return controlsOf(doc).map((element) => {
+  return controls.fields.map((element) => {
     const tag = element.localName
     const maxLength = element instanceof HTMLSelectElement ? -1 : element.maxLength
     const inputMode = element.getAttribute('inputmode')?.toLowerCase()

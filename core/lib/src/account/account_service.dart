@@ -73,19 +73,23 @@ class AccountService {
     final host = _sync.kemlockHost();
     final target = _sync.kemlockTarget ?? (throw const CoreFailure('notKemlock', 'the vault does not sync with Kemlock Server'));
     final words = CoreDataAccess(_vault).approvalWords;
-    return host.withAccount(
-      target,
-      (connection, account) => run(
+    final pins = _sync.kemlockPins();
+    return host.withAccount(target, (connection, account) async {
+      final pinned =
+          await pins.opaque2ServerKey(connection.server) ??
+          (target.servers.isEmpty ? null : await pins.opaque2ServerKey(Uri.parse(target.servers.first.url)));
+      return run(
         AccountContext(
           connection: connection,
           account: account,
           words: words,
           passkeys: _vault.platform.passkeys,
           suffixes: _vault.matcher.suffixes,
+          pinnedOpaque2ServerKey: pinned,
           clock: _vault.platform.clock,
         ),
-      ),
-    );
+      );
+    });
   }
 
   /// The upgrade request of the live socket, `/kem/v1/live`: its `wss` address, and the access token and a fresh DPoP proof as the
@@ -121,6 +125,8 @@ class AccountService {
         return _withAccount(listDevices);
       case 'signOutDevice':
         return _withAccount((c) => signOutDevice(c, _text(a, 'deviceId')));
+      case 'fingerprint':
+        return _withAccount((c) async => <String, Object?>{'fingerprint': fingerprintOfAccount(c.account)});
       case 'approvals':
         return _withAccount(listApprovals);
       case 'approve':
@@ -135,7 +141,9 @@ class AccountService {
       case 'emergencyRevoke':
         return _withAccount((c) => emergencyRevoke(c, _text(a, 'id')));
       case 'emergencyStep':
-        return _withAccount((c) => emergencyStep(c, _text(a, 'id'), _text(a, 'step')));
+        return _withAccount(
+          (c) => emergencyStep(c, _text(a, 'id'), _text(a, 'step'), code: _code(a), password: _pw(a), webauthn: _webauthn(a)),
+        );
       case 'emergencyContact':
         return _withAccount((c) => emergencyContact(c, _text(a, 'id')));
       case 'emergencyConfirm':
@@ -252,7 +260,8 @@ class AccountService {
     final typed = _text(a, 'typed');
     final password = _text(a, 'password');
     await _withAccount((c) => deleteAccount(c, typed: typed, password: password, code: _code(a)));
-    await _sync.signOut();
+    // The account is gone, so what its spaces were never sent can't be: it goes into the person's own vault
+    await _sync.signOut('keep');
     return const <String, Object?>{};
   }
 }

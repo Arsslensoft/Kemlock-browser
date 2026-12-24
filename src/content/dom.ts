@@ -95,17 +95,75 @@ function collect<T extends Element>(
   return out
 }
 
-/** Every text input of [root], in page order, inside open shadow roots too. */
-const inputsOf = (root: Document | ShadowRoot) =>
-  collect(
-    root,
-    (element): element is HTMLInputElement =>
-      element.localName === 'input' && !notText.has((element as HTMLInputElement).type),
-  )
+export interface Controls {
+  /** Every input that takes text, select and text area, in page order, inside open shadow roots too. */
+  fields: FieldElement[]
+  /** Whether the frame has an open shadow root: what comes and goes in one shows no mutation of the document's. */
+  shadowed: boolean
+}
 
-/** Every text area of [root], in page order, inside open shadow roots too. */
-const textAreasOf = (root: Document | ShadowRoot) =>
-  collect(root, (element): element is HTMLTextAreaElement => element.localName === 'textarea')
+/** One walk of the page for all a scan reads: a long page is walked once, not once for each kind of field. */
+export function controlsIn(doc: Document): Controls {
+  let shadowed = false
+  const fields = collect(doc, (element): element is FieldElement => {
+    if (element.shadowRoot !== null) shadowed = true
+    const tag = element.localName
+    if (tag === 'input') return !notText.has((element as HTMLInputElement).type)
+    return tag === 'select' || tag === 'textarea'
+  })
+  return { fields, shadowed }
+}
+
+const holder = 'input, select, textarea'
+
+/** Whether [root], or something in it, is a field or may hold one out of sight: a shadow root, or an element of the page's own. */
+function mayHold(root: Element): boolean {
+  if (root.matches(holder)) return true
+  return [root, ...Array.from(root.querySelectorAll('*'))].some(
+    (element) =>
+      element.matches(holder) || element.shadowRoot !== null || element.localName.includes('-'),
+  )
+}
+
+/** Whether [inner] is in [outer], through shadow roots. */
+function holds(outer: Element, inner: Element): boolean {
+  for (let at: Element | null = inner; at !== null; at = parentOf(at)) if (at === outer) return true
+  return false
+}
+
+/**
+ * Whether a mutation can change what the frame's fields are, so that it is read again at once. A page that animates or writes
+ * text far from any field is not: what only CSS then shows (a sibling's class) is found by the timed scan. [known] are the fields
+ * found so far.
+ */
+export function mayChangeFields(
+  records: readonly MutationRecord[],
+  known: readonly Element[],
+): boolean {
+  const looked = new Set<Node>()
+  return records.some((record) => {
+    const target = record.target
+    if (!(target instanceof Element)) return true
+    if (record.type === 'childList') {
+      // Words of a form, a label or a button say what its fields are for
+      if (target.closest('form, label, button') !== null) return true
+      return [...Array.from(record.addedNodes), ...Array.from(record.removedNodes)].some(
+        (node) => node instanceof Element && mayHold(node),
+      )
+    }
+    // Only style and class are what an animation writes, over and over
+    if (record.attributeName !== 'style' && record.attributeName !== 'class') return true
+    if (looked.has(target)) return false
+    looked.add(target)
+    return (
+      target.matches(holder) ||
+      target.shadowRoot !== null ||
+      target.localName.includes('-') ||
+      target.querySelector(holder) !== null ||
+      known.some((field) => holds(target, field))
+    )
+  })
+}
 
 /** The element in focus, through open shadow roots. */
 function focusedElement(doc: Document): Element | null {
@@ -229,14 +287,19 @@ export function readFields(
   nameOf: (input: HTMLInputElement) => string,
   geometry: Geometry = pageGeometry(doc),
   visible: (input: Element, geometry: Geometry) => boolean = isVisible,
+  controls: Controls = controlsIn(doc),
 ): FieldDescription[] {
   const focused = focusedElement(doc)
-  const inputs = inputsOf(doc)
+  const inputs = controls.fields.filter(
+    (element): element is HTMLInputElement => element.localName === 'input',
+  )
   // The fields a person types words in, to tell a form with one of them (a sign-in's first step) from one with several (a
   // contact form, a comment's, a sign-up's)
   const typed: (HTMLInputElement | HTMLTextAreaElement)[] = [
     ...inputs.filter((input) => ['text', 'email', 'tel'].includes(input.type)),
-    ...textAreasOf(doc),
+    ...controls.fields.filter(
+      (element): element is HTMLTextAreaElement => element.localName === 'textarea',
+    ),
   ]
   const seen = new Map<Element, boolean>()
   const shown = (element: Element) => {
@@ -248,6 +311,20 @@ export function readFields(
     return answer
   }
   const formWords = new Map<HTMLFormElement, string[]>()
+  const isTyped = new Set<Element>(typed)
+  const counts = (element: HTMLInputElement | HTMLTextAreaElement) =>
+    typable(element) && shown(element)
+  // How many fields of each form (null: of none) a person can type words in and sees, counted once for all of them: comparing
+  // each field with every other stalls a page of a few thousand hidden or read-only ones
+  let usable: Map<HTMLFormElement | null, number> | undefined
+  const usableIn = (form: HTMLFormElement | null) => {
+    if (usable === undefined) {
+      usable = new Map()
+      for (const other of typed)
+        if (counts(other)) usable.set(other.form, (usable.get(other.form) ?? 0) + 1)
+    }
+    return usable.get(form) ?? 0
+  }
   return inputs.map((input) => {
     const maxLength = input.maxLength
     const inputMode = input.getAttribute('inputmode')?.toLowerCase()
@@ -256,11 +333,7 @@ export function readFields(
     const form = input.form
     let words = form === null ? undefined : formWords.get(form)
     if (form !== null && words === undefined) formWords.set(form, (words = formWordsOf(form)))
-    const crowded =
-      typed.includes(input) &&
-      typed.some(
-        (other) => other !== input && other.form === form && typable(other) && shown(other),
-      )
+    const crowded = isTyped.has(input) && usableIn(form) > (counts(input) ? 1 : 0)
     return {
       id: nameOf(input),
       tag: 'input',

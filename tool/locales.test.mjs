@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { hasApp } from './app.mjs'
-import { localeMessages } from './build.mjs'
+import { localeMessages, ownStrings } from './build.mjs'
 import {
   appLocales,
   languages,
@@ -12,7 +12,11 @@ import {
   toBrowserMessage,
 } from './locales.mjs'
 
-describe('locales/app', () => {
+describe('locales/app', async () => {
+  const own = Object.fromEntries(
+    await Promise.all(languages.map(async (lang) => [lang, await ownStrings(lang)])),
+  )
+
   it.skipIf(!hasApp)(
     "is what the app's en.json and fr.json give: run `npm run locales` after they change",
     async () => {
@@ -23,6 +27,13 @@ describe('locales/app', () => {
       }
     },
   )
+
+  it('holds no name the extension words itself, which would stop the build', async () => {
+    for (const lang of languages) {
+      const app = JSON.parse(await readFile(join(appLocales, `${lang}.json`), 'utf8'))
+      expect(() => localeMessages(own[lang], app), lang).not.toThrow()
+    }
+  })
 
   it.skipIf(!hasApp)('holds every sync problem the app has, in both languages', async () => {
     const strings = await readAppStrings()
@@ -38,6 +49,7 @@ describe('pickAppStrings', () => {
     const app = {
       'sync.problem.auth': 'No',
       'sync.missing.wait': 'Wait',
+      'sync.problem.spaceRolledBack': 'Older than what this phone saw',
       'app.title': 'Kemlock',
       'sync.sheet.title': 'Sync',
     }

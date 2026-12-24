@@ -174,7 +174,7 @@ export class FakeFiles {
 
   async saveFile(id: string | null, input: FileInput): Promise<FileView> {
     const items = this.begin()
-    const name = input.name.trim()
+    const name = (input.name ?? (id === null ? '' : this.find(id).name)).trim()
     if (name === '') throw new FilesFakeError('invalid')
     if (input.staged !== undefined) {
       this.serverOnly()

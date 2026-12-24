@@ -85,6 +85,7 @@ let channel: {
   permit: Mock<Channel['permit']>
   size: Mock<Channel['size']>
   close: Mock<Channel['close']>
+  tracked: boolean
 }
 
 const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))))
@@ -123,6 +124,7 @@ beforeEach(() => {
     }
   })
   channel = {
+    tracked: true,
     permit: vi.fn<Channel['permit']>(async (): Promise<Verdict> => ({ ok: true })),
     size: vi.fn<Channel['size']>(),
     close: vi.fn<Channel['close']>(),
@@ -158,7 +160,15 @@ describe('the list on a card field', () => {
     await click(rows()[0]!)
     expect(channel.permit).toHaveBeenCalled()
     expect(sent('fill')).toEqual([
-      { kind: 'fill', tabId: 4, frameId: 0, fieldId: 'n', cardId: 'k1', token: 'tok' },
+      {
+        kind: 'fill',
+        tabId: 4,
+        frameId: 0,
+        fieldId: 'n',
+        cardId: 'k1',
+        tracked: true,
+        token: 'tok',
+      },
     ])
     expect(channel.close).toHaveBeenCalledWith(true)
   })
@@ -224,6 +234,7 @@ describe('the confirmation before a frame or an http page', () => {
         fieldId: 'n',
         cardId: 'k1',
         picked: true,
+        tracked: true,
         token: 'tok',
       },
     ])
@@ -286,7 +297,15 @@ describe('the list on an identity field', () => {
     expect(rows().map((row) => row.textContent)).toEqual(['MMeSam Rivera · sam@example.com'])
     await click(rows()[0]!)
     expect(sent('fill')).toEqual([
-      { kind: 'fill', tabId: 4, frameId: 0, fieldId: 'g', identityId: 'i1', token: 'tok' },
+      {
+        kind: 'fill',
+        tabId: 4,
+        frameId: 0,
+        fieldId: 'g',
+        identityId: 'i1',
+        tracked: true,
+        token: 'tok',
+      },
     ])
   })
 })
@@ -356,5 +375,19 @@ describe('what tells an item apart', () => {
     expect(identityDetail({ ...me, fullName: 'Me', email: undefined, company: 'Orbit' })).toBe(
       'Orbit',
     )
+  })
+})
+
+describe('in a browser that can’t tell whether the menu is covered', () => {
+  it('lists no card to fill, and sends the person to Kemlock’s own window', async () => {
+    channel.tracked = false
+    handlers.menu = () => view()
+    handlers.openUnlock = () => undefined
+    await mount()
+    expect(rows()).toEqual([])
+    expect(shown()).toContain(message('menu_elsewhere'))
+    await click(button(message('menu_elsewhere_open')))
+    expect(sent('openUnlock')).toHaveLength(1)
+    expect(sent('fill')).toEqual([])
   })
 })

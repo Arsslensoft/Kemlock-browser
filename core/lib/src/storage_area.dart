@@ -29,6 +29,69 @@ class AreaPreferences implements PreferencesBackend {
   Future<void> remove(String key) => _area.delete(key);
 }
 
+/// The browser's storage as the store writes to it, with a write the browser refused (a full disk) kept and no later one made
+/// before it: what was written after must never be on disk without it. The sync's list of the ids it knows, written after the
+/// items, would otherwise name items that never reached storage, and the next sync would take them for deleted and delete them
+/// everywhere.
+///
+/// Keys starting with one of [independent] are written at once, whatever is held: they say nothing of any other value and none
+/// says anything of them, so a large write that doesn't fit holds none of them back.
+class OrderedPreferences implements PreferencesBackend {
+  OrderedPreferences(this._backend, {this.independent = const []});
+
+  final PreferencesBackend _backend;
+
+  /// Only values kept in the clear: a sealed one must never be on disk ahead of the change of key it was sealed for.
+  final List<String> independent;
+
+  /// The writes not made yet, by key, in the order they are to be made: a new value for a key held keeps its place.
+  final _held = <String, String>{};
+  Future<void> _tail = Future.value();
+
+  /// Whether something written has not reached storage.
+  bool get failed => _held.isNotEmpty;
+
+  @override
+  Future<Map<String, String>> readAll() => _backend.readAll();
+
+  @override
+  Future<void> set(String key, String value) => _serial(() {
+    if (independent.any(key.startsWith)) return _backend.set(key, value);
+    _held[key] = value;
+    return _drain();
+  });
+
+  @override
+  Future<void> remove(String key) => _serial(() async {
+    // A removal is not held back: it makes room, and only the erase of a vault removes what others are written after
+    _held.remove(key);
+    await _backend.remove(key);
+    // The removal is made: what is still refused is not its failure, and may fit now that there is more room
+    try {
+      await _drain();
+    } catch (_) {
+      // Held still, and said by the writes that were refused
+    }
+  });
+
+  /// Tries the held writes again; what is still refused stays held.
+  Future<void> retry() => _serial(_drain).then((_) {}, onError: (Object _) {});
+
+  Future<void> _drain() async {
+    while (_held.isNotEmpty) {
+      final MapEntry(:key, :value) = _held.entries.first;
+      await _backend.set(key, value);
+      _held.remove(key);
+    }
+  }
+
+  Future<void> _serial(Future<void> Function() work) {
+    final next = _tail.then((_) => work());
+    _tail = next.then((_) {}, onError: (Object _) {});
+    return next;
+  }
+}
+
 /// A [StorageArea] in memory, for tests.
 class MemoryArea implements StorageArea {
   MemoryArea([Map<String, String> values = const {}]) : values = {...values};

@@ -210,7 +210,7 @@ export function itemFileHandlers(
 
 /**
  * A port from the files tab or the popup, which holds one open (and the files tab pings it) while a file is staged, uploading or being
- * read: a message on a port starts the worker's idle time over, so what the core holds for the page is not lost to a worker the browser
+ * read, and from the import tab while a file it opened waits to be imported: a message on a port starts the worker's idle time over, so what the core holds for the page is not lost to a worker the browser
  * stopped. When the page's last port closes, the files it staged and opened are let go (`handles`). Only those two pages, by what the
  * browser reports of them, are kept: any other connection is closed. Nothing is read from what it sends. `handles` may still be
  * loading when the port arrives.
@@ -227,7 +227,7 @@ export function acceptItemFilesPort(
   if (
     sender === null ||
     sender.from !== 'page' ||
-    (sender.page !== 'files' && sender.page !== 'popup' && sender.page !== 'preview')
+    !['files', 'popup', 'preview', 'transfer'].includes(sender.page)
   ) {
     port.disconnect()
     return

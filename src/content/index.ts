@@ -72,6 +72,11 @@ function start(): void {
   })
 
   const options = { capture: true, passive: true } as const
+  window.addEventListener(
+    'message',
+    guard((event: MessageEvent) => controller.heardMessage(event)),
+    true,
+  )
   doc.addEventListener(
     'scroll',
     guard(() => controller.queuePlace()),
@@ -113,12 +118,16 @@ function start(): void {
     guard((event: KeyboardEvent) => {
       controller.keyed(event)
       if (event.key === 'ArrowDown') controller.arrowDown(event)
-      else if (event.isTrusted && event.key === 'Escape' && controller.menuOpen) {
-        controller.closeMenu(true)
-      }
     }),
     true,
   )
+  // On the window, ahead of the page's listeners on the document and below it
+  for (const type of ['keydown', 'keyup'] as const)
+    window.addEventListener(
+      type,
+      guard((event: KeyboardEvent) => controller.escaped(event)),
+      true,
+    )
   doc.addEventListener(
     'pointerdown',
     guard((event: PointerEvent) => controller.pointerDown(event)),
@@ -166,7 +175,11 @@ function start(): void {
   const observer = new MutationObserver(
     guard((records: MutationRecord[]) => {
       if (records.every((record) => controller.ownMutation(record))) return
-      controller.schedule()
+      // A hidden tab is read when it is shown (visibilityChanged), unless a send has to be seen now
+      if (doc.visibilityState === 'hidden' && !controller.waiting) return
+      if (controller.concerns(records)) controller.schedule()
+      // The fields are the same ones, and may have moved
+      else controller.queuePlace()
     }),
   )
   observer.observe(doc, {
@@ -189,12 +202,14 @@ function start(): void {
     ],
   })
   // Fields in open shadow roots and layout the observer can't see
+  let beats = 0
   setInterval(
     guard(() => {
-      if (doc.visibilityState === 'visible') {
-        controller.schedule()
-        controller.queuePlace()
-      }
+      if (doc.visibilityState !== 'visible') return
+      controller.queuePlace()
+      // A page with no field, and nowhere for one to appear unseen, is read a quarter as often
+      if (controller.quiet && ++beats % 4 !== 0) return
+      controller.schedule()
     }),
     1500,
   )

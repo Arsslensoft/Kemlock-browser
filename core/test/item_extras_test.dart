@@ -249,8 +249,8 @@ void main() {
       expect(() => readRules('example.co', const []), invalid());
     });
 
-    test('check the scheme before the host and port shortcut, which only a host with a dot or localhost may use', () {
-      for (final uri in ['javascript:1/alert(1)', 'data:1', 'file:80', 'vbscript:1/x', 'JavaScript:8080', 'intranet:8080']) {
+    test('check the scheme before the host and port shortcut', () {
+      for (final uri in ['javascript:1/alert(1)', 'data:1', 'file:80', 'vbscript:1/x', 'JavaScript:8080']) {
         for (final match in ['default', 'domain', 'host', 'startsWith', 'exact', 'never']) {
           expect(
             () => readRules([
@@ -283,8 +283,51 @@ void main() {
       );
     });
 
+    test('a Host rule keeps the www. and the port it compares', () {
+      final rules = readRules([
+        {'uri': 'https://www.Example.co/x', 'match': 'host'},
+        {'uri': 'nas.example.co:5001', 'match': 'host'},
+      ], const []);
+      expect(rules.map((r) => r.uri), ['www.example.co', 'nas.example.co:5001']);
+    });
+
     test('hosts typed for a code are normalised, once each, and not hosts are left out', () {
-      expect(readHosts(['https://www.Example.co/x', 'example.co', 'not a host', 'github.com']), ['example.co', 'github.com']);
+      final sites = readSites(['https://www.Example.co/x', 'example.co', 'not a host', 'github.com'], const []);
+      expect(sites.websites, ['example.co', 'github.com']);
+      expect(sites.uris, isNull);
+    });
+
+    test('a name of one label and an IPv6 address are typed with a scheme or port, and `uris` alone holds them', () {
+      final rules = readRules([
+        {'uri': 'http://nas', 'match': 'default'},
+        {'uri': 'nas:5000', 'match': 'default'},
+        {'uri': '[fd00::1]:8443', 'match': 'host'},
+      ], const []);
+      expect(rules.map((r) => r.uri), ['http://nas', 'nas:5000', '[fd00::1]:8443']);
+      expect(rules.map((r) => r.host), [null, null, null]);
+      expect(
+        readRules([
+          {'uri': 'http://nas', 'match': 'host'},
+        ], const []).single.uri,
+        'http://nas',
+      );
+      for (final bad in ['nas', 'javascript:1/alert(1)', 'vbscript:1']) {
+        expect(
+          () => readRules([
+            {'uri': bad, 'match': 'default'},
+          ], const []),
+          throwsA(isA<CoreFailure>()),
+          reason: bad,
+        );
+      }
+    });
+
+    test('saving a code’s websites again keeps what no host is read from, and what the list never shows', () {
+      final held = [WebsiteRule('intranet'), WebsiteRule('http://nas'), WebsiteRule('.*\\.example', match: WebsiteMatch.regularExpression)];
+      expect(shownSites(held), ['intranet', 'http://nas']);
+      final sites = readSites(shownSites(held), held);
+      expect(sites.uris!.map((r) => r.uri), ['.*\\.example', 'intranet', 'http://nas']);
+      expect(sites.websites, anyOf(isNull, isEmpty));
     });
   });
 

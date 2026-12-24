@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart' as hash;
 import 'package:kemlock_core/core/ids.dart';
+import 'package:kemlock_core/core/storage/key_value_store.dart' show StorageWriteError;
 import 'package:kemlock_core/features/duplicates/dedup_cache.dart' show DedupAnswers;
 import 'package:kemlock_core/features/duplicates/dedup_store.dart';
 import 'package:kemlock_core/features/duplicates/dedup_tagger.dart';
@@ -48,6 +49,9 @@ class DuplicateTools {
 
   final VaultService vault;
   final SyncService sync;
+
+  /// Puts in this browser's store each of the files an entry names that it lacks (`ItemFiles.holdHere`).
+  Future<void> Function(VaultEntry<Object?> entry, List<NoteAttachment> files)? holdFiles;
 
   SiteResolver get _sites => SiteResolver(registrable: vault.matcher.registrable, isShared: isSharedHost);
 
@@ -177,10 +181,12 @@ class DuplicateTools {
 
   /// What a merge of the group would do, to choose from: the item that stays and, for each field that differs, the text each copy
   /// has (a password only as dots) and the one taken, the newest first.
-  Future<Map<String, Object?>> review(String key) async {
+  ///
+  /// [keptId] and [picks] are what the person chose so far: what only the copies that go hold, and so is dropped, depends on them.
+  Future<Map<String, Object?>> review(String key, [String? keptId, Map<String, Object?> picks = const {}]) async {
     final group = await _fresh(key);
     final mergeable = _mergeable(group);
-    final choices = MergeChoices(mergeable.group.items, hiddenPasswords: vault.hiddenPasswordIds);
+    final choices = _choose(mergeable.group, keptId, picks);
     // The key is the whole group's, as the list gave it: the merge finds the group by it, and the group without the items this account
     // may not edit has another
     return _plan(mergeable.group, choices, key: group.key, skipped: mergeable.skipped);
@@ -213,10 +219,31 @@ class DuplicateTools {
     return (group: DuplicateGroup(reason: group.reason, items: items), skipped: group.items.length - items.length);
   }
 
+  /// The choices of a merge of [group] with the item [keptId] staying, when it is one of them, and each field in [picks] taken from
+  /// the item named.
+  MergeChoices _choose(DuplicateGroup group, String? keptId, Map<String, Object?> picks) {
+    var choices = MergeChoices(group.items, hiddenPasswords: vault.hiddenPasswordIds);
+    if (group.items.any((entry) => entry.id == keptId)) choices = choices.withKept(keptId!);
+    for (final MapEntry(key: fieldId, value: itemId) in picks.entries) {
+      if (itemId is! String || !group.items.any((entry) => entry.id == itemId)) continue;
+      for (final field in mergeFieldsOf(choices.kept.item)) {
+        if (field.id == fieldId) choices = choices.withPick(field, itemId);
+      }
+    }
+    return choices;
+  }
+
+  /// What the copies that go hold and the item that stays doesn't take, a count for each kind.
+  List<Map<String, Object?>> _leftOut(MergeChoices choices) => [
+    for (final MapEntry(:key, :value) in choices.leftOut(codes: vault.lists.accounts, account: vault.accountOwner?.call()).counts.entries)
+      {'kind': key.name, 'count': value},
+  ];
+
   Map<String, Object?> _plan(DuplicateGroup group, MergeChoices choices, {required String key, int skipped = 0}) => {
     'key': key,
     'skipped': ?(skipped == 0 ? null : skipped),
     'keptId': choices.keptId,
+    'leftOut': _leftOut(choices),
     'items': [for (final entry in group.items) _itemView(entry)],
     'fields': [
       for (final field in choices.differing)
@@ -254,14 +281,11 @@ class DuplicateTools {
     if (!group.items.any((entry) => entry.id == keptId)) {
       throw const CoreFailure(CoreFailure.invalid, 'the item that stays is not in the group');
     }
-    var choices = MergeChoices(group.items, hiddenPasswords: vault.hiddenPasswordIds).withKept(keptId);
-    for (final MapEntry(key: fieldId, value: itemId) in picks.entries) {
-      if (itemId is! String || !group.items.any((entry) => entry.id == itemId)) continue;
-      for (final field in mergeFieldsOf(choices.kept.item)) {
-        if (field.id == fieldId) choices = choices.withPick(field, itemId);
-      }
-    }
-    final now = vault.nowMs;
+    final choices = _choose(group, keptId, picks);
+    // The date the item that stays is saved with: a change is dated after the copy it is made on, which may be ahead of this clock,
+    // and Undo takes an item dated past the record's time for one edited since
+    final before = choices.kept.item;
+    final now = before is VaultEntry<Object?> ? changeStamp(vault.nowMs, before.changedAt) : vault.nowMs;
     final result = choices.merged(now);
     final gone = choices.removed;
     final goneIds = {for (final entry in gone) entry.id};
@@ -279,6 +303,17 @@ class DuplicateTools {
       relinked: [for (final login in relink) mergeJsonOf(login)],
       relinkUndo: relinking.undo,
     );
+    // What the removed copies give the item that stays is made sure of before anything is written: a copy's server files go with
+    // it, so their bytes must be here to go up again under the item that stays. One that can't be had stops the merge
+    await _holdTaken(choices, relinking.kept);
+    // A PGP key also takes the subkeys and secrets only a removed copy holds
+    final kept = switch (relinking.kept) {
+      final VaultKey key => await keepingKeyHalves(key, [
+        for (final entry in gone)
+          if (entry.item case final VaultKey other) other,
+      ]),
+      final other => other,
+    };
     final store = DedupStore(vault.vault);
     final answers = await store.loadAnswers(session);
     await store.saveAnswers(answers.pruned(now).withMerge(record), session);
@@ -290,7 +325,11 @@ class DuplicateTools {
       }
     }
 
+    var merging = false;
     try {
+      // The record is in storage before an item of the group is touched
+      await vault.store.flush();
+      merging = true;
       // Checked and built on the lists the write holds once it has the lock, so that what is checked is what is saved: an item
       // changed, deleted or relinked since the check (by a save or a sync that went first) makes the merge stale, and nothing is
       // written. Stamped with the record's own time, which is how Undo tells an edit made since from the merge itself
@@ -310,18 +349,47 @@ class DuplicateTools {
         if (_stale(group, lists) || !sameLinks || !sameRelink) {
           throw const CoreFailure(CoreFailure.stale, 'an item changed since the check: check again');
         }
-        final next = _replacing(_without(lists, goneIds), [relinkedNow.kept]);
+        final next = _replacing(_without(lists, goneIds), [kept]);
         // The other entries are written in the same change; one in a space this account may not edit keeps what it holds, which Undo
         // (it puts a member back only where the entry still holds what the merge wrote) then leaves alone
         return _putting(next, relinkedNow.others);
       }, at: now);
     } on PartialSave {
       rethrow;
+    } on StorageWriteError {
+      // Once the change is under way this says only that it isn't stored yet: the items are merged, and Undo needs the record
+      if (merging) rethrow;
+      // Nothing was merged, so this is not told as a change that is made and not yet stored
+      await dropRecord();
+      throw const CoreFailure('mergeNotStored', 'the browser did not store the undo record');
     } catch (_) {
       await dropRecord();
       rethrow;
     }
     return {'removed': gone.length, 'recordId': record.id, 'skipped': mergeable.skipped};
+  }
+
+  /// Holds here each attachment [merged] takes from a removed note: one the item that stays did not hold before the merge.
+  Future<void> _holdTaken(MergeChoices choices, Object merged) async {
+    if (merged is! SecureNote) return;
+    final before = choices.kept.item;
+    final own = {
+      if (before is SecureNote)
+        for (final file in before.files) file.id,
+    };
+    final taken = {
+      for (final file in merged.files)
+        if (!own.contains(file.id)) file.id,
+    };
+    for (final entry in choices.removed) {
+      if (entry.item case final SecureNote note) {
+        final files = [
+          for (final file in note.files)
+            if (taken.contains(file.id)) file,
+        ];
+        if (files.isNotEmpty) await holdFiles?.call(note, files);
+      }
+    }
   }
 
   /// Every item of [lists] by id, whatever its kind.
@@ -338,9 +406,34 @@ class DuplicateTools {
     for (final item in lists.files) item.id: item,
   };
 
+  /// Puts the new ids [newIds] (old to new, for the renames made) into the stored answers, which name items by id: "Not
+  /// duplicates" and the merges Undo can put back (the app's `followIdsInDuplicates`).
+  Future<void> followIds(Map<String, String> newIds) async {
+    final session = vault.requireSession();
+    final store = DedupStore(vault.vault);
+    final answers = await store.loadAnswers(session);
+    Object? followed(Object? json) => switch (json) {
+      final String text => newIds[text] ?? text,
+      final List<Object?> list => [for (final item in list) followed(item)],
+      final Map<String, Object?> map => <String, Object?>{
+        for (final MapEntry(:key, :value) in map.entries) newIds[key] ?? key: followed(value),
+      },
+      _ => json,
+    };
+    // A dismissal is the ids of its group, sorted and joined
+    final dismissed = [
+      for (final key in answers.dismissed)
+        if (key is String && key.split('|').any(newIds.containsKey)) dismissalKey(key.split('|').map((id) => newIds[id] ?? id)) else key,
+    ];
+    final merges = followed(answers.merges)! as List<Object?>;
+    if (jsonEncode(dismissed) == jsonEncode(answers.dismissed) && jsonEncode(merges) == jsonEncode(answers.merges)) return;
+    await store.saveAnswers(DedupAnswers(dismissed: dismissed, merges: merges, extra: answers.extra), session);
+  }
+
   /// Puts back what the merge with [recordId] took, as `planUndo` plans it, and drops the record: the items that went, the item that
   /// stayed as it was, and each relinked login's link only. Answers `undone`; `unavailable` when there is no such record, it is past
-  /// its 30 days, or it can't be read; and `edited` when the item that stayed was changed after the merge, which putting it back would
+  /// its 30 days, or it can't be read; `moved` when an item under one of its ids is in another space by now (moved back, Undo
+  /// works again); and `edited` when the item that stayed was changed after the merge, which putting it back would
   /// lose: nothing is changed until the person says [overwrite].
   Future<String> undo(String recordId, {bool overwrite = false}) async {
     final session = vault.requireSession();
@@ -356,6 +449,16 @@ class DuplicateTools {
     // Planned on the lists the write holds once it has the lock, so that an edit that went first is seen, not written over
     await vault.saveChanged((lists) {
       final held = _byId(lists);
+      // An entry in another space under one of the record's ids (a space's, arrived under the id this vault's copy left, or the
+      // copy itself moved since) is not what the merge changed: putting the record's there would take that one out of its space
+      final elsewhere = [merged.kept, ...merged.removed].any((json) {
+        final now = held[json['id']];
+        return now is VaultEntry<Object?> && (now.spaceId ?? '') != (json['spaceId'] ?? '');
+      });
+      if (elsewhere) {
+        outcome = 'moved';
+        return lists;
+      }
       final plan = planUndo(merged, find: (id) => held[id]);
       if (plan == null) {
         outcome = 'unavailable';

@@ -10,6 +10,7 @@
 //
 // Every value here is JSON: messages cross `runtime.sendMessage`, and the core answers through
 // JS interop with plain objects. Times are milliseconds since the epoch.
+import type { HeldItemView } from './spaces-api'
 import type {
   NewSendInput,
   ReceivedSendView,
@@ -161,7 +162,7 @@ export interface LoginSecret {
   password: string
 }
 
-export interface LoginInput extends ItemExtrasInput {
+export interface LoginInput extends ItemExtrasInput, EditBase<LoginInput> {
   name: string
   username: string
   password: string
@@ -364,6 +365,14 @@ export interface ItemExtras {
 export interface ItemExtrasInput {
   fields?: FieldInput[]
   links?: ItemRef[]
+  /** The rows and links the form opened with: only what differs from them is written over what the item holds now. */
+  fieldsBase?: FieldInput[]
+  linksBase?: ItemRef[]
+}
+
+/** What an edit form would have sent when it opened: a member equal to it is left as the item holds it at the save. */
+export interface EditBase<T> {
+  base?: T
 }
 
 /** How a login's website is matched: the app's `uriMatch` (absent, 0, 1, 2, 3, 4, 5). */
@@ -419,11 +428,14 @@ export interface FileFull extends FileView {
 
 /** What the browser edits of a File item. `staged` names the file a new item or a replacement holds (`stageItemFile` first). */
 export interface FileInput {
-  name: string
+  /** Left out for an item that exists: it keeps its name. */
+  name?: string
   notes?: string
   pinned?: boolean
   tags?: string[]
   links?: ItemRef[]
+  /** The links the form opened with: one made elsewhere meanwhile stays. */
+  linksBase?: ItemRef[]
   staged?: { handle: string; name: string; type?: string }
 }
 
@@ -489,7 +501,7 @@ export interface NoteFull extends NoteView {
 }
 
 /** What the browser edits of a note. A missing `pinned` or `tags` leaves them as they are. */
-export interface NoteInput extends ItemExtrasInput {
+export interface NoteInput extends ItemExtrasInput, EditBase<NoteInput> {
   title: string
   text: string
   pinned?: boolean
@@ -529,7 +541,7 @@ export interface CardFull extends CardView {
 }
 
 /** What the browser edits of a card; a field left out is cleared, except `tags` and `pinned`, which stay. */
-export interface CardInput extends ItemExtrasInput {
+export interface CardInput extends ItemExtrasInput, EditBase<CardInput> {
   name: string
   cardholder?: string
   /** Digits, which may be written with spaces and dashes. */
@@ -623,7 +635,7 @@ export interface IdentityDocumentInput {
  * What the browser edits of an identity; a detail left out is cleared, except `tags` and `pinned`, which stay. Without
  * `documents` they stay as they are; with it, a document the list leaves out is removed.
  */
-export interface IdentityInput extends ItemExtrasInput {
+export interface IdentityInput extends ItemExtrasInput, EditBase<IdentityInput> {
   name: string
   title?: string
   givenName?: string
@@ -732,6 +744,10 @@ export interface SyncStatus {
   pendingRemovalItems?: RemovalItem[]
   /** Added by item format: where files are kept (Kemlock Server, the WebDAV folder, or this browser alone). */
   fileSync?: FileSync
+  /** By name, what the place refused to store: these entries are in this browser only. */
+  blockedItems?: string[]
+  /** By name, the files the place didn't take; they are tried again. */
+  unsentFiles?: string[]
 }
 
 export interface VaultState {
@@ -743,6 +759,8 @@ export interface VaultState {
   sync?: SyncStatus
   /** Said once after unlocking, with no `sync`: the place the vault synced with before is gone (`syncRemoved`). */
   syncNotice?: 'syncRemoved'
+  /** The browser refused a write (a full disk): what changed since is held only while the background runs. */
+  storageFailed?: boolean
   /** Added by item format: where files are kept; with `readOnly` they can be listed and left alone. */
   fileSync: FileSync
 }
@@ -751,6 +769,18 @@ export interface UnlockResult {
   ok: boolean
   wrongPasswords: number
 }
+
+/** A shared space holding items its server was never sent, which leaving the account would take off this browser. */
+export interface UnsentSpace {
+  id: string
+  name: string
+  count: number
+  /** How many of them can't go into the person's own vault either: their password or key is hidden from this account. */
+  cannotKeep?: number
+}
+
+/** What becomes of such items: `keep` puts them in the person's own vault, `leave` takes them off knowingly. */
+export type UnsentChoice = 'keep' | 'leave'
 
 /** Sign-in as steps, the engine's own (KmSignIn), as data. */
 export type SignInStep =
@@ -763,12 +793,19 @@ export type SignInStep =
     }
   /** Kemlock Server: approve from another device, which shows these five words. */
   | { step: 'approval'; phrase: string[]; requestId: string }
+  /**
+   * Kemlock Server, after an approval: the account's fingerprint, to compare with the approving device's before anything is
+   * kept. The groups [asked] names (from 1) are left out of it: the person types them.
+   */
+  | { step: 'compare'; fingerprint: string; asked: number[] }
   /** Kemlock Server: the account key opens with the master password (no trusted device). */
   | { step: 'masterPassword' }
   /** A WebDAV folder asks for the sync passphrase. */
   | { step: 'passphrase' }
   /** The first sync is shown before it runs (spec). */
-  | { step: 'firstSync'; adds: number; removes: number }
+  | { step: 'firstSync'; adds: number; removes: number; leaves?: boolean }
+  /** Leaving the Kemlock Server account: shared items not sent yet, asked about before anything is taken off. */
+  | { step: 'unsent'; spaces: UnsentSpace[] }
   /**
    * Kemlock Server: the vault syncs with WebDAV, so it moves into Kemlock Server before the old
    * store is let go (docs/plans/add-browser-account.md). The sign-in is held, sealed, until the person says; the move runs through
@@ -974,8 +1011,11 @@ export interface CoreApi
   customFieldDefs(refresh?: boolean): Promise<CustomFieldDefs>
   /** One field's value, a hidden field's too. */
   revealField(ref: ItemRef, index: number): Promise<string>
-  /** Every field's value, for an edit page. */
-  revealFields(ref: ItemRef): Promise<{ index: number; value: string }[]>
+  /**
+   * Every field's value. A login whose password a grant hides keeps its hidden fields' values back, unless `forFill`: the
+   * worker's own fill of the login's site.
+   */
+  revealFields(ref: ItemRef, forFill?: boolean): Promise<{ index: number; value: string }[]>
   linkedItems(ref: ItemRef): Promise<LinkedItemView[]>
   /** What may be linked: at most 50 items that can be read and written, are not in the trash and are not the item itself. */
   linkCandidates(ref: ItemRef | null, query: string): Promise<LinkedItemView[]>
@@ -1023,11 +1063,23 @@ export interface CoreApi
   // Sync (browser-sync spec, and docs/plans/add-kemlock-server-sync.md)
   syncStatus(): Promise<SyncStatus | null>
   signInKemlock(input: KemlockSignIn): Promise<SignInStep>
+  /** Forgets the identity key held for this server, on the person's word that it was set up again. */
+  forgetServerIdentity(server: string): Promise<void>
   signInWebdav(input: WebdavSignIn): Promise<SignInStep>
   /** Answers the step the last sign-in returned (a code, a passphrase, `approve` to poll). */
   answerStep(answer: StepAnswer): Promise<SignInStep>
+  /** The ids entries took since this was last asked, old to new, for what is kept by id outside the core. */
+  takeRenamedIds?(): Promise<Record<string, string>>
   syncNow(): Promise<SyncStatus>
   /** The removal guard: go on with the run that would remove many. */
+  /** Takes what a restored Kemlock Server serves as the base, after a sync stopped on older data. */
+  acceptRestored(): Promise<SyncStatus>
+  /** The items of the own vault the sync holds back, since nothing signed vouches for them. */
+  heldItems(): Promise<HeldItemView[]>
+  /** Keeps a held item: it is written again, signed by this browser. */
+  keepHeld(item: string): Promise<void>
+  /** Deletes a held item on every device. */
+  deleteHeld(item: string): Promise<void>
   confirmRemovals(): Promise<SyncStatus>
   /** The removal guard's other answer: run once more with no deletion either way (the app's "Keep"). */
   keepRemovals(): Promise<SyncStatus>
@@ -1036,7 +1088,8 @@ export interface CoreApi
    * WebDAV space [space], writes it anew from what this browser holds, or merges one put back without its count.
    */
   restartSyncFile(space?: string): Promise<void>
-  signOut(): Promise<void>
+  /** Signs out of sync. With shared items not sent and no [choice], nothing is done and they are answered. */
+  signOut(choice?: UnsentChoice): Promise<UnsentSpace[] | null>
   // Added by setup
   /** Checks that the address answers as a supported server, before any password is asked. */
   checkServer(server: string): Promise<ServerCheck>
@@ -1173,9 +1226,13 @@ export interface LiveUpgrade {
 export type StepAnswer =
   | { step: 'second'; method: SecondMethod; code: string; remember: boolean }
   | { step: 'approval'; requestId: string }
+  /** The asked groups of the fingerprint, in order, typed as the approving device shows them. */
+  | { step: 'compare'; groups: string[] }
+  | { step: 'rejectCompare' }
   | { step: 'masterPassword'; password: string }
   | { step: 'passphrase'; passphrase: string }
   | { step: 'firstSync'; go: boolean }
+  | { step: 'unsent'; choice: UnsentChoice | 'stay' }
   /** Kemlock Server: opens an account that signed in without opening, with two pieces of its Recovery Kit. */
   | { step: 'recoveryKit'; pieces: string[] }
 
@@ -1245,6 +1302,8 @@ export interface PageApi
       | 'code'
       | 'backupCode'
       | 'generated'
+      // What the keys tools decrypted (`value`), so that it leaves the clipboard again
+      | 'decrypted'
       // Added by the username generator: a generated username or alias
       | 'generatedUsername'
       // Added by items: a card's or an identity's field, or a note's text
@@ -1285,9 +1344,14 @@ export interface PageApi
     // From the menu only: the person confirmed the address on its Confirm screen (the picker or the
     // look-alike path), so the item may fill a site it doesn't match
     picked?: boolean
+    // From the menu only: the browser itself witnesses that nothing is drawn over it (IntersectionObserver v2). Without it (Firefox,
+    // Safari) the menu fills only what the site is offered, and no card or identity
+    tracked?: boolean
     // From the popup only: the person confirmed the frame the popup showed them (an http page, a frame inside the page, another
     // site than the login's), so the fill goes there
     confirmed?: boolean
+    /** With `confirmed`: the origin the popup showed. The fill goes nowhere else, and without it confirms nothing. */
+    shownOrigin?: string
     // Added by items: fills the card's or the identity's fields the frame reported (docs/plans/add-items.md, decision 1)
     cardId?: string
     identityId?: string
@@ -1304,8 +1368,11 @@ export interface PageApi
   // Added by popup
   /** The code each id will show once its current one ends (the popup asks in a code's last 5 seconds). */
   nextCodes(args: { ids: string[] }): Promise<LiveCode[]>
-  /** Marks the next unused backup code used; `copy({what:'backupCode'})` copies that same code. */
-  useBackupCode(args: { serviceId: string }): Promise<void>
+  /**
+   * Marks the next unused backup code used; `copy({what:'backupCode'})` copies that same code. `alreadyMarked`: the code
+   * that was copied is the one, so no other was marked.
+   */
+  useBackupCode(args: { serviceId: string }): Promise<{ alreadyMarked: boolean } | undefined>
   /** The sites a login was picked for with "Always suggest here" (sealed in the vault), and forgetting one. */
   rememberedSites(args: { loginId: string; token?: string }): Promise<string[]>
   forgetSite(args: { loginId: string; host: string }): Promise<void>
@@ -1365,15 +1432,20 @@ export interface PageApi
 
   syncStatus(): Promise<SyncStatus | null>
   signInKemlock(args: KemlockSignIn): Promise<SignInStep>
+  forgetServerIdentity(args: { server: string }): Promise<void>
   signInWebdav(args: WebdavSignIn): Promise<SignInStep>
   answerStep(args: { answer: StepAnswer }): Promise<SignInStep>
   syncNow(): Promise<SyncStatus>
+  acceptRestored(): Promise<SyncStatus>
+  heldItems(): Promise<HeldItemView[]>
+  keepHeld(args: { item: string }): Promise<void>
+  deleteHeld(args: { item: string }): Promise<void>
   confirmRemovals(): Promise<SyncStatus>
   /** The removal guard's "Keep": runs once with no deletion either way. */
   keepRemovals(): Promise<SyncStatus>
   /** The missing sync file's "start it again": see `CoreApi.restartSyncFile`. */
   restartSyncFile(args: { space?: string }): Promise<void>
-  signOut(): Promise<void>
+  signOut(args: { choice?: UnsentChoice }): Promise<UnsentSpace[] | null>
   // Added by unlock (begin): the credentials that open the vault. The unlock page is the one that makes and asks them.
   passkeyUnlockInfo(): Promise<PasskeyUnlockInfo>
   passkeyUnlockPrepare(): Promise<PasskeyEnrolOptions>
@@ -1544,6 +1616,8 @@ export interface PendingSave {
   username: string
   /** An existing login whose password changed, when it is an update. */
   updateOf?: string
+  /** For how long the offer is still kept: the prompt closes then. */
+  expiresInMs?: number
   /** Added by items: a card to save, shown by its last digits (never its number or code). */
   card?: { brand?: string; lastFour: string; holder?: string; expiry?: string }
   /** Added by items: an identity to save, shown by its name, email and address. */

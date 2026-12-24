@@ -95,6 +95,7 @@ export function SpaceContact(props: { id: string; onBack: () => void; onDone: ()
                 : t('spaces_compareIntro', view.name)}
             </p>
             {view.accountRecovery && <Notice kind="warn">{t('spaces_recoveryNotice')}</Notice>}
+            {view.restored === true && <Notice kind="warn">{t('spaces_restored_compare')}</Notice>}
             {view.kind === 'pickOwner' && (
               <Group pad>
                 <p>{t('spaces_pickOwner')}</p>
@@ -115,7 +116,7 @@ export function SpaceContact(props: { id: string; onBack: () => void; onDone: ()
             )}
             {view.kind === 'compare' && view.digits !== undefined && !trusted && !refused && (
               <Group pad>
-                <p>{t('spaces_compareWith', who)}</p>
+                <p>{view.own === true ? t('spaces_compareOwn') : t('spaces_compareWith', who)}</p>
                 <Digits digits={view.digits} label={t('spaces_digitsOf', who)} />
                 {!view.bundleSigned && <Notice kind="warn">{t('spaces_notSigned')}</Notice>}
                 <div class="actions">

@@ -16,7 +16,7 @@ export type Route =
   | { name: 'home' }
   | { name: 'login'; id: string }
   | { name: 'passkey'; id: string }
-  | { name: 'edit'; id: string | null; prefill?: Prefill }
+  | { name: 'edit'; id: string | null; prefill?: Prefill; restore?: Record<string, unknown> }
   // `prefill` is a code an image's right-click menu read (Add code to Kemlock): shown as found, not scanned for
   | { name: 'addCode'; prefill?: CodePreview }
   | { name: 'health' }
@@ -35,11 +35,11 @@ export type Route =
   | ToolsRoute
   // Notes, cards and identities (items.css, note-page.tsx, card-page.tsx, identity-page.tsx)
   | { name: 'note'; id: string }
-  | { name: 'noteEdit'; id: string | null }
+  | { name: 'noteEdit'; id: string | null; restore?: Record<string, unknown> }
   | { name: 'card'; id: string }
-  | { name: 'cardEdit'; id: string | null }
+  | { name: 'cardEdit'; id: string | null; restore?: Record<string, unknown> }
   | { name: 'identity'; id: string }
-  | { name: 'identityEdit'; id: string | null }
+  | { name: 'identityEdit'; id: string | null; restore?: Record<string, unknown> }
   // Files (src/popup/file-page.tsx, file-edit.tsx)
   | { name: 'file'; id: string }
   | { name: 'fileEdit'; id: string | null }

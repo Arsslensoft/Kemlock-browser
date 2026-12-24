@@ -1,0 +1,107 @@
+// A sign-in to Kemlock Server, up to where it needs a server that answers: what it may touch before it is done.
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:kemlock_core/core/ids.dart';
+import 'package:kemlock_core/crypto/account/argon2id.dart';
+import 'package:kemlock_core/crypto/account/encoding.dart';
+import 'package:kemlock_core/crypto/account/kx1.dart';
+import 'package:kemlock_core/crypto/account/sig1.dart';
+import 'package:kemlock_core/crypto/account/sig2.dart';
+import 'package:kemlock_core/crypto/opaque/opaque2_client.dart' show opaque2ServerKeySigningInput;
+import 'package:kemlock_core/features/sync/kemlock/km_session.dart' show keyKemlockSession;
+import 'package:kemlock_extension_core/src/account/account_context.dart' show maskedFingerprint;
+import 'package:kemlock_extension_core/src/core_service.dart';
+import 'package:kemlock_extension_core/src/platform.dart' show CoreData;
+import 'package:kemlock_extension_core/src/storage_area.dart';
+import 'package:kemlock_extension_core/src/sync_service.dart';
+import 'package:test/test.dart';
+
+import 'support.dart';
+
+const password = 'correct horse battery staple';
+
+/// A server whose sign-in key is signed by [identity], with the signature spoiled.
+Future<http.Client> spoiledServer(({Uint8List publicKey, Uint8List privateKey}) identity) async {
+  final kx1 = await Kx1.generate();
+  final signature = await Sig2.sign(
+    identity.privateKey,
+    opaque2ServerKeySigningInput(3, kx1.publicKey),
+    context: SignContext.opaque2ServerKey,
+  );
+  signature[0] ^= 0xff;
+  final answers = <String, Object?>{
+    '/config': {
+      'server': 'kemlock-server',
+      'apiVersions': ['v1'],
+      'serverId': newUuid(),
+      'domain': 'example.com',
+      'version': '1.0.0',
+      'features': const <String>[],
+      'setup': 'complete',
+      'opaque2IdentityKey': b64urlEncode(identity.publicKey),
+    },
+    '/auth/methods': {
+      'methods': ['password'],
+    },
+    '/auth/prelogin': {
+      'authProtocolVersion': 2,
+      'secretKeyVersion': 0,
+      'opaqueEpoch': 3,
+      'kdf': {'memoryKib': 65536, 'iterations': 3, 'parallelism': 1, 'salt': b64urlEncode(Uint8List(Argon2idSettings.saltLength))},
+      'serverKx1Public': b64urlEncode(kx1.publicKey),
+      'serverKx1Sig': b64urlEncode(signature),
+    },
+  };
+  return MockClient((request) async {
+    for (final MapEntry(:key, :value) in answers.entries) {
+      if (request.url.path.endsWith(key)) return http.Response(jsonEncode(value), 200, headers: {'content-type': 'application/json'});
+    }
+    return http.Response('not found', 404);
+  });
+}
+
+void main() {
+  test('a bad signature is not called a changed server, and a changed key is', () async {
+    final identity = await Sig2.generate();
+    final client = await spoiledServer(identity);
+    final core = await CoreService.start(fakePlatform(MemoryArea(), clientFor: (_) => client), CoreData(publicSuffixList: smallSuffixList));
+    await core.call('createVault', [password]);
+    const input = {'server': 'https://kemlock.example.com', 'email': 'sam@example.com', 'password': password};
+
+    Future<Object?> problem() async => ((await core.call('signInKemlock', [input]))! as Map<String, Object?>)['problem'];
+    expect(await problem(), 'downgrade');
+
+    // Held to another key than the server now shows
+    final old = await Sig2.generate();
+    await core.sync.kemlockPins().pinOpaque2ServerKey(Uri.parse('https://kemlock.example.com'), old.publicKey);
+    expect(await problem(), 'serverIdentity');
+  });
+
+  test('a sign-in that goes nowhere leaves the key of the working session', () async {
+    final core = await startCore(MemoryArea());
+    await core.call('createVault', [password]);
+    final keys = core.vault.platform.deviceKeys as FakeDeviceKeys;
+    final tag = deviceKeyTags(core.vault.registry.active).first;
+    final inUse = await keys.create(tag);
+    await SealedValues(core.vault.vault, core.vault.session!).save(keyKemlockSession, {
+      'userId': '3f1c2a9e-5b7d-4c1e-8a2b-9d4e6f708192',
+      'deviceId': '6a0c9a52-5b7d-4c1e-8a2b-9d4e6f708192',
+      'tokens': <String, Object?>{},
+      'deviceKey': {'protection': 'browser', 'tag': tag},
+    });
+    // The server answers 404 to everything: the sign-in fails once its key is made
+    await core.call('signInKemlock', [
+      {'server': 'https://kemlock.example.com', 'email': 'sam@example.com', 'password': password},
+    ]);
+    expect(keys.keys[tag], same(inUse));
+  });
+
+  test('the groups of a fingerprint that are asked for are left out of what the page is given', () {
+    const fingerprint = '11111 22222 33333 44444 55555 66666 77777 88888 99999 00000 12345 67890';
+    expect(maskedFingerprint(fingerprint, [1, 12]), '..... 22222 33333 44444 55555 66666 77777 88888 99999 00000 12345 .....');
+    expect(maskedFingerprint(fingerprint, [4, 9]), '11111 22222 33333 ..... 55555 66666 77777 88888 ..... 00000 12345 67890');
+  });
+}

@@ -16,6 +16,7 @@ import {
 } from '../../shared/ui/components'
 import { t } from '../../shared/ui/i18n'
 import type { Vault } from '../data'
+import { useDraft } from '../use-draft'
 import { isStale, toolsError } from './errors'
 import { ask } from '../send'
 import type { ToolsRoute } from './routes'
@@ -65,27 +66,39 @@ function Detected(props: { text: string; codes: string[] | undefined }) {
 /** Add a service's backup codes. */
 export function AddBackupPage(props: {
   prefill?: string
+  restore?: Record<string, unknown>
   vault: Vault
   onBack: () => void
   onDone: () => void
 }) {
   const say = useToast()
-  const [name, setName] = useState(props.prefill ?? '')
-  const [text, setText] = useState('')
+  const restored = props.restore as { name?: string; text?: string } | undefined
+  const [name, setName] = useState(restored?.name ?? props.prefill ?? '')
+  const [text, setText] = useState(restored?.text ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | undefined>()
   const codes = useParsedCodes(text)
   const canSave = name.trim() !== '' && codes !== undefined && codes.length > 0
+  // The popup closes as soon as the page is clicked to copy one more code: what was typed is kept. The name the page opened
+  // with is not typing
+  const typed = text !== '' || name !== (props.prefill ?? '')
+  const endDraft = useDraft('backup', null, typed ? { name, text } : {})
+  const cancel = () => {
+    endDraft()
+    props.onBack()
+  }
 
   const save = async () => {
     setBusy(true)
     setError(undefined)
     try {
       const added = await ask('addBackupService', { name: name.trim(), text })
+      endDraft()
       await props.vault.reload()
       say(t('tools_backupSaved', added.issuer))
       props.onDone()
     } catch (failure) {
+      if (failure instanceof Error && failure.message === 'notStored') endDraft()
       setError(toolsError(failure))
       setBusy(false)
     }
@@ -93,11 +106,7 @@ export function AddBackupPage(props: {
 
   return (
     <div class="screen">
-      <PageHeader
-        title={t('tools_addBackupTitle')}
-        onBack={props.onBack}
-        backLabel={t('popup_back')}
-      />
+      <PageHeader title={t('tools_addBackupTitle')} onBack={cancel} backLabel={t('popup_back')} />
       <form
         class="form"
         onSubmit={(event) => {
@@ -127,7 +136,7 @@ export function AddBackupPage(props: {
           <Detected text={text} codes={codes} />
         </div>
         <div class="foot-bar">
-          <Button tall onClick={props.onBack}>
+          <Button tall onClick={cancel}>
             {t('popup_cancel')}
           </Button>
           <Button kind="primary" tall type="submit" busy={busy} disabled={!canSave}>

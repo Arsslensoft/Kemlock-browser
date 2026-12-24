@@ -23,17 +23,23 @@ const used = new Set(
   ),
 )
 
-// Names built in code: popup_lockAfter<minutes> and popup_strength<0 to 4>.
+// Asked for by their base name, with _one or _other added by tCount
+const counted = ['popup_held', 'popup_unsentItems', 'popup_unsentHidden']
+
+// Names built in code: popup_lockAfter<minutes>, popup_strength<0 to 4> and the counted ones.
 const dynamic = [1, 5, 15, 60]
   .map((minutes) => `popup_lockAfter${minutes}`)
   .concat([0, 1, 2, 3, 4].map((level) => `popup_strength${level}`))
+  .concat(counted.flatMap((name) => [`${name}_one`, `${name}_other`]))
 
 const placeholders = (text: string): string[] =>
   [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort()
 
 describe('the popup’s strings', () => {
   it('has every string the popup asks for, in English and in French', () => {
-    const missing = [...used, ...dynamic].filter((name) => !(name in popupEn) || !(name in popupFr))
+    const missing = [...used, ...dynamic]
+      .filter((name) => !counted.includes(name))
+      .filter((name) => !(name in popupEn) || !(name in popupFr))
     expect(missing).toEqual([])
   })
 

@@ -3,10 +3,14 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
+import 'package:kemlock_core/models/item_link.dart';
+import 'package:kemlock_core/models/login.dart';
+import 'package:kemlock_core/models/secure_note.dart';
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/failure.dart';
 import 'package:kemlock_extension_core/src/storage_area.dart';
-import 'package:kemlock_extension_core/src/vault_service.dart' show comparableSecret;
+import 'package:kemlock_extension_core/src/vault_service.dart' show comparableSecret, keyExtensionReportIgnores;
 import 'package:test/test.dart';
 
 import 'support.dart';
@@ -28,6 +32,243 @@ void main() {
     final block = RegExp(r'export const methods = \[([^\]]*)\]').firstMatch(source)!.group(1)!;
     final names = RegExp(r"'(\w+)'").allMatches(block).map((m) => m.group(1)!).toSet();
     expect(CoreService.methods, names);
+  });
+
+  test('two entries joined under one id keep the pick of the one that had it, in its place', () async {
+    final core = await startCore(MemoryArea());
+    await core.call('createVault', [password]);
+    const old = '11111111-1111-4111-8111-111111111111';
+    const other = '22222222-2222-4222-8222-222222222222';
+    const next = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+    for (final id in [old, other, next]) {
+      await core.call('rememberPick', ['mail.example', id]);
+    }
+    final before = (await core.call('picks', ['mail.example']))! as List<String>;
+
+    await core.vault.renameKept({old: next});
+
+    expect(await core.call('picks', ['mail.example']), [
+      for (final id in before)
+        if (id != old) id,
+    ]);
+  });
+
+  test('a worker stopped before what an id keeps followed it finishes at the next unlock', () async {
+    final area = MemoryArea();
+    final core = await startCore(area);
+    await core.call('createVault', [password]);
+    final saved =
+        (await core.call('saveLogin', [
+              null,
+              {'name': 'Mail', 'username': 'sam', 'password': 'pw-1'},
+            ]))!
+            as Map<String, Object?>;
+    final old = saved['id']! as String;
+    const next = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+    await core.call('rememberPick', ['mail.example', old]);
+    // The lists are stored, and the worker stops
+    core.sync.spaces.renamed = (_) async => throw StateError('stopped');
+    await expectLater(core.sync.spaces.renameVault({old: next}), throwsStateError);
+
+    final again = await startCore(area);
+    await again.call('unlock', [password]);
+
+    expect(await again.call('picks', ['mail.example']), [next]);
+    expect(await again.call('takeRenamedIds'), {old: next});
+    expect(await again.vault.pendingRenames(), isEmpty);
+  });
+
+  test('a worker stopped with the lists half stored leaves no link naming an id nothing holds', () async {
+    const old = '11111111-1111-4111-8111-111111111111';
+    const next = '22222222-2222-4222-8222-222222222222';
+    const other = '33333333-3333-4333-8333-333333333333';
+    const theirs = '44444444-4444-4444-8444-444444444444';
+    const space = '55555555-5555-4555-8555-555555555555';
+    // The renamed entry stored and what links to it not yet, and the other way round
+    for (final (stored, linked) in [(next, old), (old, next)]) {
+      final area = MemoryArea();
+      final core = await startCore(area);
+      await core.call('createVault', [password]);
+      await core.vault.applySynced(
+        Lists(
+          logins: [
+            Login(id: stored, name: 'Bank', username: 'sam', password: 'pw', addedAt: 1),
+            Login(id: other, name: 'Mail', username: 'sam', password: 'pw', addedAt: 1).withLinks([ItemLink(linked)]),
+            // A space's, which nothing says this account may edit before a run has checked the space
+            Login(id: theirs, name: 'Shared', username: 'sam', password: 'pw', spaceId: space, addedAt: 1).withLinks([ItemLink(linked)]),
+          ],
+        ),
+      );
+      await core.vault.expectRenames({old: next});
+
+      final again = await startCore(area);
+      await again.call('unlock', [password]);
+
+      final mended = again.vault.lists.logins.firstWhere((login) => login.id == other);
+      expect([for (final link in mended.links) link.key], [stored], reason: 'the entry is stored as $stored');
+      final shared = again.vault.lists.logins.firstWhere((login) => login.id == theirs);
+      expect([for (final link in shared.links) link.key], [linked], reason: 'an entry of an unchecked space is not rewritten');
+      await again.call('takeRenamedIds');
+      expect(await again.vault.pendingRenames(), isEmpty);
+    }
+  });
+
+  test('a dismissed reused finding kept on this device names the new ids', () async {
+    final area = MemoryArea();
+    final core = await startCore(area);
+    await core.call('createVault', [password]);
+    Map<String, Object?> dismissed(String context) => {
+      'held': {
+        'reused': {'at': 1, 'context': context},
+      },
+    };
+    await core.vault.vault.saveEncryptedValue(keyExtensionReportIgnores, dismissed('held,old'), core.vault.session!);
+    await core.call('lock');
+    await core.call('unlock', [password]);
+
+    await core.vault.renameKept({'old': 'new'});
+
+    expect(await core.vault.vault.loadEncryptedValue(keyExtensionReportIgnores, core.vault.session!), dismissed('held,new'));
+  });
+
+  test('a rename written down whose entry was never stored is forgotten at the next unlock', () async {
+    final area = MemoryArea();
+    final core = await startCore(area);
+    await core.call('createVault', [password]);
+    final saved =
+        (await core.call('saveLogin', [
+              null,
+              {'name': 'Mail', 'username': 'sam', 'password': 'pw-1'},
+            ]))!
+            as Map<String, Object?>;
+    final old = saved['id']! as String;
+    await core.vault.expectRenames({old: '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'});
+
+    final again = await startCore(area);
+    await again.call('unlock', [password]);
+
+    expect(await again.call('takeRenamedIds'), isEmpty);
+    expect(await again.vault.pendingRenames(), isEmpty);
+  });
+
+  test('a rename the vault does not make leaves what is kept by that entry under its old id', () async {
+    final core = await startCore(MemoryArea());
+    await core.call('createVault', [password]);
+    const made = '11111111-1111-4111-8111-111111111111';
+    const unmade = '22222222-2222-4222-8222-222222222222';
+    const free = '44444444-4444-4444-8444-444444444444';
+    const taken = '55555555-5555-4555-8555-555555555555';
+    await core.vault.applySynced(
+      Lists(
+        logins: [
+          Login(id: made, name: 'Bank', username: 'sam', password: 'pw', addedAt: 1),
+          Login(id: unmade, name: 'Mail', username: 'sam', password: 'pw', addedAt: 1),
+        ],
+        // Another kind of entry under one of the new ids: the two can't be one
+        notes: [SecureNote(id: taken, title: 'In the way', text: '', addedAt: 1)],
+      ),
+    );
+    for (final id in [made, unmade]) {
+      await core.call('rememberPick', ['mail.example', id]);
+    }
+
+    await core.sync.spaces.renameVault({made: free, unmade: taken});
+
+    expect([for (final login in core.vault.lists.logins) login.id], unorderedEquals([free, unmade]));
+    expect(await core.call('picks', ['mail.example']), unorderedEquals([free, unmade]));
+    expect(await core.call('takeRenamedIds'), {made: free});
+    expect(await core.vault.pendingRenames(), isEmpty);
+  });
+
+  test('a move that meets a taken id renames the entry and what is kept by it, stored, and tells of it once', () async {
+    final area = MemoryArea();
+    final core = await startCore(area);
+    await core.call('createVault', [password]);
+    final saved =
+        (await core.call('saveLogin', [
+              null,
+              {
+                'name': 'Mail',
+                'username': 'sam',
+                'password': 'pw-1',
+                'websites': ['mail.example'],
+              },
+            ]))!
+            as Map<String, Object?>;
+    final old = saved['id']! as String;
+    const next = '7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+    await core.call('rememberPick', ['mail.example', old]);
+
+    await core.sync.spaces.renameVault({old: next});
+
+    expect(core.vault.lists.logins.single.id, next);
+    expect(await core.call('takeRenamedIds'), {old: next});
+    expect(await core.call('takeRenamedIds'), isEmpty);
+    await core.call('lock');
+    await core.call('unlock', [password]);
+    expect(core.vault.lists.logins.single.id, next);
+    expect(await core.call('picks', ['mail.example']), [next]);
+  });
+
+  test('a login saved on a one-label or IPv6 page is held in `uris` and offered on exactly that host', () async {
+    final core = await startCore(MemoryArea());
+    await core.call('createVault', [password]);
+    for (final site in ['http://nas:5000', 'http://[fd00::1]']) {
+      await core.call('saveLogin', [
+        null,
+        {
+          'name': site,
+          'username': 'sam',
+          'password': 'pw-1',
+          'websites': [site],
+        },
+      ]);
+    }
+    final logins = core.vault.lists.logins;
+    expect([for (final login in logins) ...?login.websites], isEmpty);
+    expect([for (final login in logins) ...?login.uris?.map((rule) => rule.uri)], ['http://nas:5000', '[fd00::1]']);
+    Future<Object?> offered(String address) async => ((await core.call('match', [address]))! as Map<String, Object?>)['logins'];
+
+    expect(await offered('http://nas:5000/admin'), [logins.first.id]);
+    expect(await offered('http://[fd00::1]/'), [logins.last.id]);
+    expect(await offered('http://nas2:5000/'), isEmpty);
+    expect(await offered('http://[fd00::2]/'), isEmpty);
+  });
+
+  test('a login saved on a home host whose name is a suffix or a country code is kept, and offered there alone', () async {
+    // The list as it ships, which has `media`, `cloud` and `box` among its suffixes
+    final core = await startCore(MemoryArea(), publicSuffixList: File('data/public_suffix_list.dat').readAsStringSync());
+    await core.call('createVault', [password]);
+    const sites = ['http://media', 'http://cloud:8080', 'https://box', 'http://pi'];
+    for (final site in sites) {
+      await core.call('saveLogin', [
+        null,
+        {
+          'name': site,
+          'username': 'sam',
+          'password': 'pw-1',
+          'websites': [site],
+          'fromAutofill': true,
+        },
+      ]);
+    }
+    final logins = core.vault.lists.logins;
+    expect([for (final login in logins) ...?login.uris?.map((rule) => rule.uri)], sites);
+    for (final (i, site) in sites.indexed) {
+      final match = (await core.call('match', ['$site/sign-in']))! as Map<String, Object?>;
+      expect(match['logins'], [logins[i].id], reason: site);
+    }
+    // Saved again from a form, which sends back what the view lists
+    await core.call('saveLogin', [
+      logins.first.id,
+      {
+        'name': 'Media',
+        'username': 'sam',
+        'password': 'pw-2',
+        'websites': ['http://media'],
+      },
+    ]);
+    expect(core.vault.lists.logins.first.uris?.map((rule) => rule.uri), ['http://media']);
   });
 
   group('the vault', () {
@@ -277,6 +518,33 @@ void main() {
       expect(live['expiresAt'], greaterThan(1700000000000));
     });
 
+    test('a code tied to a login by the web vault is the login’s code, until it is unlinked', () async {
+      final login = await object(core, 'saveLogin', [
+        null,
+        {
+          'name': 'Orbit',
+          'username': 'sam',
+          'password': 'p4ss',
+          'websites': ['orbit-cloud.com'],
+        },
+      ]);
+      final code = await object(core, 'addCode', [link, null, null]);
+      // As the web vault's import ties them: on the code, with nothing on the login
+      await core.vault.saveChanged(
+        (held) => Lists(
+          accounts: [for (final account in held.accounts) account.copyWith(linkedLoginId: login['id'])],
+          logins: held.logins,
+        ),
+      );
+      expect((await list(core, 'logins')).single['codeId'], code['id']);
+      expect((await list(core, 'codes')).single['loginId'], login['id']);
+      expect((await object(core, 'match', ['https://orbit-cloud.com/']))['codes'], [code['id']]);
+
+      await core.call('linkCode', [code['id'], null]);
+      expect((await list(core, 'logins')).single.containsKey('codeId'), isFalse);
+      expect((await object(core, 'match', ['https://orbit-cloud.com/']))['codes'], isEmpty);
+    });
+
     test('a link that is none, and one saved already, are refused', () async {
       await expectLater(core.call('addCode', ['hello', null, null]), failure(CoreFailure.notAnOtpauth));
       await core.call('addCode', [link, null, null]);
@@ -320,6 +588,23 @@ void main() {
       expect((await list(core, 'logins')).single['codeId'], added['id']);
       await core.call('linkCode', [added['id'], null]);
       expect((await list(core, 'codes')).single.containsKey('loginId'), isFalse);
+    });
+
+    test('are shown with a login the older member ties them to, and untied from it', () async {
+      final added = await object(core, 'addCode', [link, null, null]);
+      final login = await object(core, 'saveLogin', [
+        null,
+        {'name': 'Orbit', 'username': 'sam', 'password': 'p', 'websites': <String>[]},
+      ]);
+      await core.vault.saveChanged(
+        (lists) => Lists(
+          logins: lists.logins,
+          accounts: [for (final code in lists.accounts) code.copyWith(linkedLoginId: login['id']! as String)],
+        ),
+      );
+      expect((await list(core, 'logins')).single['codeId'], added['id']);
+      await core.call('linkCode', [added['id'], null]);
+      expect((await list(core, 'logins')).single.containsKey('codeId'), isFalse);
     });
   });
 

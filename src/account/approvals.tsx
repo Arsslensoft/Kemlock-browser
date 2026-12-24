@@ -6,6 +6,7 @@ import { Button, Group, Notice, Section, useToast } from '../shared/ui/component
 import { t } from '../shared/ui/i18n'
 import { kindName, relativeAge } from './format'
 import { canApprove } from './model'
+import { OwnFingerprint } from './own-fingerprint'
 import { account } from './send'
 import { useRunner } from './use'
 
@@ -75,23 +76,26 @@ export function ApprovalsPanel(props: {
 }) {
   const { approvals, reload } = props
   return (
-    <Section title={t('account_approvals_title')}>
-      <p class="lead">{t('account_approvals_lead')}</p>
-      {approvals === undefined ? (
-        <p class="muted" role="status">
-          {t('account_loading')}
-        </p>
-      ) : approvals.length === 0 ? (
-        <Group pad>
-          <p class="muted">{t('account_approvals_none')}</p>
-        </Group>
-      ) : (
-        <ul class="requests plain">
-          {approvals.map((approval) => (
-            <Request key={approval.id} approval={approval} reload={reload} />
-          ))}
-        </ul>
-      )}
-    </Section>
+    <>
+      <Section title={t('account_approvals_title')}>
+        <p class="lead">{t('account_approvals_lead')}</p>
+        {approvals === undefined ? (
+          <p class="muted" role="status">
+            {t('account_loading')}
+          </p>
+        ) : approvals.length === 0 ? (
+          <Group pad>
+            <p class="muted">{t('account_approvals_none')}</p>
+          </Group>
+        ) : (
+          <ul class="requests plain">
+            {approvals.map((approval) => (
+              <Request key={approval.id} approval={approval} reload={reload} />
+            ))}
+          </ul>
+        )}
+      </Section>
+      <OwnFingerprint />
+    </>
   )
 }

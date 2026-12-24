@@ -174,6 +174,16 @@ describe('sign-in steps', () => {
     expect(state.error).toEqual({ problem: 'auth' })
   })
 
+  it('goes back to the password when the second step came too late', () => {
+    const second = run(
+      [step({ step: 'second', methods: ['authenticator'], unsupported: [] })],
+      atForm,
+    )
+    const state = run([step({ step: 'error', problem: 'challengeExpired' })], second)
+    expect(state.screen).toEqual({ name: 'form' })
+    expect(state.error).toEqual({ problem: 'challengeExpired' })
+  })
+
   it('keeps the approval screen while the poll repeats the step, and moves on when approved', () => {
     const approval: SignInStep = {
       step: 'approval',
@@ -187,6 +197,18 @@ describe('sign-in steps', () => {
       adds: 3,
       removes: 0,
     })
+  })
+
+  it('compares the fingerprint after an approval, and goes back to the form when it differs', () => {
+    const waiting = run([step({ step: 'approval', phrase: [], requestId: 'r1' })], atForm)
+    const compared = run(
+      [step({ step: 'compare', fingerprint: '11111 .....', asked: [2] })],
+      waiting,
+    )
+    expect(compared.screen).toEqual({ name: 'compare', fingerprint: '11111 .....', asked: [2] })
+    const refused = run([step({ step: 'error', problem: 'approvalMismatch' })], compared)
+    expect(refused.screen).toEqual({ name: 'form' })
+    expect(refused.error).toEqual({ problem: 'approvalMismatch' })
   })
 
   it('goes back to the form when an approval fails', () => {
@@ -220,5 +242,16 @@ describe('sign-in steps', () => {
     const state = run([{ type: 'failed', problem: 'setup', message: 'x' }], atForm)
     expect(state.screen.name).toBe('form')
     expect(state.error).toEqual({ problem: 'setup', message: 'x' })
+  })
+})
+
+describe('a sign-in that is gone', () => {
+  it('returns to the form from any of its steps', () => {
+    for (const name of ['second', 'masterPassword', 'passphrase', 'firstSync'] as const) {
+      const state = { ...initialState, screen: { name } as FlowState['screen'] }
+      const after = reduce(state, { type: 'lost', message: 'gone' })
+      expect(after.screen.name).toBe('form')
+      expect(after.error).toEqual({ problem: 'setup', message: 'gone' })
+    }
   })
 })

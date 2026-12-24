@@ -313,9 +313,11 @@ describe('the file requests', () => {
     expect(parsePageMessage({ kind: 'readOpened', index: 0 })).toBeNull()
   })
 
-  it('refuse a File item with no name text or a staged file with no handle or name', () => {
+  it('refuse a File item whose name is no text, or a staged file with no handle or name', () => {
     const save = (input: unknown) => parsePageMessage({ kind: 'saveFile', id: null, input })
-    expect(save({})).toBeNull()
+    // An edit names only what changed; the core refuses a new item without a name
+    expect(save({})).not.toBeNull()
+    expect(save({ name: 5 })).toBeNull()
     expect(save({ name: 'a', staged: { name: 'f' } })).toBeNull()
     expect(save({ name: 'a', staged: { handle: 'h', name: '' } })).toBeNull()
     expect(

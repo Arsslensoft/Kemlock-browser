@@ -6,6 +6,7 @@ import { t } from '../shared/ui/i18n'
 import { Icon } from '../shared/ui/icons'
 import { fileDetail, fileUploaded, filesWritable, openFilesTab } from './file-actions'
 import type { Route } from './route'
+import { RowList } from './rows'
 
 function FileRow(props: {
   file: FileView
@@ -79,11 +80,10 @@ export function FilesPanel(props: {
         </div>
       )}
       {files.length > 0 ? (
-        <ul class="list">
-          {files.map((file) => (
-            <FileRow key={file.id} file={file} sync={sync} onOpen={open} />
-          ))}
-        </ul>
+        <RowList
+          items={files}
+          row={(file) => <FileRow key={file.id} file={file} sync={sync} onOpen={open} />}
+        />
       ) : (
         !searching &&
         (total === 0 ? (

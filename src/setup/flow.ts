@@ -1,7 +1,14 @@
 // The setup tab's steps as a pure reducer (design decision 3, specs browser-vault and
 // browser-sync). Screens hold what they show; secrets (passwords, passphrases, codes) never
 // enter this state, the forms keep them until they are sent.
-import type { SecondMethod, SignInStep, SyncPlace, SyncStatus, VaultState } from '../shared/api'
+import type {
+  SecondMethod,
+  SignInStep,
+  SyncPlace,
+  SyncStatus,
+  UnsentSpace,
+  VaultState,
+} from '../shared/api'
 import { parseAddress, type AddressProblem } from './address'
 
 /** How the page was opened: first run, "Set up again" (#again), "Sign in again" (#signin), "Remove" (#remove). */
@@ -17,6 +24,7 @@ export type Screen =
   | { name: 'form' }
   | { name: 'second'; methods: SecondMethod[]; unsupported: string[] }
   | { name: 'approval'; phrase: string[]; requestId: string }
+  | { name: 'compare'; fingerprint: string; asked: number[] }
   | { name: 'masterPassword' }
   /** Kemlock Server: making an account (account/accountScreens.tsx). */
   | { name: 'register' }
@@ -29,7 +37,8 @@ export type Screen =
       resumed: boolean
     }
   | { name: 'passphrase' }
-  | { name: 'firstSync'; adds: number; removes: number }
+  | { name: 'firstSync'; adds: number; removes: number; leaves?: boolean | undefined }
+  | { name: 'unsent'; spaces: UnsentSpace[] }
   | { name: 'done'; status: SyncStatus | null }
   | { name: 'remove' }
   | { name: 'removed' }
@@ -78,6 +87,10 @@ export type FlowEvent =
   | { type: 'step'; step: SignInStep }
   /** A failure with no step of its own (the server check, a message the background refused). */
   | { type: 'failed'; problem: string; message?: string }
+  /** What was wrong is dealt with: the step is as it was, without it. */
+  | { type: 'cleared' }
+  /** The background stopped since the sign-in started: it has none to answer, and the person signs in again. */
+  | { type: 'lost'; message: string }
   | { type: 'back' }
   | { type: 'skip' }
   | { type: 'cancelled' }
@@ -117,10 +130,13 @@ function failed(state: FlowState, problem: string, message?: string): FlowState 
   const error: ProblemInfo = message === undefined ? { problem } : { problem, message }
   // A wrong sync passphrase is asked again, wherever it was first typed
   if (problem === 'key') return { ...state, screen: { name: 'passphrase' }, error }
+  // The second step came too late: the core dropped the sign-in, which starts again from the password
+  if (problem === 'challengeExpired') return { ...state, screen: { name: 'form' }, error }
   switch (state.screen.name) {
     case 'access':
       return { ...state, screen: { name: 'address' }, error }
     case 'approval':
+    case 'compare':
       return { ...state, screen: { name: 'form' }, error }
     default:
       return { ...state, error }
@@ -142,6 +158,12 @@ function stepped(state: FlowState, step: SignInStep): FlowState {
       if (state.screen.name === 'approval' && state.screen.requestId === step.requestId)
         return state
       return withScreen(state, { name: 'approval', phrase: step.phrase, requestId: step.requestId })
+    case 'compare':
+      return withScreen(state, {
+        name: 'compare',
+        fingerprint: step.fingerprint,
+        asked: step.asked,
+      })
     case 'masterPassword':
       return withScreen(state, { name: 'masterPassword' })
     case 'move':
@@ -155,7 +177,14 @@ function stepped(state: FlowState, step: SignInStep): FlowState {
     case 'passphrase':
       return withScreen(state, { name: 'passphrase' })
     case 'firstSync':
-      return withScreen(state, { name: 'firstSync', adds: step.adds, removes: step.removes })
+      return withScreen(state, {
+        name: 'firstSync',
+        adds: step.adds,
+        removes: step.removes,
+        leaves: step.leaves,
+      })
+    case 'unsent':
+      return withScreen(state, { name: 'unsent', spaces: step.spaces })
     case 'error':
       return failed(state, step.problem, step.message)
   }
@@ -172,9 +201,11 @@ function back(state: FlowState): FlowState {
       return withScreen(state, { name: 'form' })
     case 'second':
     case 'approval':
+    case 'compare':
     case 'masterPassword':
     case 'passphrase':
     case 'firstSync':
+    case 'unsent':
       return withScreen(state, { name: 'form' })
     default:
       return state
@@ -214,6 +245,14 @@ export function reduce(state: FlowState, event: FlowEvent): FlowState {
       return stepped(state, event.step)
     case 'failed':
       return failed(state, event.problem, event.message)
+    case 'cleared':
+      return { ...state, error: null }
+    case 'lost':
+      return {
+        ...state,
+        screen: { name: 'form' },
+        error: { problem: 'setup', message: event.message },
+      }
     case 'back':
       return back(state)
     case 'skip':
@@ -242,10 +281,12 @@ export function progressOf(state: FlowState): { step: number; total: number } | 
       case 'register':
       case 'second':
       case 'approval':
+      case 'compare':
       case 'masterPassword':
         return 3
       case 'passphrase':
       case 'firstSync':
+      case 'unsent':
       case 'move':
         return 4
       default:

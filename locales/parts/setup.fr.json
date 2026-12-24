@@ -1,4 +1,9 @@
 {
+  "setup_identity_changed": "Le serveur {address} présente une autre identité que celle que ce navigateur a vue auparavant. Cela arrive quand un serveur est réinstallé, mais aussi quand quelque chose se fait passer pour lui. Rien n’a été envoyé.",
+  "setup_identity_sure": "Acceptez seulement si vous savez que le serveur a été réinstallé. En cas de doute, demandez d’abord à la personne qui le gère.",
+  "setup_identity_accept": "Accepter la nouvelle identité…",
+  "setup_identity_accept_yes": "Oui, le serveur a été réinstallé",
+  "setup_identity_accepted": "La nouvelle identité sera acceptée. Connectez-vous à nouveau.",
   "setup_title": "Configurer Kemlock",
   "setup_loading_title": "Ouverture de la configuration",
   "setup_loading": "Lecture du coffre de ce navigateur...",
@@ -12,6 +17,7 @@
   "setup_hide": "Masquer",
   "setup_error_failed": "Une erreur s'est produite. Réessayez.",
   "setup_error_load": "L'arrière-plan de Kemlock n'a pas répondu. Rechargez cet onglet, ou redémarrez le navigateur.",
+  "setup_signin_lost": "La connexion a été interrompue. Reconnectez-vous.",
   "setup_error_unknown": "Une erreur s'est produite. Réessayez.",
 
   "setup_password_title": "Un mot de passe pour ce navigateur",
@@ -124,6 +130,15 @@
   "setup_approval_waiting": "En attente d'approbation...",
   "setup_approval_cancel": "Annuler",
 
+  "setup_compare_title": "Comparer l'empreinte",
+  "setup_compare_lead": "Sur l'appareil qui a approuvé ce navigateur, ouvrez l'empreinte de votre compte (avec ses appareils). Il doit afficher les douze mêmes groupes ; saisissez depuis cet appareil ceux qui sont masqués ici. Si quelque chose diffère, quelqu'un d'autre a donné ses clés à ce navigateur.",
+  "setup_compare_label": "L'empreinte des clés reçues par ce navigateur",
+  "setup_compare_type": "Saisissez ces groupes depuis votre autre appareil : {numbers}.",
+  "setup_compare_group": "Groupe {number}",
+  "setup_compare_match": "Ils correspondent",
+  "setup_compare_differ": "Ils diffèrent",
+  "setup_compare_checking": "Vérification...",
+
   "setup_master_title": "Ouvrir la clé de votre compte",
   "setup_master_lead": "Aucun appareil connecté n'est là pour approuver ce navigateur : votre mot de passe principal ouvre donc la clé du compte. Il n'est pas conservé.",
 
@@ -178,5 +193,15 @@
   "setup_remove_busy": "Suppression...",
   "setup_removed_title": "Kemlock a été retiré de ce navigateur",
   "setup_removed_lead": "Rien n'a été supprimé sur votre téléphone ni dans votre lieu de synchronisation.",
-  "setup_removed_again": "Configurer de nouveau"
+  "setup_removed_again": "Configurer de nouveau",
+  "setup_first_leaves": "Ce navigateur se déconnecte aussi de Kemlock Server. Les éléments des espaces partagés en sont retirés, et un fichier qu’il n’a jamais téléchargé ne pourra plus être ouvert ici.",
+  "setup_unsent_title": "Des éléments partagés n'ont pas été envoyés",
+  "setup_unsent_lead": "Les éléments des espaces partagés sont retirés de ce navigateur, et ceux-ci ne sont pas sur le serveur :",
+  "setup_unsent_items_one": "{count} élément",
+  "setup_unsent_items_other": "{count} éléments",
+  "setup_unsent_hidden_one": "{count} d'entre eux ne peut pas être gardé dans votre coffre : son mot de passe ou sa clé vous est masqué.",
+  "setup_unsent_hidden_other": "{count} d'entre eux ne peuvent pas être gardés dans votre coffre : leur mot de passe ou leur clé vous est masqué.",
+  "setup_unsent_stay": "Ne rien changer",
+  "setup_unsent_keep": "Les garder dans mon coffre et continuer",
+  "setup_unsent_leave": "Continuer et les perdre"
 }

@@ -460,6 +460,7 @@ describe('duplicates', () => {
   const plan: MergePlan = {
     key: 'l1|l2',
     keptId: 'l2',
+    leftOut: [],
     items: group.items,
     fields: [
       {
@@ -475,7 +476,10 @@ describe('duplicates', () => {
   const handlers = (over = {}) => ({
     ...unlockedHandlers(world()),
     duplicates: (() => view()) as never,
-    duplicateReview: (() => plan) as never,
+    duplicateReview: ((args: { keptId?: string }) => ({
+      ...plan,
+      keptId: args.keptId ?? plan.keptId,
+    })) as never,
     duplicateMerge: (() => ({ removed: 1, recordId: 'm1' })) as never,
     duplicateDismiss: (() => true) as never,
     duplicateRestore: (() => undefined) as never,
@@ -528,6 +532,25 @@ describe('duplicates', () => {
     })
   })
 
+  it('say what the item that stays doesn’t take, asked again with each choice', async () => {
+    background.reset(
+      handlers({
+        duplicateReview: ((args: { keptId?: string }) => ({
+          ...plan,
+          keptId: args.keptId ?? plan.keptId,
+          leftOut: args.keptId === 'l1' ? [{ kind: 'codes', count: 2 }] : [],
+        })) as never,
+      }),
+    )
+    const root = await openPopup()
+    await openPage(root)
+    await click(button(root, t('tools_reviewGroup', t('tools_reason_sameSignIn'))))
+    expect(text(root)).not.toContain(t('tools_leftOut'))
+    await click(root.querySelector('input[name="kept"]'))
+    expect(text(root)).toContain(t('tools_leftOut'))
+    expect(text(root)).toContain(t('tools_leftOut_codes_other', '2'))
+  })
+
   it('say how many items a merge left out, in a space the account can only read', async () => {
     background.reset(
       handlers({
@@ -568,6 +591,22 @@ describe('duplicates', () => {
     expect(text(root)).toContain(t('tools_undoMergeNote'))
     await click(button(root, t('tools_undoMergeOf', 'Orbit')))
     expect(background.of('duplicateUndo')[0]?.args).toEqual({ recordId: 'm1' })
+  })
+
+  it('say why a merge whose item moved to a space is not undone, and how to undo it', async () => {
+    background.reset(
+      handlers({
+        duplicates: (() =>
+          view({
+            records: [{ id: 'm1', at: 1_700_000_000_000, label: 'Orbit', count: 1 }],
+          })) as never,
+        duplicateUndo: (() => 'moved') as never,
+      }),
+    )
+    const root = await openPopup()
+    await openPage(root)
+    await click(button(root, t('tools_undoMergeOf', 'Orbit')))
+    expect(text(root)).toContain(t('tools_mergeUndoMoved'))
   })
 
   it('ask before an Undo that would lose what was changed since the merge, and say so', async () => {

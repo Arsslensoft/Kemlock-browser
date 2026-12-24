@@ -237,13 +237,18 @@ export function BackupCodes(props: {
   const markUsed = async (serviceId: string) => {
     setBusy(serviceId)
     try {
-      await ask('useBackupCode', { serviceId })
+      const done = await ask('useBackupCode', { serviceId })
+      if (done?.alreadyMarked === true) say(t('popup_backupAlreadyMarked'))
       await props.onChanged()
     } catch (error) {
       say(errorMessage(error))
     } finally {
       setBusy(null)
     }
+  }
+  // Copying marks the code used, so the count the card shows changes with it
+  const copyNext = async (serviceId: string) => {
+    if (await copy('backupCode', serviceId)) await props.onChanged()
   }
   return (
     <>
@@ -286,7 +291,7 @@ export function BackupCodes(props: {
               <Button
                 disabled={backup.left === 0}
                 label={t('popup_copyBackupOf', title)}
-                onClick={() => void copy('backupCode', backup.serviceId)}
+                onClick={() => void copyNext(backup.serviceId)}
               >
                 {t('popup_copy')}
               </Button>

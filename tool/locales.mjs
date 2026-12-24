@@ -21,6 +21,18 @@ export const languages = ['en', 'fr']
  */
 export const appKeys = [/^sync\.problem\./, /^sync\.missing\./]
 
+/**
+ * Keys of those the extension doesn't take: the app's words speak of the phone or of its screens, so the
+ * extension words them itself (locales/parts/spaces.<lang>.json), or never has the problem (a certificate is
+ * the browser's to judge).
+ */
+export const notTaken = new Set([
+  'sync.problem.certificate',
+  'sync.problem.spaceFormerSigner',
+  'sync.problem.spaceMembersReturned',
+  'sync.problem.spaceRolledBack',
+])
+
 /** The browser's name for an app key: letters, digits and underscores only. */
 export function messageName(key) {
   const name = key.replace(/\./g, '_')
@@ -52,7 +64,8 @@ export function toBrowserMessage(text) {
 
 /** The app's strings the extension takes, by browser name, per language. */
 export function pickAppStrings(byLanguage) {
-  const keys = (strings) => Object.keys(strings).filter((key) => appKeys.some((re) => re.test(key)))
+  const keys = (strings) =>
+    Object.keys(strings).filter((key) => !notTaken.has(key) && appKeys.some((re) => re.test(key)))
   const [first, ...rest] = languages
   const wanted = keys(byLanguage[first]).sort()
   for (const lang of rest) {

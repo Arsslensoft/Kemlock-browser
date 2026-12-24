@@ -411,7 +411,7 @@ class PasskeyUnlock {
     if (why != null) throw CoreFailure('passwordRequired', why);
     final before = _failures();
     _setFailures(before + 1);
-    await _store.flush();
+    await _flushIfItCan();
     final slot = record.slotFor(credential);
     if (slot == null || prf.length != prfLength) return null;
     try {
@@ -430,7 +430,7 @@ class PasskeyUnlock {
       final next = record.copyWith(slots: [for (final s in record.slots) s.id == slot.id ? s.copyWith(lastUsedAt: _nowMs) : s]);
       _store.setItem(_key, jsonEncode(next.toJson()));
     }
-    await _store.flush();
+    await _flushIfItCan();
   }
 
   /// The password opened the vault, or was checked for a change: the passkey may be asked again, and the days start over. Written
@@ -438,7 +438,16 @@ class PasskeyUnlock {
   Future<void> passwordUsed() async {
     _setFailures(0);
     _store.setItem(_passwordKey, jsonEncode({'at': _nowMs}));
-    await _store.flush();
+    await _flushIfItCan();
+  }
+
+  /// What a way in notes about itself must not keep the vault shut on a full disk.
+  Future<void> _flushIfItCan() async {
+    try {
+      await _store.flush();
+    } on StorageWriteError {
+      // Held in memory, and tried again
+    }
   }
 }
 

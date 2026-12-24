@@ -1,7 +1,9 @@
 // The core as the TypeScript side calls it: one method name and a list of JSON arguments in, a JSON value out (js/bridge.dart
 // carries them over the wire). Each method is a `CoreApi` method of src/shared/api.ts, with its arguments in order.
+import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:kemlock_core/core/storage/key_value_store.dart' show StorageWriteError;
 import 'package:kemlock_core/crypto/account/encoding.dart' show MalformedException, Owner;
 import 'package:kemlock_core/crypto/bytes.dart';
 import 'package:kemlock_core/models/json.dart' show asInt;
@@ -64,8 +66,21 @@ class CoreService {
       ..sweepFiles = itemFiles.sweep
       ..keepFiles = itemFiles.keepFiles
       ..releaseFiles = itemFiles.releaseFiles;
+    tools.duplicates.holdFiles = itemFiles.holdHere;
     sync.spaces
       ..bringFiles = itemFiles.bringHere
+      ..holdFiles = itemFiles.holdWhatCanBe
+      ..renamed = (ids) async {
+        final composed = composedRenames(_renamedIds, ids);
+        _renamedIds
+          ..clear()
+          ..addAll(composed);
+        await vault.renameKept(ids);
+        await vault.followLinks(ids);
+        await sync.spaces.keepNamed(ids);
+        await itemFiles.renameItems(ids);
+        await tools.duplicates.followIds(ids);
+      }
       ..dropFiles = itemFiles.dropHere;
     customFields = CustomFieldDefs(sync);
     // A file that never went up is taken out once a run has merged, and the admin's fields are read again after one
@@ -89,6 +104,9 @@ class CoreService {
 
   /// A new password, the PIN's wrap and a passkey's details (ui_service.dart).
   late final UiService ui;
+
+  /// The new ids entries took and the worker hasn't asked for yet (`takeRenamedIds`), old to new.
+  final _renamedIds = <String, String>{};
 
   /// Sends (sends.dart), which need the sync's Kemlock Server.
   late final SendsApi sends;
@@ -141,12 +159,18 @@ class CoreService {
     'generate',
     'syncStatus',
     'signInKemlock',
+    'forgetServerIdentity',
     'signInKemlockSso',
     'signInKemlockPasskey',
     'signInWebdav',
     'answerStep',
     'syncNow',
+    'takeRenamedIds',
     'confirmRemovals',
+    'acceptRestored',
+    'heldItems',
+    'keepHeld',
+    'deleteHeld',
     'keepRemovals',
     'restartSyncFile',
     'signOut',
@@ -172,6 +196,9 @@ class CoreService {
     'space',
     'spaceContact',
     'spaceTrust',
+    'spaceRestorePreview',
+    'spaceRestoreAccept',
+    'spaceKeepReturned',
     'spaceAnswer',
     'spaceMake',
     'spaceLeave',
@@ -182,6 +209,7 @@ class CoreService {
     'spaceRemove',
     'spaceGrant',
     'spaceHeld',
+    'spaceHeldContent',
     'spaceKeepHeld',
     'spaceDeleteHeld',
     'ownFingerprint',
@@ -314,6 +342,14 @@ class CoreService {
       sync.unload();
       loaded = false;
     }
+    // A worker stopped between storing an entry under its new id and following it: finished before a run takes its files for lost
+    if (loaded) {
+      try {
+        await sync.spaces.finishRenames();
+      } catch (_) {
+        // What is left stays written down for the next unlock: the vault opens
+      }
+    }
     // What was trashed 30 days ago goes when the vault opens, in silence, but only where nothing syncs: a vault that syncs is purged
     // after a sync merged, since another device may have restored an item that is due here (TH-C1)
     if (loaded && !sync.syncsAnywhere) await vault.purgeIfDue();
@@ -349,6 +385,14 @@ class CoreService {
       case 'spaceTrust':
         await spaces.trust(_string(args, 0), person: _optionalString(args, 1), digits: _optionalString(args, 2));
         return null;
+      case 'spaceRestorePreview':
+        return spaces.restorePreview(_string(args, 0));
+      case 'spaceRestoreAccept':
+        await spaces.acceptRestore(_string(args, 0), _string(args, 1));
+        return null;
+      case 'spaceKeepReturned':
+        await spaces.keepReturned(_string(args, 0), _string(args, 1));
+        return null;
       case 'spaceAnswer':
         await spaces.answer(_string(args, 0), accept: args.length > 1 && args[1] == true);
         return null;
@@ -377,8 +421,10 @@ class CoreService {
         return null;
       case 'spaceHeld':
         return spaces.held(_string(args, 0));
+      case 'spaceHeldContent':
+        return spaces.heldContent(_string(args, 0), _string(args, 1));
       case 'spaceKeepHeld':
-        await spaces.keepHeld(_string(args, 0), _string(args, 1));
+        await spaces.keepHeld(_string(args, 0), _string(args, 1), seen: _optionalString(args, 2));
         return null;
       case 'spaceDeleteHeld':
         await spaces.deleteHeld(_string(args, 0), _string(args, 1));
@@ -387,8 +433,7 @@ class CoreService {
         vault.requireSession();
         return spaces.ownFingerprint();
       case 'moveItem':
-        await spaces.moveItem(_string(args, 0), _string(args, 1), _optionalString(args, 2), collection: _optionalString(args, 3));
-        return null;
+        return spaces.moveItem(_string(args, 0), _string(args, 1), _optionalString(args, 2), collection: _optionalString(args, 3));
       case 'hiddenLoginIds':
         vault.requireSession();
         return spaces.hiddenLoginIds();
@@ -401,7 +446,8 @@ class CoreService {
         await sync.syncSpacesNow();
         return spaces.list();
       case 'spaceReplaceKeys':
-        return spaces.replaceKeys(_string(args, 0));
+        final hold = args.length > 1 && args[1] != null ? _strings(args, 1).toSet() : const <String>{};
+        return spaces.replaceKeys(_string(args, 0), hold: hold);
       case 'moveDavSpace':
         await spaces.moveDav(_string(args, 0));
         return null;
@@ -418,8 +464,91 @@ class CoreService {
     return _noSpacesMethod;
   }
 
+  /// The calls that save what the person made or changed: they fail when the browser did not store it.
+  static const _saves = {
+    'addAttachments',
+    'addBackupCodes',
+    'addBackupService',
+    'addCode',
+    'addContacts',
+    'changePassword',
+    'createPasskey',
+    'createVault',
+    'deleteBackupService',
+    'deleteCard',
+    'deleteCode',
+    'deleteContact',
+    'deleteFile',
+    'deleteFromTrash',
+    'deleteIdentity',
+    'deleteKey',
+    'deleteLogin',
+    'deleteNote',
+    'deletePasskey',
+    'deleteTag',
+    'duplicateMerge',
+    'duplicateRestore',
+    'duplicateUndo',
+    'editBackupService',
+    'emptyTrash',
+    'generateKey',
+    'importKey',
+    'linkCode',
+    'makePin',
+    'moveItem',
+    'nextHotp',
+    'removeAttachment',
+    'removeBackupCode',
+    'renameTag',
+    'reorderCodes',
+    'reorderLogins',
+    'restoreFromTrash',
+    'restoreHistory',
+    'saveBackupCodes',
+    'saveCard',
+    'saveCode',
+    'saveContact',
+    'saveFile',
+    'saveIdentity',
+    'saveKey',
+    'saveLogin',
+    'saveNote',
+    'saveSettings',
+    'setBackupCodeUsed',
+    'setLinks',
+    'setNoBackupCodes',
+    'setPinned',
+    'setTags',
+    'transferApply',
+    'updatePasskey',
+    'useBackupCode',
+  };
+
   /// Answers [method] with [args], the JSON values `CoreApi`'s method takes in order; the result is JSON.
   Future<Object?> call(String method, [List<Object?> args = const []]) async {
+    try {
+      final result = await _dispatch(method, args);
+      // A save is answered once the browser has it, never on the word of memory alone
+      if (_saves.contains(method)) await vault.store.flush();
+      return result;
+    } on StorageWriteError {
+      // The change is in the vault, held until the browser takes it: the pages close what made it, so it isn't made twice
+      throw const CoreFailure(CoreFailure.notStored, 'the browser did not store the change');
+    }
+  }
+
+  /// The lock under way. The person has locked from the moment they asked, though the keys stay a moment for a session
+  /// renewal to be stored.
+  Completer<void>? _locking;
+
+  static const _whileLocking = {'state', 'lock', 'removeVault'};
+  static const _afterLocking = {'createVault', 'unlock', 'unlockWithPasskey', 'unlockWithPin', 'restoreSession'};
+
+  Future<Object?> _dispatch(String method, List<Object?> args) async {
+    if (_locking case final locking? when !_whileLocking.contains(method)) {
+      if (!_afterLocking.contains(method)) throw const CoreFailure(CoreFailure.locked, 'the vault is locked');
+      await locking.future;
+    }
     if (keys.handles(method)) return keys.call(method, args);
     if (usernameMethods.contains(method)) return usernames.call(method, args);
     if (ui.handles(method)) return ui.call(method, args);
@@ -429,14 +558,17 @@ class CoreService {
     if (itemFilesMethods.contains(method)) return itemFiles.call(method, args);
     switch (method) {
       case 'state':
+        if (vault.storage.failed) await vault.storage.retry();
         final state = vault.state();
-        final status = vault.session == null ? null : sync.status();
+        final status = vault.session == null || _locking != null ? null : sync.status();
         // Files are kept with Kemlock Server, in the WebDAV folder, or in this browser alone
         return {
           ...state,
-          'fileSync': vault.session == null ? 'readOnly' : sync.fileSync,
+          if (_locking != null) 'unlocked': false,
+          'fileSync': vault.session == null || _locking != null ? 'readOnly' : sync.fileSync,
           'sync': ?status,
           'syncNotice': ?(status == null ? sync.notice : null),
+          if (vault.storage.failed) 'storageFailed': true,
         };
       case 'createVault':
         await vault.createVault(_string(args, 0));
@@ -447,13 +579,22 @@ class CoreService {
         if (result.ok) await _opened();
         return {'ok': result.ok, 'wrongPasswords': result.wrongPasswords};
       case 'lock':
-        _forgetFiles();
-        sends.unload();
-        transfer.forget();
-        sync.unload();
-        keys.forget();
-        account.unload();
-        await vault.lock();
+        final locking = _locking ??= Completer<void>();
+        try {
+          await sync.settle();
+          _forgetFiles();
+          sends.unload();
+          transfer.forget();
+          sync.unload();
+          keys.forget();
+          account.unload();
+          await vault.lock();
+        } finally {
+          if (identical(_locking, locking)) {
+            _locking = null;
+            locking.complete();
+          }
+        }
         return null;
       case 'removeVault':
         _forgetFiles();
@@ -507,13 +648,19 @@ class CoreService {
         vault.requireSession();
         final page = Page.parse(_string(args, 0));
         if (page == null) return const SiteMatches(site: '').toJson();
-        return vault.matcher.match(page, logins: vault.live.logins, accounts: vault.live.accounts, passkeys: vault.live.passkeys).toJson();
+        final live = vault.live;
+        return vault.matcher
+            .match(page, logins: live.logins, accounts: live.accounts, passkeys: live.passkeys, account: vault.accountOwner?.call())
+            .toJson();
       case 'generate':
         return generate(_object(args, 0), words: CoreDataAccess(vault).wordList);
       case 'syncStatus':
         return vault.session == null ? null : sync.status();
       case 'signInKemlock':
         return sync.signInKemlock(_object(args, 0));
+      case 'forgetServerIdentity':
+        await sync.forgetServerIdentity(_string(args, 0));
+        return null;
       case 'signInKemlockSso':
         return sync.signInKemlockSso(_object(args, 0));
       case 'signInKemlockPasskey':
@@ -522,18 +669,32 @@ class CoreService {
         return sync.signInWebdav(_object(args, 0));
       case 'answerStep':
         return sync.answer(_object(args, 0));
+      case 'takeRenamedIds':
+        final taken = {..._renamedIds};
+        _renamedIds.clear();
+        if (taken.isNotEmpty && vault.session != null) await vault.renamesDone(taken.keys);
+        return taken;
       case 'syncNow':
         return sync.syncNow();
+      case 'acceptRestored':
+        return sync.acceptRestored();
       case 'confirmRemovals':
         return sync.confirmRemovals();
       case 'keepRemovals':
         return sync.keepRemovals();
+      case 'heldItems':
+        return sync.heldItems();
+      case 'keepHeld':
+        await sync.releaseHeld(_string(args, 0), keep: true);
+        return null;
+      case 'deleteHeld':
+        await sync.releaseHeld(_string(args, 0), keep: false);
+        return null;
       case 'restartSyncFile':
         await sync.restartFile(_optionalString(args, 0));
         return null;
       case 'signOut':
-        await sync.signOut();
-        return null;
+        return sync.signOut(_optionalString(args, 0));
       case 'settings':
         vault.requireSession();
         return vault.settings();
@@ -587,16 +748,21 @@ class CoreService {
         final credential = _bytes(added, 'credentialId');
         final output = _bytes(added, 'prfOutput');
         await vault.verifyPassword(typed);
-        return vault.passkeyUnlock.add(
-          secretKey: session.secretKey,
-          authenticated: session.authenticated,
-          credential: credential,
-          prf: output,
-          name: added['name'] is String ? added['name']! as String : '',
-          rp: rp is String && rp.isNotEmpty ? rp : null,
-          attachment: added['attachment'] is String ? added['attachment']! as String : null,
-          transports: transports is List<Object?> ? transports.whereType<String>().take(8).toList() : const [],
-        );
+        final copy = vault.keysOf(session);
+        try {
+          return await vault.passkeyUnlock.add(
+            secretKey: copy.secretKey,
+            authenticated: copy.authenticated,
+            credential: credential,
+            prf: output,
+            name: added['name'] is String ? added['name']! as String : '',
+            rp: rp is String && rp.isNotEmpty ? rp : null,
+            attachment: added['attachment'] is String ? added['attachment']! as String : null,
+            transports: transports is List<Object?> ? transports.whereType<String>().take(8).toList() : const [],
+          );
+        } finally {
+          copy.wipe();
+        }
       case 'renamePasskeyUnlock':
         vault.requireSession();
         return vault.passkeyUnlock.rename(_string(args, 0), _string(args, 1));
@@ -636,7 +802,8 @@ class CoreService {
       case 'revealField':
         return vault.revealField(_ref(args, 0), _index(args, 1));
       case 'revealFields':
-        return vault.revealFields(_ref(args, 0));
+        // Only the worker's own fill asks with the second argument: a page's message carries the item alone
+        return vault.revealFields(_ref(args, 0), forFill: args.length > 1 && args[1] == true);
       case 'linkedItems':
         return vault.linkedItemViews(_ref(args, 0));
       case 'linkCandidates':

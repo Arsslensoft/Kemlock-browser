@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  controlsIn,
   elementsAtPoint,
   fieldNames,
+  mayChangeFields,
   pageGeometry,
   readFields,
   viewportOf,
@@ -132,6 +134,17 @@ describe('readFields', () => {
     expect(a.formWords).toBeUndefined()
     page('<input name="a"><input name="b">')
     expect(readFields(document, fieldNames(), layout())[0].crowded).toBe(true)
+  })
+
+  it('does not compare each of many hidden fields with every other', () => {
+    page(`<form>${'<input style="display: none">'.repeat(200)}</form>`)
+    const asked = vi.spyOn(HTMLInputElement.prototype, 'matches')
+    const fields = readFields(document, fieldNames(), layout())
+    expect(fields.some((field) => field.crowded)).toBe(false)
+    expect(asked.mock.calls.filter(([selector]) => selector === ':disabled').length).toBeLessThan(
+      1000,
+    )
+    asked.mockRestore()
   })
 
   it('leaves out inputs that take no text, and says which field is in focus', () => {
@@ -466,5 +479,57 @@ describe('viewportOf', () => {
     vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(800)
     client(0, 0)
     expect(viewportOf(document)).toEqual({ width: 1280, height: 800 })
+  })
+})
+
+describe('one walk of the page', () => {
+  it('gathers the fields in page order, through open shadow roots, and says whether there is one', () => {
+    page('<input name="a"><div id="h"></div><select name="c"></select><input type="submit">')
+    expect(controlsIn(document).shadowed).toBe(false)
+    $('#h').attachShadow({ mode: 'open' }).innerHTML = '<textarea name="b"></textarea>'
+    const found = controlsIn(document)
+    expect(found.fields.map((field) => field.name)).toEqual(['a', 'b', 'c'])
+    expect(found.shadowed).toBe(true)
+  })
+})
+
+describe('what a change to the page can change', () => {
+  const changes = (change: () => void, known: Element[] = []) => {
+    const observer = new MutationObserver(() => {})
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true })
+    change()
+    const records = observer.takeRecords()
+    observer.disconnect()
+    return mayChangeFields(records, known)
+  }
+  const style = (selector: string) => () => $(selector).setAttribute('style', 'left: 1px')
+
+  beforeEach(() =>
+    page(`
+      <div id="feed"><span id="spinner"></span></div>
+      <div id="modal"><form id="f"><input name="a"><button id="go"></button></form></div>
+      <div id="host"></div>`),
+  )
+
+  it('leaves alone an animation and new text far from any field', () => {
+    expect(changes(style('#spinner'))).toBe(false)
+    expect(changes(() => $('#feed').insertAdjacentHTML('beforeend', '<p>Hello</p>'))).toBe(false)
+    expect(changes(() => ($('#spinner').textContent = '12:00'))).toBe(false)
+  })
+
+  it('reads again for a field that appears, is shown or is described anew', () => {
+    expect(changes(style('#modal'))).toBe(true)
+    expect(changes(() => $('#modal').classList.add('open'))).toBe(true)
+    expect(changes(() => $('#feed').insertAdjacentHTML('beforeend', '<p><input></p>'))).toBe(true)
+    expect(changes(() => $('#feed').append(document.createElement('sign-in')))).toBe(true)
+    expect(changes(() => ($('#go').textContent = 'Create account'))).toBe(true)
+    expect(changes(() => $('#spinner').setAttribute('hidden', ''))).toBe(true)
+    expect(changes(() => $('#f').remove())).toBe(true)
+  })
+
+  it('knows a found field inside a shadow root by what holds its host', () => {
+    const shadow = $('#host').attachShadow({ mode: 'open' })
+    shadow.innerHTML = '<input>'
+    expect(changes(style('#host'), [shadow.querySelector('input')!])).toBe(true)
   })
 })

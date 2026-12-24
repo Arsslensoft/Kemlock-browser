@@ -26,6 +26,7 @@ import { loginsOfPasskey } from './passkey-format'
 import { passkeyAccess } from './passkey-access'
 import { PasskeyEdit } from './passkey-edit'
 import type { Route } from './route'
+import { RowList } from './rows'
 import { ask } from './send'
 import { SpaceBadge, SpaceDetail } from './spaces'
 import { TagEditor } from './tools/tag-editor'
@@ -70,11 +71,10 @@ export function PasskeyRow(props: { passkey: PasskeyView; onOpen: (id: string) =
 
 export function PasskeysList(props: { passkeys: PasskeyView[]; onOpen: (id: string) => void }) {
   return (
-    <ul class="list">
-      {props.passkeys.map((passkey) => (
-        <PasskeyRow key={passkey.id} passkey={passkey} onOpen={props.onOpen} />
-      ))}
-    </ul>
+    <RowList
+      items={props.passkeys}
+      row={(passkey) => <PasskeyRow key={passkey.id} passkey={passkey} onOpen={props.onOpen} />}
+    />
   )
 }
 
@@ -168,6 +168,8 @@ export function PasskeyPage(props: {
   vault: Vault
   onBack: () => void
   onRoute: (route: Route) => void
+  /** A move gave the passkey a new id: the page goes on under it. */
+  onMoved: (id: string) => void
 }) {
   const loaded = usePasskeys()
   const say = useToast()
@@ -296,9 +298,11 @@ export function PasskeyPage(props: {
             id={passkey.id}
             space={passkey.space}
             intoSpaceWarning={t('passkeys_shareWarning', passkey.rpId)}
-            onMoved={() => {
-              void loaded.reload()
-              void props.vault.reload()
+            onMoved={(id) => {
+              if (id === passkey.id) void loaded.reload()
+              void props.vault.reload().then(() => {
+                if (id !== passkey.id) props.onMoved(id)
+              })
             }}
           />
         </Group>

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { keepDraft, readDraft } from '../shared/drafts'
 import { FakeCore } from './core/fake'
 import { approvalsAlarm } from './account'
 import { SyncScheduler, syncAlarm, syncSoonAlarm } from './sync'
@@ -25,6 +26,13 @@ afterEach(() => {
 })
 
 describe('SyncScheduler', () => {
+  it('moves a form kept under an old id when the vault opens again after the worker stopped', async () => {
+    await keepDraft({ form: 'login', id: 'l1', values: { name: 'Orbit' } })
+    Object.assign(core, { takeRenamedIds: async () => ({ l1: 'l9' }) })
+    await sync.restored()
+    await vi.waitFor(async () => expect(await readDraft()).toMatchObject({ id: 'l9' }))
+  })
+
   it('syncs on opening and every five minutes while unlocked, and not once locked', async () => {
     await sync.opened()
     await sync.idle()
@@ -52,6 +60,29 @@ describe('SyncScheduler', () => {
     await vi.advanceTimersByTimeAsync(10_000)
     expect(syncRuns()).toBe(1)
     expect(mock.alarms.has(syncSoonAlarm)).toBe(false)
+  })
+
+  it('runs once more for what was asked while a run was under way', async () => {
+    const syncNow = core.syncNow.bind(core)
+    let finish = () => {}
+    const held = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    core.syncNow = async () => {
+      const status = await syncNow()
+      await held
+      return status
+    }
+    const first = sync.run()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(syncRuns()).toBe(1)
+    // A change saved during the run, and Sync now pressed: one more run for both
+    await sync.changed()
+    await vi.advanceTimersByTimeAsync(11_000)
+    const second = sync.run(true)
+    finish()
+    await Promise.all([first, second])
+    expect(syncRuns()).toBe(2)
   })
 
   it('syncs from the alarm when the timer was lost with a stopped worker', async () => {

@@ -33,6 +33,7 @@ import {
   noteMatches,
 } from '../items-data'
 import { passkeyMatches } from '../passkey-format'
+import { RowList } from '../rows'
 import { ask } from '../send'
 import type { ToolsRoute } from './routes'
 import { TagEditor } from './tag-editor'
@@ -173,8 +174,9 @@ export function TagsPage(props: {
               />
             </span>
           </label>
-          <ul class="list">
-            {rows.map((row) => (
+          <RowList
+            items={rows}
+            row={(row) => (
               <ItemRow
                 key={`${row.kind}:${row.id}`}
                 name={row.name}
@@ -182,8 +184,8 @@ export function TagsPage(props: {
                 tags={row.tags}
                 onOpen={() => props.go({ name: 'itemTags', kind: row.kind, id: row.id })}
               />
-            ))}
-          </ul>
+            )}
+          />
         </Section>
       </div>
     </div>

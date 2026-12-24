@@ -363,6 +363,8 @@ export function ContactPage(props: {
   const [asking, setAsking] = useState<'delete' | 'compare' | null>(null)
   const [busy, setBusy] = useState(false)
   const [details, setDetails] = useState<Details>(() => detailsOf(item))
+  // What the boxes started from: a member changed elsewhere since is not one the person changed
+  const [opened, setOpened] = useState<Details>(() => detailsOf(item))
   const extras = useItemExtras(
     'contact',
     item === undefined ? null : { kind: 'contact', id: item.id },
@@ -399,8 +401,7 @@ export function ContactPage(props: {
     }
   }
 
-  const before = detailsOf(item)
-  const same = (key: keyof Details) => details[key].trim() === before[key].trim()
+  const same = (key: keyof Details) => details[key].trim() === opened[key].trim()
   const changed =
     !(['name', 'company', 'email', 'phone', 'address', 'note'] as const).every(same) ||
     Object.keys(extras.members()).length > 0
@@ -643,8 +644,10 @@ export function ContactPage(props: {
                   ...(same('note') ? {} : { note: details.note.trim() }),
                   ...extras.members(),
                 })
-                // The rows just written are the page's start again: a second save must not send them twice
+                // What was just written is the page's start again: a second save must not send it twice
                 extras.reset(saved.fields)
+                setDetails(detailsOf(saved))
+                setOpened(detailsOf(saved))
               }, t('keys_saveDone'))
             }}
           >

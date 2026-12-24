@@ -4,17 +4,26 @@
 // in through `Deps`, so the tests run it over a jsdom page with a stand-in background.
 
 import type { ContentApi, FormPart } from '../shared/api'
+import { shadowRootOf } from '../shared/capabilities'
 import type { FieldKind } from '../shared/messages'
 import { Badge } from './badge'
 import { readSent, sameSent, sendsForm, formOf, within, type Sent } from './capture'
-import { fieldNames, isVisible, pageGeometry, type FieldElement, type Geometry } from './dom'
+import {
+  controlsIn,
+  fieldNames,
+  isVisible,
+  mayChangeFields,
+  pageGeometry,
+  type FieldElement,
+  type Geometry,
+} from './dom'
 import { fillCustom, type CustomEntry } from './custom-fill'
 import { fillEntry, longestValue } from './fill'
 import { CardCapture, IdentityCapture } from './form-capture'
 import { fillFormEntry, longestAlternative, mostAlternatives } from './form-fill'
 import { MenuFrame, type FrameMode } from './frame'
 import { findImage, imageDataUrl } from './image'
-import { pressableAt } from './gate'
+import { containerOf, coveredFrame, pageModal, pressableAt } from './gate'
 import { boundsOf, placeBadge, type Box } from './place'
 import { siteRulesOf } from './rules'
 import { strictlyVisible } from './strict'
@@ -32,7 +41,9 @@ export type Incoming =
   | { kind: 'promptOpen' }
   | { kind: 'passkeyPrompt'; token: string }
   | { kind: 'passkeyClose'; token: string }
-  | { kind: 'frameVisible'; origin: string }
+  | { kind: 'challengeFrames'; origin: string; token: string }
+  | { kind: 'frameIndex'; token: string }
+  | { kind: 'frameVisible'; origin: string; token: string; at: number }
   | { kind: 'focusTarget' }
   | { kind: 'hideButtons' }
   | { kind: 'imageData'; src: string }
@@ -82,10 +93,20 @@ interface Armed {
 }
 
 export const armedForMs = 10_000
+/** How often one prompt or card is opened again because the page's dialog came or went. */
+const mostMoves = 3
 const scanDelayMs = 150
+/** A scan longer than this is one of a page too large to read after every change: the next waits ten times as long as it took. */
+const slowScanMs = 50
+const slowestScanMs = 10_000
+/** As long as a slow page waits while a send has to be seen: well inside the time it stays armed. */
+const armedScanMs = 2_000
 const sameSendMs = 3_000
 /** After a fill, or after the menu hands the focus back to its field, the focus and input events that follow are ours: they open nothing. */
 const quietMs = 500
+/** How long a frame waits for the top frame's challenge, and how many it keeps. */
+const challengeWaitMs = 500
+const mostChallenges = 8
 /** How long after a field or the window loses the focus to look where it went: into the menu's frame, or away. */
 const blurCheckMs = 100
 /** A trusted press or key makes a focus in the next second the person's. */
@@ -115,6 +136,7 @@ export class Controller {
   private lastReports: string | null = null
   /** The secret of the passkey card on show, which the card is given and the page never is. */
   private cardToken: string | null = null
+  private moves = { token: '', times: 0 }
   private buttons = false
   /** Whether the list opens by itself when a field is selected (the background's answer to a report). */
   private listOnFocus = false
@@ -131,6 +153,11 @@ export class Controller {
   /** Until when the focus and input events of what we just did open nothing. */
   private quietUntil = 0
   private filledAt = 0
+  /** Which of the top frame's iframes this frame was said to be, by the challenge's token, and who waits for one. */
+  private readonly challenges = new Map<string, number>()
+  private readonly challengeWaits = new Map<string, () => void>()
+  /** In the top frame: the iframes the last challenge went to, in the order it numbered them. */
+  private challenged: { token: string; frames: HTMLIFrameElement[] } | null = null
   /** When the person last pressed or typed in this document: the page can't make a focus the person's. */
   private interactedAt = 0
   /** How many lists opened by themselves in this document since the person last pressed or typed, so a page's focus loop stops at a few. */
@@ -155,6 +182,12 @@ export class Controller {
   /** The document's one list that opens with no press or key of the person's, for a field that had the focus as the page loaded. */
   private loadUsed = false
   private scanTimer: ReturnType<typeof setTimeout> | undefined
+  private scanDue = 0
+  /** How long the last scan took to read the page. */
+  private readMs = 0
+  private bare = false
+  /** Whether the Escape that is held down dismissed the list. */
+  private escaping = false
   private placeQueued = false
   private frame: MenuFrame | null = null
   private prompt: MenuFrame | null = null
@@ -197,12 +230,17 @@ export class Controller {
   /** Reads the frame, reports what changed, and keeps the buttons where the fields are. */
   async scan(asked = false): Promise<void> {
     if (this.stopped) return
+    const started = performance.now()
+    const controls = controlsIn(this.doc)
     const scan = withForms(
-      scanFrame(this.doc, this.nameOf, this.geometry),
+      scanFrame(this.doc, this.nameOf, this.geometry, controls),
       this.doc,
       this.nameOf,
       this.geometry,
+      controls,
     )
+    this.bare = controls.fields.length === 0 && !controls.shadowed
+    this.readMs = performance.now() - started
     this.registry = scan.registry
     this.newPasswords = scan.newPasswords
     const seenAt = Date.now()
@@ -266,10 +304,43 @@ export class Controller {
   /** A rescan soon: forms that appear later, a field that changes, a page that moves. */
   schedule(): void {
     if (this.stopped || this.scanTimer !== undefined) return
+    const slowest = this.waiting ? armedScanMs : slowestScanMs
+    this.scanIn(this.readMs > slowScanMs ? Math.min(this.readMs * 10, slowest) : scanDelayMs)
+  }
+
+  /** A scan without the wait of a slow page, for a field the person went to. */
+  private scheduleSoon(): void {
+    // Only a longer wait is cut short, so that focus moving over and over never puts the scan off
+    if (this.stopped || (this.scanTimer !== undefined && this.scanDue - Date.now() <= scanDelayMs))
+      return
+    clearTimeout(this.scanTimer)
+    this.scanIn(scanDelayMs)
+  }
+
+  private scanIn(wait: number): void {
+    this.scanDue = Date.now() + wait
     this.scanTimer = setTimeout(() => {
       this.scanTimer = undefined
       void this.scan()
-    }, scanDelayMs)
+    }, wait)
+  }
+
+  /** Whether a send waits for a scan to see its form go. */
+  get waiting(): boolean {
+    return this.armed !== null || this.cardCapture.waiting || this.identityCapture.waiting
+  }
+
+  /** Whether the last scan found no field, and no shadow root one could appear in unseen. */
+  get quiet(): boolean {
+    return this.bare
+  }
+
+  /** Whether what the page changed can change its fields. */
+  concerns(records: readonly MutationRecord[]): boolean {
+    return mayChangeFields(
+      records,
+      [...this.registry.values()].flatMap((entry) => entry.elements),
+    )
   }
 
   /** The box of a field in the viewport (a code in boxes: from its first box to its last). */
@@ -284,7 +355,7 @@ export class Controller {
       const entry = this.registry.get(id)
       if (!this.buttons || entry === undefined || !this.wantsBadge(entry)) {
         this.ownHosts.delete(badge.host)
-        badge.host.remove()
+        badge.remove()
         this.badges.delete(id)
       }
     }
@@ -294,7 +365,7 @@ export class Controller {
       const badge = new Badge(this.doc, this.deps.label, (event) => this.pressed(id, event))
       this.badges.set(id, badge)
       this.ownHosts.add(badge.host)
-      this.attach(badge.host)
+      this.attach(badge, entry)
     }
     this.place()
   }
@@ -315,8 +386,14 @@ export class Controller {
     return first === entry
   }
 
-  private attach(host: Element): void {
-    ;(this.doc.body ?? this.doc.documentElement).append(host)
+  private attach(badge: Badge, entry: Registered | undefined): void {
+    badge.attach(this.containerFor(entry), this.doc.body ?? this.doc.documentElement)
+  }
+
+  /** The dialog or popover a field's button and menu belong in. */
+  private containerFor(entry: Registered | { elements: readonly Element[] } | undefined | null) {
+    const field = entry?.elements[0]
+    return field === undefined ? null : containerOf(field)
   }
 
   /** Moves every button to its field (scroll, resize, layout changes). */
@@ -330,7 +407,7 @@ export class Controller {
         if (box.left < width && box.top < height)
           at = placeBadge(box, entry !== undefined && entry.elements.length > 1)
       badge.place(at)
-      if (!badge.host.isConnected) this.attach(badge.host)
+      if (!badge.attachedTo(this.containerFor(entry))) this.attach(badge, entry)
     }
   }
 
@@ -426,6 +503,10 @@ export class Controller {
       },
       token,
       via === 'auto',
+      {
+        into: () =>
+          this.containerFor(this.registry.get(id) ?? (this.manual?.id === id ? this.manual : null)),
+      },
     )
     if (frame === null) {
       void this.deps.call('closeMenu', { token }).catch(() => undefined)
@@ -460,6 +541,7 @@ export class Controller {
     anchor: () => Box | null,
     token?: string,
     auto = false,
+    place: { into?: () => Element | null; onMoved?: () => void } = {},
   ): MenuFrame | null {
     try {
       const frame: MenuFrame = new MenuFrame(
@@ -479,6 +561,7 @@ export class Controller {
           ...(token !== undefined ? { token } : {}),
           ...(auto ? { auto } : {}),
           anchor,
+          ...place,
           onClose: (refocus, picked) => {
             if (this.frame === frame) {
               this.frame = null
@@ -606,6 +689,29 @@ export class Controller {
   }
 
   /**
+   * The Escape that dismisses the list is Kemlock's alone, its repeats and its release included: a page closes its own sign-in
+   * dialog on it, and what was typed there goes with it.
+   */
+  escaped(event: KeyboardEvent): void {
+    if (!event.isTrusted || event.key !== 'Escape') return
+    if (event.type === 'keydown') {
+      const dismisses = this.menuOpen
+      if (!dismisses && !(this.escaping && event.repeat)) {
+        this.escaping = false
+        return
+      }
+      this.escaping = true
+      this.touched()
+      if (dismisses) this.closeMenu(true)
+    } else {
+      if (!this.escaping) return
+      this.escaping = false
+    }
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+
+  /**
    * Enter in a sign-in field sends the form as a press on its button does, and a page may answer it with a script's own click on
    * the button (which is not a person's press): the person's key, in the field, is what arms the send then.
    */
@@ -673,6 +779,7 @@ export class Controller {
     if (entry === null) {
       // Not known yet: the rescan that finds it decides (offerActive)
       this.late = { element: target, at: Date.now(), after: this.interactedAt }
+      if (target.matches('input, select, textarea')) this.scheduleSoon()
       return
     }
     this.handled = target
@@ -744,8 +851,11 @@ export class Controller {
 
   private closeUnlessInMenu(frame: MenuFrame): void {
     if (this.frame !== frame) return
-    const active = this.doc.activeElement
-    if (active !== null && this.ownHosts.has(active)) return
+    // Through shadow roots: a menu in a dialog of a web component is inside that component's root
+    let active = this.doc.activeElement
+    while (active !== null && !this.ownHosts.has(active))
+      active = shadowRootOf(active)?.activeElement ?? null
+    if (active !== null) return
     // Another box of the same split code is the same field: its list stays
     // (but not when the window itself lost the focus, which leaves the same box the active one)
     const now = this.listable(this.activeField())
@@ -756,6 +866,8 @@ export class Controller {
   /** The tab was hidden. */
   visibilityChanged(): void {
     if (this.doc.visibilityState === 'hidden') this.closeMenu(false)
+    // What changed while the tab was hidden was not read
+    else this.schedule()
   }
 
   /** What the person types in a field takes its list away; emptying it brings the list back. */
@@ -942,75 +1054,94 @@ export class Controller {
         if (this.cardToken !== null && token === this.cardToken) this.prompt?.close(false)
         return { ok: true }
       }
+      case 'challengeFrames': {
+        const { origin, token } = message as { origin?: unknown; token?: unknown }
+        if (!this.deps.isTop || typeof origin !== 'string' || typeof token !== 'string')
+          return { ok: false }
+        return { ok: this.challengeFrames(origin, token) }
+      }
+      case 'frameIndex': {
+        const { token } = message as { token?: unknown }
+        if (this.deps.isTop || typeof token !== 'string') return { at: null }
+        return this.frameIndex(token).then((at) => ({ at }))
+      }
       case 'frameVisible': {
-        const { origin } = message as { origin?: unknown }
-        return { ok: this.deps.isTop && typeof origin === 'string' && this.frameVisible(origin) }
+        const { token, at } = message as { token?: unknown; at?: unknown }
+        return {
+          ok:
+            this.deps.isTop &&
+            typeof token === 'string' &&
+            typeof at === 'number' &&
+            this.frameVisible(token, at),
+        }
       }
       default:
         return undefined
     }
   }
 
-  /** Whether [frame]'s live document is cross-origin with this document (throws on cross-origin access). */
-  private liveFrameOrigin(frame: HTMLIFrameElement): {
-    threw: boolean
-    cross: boolean
-    origin: string | null
-  } {
-    const win = frame.contentWindow
-    if (win === null) return { threw: false, cross: false, origin: null }
-    try {
-      const href = win.location.href
-      if (href === '' || href === 'about:blank' || href === 'about:srcdoc')
-        return { threw: false, cross: false, origin: null }
-      const url = new URL(href)
-      if (url.protocol !== 'https:' && url.protocol !== 'http:')
-        return { threw: false, cross: false, origin: null }
-      return { threw: false, cross: url.origin !== this.deps.origin, origin: url.origin }
-    } catch {
-      return { threw: true, cross: true, origin: null }
-    }
-  }
-
   /**
-   * Whether the iframes of [origin] in this document are all in plain view, AND the page has no
-   * hidden cross-origin or redirectable iframe that could host [origin] behind a visible decoy.
+   * Says [token] to every iframe of this document, so the one to be filled can tell which it is. Only a document of [origin]
+   * gets it, so neither the page nor a frame of another site can answer in its place.
    */
-  private frameVisible(origin: string): boolean {
-    let targetOrigin: string
+  private challengeFrames(origin: string, token: string): boolean {
     try {
       const parsed = new URL(origin)
       if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || parsed.origin !== origin)
         return false
-      targetOrigin = parsed.origin
     } catch {
       return false
     }
     const frames = iframesOf(this.doc)
-    let hasCandidate = false
-    for (const frame of frames) {
-      const live = this.liveFrameOrigin(frame)
-      const rawSrc = frame.getAttribute('src')
-      let staticOrigin: string | null = null
-      if (rawSrc !== null && rawSrc.trim() !== '') {
-        try {
-          const parsed = new URL(rawSrc, this.doc.baseURI)
-          if (parsed.protocol === 'https:' || parsed.protocol === 'http:')
-            staticOrigin = parsed.origin
-        } catch {
-          staticOrigin = null
-        }
-      }
-      const sameOriginOnly =
-        !live.cross &&
-        staticOrigin !== null &&
-        staticOrigin === this.deps.origin &&
-        targetOrigin !== this.deps.origin
-      if (!sameOriginOnly && !strictlyVisible(frame, this.geometry)) return false
-      if (live.origin === targetOrigin || staticOrigin === targetOrigin || live.threw)
-        hasCandidate = true
+    this.challenged = { token, frames }
+    frames.forEach((frame, at) =>
+      frame.contentWindow?.postMessage({ kemlockFrame: token, at }, origin),
+    )
+    return frames.length > 0
+  }
+
+  /** A message of the page's window: the top frame's challenge, which says which of its iframes this frame is. */
+  heardMessage(event: MessageEvent): void {
+    if (this.deps.isTop || !event.isTrusted) return
+    const data = event.data as { kemlockFrame?: unknown; at?: unknown } | null
+    if (typeof data?.kemlockFrame !== 'string' || typeof data.at !== 'number') return
+    // The first one counts: the page reads the token from the same message, and could say another after it
+    if (this.challenges.has(data.kemlockFrame)) return
+    if (this.challenges.size >= mostChallenges)
+      this.challenges.delete(this.challenges.keys().next().value!)
+    this.challenges.set(data.kemlockFrame, data.at)
+    this.challengeWaits.get(data.kemlockFrame)?.()
+  }
+
+  /** Where the top frame's challenge of [token] said this frame is, waiting a moment for it; null when none came. */
+  private async frameIndex(token: string): Promise<number | null> {
+    if (!this.challenges.has(token)) {
+      await new Promise<void>((done) => {
+        const timer = setTimeout(done, challengeWaitMs)
+        this.challengeWaits.set(token, () => {
+          clearTimeout(timer)
+          done()
+        })
+      })
+      this.challengeWaits.delete(token)
     }
-    return hasCandidate
+    const at = this.challenges.get(token) ?? null
+    this.challenges.delete(token)
+    return at
+  }
+
+  /** Whether the iframe the challenge of [token] went to as number [at] is in plain view, with nothing of the page's over it. */
+  private frameVisible(token: string, at: number): boolean {
+    const challenged = this.challenged
+    if (challenged === null || challenged.token !== token) return false
+    this.challenged = null
+    const frame = challenged.frames[at]
+    return (
+      frame !== undefined &&
+      frame.isConnected &&
+      strictlyVisible(frame, this.geometry) &&
+      !coveredFrame(frame, this.geometry, this.ownHosts)
+    )
   }
 
   /** Where the field of the last menu is, when it is still on the page. */
@@ -1045,6 +1176,17 @@ export class Controller {
     return fillCustom(this.doc, entries, taken, this.geometry, this.reachBox())
   }
 
+  /**
+   * Opens the prompt or card of [token] again, inside the dialog now open or back in the page. A few times only: a page that opens
+   * and closes a dialog without end doesn't get the frame loaded without end.
+   */
+  private moved(token: string, again: () => Promise<boolean>): void {
+    if (this.moves.token !== token) this.moves = { token, times: 0 }
+    if (this.moves.times >= mostMoves) return
+    this.moves.times += 1
+    void again()
+  }
+
   private async showPrompt(token: string): Promise<boolean> {
     if (!this.deps.isTop || this.stopped) return false
     this.prompt?.close(false)
@@ -1054,7 +1196,10 @@ export class Controller {
     } catch {
       return false
     }
-    this.prompt = this.frameFor('save', who, '', undefined, () => null, token)
+    this.prompt = this.frameFor('save', who, '', undefined, () => null, token, false, {
+      into: () => pageModal(this.doc),
+      onMoved: () => this.moved(token, () => this.showPrompt(token)),
+    })
     return this.prompt !== null
   }
 
@@ -1073,7 +1218,10 @@ export class Controller {
     } catch {
       return false
     }
-    this.prompt = this.frameFor('passkey', who, '', undefined, () => null, token)
+    this.prompt = this.frameFor('passkey', who, '', undefined, () => null, token, false, {
+      into: () => pageModal(this.doc),
+      onMoved: () => this.moved(token, () => this.showPasskeyCard(token)),
+    })
     this.cardToken = this.prompt === null ? null : token
     // Never takes the keyboard: a page can ask while the person types, and their next Space or Enter must not answer the card.
     // The person clicks into it, or tabs to it, to answer.
@@ -1182,7 +1330,7 @@ export class Controller {
     clearTimeout(this.scanTimer)
     this.frame?.close(false)
     this.prompt?.close(false)
-    for (const badge of this.badges.values()) badge.host.remove()
+    for (const badge of this.badges.values()) badge.remove()
     this.badges.clear()
   }
 }
@@ -1228,7 +1376,9 @@ function customEntries(raw: unknown): CustomEntry[] {
 /** Every iframe of [root], inside open shadow roots too. */
 function iframesOf(root: Document | ShadowRoot): HTMLIFrameElement[] {
   const out: HTMLIFrameElement[] = Array.from(root.querySelectorAll('iframe'))
-  for (const element of Array.from(root.querySelectorAll('*')))
-    if (element.shadowRoot) out.push(...iframesOf(element.shadowRoot))
+  for (const element of Array.from(root.querySelectorAll('*'))) {
+    const shadow = shadowRootOf(element)
+    if (shadow !== null) out.push(...iframesOf(shadow))
+  }
   return out
 }

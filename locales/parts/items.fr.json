@@ -55,7 +55,7 @@
   "items_email": "E-mail",
   "items_errorConfirm": "Kemlock demande d’abord avant de remplir un cadre de la page. Utilisez le bouton dans le champ.",
   "items_errorInsecure": "Cette page n’est pas sécurisée. Utilisez le bouton dans le champ pour la remplir quand même.",
-  "items_errorUnverified": "Kemlock ne peut pas vérifier que ce cadre est bien visible. Copiez plutôt la carte depuis la fenêtre de Kemlock.",
+  "items_errorUnverified": "Kemlock ne peut pas vérifier que ce cadre est bien visible. Copiez plutôt depuis la fenêtre de Kemlock.",
   "items_expired": "Expirée",
   "items_expiry": "Expiration",
   "items_fieldBirthDate": "Date de naissance",

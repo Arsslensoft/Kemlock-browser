@@ -55,7 +55,7 @@
   "items_email": "Email",
   "items_errorConfirm": "Kemlock asks first before it fills a frame of the page. Use the button in the field.",
   "items_errorInsecure": "This page isn’t secure. Use the button in the field to fill it anyway.",
-  "items_errorUnverified": "Kemlock can’t check that this frame is in plain view. Copy the card from the popup instead.",
+  "items_errorUnverified": "Kemlock can’t check that this frame is in plain view. Copy it from the popup instead.",
   "items_expired": "Expired",
   "items_expiry": "Expiry",
   "items_fieldBirthDate": "Birth date",

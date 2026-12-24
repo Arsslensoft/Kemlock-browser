@@ -29,6 +29,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:kemlock_core/core/ids.dart';
+import 'package:kemlock_core/core/storage/key_value_store.dart' show StorageWriteError;
 import 'package:kemlock_core/crypto/account/encoding.dart' show CorruptedException, MalformedException, b64urlEncode, wipe;
 import 'package:kemlock_core/crypto/attachment_core.dart' show AttachmentDamagedError, attachmentSha256, kma1Decrypt, kma1Encrypt;
 import 'package:kemlock_core/crypto/bytes.dart' show randomBytes, unb64;
@@ -37,8 +38,11 @@ import 'package:kemlock_core/features/sync/kemlock/km_api.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_cache.dart' show KmCache;
 import 'package:kemlock_core/features/sync/kemlock/km_failover.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_files.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_host.dart' show kmCacheStore;
 import 'package:kemlock_core/features/sync/kemlock/km_kinds.dart' show KmEntry, KmKind;
 import 'package:kemlock_core/features/sync/kemlock/km_session.dart' show keyKemlockCache;
+import 'package:kemlock_core/features/sync/kemlock/km_taken.dart' show kmIsIdTaken;
+import 'package:kemlock_core/features/sync/sync.dart' show kemlockScope;
 import 'package:kemlock_core/features/sync/sync_merge.dart' show Lists;
 import 'package:kemlock_core/features/sync/webdav.dart' show DavError, WebDav;
 import 'package:kemlock_core/models/json.dart';
@@ -196,6 +200,7 @@ class ItemFiles {
 
   /// The vault locks, or is removed: every file staged, open or waiting goes, zeroed.
   void unload() {
+    _renamedTo.clear();
     for (final handle in _staged.keys.toList()) {
       _dropStaged(handle);
     }
@@ -320,6 +325,38 @@ class ItemFiles {
     }
   }
 
+  /// Makes sure this browser's store holds each of [files], which [entry] names, before [entry] is merged into another item and
+  /// removed: the server keeps a file under its item's id and deletes it with the item, so the bytes are what goes up again.
+  /// Fails (`mergeFileMissing`) for one that can't be had from here, the folder or the server.
+  Future<void> holdHere(VaultEntry<Object?> entry, List<NoteAttachment> files) async {
+    final vaultId = _vaultId;
+    for (final file in files) {
+      if (await _store.exists(vaultId, file.id)) continue;
+      final sealed = await sealedForExport(entry, file);
+      if (sealed == null) {
+        throw const CoreFailure(
+          'mergeFileMissing',
+          'a file of a copy that would be removed is not on this device and could not be fetched',
+        );
+      }
+      await _store.writeSealed(vaultId, file.id, sealed);
+    }
+  }
+
+  /// [holdHere] for each of [files] that can be had, and the ids of those this browser's store then holds.
+  Future<Set<String>> holdWhatCanBe(VaultEntry<Object?> entry, List<NoteAttachment> files) async {
+    final held = <String>{};
+    for (final file in files) {
+      try {
+        await holdHere(entry, [file]);
+        held.add(file.id);
+      } catch (_) {
+        // The entry goes on naming the server's file
+      }
+    }
+    return held;
+  }
+
   /// Deletes this browser's copy of each file no note and no File item names. An entry that is only in a trash is still an entry, so
   /// its files stay; a file goes when its item is gone for good. A file being kept is left alone. Never throws: a file left is only
   /// bytes the vault holds the key to.
@@ -429,6 +466,31 @@ class ItemFiles {
 
   Future<void> _remember(List<Map<String, Object?>> added) => _onRecords(() async => _saveRecords([...await _loadRecords(), ...added]));
 
+  /// The new ids items took since the vault was opened, for a write that was under way when its item took one.
+  final _renamedTo = <String, String>{};
+
+  /// The id the item [id] has now.
+  String _current(String id) {
+    // An id an entry holds (again) is that entry's own: a space's item may arrive under the id this vault's was renamed from
+    final lists = _vault.lists;
+    final held = lists.notes.any((note) => note.id == id) || lists.files.any((file) => file.id == id);
+    return held ? id : _renamedTo[id] ?? id;
+  }
+
+  /// The files waiting to go up follow their items to new ids, or [settle] would not find them.
+  Future<void> renameItems(Map<String, String> ids) => _onRecords(() async {
+    final composed = composedRenames(_renamedTo, ids);
+    _renamedTo
+      ..clear()
+      ..addAll(composed);
+    final records = await _loadRecords();
+    if (!records.any((record) => ids.containsKey(record['item']))) return;
+    await _saveRecords([
+      for (final record in records)
+        if (ids[record['item']] case final next?) {...record, 'item': next} else record,
+    ]);
+  });
+
   Future<void> _forget(Iterable<String> fileIds) => _onRecords(() async {
     final gone = fileIds.toSet();
     final records = await _loadRecords();
@@ -512,11 +574,12 @@ class ItemFiles {
   /// The attachment ids among [ids] that the item [kind] [itemId] doesn't name with a server file (or doesn't hold at all).
   List<String> _unnamed(String kind, String itemId, List<String> ids) {
     final lists = _vault.lists;
+    final id = _current(itemId);
     final List<NoteAttachment> held;
     if (kind == 'note') {
-      held = lists.notes.where((note) => note.id == itemId).firstOrNull?.files ?? const [];
+      held = lists.notes.where((note) => note.id == id).firstOrNull?.files ?? const [];
     } else {
-      final item = lists.files.where((file) => file.id == itemId).firstOrNull;
+      final item = lists.files.where((file) => file.id == id).firstOrNull;
       held = item == null ? const [] : [item.file];
     }
     return [
@@ -551,12 +614,24 @@ class ItemFiles {
   /// Whether the server holds the item of [entry] (the cache of its last run says so), so its files can go up before the item names
   /// them. An item of a space is looked up in the space's cache.
   Future<bool> _onServer(VaultEntry<Object?> entry) async {
-    final session = _vault.requireSession();
-    final space = entry.spaceId;
-    final key = space == null || space.isEmpty ? keyKemlockCache : spaceCacheKey(space);
-    final cache = KmCache.fromJson(await _vault.vault.loadEncryptedValue(key, session));
+    final cache = await _cacheOf(entry);
     final id = _itemIdOf(entry);
     return (cache.items[id] ?? cache.items[id.toLowerCase()])?.applied ?? false;
+  }
+
+  /// Whether a write of the item of [entry] may have reached the server, which the cache records before it sends one.
+  Future<bool> _mayBeOnServer(VaultEntry<Object?> entry) async {
+    final cache = await _cacheOf(entry);
+    final id = _itemIdOf(entry);
+    return cache.sent.containsKey(id) || cache.items.containsKey(id);
+  }
+
+  /// What the server is known to hold of the place [entry] is in, the vault's own or its space's, with what a run that did not
+  /// end noted it had sent.
+  Future<KmCache> _cacheOf(VaultEntry<Object?> entry) async {
+    final space = entry.spaceId;
+    final key = space == null || space.isEmpty ? keyKemlockCache : spaceCacheKey(space);
+    return kmCacheStore(SealedValues(_vault.vault, _vault.requireSession()), key).read();
   }
 
   /// The id the server knows [entry] by, for its file routes.
@@ -613,13 +688,19 @@ class ItemFiles {
     final KmEntry sent = (kind: kind == 'note' ? KmKind.note : KmKind.file, json: _jsonOf(entry));
     final Map<String, NoteAttachment> named;
     try {
-      final result = await place.host.pushEntry(place.target, sent, now: _vault.nowMs);
+      // The last run's time dates what was read then: without it a browser long away would send again what was deleted elsewhere
+      final lastSyncAt = _sync.scopeStates[kemlockScope]?.lastSyncAt;
+      final result = await place.host.pushEntry(place.target, sent, now: _vault.nowMs, lastSyncAt: lastSyncAt);
       named = {
         for (final file in kmAttachmentsOf(result.entry))
           if (ids.contains(file.id) && kmServerFileId(file) != null) file.id: file,
       };
     } on CoreFailure catch (error) {
       if (error.code == CoreFailure.locked || error.code == CoreFailure.noVault) rethrow;
+      return _unnamed(kind, itemId, ids);
+    } on KmError catch (error) {
+      // Another owner holds the item's id: a run gives it a new one and writes it, files and all
+      if (kmIsIdTaken(error)) return _upload(kind, itemId, ids);
       return _unnamed(kind, itemId, ids);
     } catch (_) {
       return _unnamed(kind, itemId, ids);
@@ -720,7 +801,7 @@ class ItemFiles {
     for (final file in kept) {
       _dropStaged(file.handle);
     }
-    return {..._vault.revealNote(noteId), if (failed.isNotEmpty) 'failed': failed};
+    return {..._vault.revealNote(_current(noteId)), if (failed.isNotEmpty) 'failed': failed};
   }
 
   /// Keeps the sealed [files] in this browser's store and names them in the note. A file that is not named afterwards is not kept.
@@ -736,6 +817,9 @@ class ItemFiles {
         if (current == null) throw const CoreFailure(CoreFailure.notFound, 'no such note');
         return listsWithEntry(held, current.copyWith(attachments: [...current.files, for (final file in files) file.entry]));
       });
+    } on StorageWriteError {
+      // As for a File item: the note names them already
+      rethrow;
     } catch (error) {
       for (final id in ids) {
         await _store.delete(_vaultId, id).catchError((Object _) {});
@@ -776,6 +860,9 @@ class ItemFiles {
           ),
         );
       });
+    } on StorageWriteError {
+      // The note names them: taking them from the server would leave it naming files nobody holds
+      rethrow;
     } catch (_) {
       await _discardUploaded(itemId, [for (final file in up) ?kmServerFileId(file)]);
       rethrow;
@@ -803,7 +890,7 @@ class ItemFiles {
     final missing = await _push('note', noteId, ids);
     if (missing.isNotEmpty) {
       await _vault.saveChanged((held) {
-        final current = held.notes.where((note) => note.id == noteId).firstOrNull;
+        final current = held.notes.where((note) => note.id == _current(noteId)).firstOrNull;
         return current == null ? held : listsWithEntry(held, _withoutFiles(current, missing.toSet()));
       });
     }
@@ -856,11 +943,13 @@ class ItemFiles {
 
   /// Saves a File item: a new one when [id] is null (it needs a staged file), else its name, notes, pin, tags and links, and its file
   /// when a staged one is given (`unavailable` for an item of a Kemlock Server space without Kemlock Server). A member the input
-  /// leaves out, or leaves as it is, is kept as it is. A file that doesn't go up leaves no trace: a new item is removed again, and a
-  /// replaced file stays where it was, on the server and in the item.
+  /// leaves out, or leaves as it is, is kept as it is, and `linksBase` (the links the form opened with) keeps a link made
+  /// elsewhere meanwhile. A file that doesn't go up leaves no trace: a new item is removed again, and a replaced file stays
+  /// where it was, on the server and in the item.
   Future<Map<String, Object?>> saveFile(String? id, Map<String, Object?> input) => _serially(() async {
     _vault.requireSession();
-    final name = asString(input['name']).trim();
+    // An item that exists keeps its name when none is given: a page sends only what the person changed
+    final name = id != null && !input.containsKey('name') ? _file(id).name.trim() : asString(input['name']).trim();
     if (name.isEmpty) throw const CoreFailure(CoreFailure.invalid, 'a file needs a name');
     if (name.length > 2048) throw const CoreFailure(CoreFailure.invalid, 'the name is too long');
     final notesText = asString(input['notes']).trim();
@@ -874,7 +963,7 @@ class ItemFiles {
     final onKemlock = staged == null || _onKemlock(current?.spaceId);
     // The edit is made on the item the write holds, never on a copy read before it waited: what a run wrote meanwhile stays
     VaultFile edit(VaultFile held, {NoteAttachment? file}) => held.copyWith(
-      name: name == held.name.trim() ? null : name,
+      name: !input.containsKey('name') || name == held.name.trim() ? null : name,
       notes: !input.containsKey('notes') || notesText == (held.notes ?? '').trim() ? keep : (notesText.isEmpty ? unset : notesText),
       tags: tags == null ? keep : (tags.isEmpty ? unset : tags),
       pinned: input['pinned'] is bool ? (input['pinned'] == true ? true : unset) : keep,
@@ -912,8 +1001,11 @@ class ItemFiles {
       }
     }
     if (staged != null) _dropStaged(staged.handle);
-    final failures = refs == null ? const <String>[] : await _vault.setLinksOf('file', savedId, refs);
-    return {..._view(_file(savedId)), if (failures.isNotEmpty) 'linkFailures': failures};
+    final now = _current(savedId);
+    final failures = refs == null
+        ? const <String>[]
+        : await _vault.setLinksOf('file', now, _vault.rebaseLinks('file', now, refs, input['linksBase']));
+    return {..._view(_file(now)), if (failures.isNotEmpty) 'linkFailures': failures};
   });
 
   /// A File item whose file this browser keeps: the sealed file is kept first, then the item names it. The file it replaces is swept
@@ -931,6 +1023,9 @@ class ItemFiles {
             if (fresh) saved,
           ]),
         );
+      } on StorageWriteError {
+        // The item is in the vault and names these bytes, held until the browser stores it: they stay
+        rethrow;
       } catch (error) {
         await _store.delete(_vaultId, fileId).catchError((Object _) {});
         if (error is CoreFailure) rethrow;
@@ -962,6 +1057,9 @@ class ItemFiles {
           if (!held.files.any((item) => item.id == current.id)) throw const CoreFailure(CoreFailure.notFound, 'no such file');
           return listsWithFiles(held, [for (final item in held.files) item.id == current.id ? edit(item, file: up) : item]);
         });
+      } on StorageWriteError {
+        // The item names the new file: it stays on the server
+        rethrow;
       } catch (_) {
         await _discardUploaded(itemId, [serverId]);
         rethrow;
@@ -974,7 +1072,8 @@ class ItemFiles {
   }
 
   /// A File item the server does not hold yet (a new one, or one no run has written): saved with its file unnamed, then written with
-  /// the file by `pushEntry`. A file that does not go up takes a new item out again, and puts a replaced file back.
+  /// the file by `pushEntry`. A file that does not go up takes a new item out again, and puts a replaced file back, unless the item
+  /// may be on the server by then: it stays, and this browser keeps the file for a later run to send.
   Future<void> _saveFileSaved(VaultFile saved, SealedAttachment sealed, {required bool fresh, VaultFile? prior}) async {
     final fileId = sealed.entry.id;
     pending.put(fileId, sealed.sealed);
@@ -991,6 +1090,11 @@ class ItemFiles {
       );
       final missing = await _push('file', saved.id, [fileId]);
       if (missing.isNotEmpty) {
+        if (_renamedTo.containsKey(saved.id) || await _mayBeOnServer(saved)) {
+          // Taken out here only, the next sync would bring the item back with a file nobody holds
+          await _store.writeSealed(_vaultId, fileId, sealed.sealed);
+          return;
+        }
         // Nothing the item names that nobody holds: the new item goes, the old file comes back
         await _vault.saveChanged(
           (held) => listsWithFiles(held, [

@@ -1,8 +1,9 @@
 // Emergency access (docs/crypto.md, "The sealed box"): a contact the account names, the wait before they can ask, and the root key sealed
 // to their kx1 key. The grantor compares the contact's fingerprint before the key is sealed; the contact asks, and the grantor may answer
-// before the wait ends. The server's part ends at releasing the sealed key, so the contact's side fetches it and says whether it opens.
+// before the wait ends, approving only with a fresh proof. The contact views the vault on the web vault: here they fetch the key, see
+// that it opens, and are sent there.
 import { useState } from 'preact/hooks'
-import type { EmergencyKind, GrantView } from '../shared/account'
+import type { EmergencyKind, FreshProof, GrantView } from '../shared/account'
 import {
   Badge,
   Button,
@@ -10,7 +11,6 @@ import {
   Group,
   Notice,
   Section,
-  SelectField,
   TextField,
   useLoad,
   useToast,
@@ -18,8 +18,21 @@ import {
 import { t } from '../shared/ui/i18n'
 import { described } from './errors'
 import { dateOf } from './format'
-import { contactAction, daysLeft, grantorActions } from './model'
+import { usePasskeys } from './keys-panel'
+import {
+  awaitsWarning,
+  contactAction,
+  daysLeft,
+  grantorActions,
+  proofArgs,
+  proofGiven,
+  proofPlan,
+  settleProof,
+  startProof,
+  type ProofState,
+} from './model'
 import { account } from './send'
+import { FreshProofField } from './step-proof'
 import { useRunner } from './use'
 
 interface Confirming {
@@ -43,13 +56,65 @@ function Fingerprint({ text }: { text: string }) {
   )
 }
 
+/** Approving before the wait ends: what it gives away, and the fresh proof the server asks for it. */
+function ApproveEarly(props: {
+  name: string
+  busy: boolean
+  onApprove: (proof: FreshProof) => void
+  onCancel: () => void
+}) {
+  const view = useLoad(async () => described(account('twoStep')))
+  const profile = useLoad(async () => described(account('profile')))
+  const passkeys = usePasskeys()
+  // Null until the person touches it, so the field starts in the mode the account's plan calls for
+  const [typed, setTyped] = useState<ProofState | null>(null)
+  const plan = proofPlan(view.value, {
+    hasPassword: profile.value?.hasPassword !== false,
+    passwordProof: profile.value?.passwordProof !== false,
+    holdsKey: (passkeys.value?.length ?? 0) > 0,
+    webauthnProof: profile.value?.webauthnProof !== false,
+  })
+  const proof = settleProof(typed ?? startProof(plan.password), plan.password, plan.webauthn)
+  const ready = view.value !== undefined && profile.value !== undefined
+  const failed = view.error ?? profile.error
+
+  return (
+    <Group pad class="confirm-contact">
+      <h3 class="subtitle">{t('account_emergency_approveTitle', props.name)}</h3>
+      <p>{t('account_emergency_approveBody', props.name)}</p>
+      {failed !== undefined ? <Notice kind="error">{failed}</Notice> : null}
+      {ready ? (
+        <FreshProofField
+          value={proof}
+          onChange={setTyped}
+          password={plan.password}
+          webauthn={plan.webauthn}
+        />
+      ) : null}
+      <div class="actions start">
+        <Button
+          kind="danger"
+          busy={props.busy}
+          disabled={!ready || !proofGiven(proof)}
+          onClick={() => props.onApprove(proofArgs(proof))}
+        >
+          {t('account_emergency_approveNow')}
+        </Button>
+        <Button disabled={props.busy} onClick={props.onCancel}>
+          {t('account_emergency_notNow')}
+        </Button>
+      </div>
+    </Group>
+  )
+}
+
 export function EmergencyPanel() {
   const say = useToast()
   const overview = useLoad(async () => described(account('emergency')))
   const runner = useRunner()
   const [adding, setAdding] = useState(false)
   const [email, setEmail] = useState('')
-  const [kind, setKind] = useState<EmergencyKind>('view')
+  const [approving, setApproving] = useState<GrantView | null>(null)
   const [wait, setWait] = useState('7')
   const [confirming, setConfirming] = useState<Confirming | null>(null)
   const [removing, setRemoving] = useState<GrantView | null>(null)
@@ -57,6 +122,7 @@ export function EmergencyPanel() {
     who: string
     kind: EmergencyKind
     opens: boolean
+    server: string
   } | null>(null)
   const now = Date.now()
   const waitDays = Number.parseInt(wait, 10)
@@ -73,7 +139,7 @@ export function EmergencyPanel() {
     event.preventDefault()
     if (email.trim() === '' || !validWait) return
     change(async () => {
-      await account('emergencyInvite', { email: email.trim(), kind, waitDays })
+      await account('emergencyInvite', { email: email.trim(), kind: 'view', waitDays })
       setEmail('')
       setAdding(false)
     }, t('account_emergency_invited'))
@@ -94,13 +160,24 @@ export function EmergencyPanel() {
       t('account_emergency_confirmed', confirming?.name ?? ''),
     )
 
-  const step = (id: string, which: 'accept' | 'initiate' | 'approve' | 'reject', done: string) =>
+  const step = (id: string, which: 'accept' | 'initiate' | 'reject', done: string) =>
     change(() => account('emergencyStep', { id, step: which }), done)
+
+  const approve = (view: GrantView, proof: FreshProof) =>
+    change(async () => {
+      await account('emergencyStep', { id: view.grant.id, step: 'approve', ...proof })
+      setApproving(null)
+    }, t('account_emergency_approved'))
 
   const getKey = (view: GrantView) =>
     void runner.run(async () => {
       const key = await account('emergencyKey', { id: view.grant.id })
-      setReleased({ who: view.grantorEmail ?? key.grantorId, kind: key.kind, opens: key.opens })
+      setReleased({
+        who: view.grantorEmail ?? key.grantorId,
+        kind: key.kind,
+        opens: key.opens,
+        server: key.server,
+      })
     })
 
   const trusted = overview.value?.trusted
@@ -128,6 +205,16 @@ export function EmergencyPanel() {
         </Group>
       ) : null}
 
+      {approving !== null ? (
+        <ApproveEarly
+          key={approving.grant.id}
+          name={approving.grant.granteeEmail}
+          busy={runner.busy}
+          onApprove={(proof) => approve(approving, proof)}
+          onCancel={() => setApproving(null)}
+        />
+      ) : null}
+
       <div class="section-head">
         <h3 class="subtitle">{t('account_emergency_trusted')}</h3>
         <Button icon="plus" expanded={adding} onClick={() => setAdding((open) => !open)}>
@@ -142,16 +229,10 @@ export function EmergencyPanel() {
             onInput={setEmail}
             hint={t('account_emergency_emailHint')}
           />
-          <SelectField
-            stacked
-            label={t('account_emergency_kind')}
-            value={kind}
-            onChange={setKind}
-            options={[
-              { value: 'view', label: t('account_emergency_kind_view') },
-              { value: 'takeover', label: t('account_emergency_kind_takeover') },
-            ]}
-          />
+          <p class="muted small">{t('account_emergency_viewOnly')}</p>
+          {overview.value?.mailConfigured === false ? (
+            <Notice kind="warn">{t('account_emergency_noMail')}</Notice>
+          ) : null}
           <TextField
             label={t('account_emergency_wait')}
             value={wait}
@@ -230,7 +311,7 @@ export function EmergencyPanel() {
                       kind="primary"
                       disabled={runner.busy}
                       label={t('account_emergency_approveFor', grant.granteeEmail)}
-                      onClick={() => step(grant.id, 'approve', t('account_emergency_approved'))}
+                      onClick={() => setApproving(view)}
                     >
                       {t('account_emergency_approve')}
                     </Button>
@@ -273,9 +354,11 @@ export function EmergencyPanel() {
                         t(`account_emergency_kind_${grant.kind}`),
                         grant.waitDays,
                       )}
-                      {grant.dueAt !== null
-                        ? ` · ${t('account_emergency_until', dateOf(grant.dueAt))}`
-                        : ''}
+                      {awaitsWarning(grant, now)
+                        ? ` · ${t('account_emergency_needsWarning')}`
+                        : grant.dueAt !== null
+                          ? ` · ${t('account_emergency_until', dateOf(grant.dueAt))}`
+                          : ''}
                     </div>
                   </div>
                   <div class="actions">
@@ -331,6 +414,11 @@ export function EmergencyPanel() {
               ? t(`account_emergency_released_${released.kind}`)
               : t('account_emergency_releasedBad')}
           </p>
+          {released.opens ? (
+            <Button onClick={() => void chrome.tabs.create({ url: released.server })}>
+              {t('account_emergency_openWeb')}
+            </Button>
+          ) : null}
         </Notice>
       ) : null}
 

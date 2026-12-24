@@ -2,6 +2,7 @@
 // unlock, ten seconds after a change made in the browser, and Sync now. A problem stops the runs
 // that nobody asked for, and puts the warning dot on the toolbar icon.
 import type { CoreApi, SyncStatus } from '../shared/api'
+import { renameDraft } from '../shared/drafts'
 import { approvalsAlarm } from './account'
 import type { Toolbar } from './toolbar'
 
@@ -21,6 +22,8 @@ export interface LiveSocketControl {
 
 export class SyncScheduler {
   private running: Promise<SyncStatus | null> | undefined
+  /** Set by a run asked for while one is under way, to whether the person asked: one more run follows. */
+  private again: boolean | undefined
   /** Set by the background: the socket that nudges a sync at once, with the alarms as the floor. */
   live: LiveSocketControl | undefined
 
@@ -35,6 +38,8 @@ export class SyncScheduler {
     await chrome.alarms.create(syncAlarm, { periodInMinutes: everyMinutes })
     await chrome.alarms.create(approvalsAlarm, { periodInMinutes: 1 })
     this.live?.start()
+    // What a worker stopped midway left, which the core finished on opening
+    void this.followRenames()
     void this.run()
   }
 
@@ -51,6 +56,7 @@ export class SyncScheduler {
         await chrome.alarms.create(name, { periodInMinutes })
     }
     this.live?.start()
+    void this.followRenames()
     await this.showIcon()
   }
 
@@ -91,12 +97,30 @@ export class SyncScheduler {
   /**
    * One run at a time. `asked` is Sync now (or a sign-in): it runs even after a problem. Null when
    * the vault is locked or sync isn't set up.
+   *
+   * The run under way may be past what a request made meanwhile is for (a change saved, word of
+   * one from the server), so it is followed by one more, and the answer is the last one's.
    */
   run(asked = false): Promise<SyncStatus | null> {
-    this.running ??= this.runOnce(asked).finally(() => {
+    if (this.running !== undefined) {
+      this.again = asked || this.again === true
+      return this.running
+    }
+    this.running = this.runUntilDone(asked).finally(() => {
       this.running = undefined
+      this.again = undefined
     })
     return this.running
+  }
+
+  private async runUntilDone(asked: boolean): Promise<SyncStatus | null> {
+    let status = await this.runOnce(asked)
+    while (this.again !== undefined) {
+      const next = this.again
+      this.again = undefined
+      status = await this.runOnce(next)
+    }
+    return status
   }
 
   /** Waits for the run in progress, if any. */
@@ -110,7 +134,7 @@ export class SyncScheduler {
     const status = await this.core.syncStatus()
     if (status === null) return null
     if (!asked && status.problem !== undefined && !passing.has(status.problem)) {
-      await this.toolbar.setIcon('sync-stopped')
+      await this.setOpenIcon('sync-stopped')
       return status
     }
     let result: SyncStatus
@@ -119,13 +143,30 @@ export class SyncScheduler {
     } catch {
       result = { ...status, running: false, problem: 'network' }
     }
-    await this.toolbar.setIcon(result.problem === undefined ? 'unlocked' : 'sync-stopped')
+    // A run may give an entry a new id
+    await this.followRenames()
+    await this.setOpenIcon(result.problem === undefined ? 'unlocked' : 'sync-stopped')
     return result
+  }
+
+  /** What a form kept of an entry that was given a new id follows it. */
+  private async followRenames(): Promise<void> {
+    const renamed = await this.core.takeRenamedIds?.().catch(() => undefined)
+    for (const [from, to] of Object.entries(renamed ?? {})) await renameDraft(from, to)
   }
 
   /** The icon for an open vault: with the dot while sync is stopped. */
   async showIcon(): Promise<void> {
     const status = await this.core.syncStatus().catch(() => null)
-    await this.toolbar.setIcon(status?.problem === undefined ? 'unlocked' : 'sync-stopped')
+    await this.setOpenIcon(status?.problem === undefined ? 'unlocked' : 'sync-stopped')
+  }
+
+  /** An icon of the open vault, unless it locked while the sync ran: the lock does not wait for a run. */
+  private async setOpenIcon(icon: 'unlocked' | 'sync-stopped'): Promise<void> {
+    const open = await this.core.state().then(
+      (state) => state.unlocked,
+      () => false,
+    )
+    await this.toolbar.setIcon(open ? icon : 'locked')
   }
 }

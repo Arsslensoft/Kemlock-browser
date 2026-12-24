@@ -129,7 +129,8 @@ void main() {
       expect(await list(core, 'logins'), isEmpty);
       expect((await object(core, 'match', ['https://app.orbit-cloud.com/sign-in']))['logins'], isEmpty);
       expect(core.vault.lists.logins.single.trashedAt, _time);
-      expect(core.vault.lists.logins.single.updatedAt, _time);
+      // A change is dated after the copy it was made on
+      expect(core.vault.lists.logins.single.updatedAt, _time + 1);
       expect(core.vault.revision, revision + 1);
       expect(await list(core, 'trash'), [
         {'kind': 'login', 'id': id, 'name': 'Orbit', 'trashedAt': _time, 'purgeAt': _time + 30 * day, 'daysLeft': 30, 'canChange': true},

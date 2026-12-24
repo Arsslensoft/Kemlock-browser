@@ -1,4 +1,9 @@
 {
+  "setup_identity_changed": "The server at {address} shows another identity than the one this browser saw before. That happens when a server is set up again, and also when something is pretending to be it. Nothing was sent.",
+  "setup_identity_sure": "Accept only if you know the server was set up again. If you are not sure, ask whoever runs it first.",
+  "setup_identity_accept": "Accept the new identity…",
+  "setup_identity_accept_yes": "Yes, the server was set up again",
+  "setup_identity_accepted": "The new identity will be accepted. Sign in again.",
   "setup_title": "Set up Kemlock",
   "setup_loading_title": "Opening setup",
   "setup_loading": "Reading this browser's vault...",
@@ -12,6 +17,7 @@
   "setup_hide": "Hide",
   "setup_error_failed": "Something went wrong. Try again.",
   "setup_error_load": "Kemlock's background didn't answer. Reload this tab, or restart the browser.",
+  "setup_signin_lost": "The sign-in was interrupted. Sign in again.",
   "setup_error_unknown": "Something went wrong. Try again.",
 
   "setup_password_title": "A password for this browser",
@@ -124,6 +130,15 @@
   "setup_approval_waiting": "Waiting for approval...",
   "setup_approval_cancel": "Cancel",
 
+  "setup_compare_title": "Compare the fingerprint",
+  "setup_compare_lead": "On the device that approved this browser, open your account's fingerprint (with its devices). It must show the same twelve groups; type from it the ones hidden here. If anything differs, someone else gave this browser its keys.",
+  "setup_compare_label": "The fingerprint of the keys this browser received",
+  "setup_compare_type": "Type these groups from your other device: {numbers}.",
+  "setup_compare_group": "Group {number}",
+  "setup_compare_match": "They match",
+  "setup_compare_differ": "They don't match",
+  "setup_compare_checking": "Checking...",
+
   "setup_master_title": "Open your account's key",
   "setup_master_lead": "No signed-in device is here to approve this browser, so your master password opens the account's key. It isn't stored.",
 
@@ -178,5 +193,15 @@
   "setup_remove_busy": "Removing...",
   "setup_removed_title": "Kemlock was removed from this browser",
   "setup_removed_lead": "Nothing was deleted on your phone or in your sync place.",
-  "setup_removed_again": "Set up again"
+  "setup_removed_again": "Set up again",
+  "setup_first_leaves": "This browser also signs out of Kemlock Server. Items of shared spaces are removed from it, and a file it never downloaded can no longer be opened here.",
+  "setup_unsent_title": "Some shared items haven't been sent",
+  "setup_unsent_lead": "This takes the items of shared spaces off this browser, and these aren't on the server:",
+  "setup_unsent_items_one": "{count} item",
+  "setup_unsent_items_other": "{count} items",
+  "setup_unsent_hidden_one": "{count} of them can't be kept in your vault: its password or key is hidden from you.",
+  "setup_unsent_hidden_other": "{count} of them can't be kept in your vault: their password or key is hidden from you.",
+  "setup_unsent_stay": "Stay as it is",
+  "setup_unsent_keep": "Keep them in my vault and go on",
+  "setup_unsent_leave": "Go on and lose them"
 }

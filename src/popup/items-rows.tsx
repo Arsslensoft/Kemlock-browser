@@ -14,6 +14,7 @@ import {
   pinnedFirst,
 } from './items-data'
 import type { Route } from './route'
+import { RowList } from './rows'
 
 export type ItemList = 'notes' | 'cards' | 'identities'
 
@@ -226,20 +227,28 @@ export function ItemPanels(props: {
               </div>
             )}
             {found[kind].length > 0 ? (
-              <ul class="list">
-                {kind === 'notes' &&
-                  found.notes.map((note) => (
-                    <NoteRow key={note.id} note={note} onOpen={open.notes} />
-                  ))}
-                {kind === 'cards' &&
-                  found.cards.map((card) => (
-                    <CardRow key={card.id} card={card} onOpen={open.cards} />
-                  ))}
-                {kind === 'identities' &&
-                  found.identities.map((identity) => (
-                    <IdentityRow key={identity.id} identity={identity} onOpen={open.identities} />
-                  ))}
-              </ul>
+              <>
+                {kind === 'notes' && (
+                  <RowList
+                    items={found.notes}
+                    row={(note) => <NoteRow key={note.id} note={note} onOpen={open.notes} />}
+                  />
+                )}
+                {kind === 'cards' && (
+                  <RowList
+                    items={found.cards}
+                    row={(card) => <CardRow key={card.id} card={card} onOpen={open.cards} />}
+                  />
+                )}
+                {kind === 'identities' && (
+                  <RowList
+                    items={found.identities}
+                    row={(identity) => (
+                      <IdentityRow key={identity.id} identity={identity} onOpen={open.identities} />
+                    )}
+                  />
+                )}
+              </>
             ) : (
               !searching &&
               (total[kind] === 0 ? (

@@ -82,6 +82,10 @@ export interface SpaceRow {
   role?: 'owner' | 'admin' | 'custom' | 'member'
   /** Members and invited, as the verified chain has them. */
   members?: number
+  /** A server space the server no longer names for this account, whose items this browser still holds. */
+  gone?: boolean
+  /** A server space: whether this account may edit one of its collections, so an item can be put there. */
+  canAdd?: boolean
   /** The items of it this browser holds. */
   items: number
   lastSync?: number
@@ -174,11 +178,39 @@ export interface SpaceView {
   }
   /** Account recovery is on: the space's admins could reset a member's master password. */
   accountRecovery: boolean
-  /** `canReplace`: keys wait for a replacement and this account may make it (the chain's authority check decides again). */
-  keys: { spaceKeyVersion: number; needReplacing: boolean; canReplace: boolean }
+  /**
+   * `canReplace`: there is something for this account to replace or finish (the chain's authority check decides again).
+   * `itemsUnderOldKey`: items a replacement that stopped left under an old key, which running it again writes.
+   */
+  keys: {
+    spaceKeyVersion: number
+    needReplacing: boolean
+    itemsUnderOldKey: number
+    canReplace: boolean
+  }
   canInvite: boolean
   canLeave: boolean
   onlyOwner: boolean
+  /** Members a restore of the server brought back: nothing is written until each is removed again or kept. */
+  returned?: { id: string; name: string; unchecked?: boolean }[]
+}
+
+/**
+ * What accepting the chain of a server restored from a backup would change. `head` names what was read, and only that is
+ * accepted.
+ */
+export interface SpaceRestoreView {
+  head: string
+  /** False: the lists may not name everything, and the whole member list has to be checked. */
+  complete: boolean
+  returning: string[]
+  /** Members this browser can't say were removed or not: nothing is sent until each is confirmed. */
+  unchecked?: string[]
+  widened: string[]
+  missing: string[]
+  keysRolledBack: boolean
+  /** Only a confirmed member of the server's copy accepts it. */
+  canAccept: boolean
 }
 
 /** What a person compares before a space holds anything here (first contact). */
@@ -195,6 +227,10 @@ export interface SpaceContactView {
   candidates: { id: string; name: string }[]
   /** The chain records another key for this account than the one this browser holds: not the space it seems. */
   ownKeyMismatch: boolean
+  /** The server was restored: a fingerprint is compared again. */
+  restored?: boolean
+  /** With `restored`, alone in the space: the fingerprint is this account's own, as the space records it. */
+  own?: boolean
   members: number
   accountRecovery: boolean
 }
@@ -204,6 +240,15 @@ export interface KeysReplaced {
   rotated: number
   rewritten: number
   held: number
+  /** Marked keys left to a member who may replace them. */
+  left: number
+  /** The critical sites' list is still under the old key: an admin has to enter it again. */
+  reportStale: boolean
+  /**
+   * Items that don't open. Nothing was replaced: they are asked about, then set aside by calling again with their ids.
+   * `name` is empty when this browser never held the item.
+   */
+  unreadable?: { id: string; name: string }[]
 }
 
 export interface HeldItemView {
@@ -211,6 +256,39 @@ export interface HeldItemView {
   kind: string
   name: string
   canKeep: boolean
+}
+
+/** One value of a held item's content: a field a page has words for, or one under its own name (`label`). */
+export interface HeldRow {
+  field:
+    | 'name'
+    | 'username'
+    | 'password'
+    | 'website'
+    | 'note'
+    | 'number'
+    | 'cardholder'
+    | 'code'
+    | 'pin'
+    | 'secret'
+    | 'field'
+    | 'file'
+    | 'other'
+  label?: string
+  value: string
+  /** Shown only on request. */
+  secret?: true
+  /** Not given out: a password this account's grant hides, or a private key. */
+  withheld?: true
+}
+
+/** A held item with no accepted copy, as the person looks at it before they keep it. */
+export interface HeldContentView {
+  /** Who wrote it; absent when that can't be checked. */
+  writer?: string
+  /** Names the content looked at: only that one is kept. */
+  seen: string
+  rows: HeldRow[]
 }
 
 export interface DavSpaceJoin {
@@ -233,6 +311,9 @@ export const spacePageKinds = [
   'space',
   'spaceContact',
   'spaceTrust',
+  'spaceRestorePreview',
+  'spaceRestoreAccept',
+  'spaceKeepReturned',
   'spaceAnswer',
   'spaceMake',
   'spaceLeave',
@@ -243,6 +324,7 @@ export const spacePageKinds = [
   'spaceRemove',
   'spaceGrant',
   'spaceHeld',
+  'spaceHeldContent',
   'spaceKeepHeld',
   'spaceDeleteHeld',
   'ownFingerprint',
@@ -266,6 +348,9 @@ declare module './api' {
     space?(id: string): Promise<SpaceView>
     spaceContact?(id: string, person?: string): Promise<SpaceContactView>
     spaceTrust?(id: string, person?: string, digits?: string): Promise<void>
+    spaceRestorePreview?(id: string): Promise<SpaceRestoreView>
+    spaceRestoreAccept?(id: string, head: string): Promise<void>
+    spaceKeepReturned?(id: string, member: string): Promise<void>
     spaceAnswer?(id: string, accept: boolean): Promise<void>
     spaceMake?(name: string): Promise<{ id: string }>
     spaceLeave?(id: string): Promise<void>
@@ -281,17 +366,22 @@ declare module './api' {
       permission: CollectionPermission | null,
     ): Promise<void>
     spaceHeld?(id: string): Promise<HeldItemView[]>
-    spaceKeepHeld?(id: string, item: string): Promise<void>
+    /** Null when there is nothing to show. */
+    spaceHeldContent?(id: string, item: string): Promise<HeldContentView | null>
+    spaceKeepHeld?(id: string, item: string, seen?: string): Promise<void>
     spaceDeleteHeld?(id: string, item: string): Promise<void>
     /** This account's own fingerprint (12 groups of 5 digits), for the other side's comparison. */
     ownFingerprint?(): Promise<string | null>
-    /** Puts an entry in a space (null: the vault's own), in one of its collections. */
+    /**
+     * Puts an entry in a space (null: the vault's own), in one of its collections. Answers the id it has now: between the vault
+     * and a server space it may take a new one.
+     */
     moveItem?(
       kind: SpaceItemKind,
       id: string,
       space: string | null,
       collection?: string,
-    ): Promise<void>
+    ): Promise<string>
     /** The logins whose password is hidden from this account: nothing may show or copy it. */
     hiddenLoginIds?(): Promise<string[]>
     joinDavSpace?(join: DavSpaceJoin): Promise<{ id: string; name: string }>
@@ -299,7 +389,7 @@ declare module './api' {
     /** Runs the spaces' scopes alone (a vault that syncs nowhere else, or "Refresh"), then lists them. */
     syncSpaces?(): Promise<SpacesView>
     /** Replaces the keys the chain marks after a removal, and writes the items of the replaced collections again under them. */
-    spaceReplaceKeys?(id: string): Promise<KeysReplaced>
+    spaceReplaceKeys?(id: string, hold?: string[]): Promise<KeysReplaced>
     /** Moves a WebDAV space to Kemlock Server: made there, filled, read back and compared before it counts as moved. */
     moveDavSpace?(id: string): Promise<void>
     /** The Owner closes the WebDAV copy of a moved space. */
@@ -318,6 +408,9 @@ declare module './api' {
     spaceContact(args: { id: string; person?: string }): Promise<SpaceContactView>
     /** The digits matched: stores the space's anchor as compared. `digits` is what the screen showed. */
     spaceTrust(args: { id: string; person?: string; digits?: string }): Promise<void>
+    spaceRestorePreview(args: { id: string }): Promise<SpaceRestoreView>
+    spaceRestoreAccept(args: { id: string; head: string }): Promise<void>
+    spaceKeepReturned(args: { id: string; member: string }): Promise<void>
     spaceAnswer(args: { id: string; accept: boolean }): Promise<void>
     spaceMake(args: { name: string }): Promise<{ id: string }>
     spaceLeave(args: { id: string }): Promise<void>
@@ -342,7 +435,8 @@ declare module './api' {
       permission: CollectionPermission | null
     }): Promise<void>
     spaceHeld(args: { id: string }): Promise<HeldItemView[]>
-    spaceKeepHeld(args: { id: string; item: string }): Promise<void>
+    spaceHeldContent(args: { id: string; item: string }): Promise<HeldContentView | null>
+    spaceKeepHeld(args: { id: string; item: string; seen?: string }): Promise<void>
     spaceDeleteHeld(args: { id: string; item: string }): Promise<void>
     ownFingerprint(): Promise<string | null>
     moveItem(args: {
@@ -351,11 +445,11 @@ declare module './api' {
       id: string
       space: string | null
       collection?: string
-    }): Promise<void>
+    }): Promise<string>
     syncSpaces(): Promise<SpacesView>
     joinDavSpace(args: DavSpaceJoin): Promise<{ id: string; name: string }>
     leaveDavSpace(args: { id: string }): Promise<void>
-    spaceReplaceKeys(args: { id: string }): Promise<KeysReplaced>
+    spaceReplaceKeys(args: { id: string; hold?: string[] | undefined }): Promise<KeysReplaced>
     moveDavSpace(args: { id: string }): Promise<void>
     closeDavCopy(args: { id: string }): Promise<void>
     mergeDavSpace(args: { id: string }): Promise<void>
