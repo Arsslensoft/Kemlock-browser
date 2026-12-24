@@ -472,27 +472,27 @@ export class FakeTransfer {
         if (secret.length < 8) throw new TransferError('exportTooShort')
         // The fake vault holds no files, so there is nothing to carry: the archive is the export alone, as the core's is with none
         return file(
-          `kemlock-export-${this.stamp()}.json`,
+          `klavidor-export-${this.stamp()}.json`,
           'application/json',
           JSON.stringify({ app: 'BackMyCodes', version: 2, scheme: 'fake-encrypted', check: secret, payload: body }),
         )
       }
       case 'plain':
         return file(
-          `kemlock-export-${this.stamp()}.json`,
+          `klavidor-export-${this.stamp()}.json`,
           'application/json',
           JSON.stringify({ app: 'BackMyCodes', version: 2, scheme: 'plaintext', ...body }),
         )
       case 'csv':
         return file(
-          `kemlock-logins-${this.stamp()}.csv`,
+          `klavidor-logins-${this.stamp()}.csv`,
           'text/csv',
           `${['name,url,username,password', ...logins.map((l) => [l.name, l.websites[0] ?? '', l.username, l.password].map(csvField).join(','))].join('\n')}\n`,
           { logins: logins.length },
         )
       case 'bitwarden':
         return file(
-          `kemlock-bitwarden-${this.stamp()}.json`,
+          `klavidor-bitwarden-${this.stamp()}.json`,
           'application/json',
           JSON.stringify({
             encrypted: false,
@@ -506,7 +506,7 @@ export class FakeTransfer {
           { logins: logins.length },
         )
       case 'links':
-        return file(`kemlock-codes-${this.stamp()}.txt`, 'text/plain', links.length === 0 ? '' : `${links.join('\n')}\n`, {
+        return file(`klavidor-codes-${this.stamp()}.txt`, 'text/plain', links.length === 0 ? '' : `${links.join('\n')}\n`, {
           codes: links.length,
         })
       case 'cxf': {

@@ -833,7 +833,7 @@ describe('import', () => {
 describe('export', () => {
   it('writes an encrypted file once both passwords are typed and the vault’s is given, and saves it', async () => {
     handlers.transferExport = () => ({
-      name: 'kemlock-export-2026-11-24T09-00-00.json',
+      name: 'klavidor-export-2026-11-24T09-00-00.json',
       mime: 'application/json',
       text: '{"encrypted":true}',
       counts: counts({ codes: 2, logins: 3 }),
@@ -858,10 +858,10 @@ describe('export', () => {
       exportPassword: 'transfer pw',
     })
     expect(downloads).toEqual([
-      { name: 'kemlock-export-2026-11-24T09-00-00.json', href: 'blob:kemlock/1' },
+      { name: 'klavidor-export-2026-11-24T09-00-00.json', href: 'blob:kemlock/1' },
     ])
     expect(await created[0]!.text()).toBe('{"encrypted":true}')
-    expect(text()).toContain('Exported as kemlock-export-2026-11-24T09-00-00.json')
+    expect(text()).toContain('Exported as klavidor-export-2026-11-24T09-00-00.json')
     // The passwords are not kept in the page
     expect(
       container.querySelectorAll<HTMLInputElement>('input[type="password"]').length,
@@ -875,7 +875,7 @@ describe('export', () => {
 
   it('asks the person to say they know a plain file is not encrypted, as the app does', async () => {
     handlers.transferExport = () => ({
-      name: 'kemlock-logins.csv',
+      name: 'klavidor-logins.csv',
       mime: 'text/csv',
       text: 'x',
       counts: counts({ logins: 3 }),
@@ -894,12 +894,12 @@ describe('export', () => {
     await click(button('Export and save'))
 
     expect(calls('transferExport')[0]![1]).toEqual({ format: 'csv', password: 'my vault' })
-    expect(downloads[0]!.name).toBe('kemlock-logins.csv')
+    expect(downloads[0]!.name).toBe('klavidor-logins.csv')
   })
 
   it('writes a Bitwarden JSON file behind the same warning, and says which items it has no place for', async () => {
     handlers.transferExport = () => ({
-      name: 'kemlock-bitwarden.json',
+      name: 'klavidor-bitwarden.json',
       mime: 'application/json',
       text: '{"encrypted":false}',
       counts: counts({ logins: 3, notes: 1 }),
@@ -918,7 +918,7 @@ describe('export', () => {
     await click(button('Export and save'))
 
     expect(calls('transferExport')[0]![1]).toEqual({ format: 'bitwarden', password: 'my vault' })
-    expect(downloads[0]!.name).toBe('kemlock-bitwarden.json')
+    expect(downloads[0]!.name).toBe('klavidor-bitwarden.json')
     expect(text()).toContain('have no Bitwarden item')
   })
 
@@ -985,7 +985,7 @@ describe('export', () => {
   it('offers to include the attached files in an encrypted export only, and sends the choice', async () => {
     handlers.transferExportInfo = () => ({ ...exportInfo, attachedFiles: 2, fileBytes: 1000 })
     handlers.transferExport = () => ({
-      name: 'kemlock-export-x.zip',
+      name: 'klavidor-export-x.zip',
       mime: 'application/zip',
       text: '',
       data: btoa('PK-archive'),
@@ -1013,7 +1013,7 @@ describe('export', () => {
       exportPassword: 'transfer pw',
       includeFiles: true,
     })
-    expect(downloads[0]!.name).toBe('kemlock-export-x.zip')
+    expect(downloads[0]!.name).toBe('klavidor-export-x.zip')
     expect(created[0]!.type).toBe('application/zip')
     expect(created[0]!.size).toBe('PK-archive'.length)
     expect(text()).toContain('1 file could not be read')
@@ -1022,7 +1022,7 @@ describe('export', () => {
   it('does not send includeFiles when the switch is left off, and offers none without files', async () => {
     handlers.transferExportInfo = () => ({ ...exportInfo, attachedFiles: 1, fileBytes: 10 })
     handlers.transferExport = () => ({
-      name: 'kemlock-export-x.json',
+      name: 'klavidor-export-x.json',
       mime: 'application/json',
       text: '{}',
       counts: counts({ codes: 2 }),
@@ -1199,7 +1199,7 @@ describe('when the vault locks', () => {
 
   it('lets go of the exported file’s address', async () => {
     handlers.transferExport = () => ({
-      name: 'kemlock-export-2026-11-24T09-00-00.json',
+      name: 'klavidor-export-2026-11-24T09-00-00.json',
       mime: 'application/json',
       text: '{"encrypted":true}',
       counts: counts({ codes: 2, logins: 3 }),

@@ -57,12 +57,12 @@ describe('download', () => {
   it('hands the text to the browser as a file of that name, through a Blob address', async () => {
     const { created, links } = setUp()
 
-    const saved = download('kemlock-export.json', 'application/json', '{"a":1}')
+    const saved = download('klavidor-export.json', 'application/json', '{"a":1}')
 
     expect(created).toHaveLength(1)
     expect(created[0]!.type).toBe('application/json')
     expect(await created[0]!.text()).toBe('{"a":1}')
-    expect(links).toEqual([{ href: 'blob:kemlock/1', name: 'kemlock-export.json' }])
+    expect(links).toEqual([{ href: 'blob:kemlock/1', name: 'klavidor-export.json' }])
     // No link is left in the page
     expect(document.querySelector('a[download]')).toBeNull()
     saved.revoke()

@@ -115,7 +115,7 @@ void main() {
       final exported = await object(from, 'transferExport', [
         {'format': 'plain', 'password': password},
       ]);
-      expect(exported['name'], matches(RegExp(r'^kemlock-export-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.json$')));
+      expect(exported['name'], matches(RegExp(r'^klavidor-export-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.json$')));
       final opened = await object(into, 'transferOpen', [file(exported['text']! as String)]);
       expect((opened['format'], opened['encrypted']), ('kemlock', false));
       final token = opened['token']! as String;
@@ -911,7 +911,7 @@ void main() {
 
       final items = (jsonDecode(exported['text']! as String) as Map<String, Object?>)['items']! as List<Object?>;
       expect(items.single, containsPair('name', 'Orbit'));
-      expect(exported['name'], matches(RegExp(r'^kemlock-bitwarden-.*\.json$')));
+      expect(exported['name'], matches(RegExp(r'^klavidor-bitwarden-.*\.json$')));
       expect(exported['counts'], containsPair('logins', 1));
       // The code of the vault is no login's, so it has no Bitwarden item
       expect(exported['leftOut'], [

@@ -49,12 +49,12 @@ test.describe('the transfer tab', () => {
 
     const file = await exportFile(page, /klavidor export, plain/i, understand)
 
-    expect(file.name).toMatch(/^kemlock-export-.*\.json$/)
+    expect(file.name).toMatch(/^klavidor-export-.*\.json$/)
     const parsed = JSON.parse(file.text) as Record<string, unknown>
     expect(parsed).toMatchObject({ app: 'BackMyCodes', scheme: 'plaintext' })
     expect(file.text).toContain(ORBIT.name)
     expect(file.text).toContain(ORBIT.secret)
-    await expect(page.getByText(/exported as kemlock-export-/i)).toBeVisible()
+    await expect(page.getByText(/exported as klavidor-export-/i)).toBeVisible()
     // What was typed is not left in the page
     await expect(box(page, /your klavidor password/i)).toHaveValue('')
   })
