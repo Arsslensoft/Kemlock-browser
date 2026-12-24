@@ -82,7 +82,7 @@ function healthLine(logins: LoginView[]): string {
   return parts.length > 0 ? parts.join(' · ') : t('popup_healthNoWarnings')
 }
 
-/** "harbornotes.app · today": the newest password Kemlock made that no login holds. */
+/** "harbornotes.app · today": the newest password Klavidor made that no login holds. */
 function RecentCard(props: { entry: GeneratedPassword; onRecent: () => void; onSave: () => void }) {
   const copy = useCopy()
   const { entry } = props
@@ -202,7 +202,7 @@ export function Home(props: {
   )
   const items = siteItems(tab, vault)
   // The last passkey went: its tab with it, and the list falls back to the logins
-  // The Files tab is there where files can be added (Kemlock Server sync) or once the vault holds one
+  // The Files tab is there where files can be added (Klavidor Server sync) or once the vault holds one
   const fileSync = sync === undefined ? undefined : fileSyncOf(sync)
   const hasFilesTab = filesWritable(fileSync) || allFiles.length > 0
   const shownList =

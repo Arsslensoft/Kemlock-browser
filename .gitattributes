@@ -12,5 +12,5 @@
 # (tool/copies.test.mjs): never convert its line endings.
 test/fixtures/** -text
 
-# Kemlock-core's KeePass fixtures, copied byte for byte (core/test/transfer_keepass_test.dart)
+# Klavidor-core's KeePass fixtures, copied byte for byte (core/test/transfer_keepass_test.dart)
 core/test/fixtures/** -text

@@ -29,7 +29,7 @@ function start(): void {
   }
   scope[marker] = true
   const doc = document
-  const label = chrome.i18n.getMessage('content_button_label') || 'Fill with Kemlock'
+  const label = chrome.i18n.getMessage('content_button_label') || 'Fill with Klavidor'
   const controller = new Controller({
     doc,
     call,

@@ -1,5 +1,5 @@
-// The Kemlock Server account in the browser (docs/plans/add-browser-account.md). The first group needs no server: the account page
-// says what to do while the vault doesn't sync with Kemlock Server. The second needs a real one, so it is skipped unless
+// The Klavidor Server account in the browser (docs/plans/add-browser-account.md). The first group needs no server: the account page
+// says what to do while the vault doesn't sync with Klavidor Server. The second needs a real one, so it is skipped unless
 // KEMLOCK_SERVER_URL, KEMLOCK_SERVER_EMAIL and KEMLOCK_SERVER_PASSWORD are set (see kemlock-server.spec.ts for how), and the account
 // should have no other trusted device, so that its key opens with the master password. Making an account is tried only with
 // KEMLOCK_SERVER_REGISTER=1, against a server whose sign-ups are open.
@@ -46,19 +46,19 @@ async function signIn(kemlock: Kemlock): Promise<void> {
 }
 
 test.describe('the account page, with no server', () => {
-  test('says the vault does not sync with Kemlock Server, and offers to set it up', async ({
+  test('says the vault does not sync with Klavidor Server, and offers to set it up', async ({
     kemlock,
   }) => {
     await kemlock.createVault()
     const page = await kemlock.account('devices')
-    await expect(page.getByText(/doesn.t sync with Kemlock Server/i)).toBeVisible()
-    await expect(control(page, /set up kemlock server/i)).toBeVisible()
+    await expect(page.getByText(/doesn.t sync with Klavidor Server/i)).toBeVisible()
+    await expect(control(page, /set up klavidor server/i)).toBeVisible()
     // No section is shown while there is nothing to show
     await expect(page.getByRole('tablist')).toHaveCount(0)
   })
 })
 
-test.describe('the account on a Kemlock Server', () => {
+test.describe('the account on a Klavidor Server', () => {
   test.skip(
     !server || !email || !masterPassword,
     'set KEMLOCK_SERVER_URL, KEMLOCK_SERVER_EMAIL and KEMLOCK_SERVER_PASSWORD',
@@ -73,7 +73,7 @@ test.describe('the account on a Kemlock Server', () => {
     await expect(page.getByText(/no device is waiting/i)).toBeVisible()
     await control(page, /^devices$/i).click()
     await expect(
-      page.getByText(/Kemlock · (Chrome|Edge|Opera|Firefox|Safari)/).first(),
+      page.getByText(/Klavidor · (Chrome|Edge|Opera|Firefox|Safari)/).first(),
     ).toBeVisible()
     await expect(page.getByText(/this browser/i).first()).toBeVisible()
   })

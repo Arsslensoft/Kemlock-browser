@@ -52,7 +52,7 @@ describe('the lock screen', () => {
     background.reset({ popup: () => ({ state: vaultState({ exists: false, unlocked: false }) }) })
     const root = await openPopup()
     expect(text(root)).toContain(message('en', 'popup_noVault'))
-    await click(button(root, 'Set up Kemlock'))
+    await click(button(root, 'Set up Klavidor'))
     expect(fake.tabsCreated).toEqual(['chrome-extension://kemlock/src/setup/index.html'])
   })
 
@@ -163,7 +163,7 @@ describe('the lock screen', () => {
     expect(text(root)).toContain(message('en', 'popup_wrongBefore', ['1']))
   })
 
-  it('removes Kemlock from the browser only after confirming', async () => {
+  it('removes Klavidor from the browser only after confirming', async () => {
     let exists = true
     background.reset({
       popup: () => ({ state: vaultState({ exists, unlocked: false }) }),
@@ -172,7 +172,7 @@ describe('the lock screen', () => {
       }) as never,
     })
     const root = await openPopup()
-    await click(button(root, 'Remove Kemlock from this browser'))
+    await click(button(root, 'Remove Klavidor from this browser'))
     expect(background.of('removeVault')).toHaveLength(0)
     expect(text(root)).toContain(message('en', 'popup_removeTitle'))
 

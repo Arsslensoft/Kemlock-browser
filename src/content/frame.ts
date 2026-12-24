@@ -193,7 +193,7 @@ export class MenuFrame {
     const style = doc.createElement('style')
     style.textContent = hostStyle
     this.iframe = doc.createElement('iframe')
-    this.iframe.setAttribute('title', 'Kemlock')
+    this.iframe.setAttribute('title', 'Klavidor')
     this.iframe.setAttribute('allow', '')
     // Tab doesn't reach a menu that nobody asked for: the person's keys are for the page's form
     if (this.waiting) this.iframe.setAttribute('tabindex', '-1')

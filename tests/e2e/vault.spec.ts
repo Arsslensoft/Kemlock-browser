@@ -144,7 +144,7 @@ test.describe('the browser vault', () => {
     await openSection(popup, 'Settings')
     await chooseOption(popup.getByLabel(/auto.?lock|lock after|idle/i).first(), /^1\s*min/i)
     await expect.poll(async () => (await kemlock.call('settings')).autoLockMinutes).toBe(1)
-    // Nothing of Kemlock is used from here on: the popup is closed, and the wait is the minute
+    // Nothing of Klavidor is used from here on: the popup is closed, and the wait is the minute
     // plus the browser's alarm granularity. A request to the background would count as use.
     await popup.close()
     await kemlock.closeBridge()
@@ -153,7 +153,7 @@ test.describe('the browser vault', () => {
     expect(state.unlocked).toBe(false)
   })
 
-  test('Remove Kemlock from this browser empties its storage and reopens setup', async ({
+  test('Remove Klavidor from this browser empties its storage and reopens setup', async ({
     kemlock,
   }) => {
     await kemlock.createVault()

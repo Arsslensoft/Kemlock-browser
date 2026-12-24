@@ -19,7 +19,7 @@ export interface MenuGrant {
   /** Unpredictable 128-bit secret minted by the background and delivered only to the content script's isolated world. */
   token: string
   at: number
-  /** How it was opened: only a press or a key counts as the person using Kemlock; a menu that opened by itself does not. */
+  /** How it was opened: only a press or a key counts as the person using Klavidor; a menu that opened by itself does not. */
   via?: 'click' | 'key' | 'auto'
 }
 

@@ -385,7 +385,7 @@ export function PasskeysEmpty() {
 }
 
 /**
- * Settings › Passkeys: whether Kemlock answers the browser's passkey requests, which needs the access to all sites the buttons in
+ * Settings › Passkeys: whether Klavidor answers the browser's passkey requests, which needs the access to all sites the buttons in
  * fields need, and whether it stays out of the prompts of the site in front.
  */
 export function PasskeySettings(props: {

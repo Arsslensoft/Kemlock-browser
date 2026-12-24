@@ -219,7 +219,7 @@ void main() {
 
     Map<String, Object?> request(String id, Uint8List key, String phrase) => {
       'id': id,
-      'deviceName': 'Kemlock · Firefox',
+      'deviceName': 'Klavidor · Firefox',
       'deviceKind': 'kemlock-browser',
       'ip': '203.0.113.0',
       'phrase': phrase,
@@ -292,7 +292,7 @@ void main() {
         'devices': [
           {
             'id': self,
-            'name': 'Kemlock · Chrome',
+            'name': 'Klavidor · Chrome',
             'kind': 'kemlock-browser',
             'current': true,
             'trusted': false,
@@ -310,7 +310,7 @@ void main() {
       });
       server.routes['POST /kem/v1/devices/sign-out'] = (_) => http.Response('', 204);
       final devices = (((await listDevices(c))! as Map<String, Object?>)['devices']! as List<Object?>).cast<Map<String, Object?>>();
-      expect(devices.map((d) => d['name']), ['Kemlock · Chrome', 'Pixel']);
+      expect(devices.map((d) => d['name']), ['Klavidor · Chrome', 'Pixel']);
       expect(devices.map((d) => d['current']), [true, false]);
       expect(devices[1]['trusted'], isTrue);
       expect(devices[1]['lastSeen'], DateTime.utc(2026, 11, 23, 10).millisecondsSinceEpoch);
@@ -760,7 +760,7 @@ void main() {
   });
 
   group('the core\'s account call', () {
-    test('answers what needs no server, and says why when the vault does not sync with Kemlock Server', () async {
+    test('answers what needs no server, and says why when the vault does not sync with Klavidor Server', () async {
       final core = await startCore(MemoryArea());
       await expectLater(
         core.call('account', [

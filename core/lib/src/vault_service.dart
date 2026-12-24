@@ -1,5 +1,5 @@
 // The browser's vault: the app's `VaultStore` over `storage.local`, opened with a password, and the changes the extension
-// makes to what it holds (browser-vault and browser-popup specs). Every format is Kemlock-core's; this only asks it to read and
+// makes to what it holds (browser-vault and browser-popup specs). Every format is Klavidor-core's; this only asks it to read and
 // write, and keeps the open vault's lists in memory.
 import 'dart:async' show unawaited;
 import 'dart:convert';
@@ -89,9 +89,9 @@ const keyExtensionSettings = 'backmycodes_extension_settings';
 /// the setting, and then removed.
 const keyExtensionTools = 'backmycodes_extension_tools';
 
-/// The account's report settings item, as the sync file holds it (`ReportSettings` in Kemlock-core), sealed in the vault: a list of the
+/// The account's report settings item, as the sync file holds it (`ReportSettings` in Klavidor-core), sealed in the vault: a list of the
 /// one item. It is the item the sync carries to the account's other devices; the device's own answer about the password check is not
-/// in it (`keyReportLeakCheckConfirm` in Kemlock-core's storage).
+/// in it (`keyReportLeakCheckConfirm` in Klavidor-core's storage).
 const keyExtensionReportSettings = 'backmycodes_extension_report_settings';
 
 /// This device's dismissals of findings about items it may only read (a shared space's), `{loginId: {kind: {at, context}}}`, sealed in
@@ -106,7 +106,7 @@ const keyExtensionReportHits = 'backmycodes_extension_report_hits';
 /// deleted with it. Only the open vault can read or change them.
 const keyExtensionPicks = 'backmycodes_extension_picks';
 
-/// The sites the person keeps Kemlock out of, by name, `{host: [kind]}` with the kinds `save`, `button` and `passkeys`, sealed in the vault
+/// The sites the person keeps Klavidor out of, by name, `{host: [kind]}` with the kinds `save`, `button` and `passkeys`, sealed in the vault
 /// and never synced. The background keeps a digest of each host beside it (in the clear, as the vault is locked when a page asks), which
 /// is why an entry made before the names were kept shows only as a count.
 const keyExtensionExclusions = 'backmycodes_extension_exclusions';
@@ -163,7 +163,7 @@ Map<String, Object?> readSettings(Object? raw, [Map<String, Object?>? base]) {
     final value = raw[name];
     if (value is bool) settings[name] = value;
   }
-  // Settings stored before the list on focus existed, by someone who had turned the buttons off, mean no Kemlock on pages: the new
+  // Settings stored before the list on focus existed, by someone who had turned the buttons off, mean no Klavidor on pages: the new
   // setting follows the old one until it is saved. (A change on top of settings in memory is not such a read.)
   if (base == null && raw['buttonsOnPages'] == false && !raw.containsKey('listOnFocus')) settings['listOnFocus'] = false;
   return settings;
@@ -262,7 +262,7 @@ class VaultService {
   /// its password (set by the core service). It never fails the save: the spaces keep what goes wrong.
   Future<void> Function(Login before, Login after)? loginEdited;
 
-  /// The Kemlock Server account's owner, which a link needs to name an entry whose id isn't a UUID (set by the core service); null
+  /// The Klavidor Server account's owner, which a link needs to name an entry whose id isn't a UUID (set by the core service); null
   /// without one.
   Owner? Function()? accountOwner;
 
@@ -317,7 +317,7 @@ class VaultService {
   Lists _liveLists = const Lists();
 
   /// What the open vault holds outside the Trash, as the popup lists it and the page menus, the passkey provider and the counts see it
-  /// (docs/trash.md in Kemlock-core): [lists] with every item that has a `trashedAt` left out. Worked out once for the lists the vault
+  /// (docs/trash.md in Klavidor-core): [lists] with every item that has a `trashedAt` left out. Worked out once for the lists the vault
   /// holds, and the same object while nothing is in the Trash.
   Lists get live {
     if (!identical(_liveFor, _lists)) {

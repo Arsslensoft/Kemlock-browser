@@ -34,7 +34,7 @@ function argsOf<M extends { kind: string }>(message: M): Omit<M, 'kind'> {
 
 export function keysPageHandlers(d: Deps, steps: KeysSteps): Impl {
   const { core } = d
-  /** The page may ask, and the vault is open: reading keys counts as using Kemlock. */
+  /** The page may ask, and the vault is open: reading keys counts as using Klavidor. */
   const open = async (sender: PageSender): Promise<void> => {
     if (!askers.includes(sender.page)) throw new BackgroundError('refused')
     await steps.needOpen()

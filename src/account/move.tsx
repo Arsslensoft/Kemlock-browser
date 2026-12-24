@@ -1,6 +1,6 @@
-// Moving a vault off WebDAV into Kemlock Server (as the phone runs it): the old store's last run,
+// Moving a vault off WebDAV into Klavidor Server (as the phone runs it): the old store's last run,
 // the copy that creates only what is absent, the check that reads everything back, and the old store. It runs once, resumes where it
-// stopped, and is refused while another device's move is half done. A sign-in to Kemlock Server from a vault on the old store begins it
+// stopped, and is refused while another device's move is half done. A sign-in to Klavidor Server from a vault on the old store begins it
 // (setup shows what moves and what stays first); this panel follows it, and goes on with one that stopped.
 import { Button, Group, Notice, Section } from '../shared/ui/components'
 import { hasMessage, t } from '../shared/ui/i18n'

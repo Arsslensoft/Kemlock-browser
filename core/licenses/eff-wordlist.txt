@@ -1,7 +1,7 @@
 The EFF's large word list for passphrases
 =========================================
 
-Kemlock ships a copy of the Electronic Frontier Foundation's large word list in
+Klavidor ships a copy of the Electronic Frontier Foundation's large word list in
 core/data/eff_large_wordlist.txt, as it is published, and the extension makes passphrases from it.
 
 The list is by the Electronic Frontier Foundation (https://www.eff.org/dice), and is licensed under

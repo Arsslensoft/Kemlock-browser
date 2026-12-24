@@ -1,4 +1,4 @@
-// Where Kemlock's button and menu frame go, as pure functions of boxes in the viewport, so they can
+// Where Klavidor's button and menu frame go, as pure functions of boxes in the viewport, so they can
 // be tested without a layout.
 
 export interface Box {

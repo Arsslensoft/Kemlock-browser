@@ -48,7 +48,7 @@ export interface ItemAccess {
   check(sender: PageSender, allowed: readonly ExtensionPage[]): void
   /** The vault must be open to go on. */
   needOpen(): Promise<void>
-  /** Kemlock was used: the idle time starts over. */
+  /** Klavidor was used: the idle time starts over. */
   touch(): Promise<void>
   /** Something changed in the browser: sync follows shortly. */
   changed(): Promise<void>

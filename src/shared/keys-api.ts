@@ -52,7 +52,7 @@ export interface PgpFacts {
   /** The email address of the first user ID that has one. */
   address?: string
   version: number
-  /** The primary key may sign (an algorithm Kemlock uses). */
+  /** The primary key may sign (an algorithm Klavidor uses). */
   canSign: boolean
   /** Written when a message to the key is post-quantum protected: `ML-KEM-768 + X25519`. */
   postQuantum?: string

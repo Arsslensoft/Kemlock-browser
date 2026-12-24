@@ -1,5 +1,5 @@
 // A note's page, and the page that adds or edits one (mobile/lib/features/notes): its title and text, copying the text through the
-// clipboard that clears itself, and the files it holds: listed always, and, with Kemlock Server sync, downloaded, removed and added
+// clipboard that clears itself, and the files it holds: listed always, and, with Klavidor Server sync, downloaded, removed and added
 // (the files tab holds the file picker).
 import { useState } from 'preact/hooks'
 import type { AttachmentView, NoteFull } from '../shared/api'
@@ -116,7 +116,7 @@ export function NotePage(props: {
       setRemoving(undefined)
     }
   }
-  // Sends are Kemlock Server's: the button is there only where the vault syncs with it
+  // Sends are Klavidor Server's: the button is there only where the vault syncs with it
   const canSend = sync !== undefined && sync !== null && sync.place === 'kemlock'
   // The background reads the note and keeps its text for the Sends tab; the tab is opened with a token, never with the text
   const send = async () => {

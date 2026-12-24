@@ -1,4 +1,4 @@
-// Export: the vault as Kemlock's own file (encrypted, as the phone imports it, or plain), as a CSV of logins, as a list of code links,
+// Export: the vault as Klavidor's own file (encrypted, as the phone imports it, or plain), as a CSV of logins, as a list of code links,
 // as Bitwarden's JSON, as Credential Exchange, or as QR codes drawn on the screen. Every export asks the vault's password again. The text of a file lives
 // in this page until the download starts; a plain format asks the person to confirm what it is first, as the app does.
 import { useEffect, useRef, useState } from 'preact/hooks'

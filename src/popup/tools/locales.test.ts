@@ -25,7 +25,7 @@ const used = new Set(
 )
 
 // Names built in code: the reasons a group matched (src/shared/tools-api.ts), and the fields a merge picks between
-// (`mergeFieldsOf` in Kemlock-core's duplicate_merge.dart).
+// (`mergeFieldsOf` in Klavidor-core's duplicate_merge.dart).
 const dynamic = [
   'sameSignIn',
   'sameAccount',

@@ -1,4 +1,4 @@
-// Kemlock Server's passkey and security-key sign-in (docs/plans/add-kemlock-server-sync.md, design D4). WebAuthn binds an answer
+// Klavidor Server's passkey and security-key sign-in (docs/plans/add-kemlock-server-sync.md, design D4). WebAuthn binds an answer
 // to the origin of the page that asks, so the server's own connector page (`/kem/v1/webauthn`) asks the key, for the server's
 // relying party, and hands the answer back to this extension's redirect address.
 //
@@ -13,7 +13,7 @@
 import { BackgroundError } from './errors'
 import { browserAuth, browserRedirectUrl } from './identity'
 
-/** The connector's path on a Kemlock Server. */
+/** The connector's path on a Klavidor Server. */
 const connectorPath = '/kem/v1/webauthn'
 
 const maxAnswer = 128 * 1024

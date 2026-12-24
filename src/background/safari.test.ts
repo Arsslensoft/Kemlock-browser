@@ -103,7 +103,7 @@ describe('the right-click menu', () => {
   it('is made where there is one', async () => {
     await createMenus()
     expect(mock.menus.has(parentMenuId)).toBe(true)
-    // The parent, one item for each action, and the image item (Add code to Kemlock)
+    // The parent, one item for each action, and the image item (Add code to Klavidor)
     expect(mock.menus.size).toBe(Object.keys(menuItems).length + 2)
   })
 

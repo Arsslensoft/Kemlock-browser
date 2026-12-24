@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// "Send the password" on a login's page: only where the vault syncs with Kemlock Server and the password is not one a space hides, through
+// "Send the password" on a login's page: only where the vault syncs with Klavidor Server and the password is not one a space hides, through
 // the background (which holds the password), and into the Sends tab with a token and never the password.
 import { h } from 'preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

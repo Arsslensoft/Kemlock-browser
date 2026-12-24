@@ -1,4 +1,4 @@
-// A sign-in to Kemlock Server, up to where it needs a server that answers: what it may touch before it is done.
+// A sign-in to Klavidor Server, up to where it needs a server that answers: what it may touch before it is done.
 import 'dart:convert';
 import 'dart:typed_data';
 

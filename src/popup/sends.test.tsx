@@ -47,7 +47,7 @@ const available = (
 let fake: FakeChrome
 let detail: SendDetail
 
-/** The handlers of an unlocked vault that syncs with Kemlock Server, over [listing]. */
+/** The handlers of an unlocked vault that syncs with Klavidor Server, over [listing]. */
 function withSends(listing: SendsListing | (() => SendsListing)) {
   background.reset({
     ...unlockedHandlers(),

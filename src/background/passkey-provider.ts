@@ -1,9 +1,9 @@
-// Kemlock as the browser's passkey provider (docs/plans/add-passkeys.md), the background's part:
+// Klavidor as the browser's passkey provider (docs/plans/add-passkeys.md), the background's part:
 //
-// - `begin` takes a request the page script reported through the bridge, decides whether Kemlock serves it (the provider is on, a
-//   vault exists, the site is not one the person excluded, the request is one Kemlock can answer, the relying party fits the
+// - `begin` takes a request the page script reported through the bridge, decides whether Klavidor serves it (the provider is on, a
+//   vault exists, the site is not one the person excluded, the request is one Klavidor can answer, the relying party fits the
 //   frame's origin as the browser reports it), and either leaves it to the browser (`fallback`) or keeps it and asks the person.
-// - The person is asked in the menu frame the extension draws (src/menu/), which the page can't read: "Save a passkey in Kemlock"
+// - The person is asked in the menu frame the extension draws (src/menu/), which the page can't read: "Save a passkey in Klavidor"
 //   or "Use another device or key" for a creation, the passkeys that match or the same way out for a sign-in. A conditional
 //   request is answered from the menu of the page's field instead.
 // - The person's click, through the menu's click gate, is the user presence; the vault being open is the user verification. The
@@ -38,7 +38,7 @@ import { hostOf } from './site'
 export interface ProviderHooks {
   /** The vault must be open to go on (throws `noVault` or `locked`). */
   needOpen(): Promise<void>
-  /** Kemlock was used: the idle time starts over. */
+  /** Klavidor was used: the idle time starts over. */
   touch(): Promise<void>
   /** A change was made in the browser: sync follows shortly. */
   changed(): Promise<void>
@@ -95,7 +95,7 @@ export class PasskeyProvider {
   /* ------------------------------------------------------------------------------------------- */
 
   /**
-   * Whether Kemlock answers passkey requests in this frame: the switch, a vault, and the site not excluded. Only the background
+   * Whether Klavidor answers passkey requests in this frame: the switch, a vault, and the site not excluded. Only the background
    * asks this; what a page may learn of it is `status`, which says no more than the switch.
    */
   private async usable(sender: Pick<ContentSender, 'origin'>): Promise<boolean> {
@@ -108,7 +108,7 @@ export class PasskeyProvider {
 
   /**
    * What the page script may be told for the availability checks: the switch, and nothing of the vault or of the sites the person
-   * excluded, which would tell any page who has a vault and where Kemlock stays out.
+   * excluded, which would tell any page who has a vault and where Klavidor stays out.
    */
   async status(sender: Pick<ContentSender, 'origin'>): Promise<boolean> {
     return sender.origin !== null && (await readPasskeyPrefs()).on

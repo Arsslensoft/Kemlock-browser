@@ -2,7 +2,7 @@
 //
 // A WebAuthn request travels as the JSON form of its options (`PublicKeyCredentialCreationOptionsJSON` and
 // `PublicKeyCredentialRequestOptionsJSON`, WebAuthn Level 3): every binary value base64url, no functions. The answer travels as
-// the JSON form of the credential (`RegistrationResponseJSON`, `AuthenticationResponseJSON`). Kemlock-core's provider
+// the JSON form of the credential (`RegistrationResponseJSON`, `AuthenticationResponseJSON`). Klavidor-core's provider
 // (features/passkeys/passkey_provider.dart) reads and writes exactly those.
 
 import type { SpaceNote } from './spaces-api'
@@ -46,7 +46,7 @@ export interface PasskeyDescriptor {
   id: string
 }
 
-/** The creation options as the page script gives them: the parts Kemlock reads. */
+/** The creation options as the page script gives them: the parts Klavidor reads. */
 export interface PasskeyCreationOptions {
   rp: { id?: string; name?: string }
   user: { id: string; name: string; displayName?: string }
@@ -66,7 +66,7 @@ export interface PasskeyCreationOptions {
   extensions?: { credProps?: boolean; prf?: boolean; largeBlob?: boolean }
 }
 
-/** The sign-in options as the page script gives them: the parts Kemlock reads. */
+/** The sign-in options as the page script gives them: the parts Klavidor reads. */
 export interface PasskeyRequestOptions {
   rpId?: string
   /** base64url. */
@@ -108,7 +108,7 @@ export type PasskeyErrorName =
   | 'UnknownError'
 
 /**
- * How a request ends, for the page script: a credential, the browser's own function (Kemlock doesn't answer, or the person chose
+ * How a request ends, for the page script: a credential, the browser's own function (Klavidor doesn't answer, or the person chose
  * another device), or an exception. `pending` is only an answer to the request's start: the end comes later, in a `passkeyDone`.
  */
 export type PasskeyOutcome =

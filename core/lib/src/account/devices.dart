@@ -26,7 +26,7 @@ Future<Object?> listDevices(AccountContext c) async {
   };
 }
 
-/// Ends another device's session and deletes its key copy. This browser's own session ends with "Sign out of Kemlock Server".
+/// Ends another device's session and deletes its key copy. This browser's own session ends with "Sign out of Klavidor Server".
 Future<Object?> signOutDevice(AccountContext c, String deviceId) async {
   if (deviceId == c.connection.session.deviceId) {
     throw const CoreFailure(CoreFailure.invalid, 'this browser signs out from the sync card');

@@ -1,4 +1,4 @@
-// What a frame holds that Kemlock may fill: the fields found by the rules (decision 7), named, the
+// What a frame holds that Klavidor may fill: the fields found by the rules (decision 7), named, the
 // elements behind each name, and the report the background gets. A fill later names a field by this
 // registry, and only a field still in it, connected and visible, takes a value.
 

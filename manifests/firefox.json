@@ -4,7 +4,7 @@
     "type": "module"
   },
   "sidebar_action": {
-    "default_title": "Kemlock",
+    "default_title": "Klavidor",
     "default_panel": "src/popup/panel.html",
     "default_icon": {
       "16": "icons/kemlock-16.png",

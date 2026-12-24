@@ -1,6 +1,6 @@
 // The browser-autofill spec, on fixture pages served at the names a person would browse to.
 // Menus are opened with the down arrow in a field (spec: "or pressing the down arrow"), because
-// Kemlock's button is drawn in a closed shadow root that no selector reaches; `hasButton` finds it
+// Klavidor's button is drawn in a closed shadow root that no selector reaches; `hasButton` finds it
 // by what is drawn over the field. Items are clicked only after the click gate's half second.
 import { expect, GATE_MS, menuItem, ORBIT, test, type Kemlock } from './kemlock'
 import { hosts } from './hosts'
@@ -392,7 +392,7 @@ test.describe('autofill, with access to all sites', () => {
       await control(page, /create account/i).click()
       await page.waitForURL(/\/welcome$/)
 
-      const prompt = await kemlock.frameWithText(page, /save to kemlock\?/i)
+      const prompt = await kemlock.frameWithText(page, /save to klavidor\?/i)
       await expect(prompt.getByText(/harbornotes\.app/i).first()).toBeVisible()
       await expect(prompt.getByText(/alex@harbornotes\.app/i).first()).toBeVisible()
       await gatedClick(prompt, control(prompt, /^save$/i))
@@ -416,7 +416,7 @@ test.describe('autofill, with access to all sites', () => {
       await control(page, /^sign in$/i).click()
       await page.waitForURL(/\/welcome$/)
       await page.waitForTimeout(2500)
-      expect(await kemlock.anyFrameSays(page, /save to kemlock|update in kemlock/i)).toBe(false)
+      expect(await kemlock.anyFrameSays(page, /save to klavidor|update in klavidor/i)).toBe(false)
     })
 
     test('with "Offer to save new logins" off, a sign-up shows no prompt', async ({ kemlock }) => {
@@ -428,7 +428,7 @@ test.describe('autofill, with access to all sites', () => {
       await control(page, /create account/i).click()
       await page.waitForURL(/\/welcome$/)
       await page.waitForTimeout(2500)
-      expect(await kemlock.anyFrameSays(page, /save to kemlock|update in kemlock/i)).toBe(false)
+      expect(await kemlock.anyFrameSays(page, /save to klavidor|update in klavidor/i)).toBe(false)
     })
 
     test('a changed password offers Update, which keeps the old one first among the previous passwords', async ({
@@ -451,7 +451,7 @@ test.describe('autofill, with access to all sites', () => {
       await control(page, /change password/i).click()
       await page.waitForURL(/\/welcome$/)
 
-      const prompt = await kemlock.frameWithText(page, /update in kemlock\?/i)
+      const prompt = await kemlock.frameWithText(page, /update in klavidor\?/i)
       await gatedClick(prompt, control(prompt, /^update$/i))
       await expect
         .poll(async () => kemlock.call('showPassword', { id: login.id }))

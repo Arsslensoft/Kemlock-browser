@@ -1,5 +1,5 @@
 // The passkey provider's two scripts (docs/plans/add-passkeys.md), registered for every frame while the person has the provider on
-// and Kemlock has access to all sites:
+// and Klavidor has access to all sites:
 //
 // - `passkey-main.js`, in the page's own world, at `document_start`: wraps `navigator.credentials.create` and `.get` before any
 //   script of the page runs. It holds no secret and decides nothing: it asks.
@@ -76,7 +76,7 @@ export async function syncPasskeyScripts(): Promise<boolean> {
   return true
 }
 
-/** "Remove Kemlock from this browser": the registered scripts go. */
+/** "Remove Klavidor from this browser": the registered scripts go. */
 export async function dropPasskeyScripts(): Promise<void> {
   const registered = await chrome.scripting.getRegisteredContentScripts({
     ids: [passkeyMainId, passkeyBridgeId],

@@ -1,6 +1,6 @@
 // The vault tools of the fake core (docs/plans/add-vault-tools.md): tags, pins and order, backup codes, duplicates and breach alerts
 // on the fake's disk, as `ToolsCoreApi` says them. Like the rest of the fake, it follows the contract, not the app's formats: the
-// real rules are Kemlock-core's (core/lib/src/tools_service.dart), and the Dart tests hold them.
+// real rules are Klavidor-core's (core/lib/src/tools_service.dart), and the Dart tests hold them.
 import type { BackupCodeView } from '../../shared/api'
 import type {
   BackupCoverage,

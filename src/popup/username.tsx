@@ -1,4 +1,4 @@
-// The username generator in the popup (Kemlock-core docs/username-generator.md): a random word, a plus address, a catch-all
+// The username generator in the popup (Klavidor-core docs/username-generator.md): a random word, a plus address, a catch-all
 // address, or an alias a service makes. What it is set to, and each service's token, are kept in the vault by the core; a token
 // goes in here and never comes back (a settings view says `hasToken` only).
 import { useEffect, useRef, useState } from 'preact/hooks'

@@ -1,4 +1,4 @@
-// Kemlock Server in memory, as far as a sync asks it: kemlock_core's own fake (test/features/sync/kemlock/
+// Klavidor Server in memory, as far as a sync asks it: kemlock_core's own fake (test/features/sync/kemlock/
 // fake_kemlock_server.dart), which a package can't import from another's tests, without its Send routes and contract checker.
 import 'dart:convert';
 import 'dart:typed_data';
@@ -68,7 +68,7 @@ class FakeFile {
   Uint8List? bytes;
 }
 
-/// An in-memory Kemlock Server behind a [MockClient], for one account, with the routes sync uses and the
+/// An in-memory Klavidor Server behind a [MockClient], for one account, with the routes sync uses and the
 /// rules the server's code (`crates/kemlock-api-kem`) has for them: DPoP proofs checked (ES256, `htm`,
 /// `htu`, `iat`, a fresh `jti`, `ath`, the server's `nonce`), tokens bound to the proof's key, refresh
 /// tokens that rotate and end the session when one is used twice, a revision that must be the stored one

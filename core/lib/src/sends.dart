@@ -1,8 +1,8 @@
-// Sends in the browser (docs/plans/add-sends.md): the owner's list, making, editing and deleting over Kemlock Server's Send routes, and
-// opening a Send from its link as a recipient, all through Kemlock-core's own `SendsService` and `SendsRecipient`, which the app's
+// Sends in the browser (docs/plans/add-sends.md): the owner's list, making, editing and deleting over Klavidor Server's Send routes, and
+// opening a Send from its link as a recipient, all through Klavidor-core's own `SendsService` and `SendsRecipient`, which the app's
 // Sends use too. Nothing here is a format: the core seals, wraps and proves, and this turns what it gives into JSON for the pages.
 //
-// - Sends live on Kemlock Server only. Any other place (a WebDAV folder) or none answers `available: false`, naming it,
+// - Sends live on Klavidor Server only. Any other place (a WebDAV folder) or none answers `available: false`, naming it,
 //   and the pages say so where Sends would be. Opening a link needs no place at all.
 // - A link, the key in it and the password never leave the core except as the link the background copies through the clipboard
 //   (`sendsLink`), and as the modules of its QR code (`sendsQr`), which the popup draws and holds for a minute: the text of the link
@@ -219,7 +219,7 @@ class SendsApi {
     }
   }
 
-  /// The service for the Kemlock Server the vault syncs with; throws [_NoSync] when it syncs with another place or none.
+  /// The service for the Klavidor Server the vault syncs with; throws [_NoSync] when it syncs with another place or none.
   SendsService _service() {
     final place = _sync.kemlockPlace;
     if (place == null) throw _NoSync(_sync.syncPlace);
@@ -566,7 +566,7 @@ class _Open {
   }
 }
 
-/// The vault syncs with no Kemlock Server: [place] is where it syncs instead (`webdav`), or null for nowhere.
+/// The vault syncs with no Klavidor Server: [place] is where it syncs instead (`webdav`), or null for nowhere.
 class _NoSync implements Exception {
   const _NoSync(this.place);
 

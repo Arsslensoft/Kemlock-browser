@@ -1,6 +1,6 @@
-// The person's shared spaces in the browser (docs/plans/add-spaces.md): the spaces on Kemlock Server, as the app's Spaces sheet
+// The person's shared spaces in the browser (docs/plans/add-spaces.md): the spaces on Klavidor Server, as the app's Spaces sheet
 // lists and opens them, and the WebDAV spaces the vault joined. A space is one more scope of the sync run (`runAll`, called by
-// `SyncService`) over Kemlock-core's engine (`KmSpaceSync`): the chain verified against this device's anchor, keys opened through
+// `SyncService`) over Klavidor-core's engine (`KmSpaceSync`): the chain verified against this device's anchor, keys opened through
 // the chain's commitments, the signed manifest checked, items merged and kept in the vault's lists with their `spaceId`.
 //
 // Nothing here trusts the server's word about people or keys. Who is in a space, their roles, grants and keys come from the
@@ -8,8 +8,8 @@
 // (`checkAction`) accepts, signed with the account's key and sent to the space's home alone.
 //
 // The account's keys are open for one request at a time (`SpacesHost.withAccount`, which wipes them when it returns), so
-// nothing here keeps them. What the app keeps beside Kemlock-core (the listing, invitation, members, first-contact and fingerprint
-// code of `mobile/lib/features/spaces`) is copied in `spaces/`, until the app moves it to Kemlock-core.
+// nothing here keeps them. What the app keeps beside Klavidor-core (the listing, invitation, members, first-contact and fingerprint
+// code of `mobile/lib/features/spaces`) is copied in `spaces/`, until the app moves it to Klavidor-core.
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -88,7 +88,7 @@ part 'space_reports.dart';
 /// The storage key of a server space's cache, under the vault's own suffix (the app's key, so one vault opens in either).
 String spaceCacheKey(String space) => 'backmycodes_kemlock_space_$space';
 
-/// The anchors of the account's server spaces in [store], as a Kemlock Server run carries them: none when the vault holds none and no
+/// The anchors of the account's server spaces in [store], as a Klavidor Server run carries them: none when the vault holds none and no
 /// tombstone of a space it forgot, so a run with nothing to carry writes nothing (the app's `kmAnchorsOf`).
 KmAnchors kmAnchorsOf(SpaceAnchorStorage store, VaultSession session) => KmAnchors(
   load: () async {
@@ -103,7 +103,7 @@ const everyoneName = 'Everyone';
 
 /// What the sync service gives the spaces: the open account's session, the settings and the scope states it keeps.
 abstract interface class SpacesHost {
-  /// The Kemlock Server account the vault syncs with, or null.
+  /// The Klavidor Server account the vault syncs with, or null.
   KemlockTarget? get kemlockTarget;
 
   /// The vault's sync settings (the WebDAV spaces are in them).
@@ -185,7 +185,7 @@ class SpacesService {
   /// one must have its files here first. Set by the core service.
   Future<void> Function(String? space, List<NoteAttachment> files)? bringFiles;
 
-  /// Takes the copies of [files] out of this browser's store (item_files.dart `dropHere`): the files a space's entries have on Kemlock
+  /// Takes the copies of [files] out of this browser's store (item_files.dart `dropHere`): the files a space's entries have on Klavidor
   /// Server once the space moved there are fetched from it on demand, so the copies kept here are no longer needed. Set by the core
   /// service.
   Future<void> Function(List<NoteAttachment> files)? dropFiles;
@@ -216,7 +216,7 @@ class SpacesService {
   final Map<String, Map<String, String>> _collectionNames = {};
   final Map<String, Map<String, String>> _groupNames = {};
 
-  /// The WebDAV spaces whose move to Kemlock Server runs on this browser: a sync leaves them alone while their entries are copied.
+  /// The WebDAV spaces whose move to Klavidor Server runs on this browser: a sync leaves them alone while their entries are copied.
   final Set<String> _moving = {};
 
   /// The change-password requests the last sync of each space read, by space id (docs/security-reports.md, section 13.5). Memory only:
@@ -257,7 +257,7 @@ class SpacesService {
 
   Future<T> _run<T>(Future<T> Function(KmConnection connection, KmAccount account) action) {
     _vault.requireSession();
-    if (_host.kemlockTarget == null) throw const CoreFailure(CoreFailure.invalid, 'no Kemlock Server account');
+    if (_host.kemlockTarget == null) throw const CoreFailure(CoreFailure.invalid, 'no Klavidor Server account');
     return _wrap(() => _host.withAccount(action));
   }
 
@@ -437,7 +437,7 @@ class SpacesService {
         count(lists.files);
   }
 
-  /// The WebDAV spaces of the settings, as rows. One that moved to Kemlock Server carries where its copies stand (`copy`), which says
+  /// The WebDAV spaces of the settings, as rows. One that moved to Klavidor Server carries where its copies stand (`copy`), which says
   /// what the page offers: to move it, to close its WebDAV copy, to merge into the server space found for it, or to open that.
   List<Object?> _davRows() {
     final states = _host.scopeStates;
@@ -691,7 +691,7 @@ class SpacesService {
   Future<void> Function(Map<String, String> ids)? renamed;
 
   /// Puts the vault's entries under the ids [ids] maps to, what this browser keeps by id with them, and has the vault stored:
-  /// what a move to Kemlock Server asks when another owner holds an id there. Answers the renames made ([renamedIn]).
+  /// what a move to Klavidor Server asks when another owner holds an id there. Answers the renames made ([renamedIn]).
   Future<Map<String, String>> renameVault(Map<String, String> ids) async {
     await _vault.expectRenames(ids);
     var made = const <String, String>{};
@@ -739,7 +739,7 @@ class SpacesService {
       }
     }
     // The lists are stored one kind after another: what a stop left naming the other id. Written down before the names are
-    // forgotten, until nothing names it: no space is checked yet, so an entry of a Kemlock Server space waits for a run
+    // forgotten, until nothing names it: no space is checked yet, so an entry of a Klavidor Server space waits for a run
     await _vault.expectLinks({...ids, ...unstored});
     await _mendLinks();
     await _vault.renamesDone([
@@ -1065,7 +1065,7 @@ class SpacesService {
   bool carriesFiles(String? space) => space == null || space.isEmpty || !_plainDav(space);
 
   /// Whether the files of [space]'s items are kept by this browser and travel in the space's WebDAV folder: a WebDAV space that has
-  /// not moved to Kemlock Server.
+  /// not moved to Klavidor Server.
   bool keepsFilesInFolder(String? space) => space != null && space.isNotEmpty && _plainDav(space);
 
   /// Refuses a change to an entry of [space] (null or empty for the vault's own) the chain doesn't let this account make:
@@ -1396,7 +1396,7 @@ class SpacesService {
   static const _probe = '00000000-0000-4000-8000-000000000001';
 
   void _requireServerSpace(String id) {
-    if (!isServerSpaceId(id)) throw const CoreFailure(CoreFailure.invalid, 'not a space on Kemlock Server');
+    if (!isServerSpaceId(id)) throw const CoreFailure(CoreFailure.invalid, 'not a space on Klavidor Server');
   }
 
   // ─── First contact ──────────────────────────────────────────────────
@@ -1900,7 +1900,7 @@ class SpacesService {
         if (collection != null) throw const CoreFailure(CoreFailure.invalid, 'a WebDAV space has no collections');
       } else {
         if (_host.syncSettings.spaces.any((s) => s.id == target)) {
-          throw const CoreFailure('space_readOnly', 'a space that moved to Kemlock Server');
+          throw const CoreFailure('space_readOnly', 'a space that moved to Klavidor Server');
         }
         final hold = _holds[target];
         if (hold == null) throw const CoreFailure('space_notChecked', 'the space has not been checked yet');
@@ -1961,7 +1961,7 @@ class SpacesService {
   Future<void> _recollect(String kind, String id, String space, String collection) async {
     if (_plainDav(space)) throw const CoreFailure(CoreFailure.invalid, 'a WebDAV space has no collections');
     if (_host.syncSettings.spaces.any((s) => s.id == space)) {
-      throw const CoreFailure('space_readOnly', 'a space that moved to Kemlock Server');
+      throw const CoreFailure('space_readOnly', 'a space that moved to Klavidor Server');
     }
     final hold = _holds[space];
     if (hold == null) throw const CoreFailure('space_notChecked', 'the space has not been checked yet');
@@ -2147,7 +2147,7 @@ class SpacesService {
     _problems.remove(id);
   }
 
-  // ─── Moving a WebDAV space to Kemlock Server ────────────────────────
+  // ─── Moving a WebDAV space to Klavidor Server ────────────────────────
 
   Space _davSpace(String id) {
     final space = _host.syncSettings.spaces.where((space) => space.id == id).firstOrNull;
@@ -2182,10 +2182,10 @@ class SpacesService {
 
   void _requireAccount() {
     _vault.requireSession();
-    if (_host.kemlockTarget == null) throw const CoreFailure(CoreFailure.invalid, 'no Kemlock Server account');
+    if (_host.kemlockTarget == null) throw const CoreFailure(CoreFailure.invalid, 'no Klavidor Server account');
   }
 
-  /// Moves the WebDAV space [id] to Kemlock Server (design 7 of the app's server-spaces plan): the space is made there with "Everyone"
+  /// Moves the WebDAV space [id] to Klavidor Server (design 7 of the app's server-spaces plan): the space is made there with "Everyone"
   /// and this account as its Owner, every entry goes in, and the server's copy is read back and compared before the space counts as
   /// moved. The space is marked `moving` first, so a browser that stops midway still syncs the file alone and the move is run again; it
   /// is marked `bridged` only once the copy read back the same, and from then on a sync keeps both the server space and the file.
@@ -2194,7 +2194,7 @@ class SpacesService {
     final space = _davSpace(id);
     final state = space.onServer?.state;
     if (space.movedToServer || state == SpaceCopy.offered) {
-      throw const CoreFailure('space_move_exists', 'the space is on Kemlock Server already');
+      throw const CoreFailure('space_move_exists', 'the space is on Klavidor Server already');
     }
     _moving.add(id);
     // The space's entries as the move last read them, and the ids it read in any round: what is added, changed or deleted here
@@ -2303,8 +2303,8 @@ class SpacesService {
   /// Whether the last [runAll] went through in every scope and applied what it merged: the moment the deletions it dated are carried.
   bool lastRunClean = false;
 
-  /// Syncs every space once, after the vault's own scope: the account's confirmed spaces on Kemlock Server, then the WebDAV ones, each
-  /// by where its Kemlock Server copy stands (`bridgeStepFor`, the app's scheduler): a WebDAV space that moved syncs both, each way,
+  /// Syncs every space once, after the vault's own scope: the account's confirmed spaces on Klavidor Server, then the WebDAV ones, each
+  /// by where its Klavidor Server copy stands (`bridgeStepFor`, the app's scheduler): a WebDAV space that moved syncs both, each way,
   /// while its copy is open. A space that fails shows its problem on its row and leaves the others going. Answers true when the person
   /// changed something meanwhile, so the run is made again. [deletedAt] dates the deletions from the Trash in every scope
   /// (`mergeScope`'s `deletedAt`); [lastRunClean] then says whether every scope of the run went through and was applied.

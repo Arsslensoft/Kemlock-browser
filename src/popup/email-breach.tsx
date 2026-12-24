@@ -1,9 +1,9 @@
-// Data breach by email in the Security hub (docs/security-reports.md of Kemlock-server, section 9; the web vault's
-// `features/reports/BreachByEmail.tsx`): which known breaches an email address was in. Kemlock Server asks Have I Been Pwned on the
+// Data breach by email in the Security hub (docs/security-reports.md of Klavidor-server, section 9; the web vault's
+// `features/reports/BreachByEmail.tsx`): which known breaches an email address was in. Klavidor Server asks Have I Been Pwned on the
 // operator's key, so the server and Have I Been Pwned see the address checked; the card says so before anything is sent and checks
 // only the address the person picks. The account's address is always offered, the vault's logins' addresses only when the operator
 // allows them. A server that can mail wants the account's address proven with a mailed code first. Nothing shows when the vault
-// doesn't sync with Kemlock Server or the operator left the lookup off.
+// doesn't sync with Klavidor Server or the operator left the lookup off.
 import { useEffect, useState } from 'preact/hooks'
 import { account, codeOf } from '../account/send'
 import type { BreachConfigView, BreachView } from '../shared/account'

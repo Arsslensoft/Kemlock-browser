@@ -11,7 +11,7 @@
     "128": "icons/kemlock-128.png"
   },
   "action": {
-    "default_title": "Kemlock",
+    "default_title": "Klavidor",
     "default_popup": "src/popup/index.html",
     "default_icon": {
       "16": "icons/locked-16.png",

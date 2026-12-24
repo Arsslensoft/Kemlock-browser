@@ -38,7 +38,7 @@ const placeIcons: Record<SyncPlace, GlyphName> = {
 export const placeName = (place: SyncPlace | null): string =>
   t(placeNames[place ?? 'kemlock'] ?? placeNames.kemlock)
 
-/** Kemlock Server first, then WebDAV (docs/plans/add-kemlock-server-sync.md). */
+/** Klavidor Server first, then WebDAV (docs/plans/add-kemlock-server-sync.md). */
 export function PlaceScreen({ state, dispatch }: Props) {
   const choices: SyncPlace[] = ['kemlock', 'webdav']
   return (
@@ -106,7 +106,7 @@ export function AddressScreen({ state, dispatch }: Props) {
           type="url"
           inputMode="url"
           autoComplete="url"
-          placeholder={folder ? 'https://dav.example/kemlock' : 'https://vault.example'}
+          placeholder={folder ? 'https://dav.example/klavidor' : 'https://vault.example'}
           mono
           hint={folder ? undefined : t('setup_address_certificate')}
           error={problem}
@@ -199,7 +199,7 @@ export function AccessScreen({ state, dispatch }: Props) {
   )
 }
 
-/** Kemlock Server's other ways in, with the words each uses (design D4). */
+/** Klavidor Server's other ways in, with the words each uses (design D4). */
 type Way = 'sso' | 'passkey'
 const ways = {
   sso: {

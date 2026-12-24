@@ -1,5 +1,5 @@
 // A new File item: the file, its name (the file's own to start with), notes and the pin. The file goes to the core a piece at a time and
-// the core seals it and uploads it to Kemlock Server; the page never holds more than the piece it is sending.
+// the core seals it and uploads it to Klavidor Server; the page never holds more than the piece it is sending.
 import { useState } from 'preact/hooks'
 import { fileError, fileSize, itemFileLimit } from '../popup/file-actions'
 import { ask } from '../popup/send'

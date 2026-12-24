@@ -1,4 +1,4 @@
-// Kemlock's Safari extension handler. tool/safari/convert.sh puts this file over the one `safari-web-extension-converter` writes
+// Klavidor's Safari extension handler. tool/safari/convert.sh puts this file over the one `safari-web-extension-converter` writes
 // (which only echoes a message back), in the extension target of the Xcode project.
 //
 // A web extension can't do two things in Safari, and the app can:

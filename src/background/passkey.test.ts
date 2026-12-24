@@ -205,7 +205,7 @@ describe('the passkeyAssertion hook', () => {
 const creation = {
   options: {
     challenge: 'Y2hhbGxlbmdl',
-    rp: { id: 'k.example', name: 'Kemlock' },
+    rp: { id: 'k.example', name: 'Klavidor' },
     user: { id: 'dXNlcg', name: 'sam@example.com', displayName: 'Sam' },
     pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
   },

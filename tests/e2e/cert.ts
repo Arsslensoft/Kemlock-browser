@@ -37,7 +37,7 @@ export interface Certificate {
 export function selfSigned(names: string[]): Certificate {
   const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
   const spki = publicKey.export({ type: 'spki', format: 'der' })
-  const name = seq(set(seq(COMMON_NAME, utf8('Kemlock e2e'))))
+  const name = seq(set(seq(COMMON_NAME, utf8('Klavidor e2e'))))
   const dns = names.flatMap((host) => [host, `*.${host}`])
   const alt = seq(...dns.map((host) => der(0x82, Buffer.from(host))))
   const extensions = der(0xa3, seq(seq(SUBJECT_ALT_NAME, der(0x04, alt))))

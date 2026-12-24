@@ -127,7 +127,7 @@ const world = (over: Partial<World> = {}): World => ({
   ...over,
 })
 
-/** The handlers of a vault with a file in it, over Kemlock Server unless a test says otherwise. */
+/** The handlers of a vault with a file in it, over Klavidor Server unless a test says otherwise. */
 function handlers(over: Record<string, unknown> = {}, sync = withServer, w = world()) {
   return {
     ...unlockedHandlers(w),
@@ -212,7 +212,7 @@ describe('Home', () => {
     expect(text(root)).not.toContain('PDF · 2 KB')
   })
 
-  it('offers New file where the vault syncs with Kemlock Server, which opens the files tab', async () => {
+  it('offers New file where the vault syncs with Klavidor Server, which opens the files tab', async () => {
     background.reset(handlers({ files: () => [] }))
     const root = await openPopup()
     await click(button(root, 'Files 0'))
@@ -258,7 +258,7 @@ describe('Home', () => {
 })
 
 describe('a File item’s page', () => {
-  it('shows the file, its notes and the actions that need Kemlock Server', async () => {
+  it('shows the file, its notes and the actions that need Klavidor Server', async () => {
     const root = await openFile()
     expect(text(root)).toContain('lease.pdf')
     expect(text(root)).toContain('PDF')

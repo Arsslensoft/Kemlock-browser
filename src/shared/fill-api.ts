@@ -1,4 +1,4 @@
-// The contract of the autofill and page-integration gaps: the sites the person keeps Kemlock out of (and the list Settings shows), the
+// The contract of the autofill and page-integration gaps: the sites the person keeps Klavidor out of (and the list Settings shows), the
 // choice the popup asks before it fills into a frame or an http page, and the code an image on a page hands over. `FillCoreApi` is
 // what the background calls in the Dart core (core/lib/src/vault_service.dart answers each by name, with the arguments in order);
 // `FillPageApi` is what the extension's own pages may ask the background (each request is `{ kind, ...args }`).
@@ -6,7 +6,7 @@ import type { CodePreview } from './api'
 import type { TransferOpened } from './transfer'
 
 /**
- * What Kemlock stays out of on a site: `save` (never offer to save a login, card or identity), `button` (never draw Kemlock's button
+ * What Klavidor stays out of on a site: `save` (never offer to save a login, card or identity), `button` (never draw Klavidor's button
  * in the page's fields) and `passkeys` (never answer the page's passkey requests).
  */
 export type ExclusionKind = 'save' | 'button' | 'passkeys'
@@ -61,7 +61,7 @@ export interface FillPageApi {
   /** Forgets the older entries that hold no name. */
   clearOlderExclusions(): Promise<ExcludedSites>
   /**
-   * From the in-field menu: hides Kemlock's button on the site of the menu's own frame (the background reads the host from the
+   * From the in-field menu: hides Klavidor's button on the site of the menu's own frame (the background reads the host from the
    * frame, not from the message).
    */
   hideButtonHere(args: {

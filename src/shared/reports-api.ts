@@ -1,4 +1,4 @@
-// The security reports (docs/security-reports.md in Kemlock-core; plan phases 1 to 3): what the core's report engine finds in the open
+// The security reports (docs/security-reports.md in Klavidor-core; plan phases 1 to 3): what the core's report engine finds in the open
 // vault's logins, the report settings that sync with the vault, and what the pages and the background ask of it. `ReportsCoreApi` is
 // what the background calls in the Dart core (core/lib/src/reports_service.dart answers each by name, with the arguments in order);
 // `ReportsPageApi` is what the extension's own pages may ask the background (each request is `{ kind, ...args }`).

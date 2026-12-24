@@ -6,7 +6,7 @@
 FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 
 # libatomic1: Node's own binary needs it, and the slim image hasn't it. unzip: the
-# Dart SDK comes as a zip. git: core/ takes Kemlock-core from GitHub, at the commit
+# Dart SDK comes as a zip. git: core/ takes Klavidor-core from GitHub, at the commit
 # its pubspec.lock names.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends curl ca-certificates xz-utils libatomic1 unzip git \

@@ -367,7 +367,7 @@ export class Filler {
         blocked = 'insecure'
         continue
       }
-      // A field named by the right-click menu takes the code whatever Kemlock thought it was
+      // A field named by the right-click menu takes the code whatever Klavidor thought it was
       const target =
         this.field(entry, args.fieldId) ?? entry.frame.fields.find((f) => f.kind === 'code')
       if (target === undefined) continue

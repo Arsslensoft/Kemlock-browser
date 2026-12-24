@@ -1,4 +1,4 @@
-// What the core asks of the browser for Kemlock Server's SSO and passkey sign-ins (docs/plans/add-kemlock-server-sync.md, D4).
+// What the core asks of the browser for Klavidor Server's SSO and passkey sign-ins (docs/plans/add-kemlock-server-sync.md, D4).
 import { detect } from '../shared/capabilities'
 import type { CoreHooks } from './core/wasm'
 import { BackgroundError } from './errors'

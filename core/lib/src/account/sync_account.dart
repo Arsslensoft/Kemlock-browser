@@ -111,7 +111,7 @@ extension SyncAccount on SyncService {
       final client = _vault.platform.clientFor(null);
       try {
         final api = KmApi(client, clock: _clock);
-        // A server that isn't a Kemlock Server stops here, before anything is derived from the password
+        // A server that isn't a Klavidor Server stops here, before anything is derived from the password
         await api.config(server);
         if (token.isEmpty && !await signupsOpen(api, server)) return {'step': 'error', 'problem': 'signupsClosed'};
         try {
@@ -219,7 +219,7 @@ extension SyncAccount on SyncService {
   }
 
   /// The sign-in held for a move: in memory, or made again from what the session kept when the core was stopped meanwhile. Null when
-  /// none is held, or the vault already syncs with Kemlock Server.
+  /// none is held, or the vault already syncs with Klavidor Server.
   Future<KemlockTarget?> _heldTargetOf() async {
     final held = _accountState.movePending;
     if (held != null) return held;
@@ -348,7 +348,7 @@ extension SyncAccount on SyncService {
   }
 
   /// The person doesn't move after all. A sign-in that is held is ended on the server and forgotten here. A move that stopped is
-  /// dropped while the old store is as it was (before its last step): its record and the Kemlock target go, the session with them, and
+  /// dropped while the old store is as it was (before its last step): its record and the Klavidor target go, the session with them, and
   /// the vault goes on syncing with its old store as it did. What was copied stays on the server, where a later move finds it.
   Future<Map<String, Object?>> moveCancel() async {
     final session = _vault.requireSession();
@@ -432,7 +432,7 @@ extension SyncAccount on SyncService {
   }
 
   /// Runs the move to [target] with this vault's stores: the old store's own run, the copy, the files, the check and the old store, over
-  /// the Kemlock host's session (`runKmMove` of the app).
+  /// the Klavidor host's session (`runKmMove` of the app).
   Future<void> _doMove(KemlockTarget target) async {
     final session = _vault.requireSession();
     final values = SealedValues(_store, session);
@@ -518,7 +518,7 @@ extension SyncAccount on SyncService {
             clock: _clock,
           );
           final outcome = await runner.run(choice: _removalChoice);
-          // The first Kemlock sync starts from what the check read back, instead of reading everything again
+          // The first Klavidor sync starts from what the check read back, instead of reading everything again
           final cache = outcome.cache;
           if (cache != null) await kmCacheStore(values).write(cache);
         } finally {

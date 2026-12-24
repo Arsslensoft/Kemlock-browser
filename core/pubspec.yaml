@@ -1,5 +1,5 @@
 name: kemlock_extension_core
-description: "The Kemlock browser extension's core: Kemlock-core's Dart, compiled to WebAssembly and run in the background behind the TypeScript CoreApi."
+description: "The Klavidor browser extension's core: Klavidor-core's Dart, compiled to WebAssembly and run in the background behind the TypeScript CoreApi."
 version: 0.1.0
 publish_to: none
 
@@ -12,8 +12,8 @@ dependencies:
   http: ^1.6.0
   kemlock_core:
     git:
-      url: https://github.com/Arsslensoft/Kemlock-core.git
-      ref: 68bfbf3f83838e31fa74e46397521989bd9680ce
+      url: https://github.com/Arsslensoft/Klavidor-core.git
+      ref: e0c9a03b3248d1d05d58be319bbc61fbdbed030c
   web: ^1.1.1
   zxing2: ^0.2.4
 

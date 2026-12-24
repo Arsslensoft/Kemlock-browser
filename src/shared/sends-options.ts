@@ -1,5 +1,5 @@
 // The options of a Send as the forms hold them, and how they become what the core takes (`NewSendInput`, `SendPatch`). The checks that
-// matter are the core's own (Kemlock-core's `SendsService` refuses a deletion over 30 days, an expiry after it, an open limit under 1);
+// matter are the core's own (Klavidor-core's `SendsService` refuses a deletion over 30 days, an expiry after it, an open limit under 1);
 // these keep a form from offering what it would refuse.
 import {
   sendDeleteDayChoices,

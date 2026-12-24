@@ -91,7 +91,7 @@ describe('the files strings', () => {
     ])
   })
 
-  it('say the vault must be unlocked where files are read-only, and never promise a Premium: Kemlock is free', () => {
+  it('say the vault must be unlocked where files are read-only, and never promise a Premium: Klavidor is free', () => {
     // Read-only is a locked vault's: a vault that syncs nowhere keeps its files in the browser
     expect(filesEn.files_needSync).toContain('unlocked')
     expect(fr.files_needSync).toContain('déverrouillé')

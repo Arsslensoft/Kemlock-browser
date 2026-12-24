@@ -95,7 +95,7 @@ describe('filling custom fields on a page', () => {
     expect(fill(entries(['account', 'a'], ['customer', 'b']))).toBe(0)
   })
 
-  it('leaves the fields Kemlock already took for something else', () => {
+  it('leaves the fields Klavidor already took for something else', () => {
     page(`<input name="username"><input name="memorable">`)
     expect(fill(entries(['username', 'x'], ['memorable', 'word']), [$('[name=username]')])).toBe(1)
     expect($('[name=username]').value).toBe('')

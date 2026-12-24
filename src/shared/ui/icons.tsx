@@ -203,7 +203,7 @@ const shapes: Record<string, () => JSX.Element> = {
       <path d="M15 3v18" />
     </>
   ),
-  // The tab strip of Home, in the Kemlock app's choices (vault_items.dart): MFA codes a timer, logins the password box, notes a sticky
+  // The tab strip of Home, in the Klavidor app's choices (vault_items.dart): MFA codes a timer, logins the password box, notes a sticky
   // note, identities a badge, passkeys a fingerprint. Lucide's timer, rectangle-ellipsis, sticky-note, id-card and fingerprint-pattern
   timer: () => (
     <>
@@ -248,7 +248,7 @@ const shapes: Record<string, () => JSX.Element> = {
       <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />
     </>
   ),
-  // The password generator, a pair of dice as in the Kemlock app (casino_outlined), so the key is left to Keys and PGP, and files an
+  // The password generator, a pair of dice as in the Klavidor app (casino_outlined), so the key is left to Keys and PGP, and files an
   // attachment's paperclip, which does not look like the sticky note beside them. Lucide's dices and paperclip.
   dices: () => (
     <>

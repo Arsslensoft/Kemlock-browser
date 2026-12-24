@@ -115,12 +115,12 @@ export async function setBrowserPassword(
 }
 
 const placeNames = {
-  'Kemlock Server': /^kemlock server/i,
+  'Klavidor Server': /^klavidor server/i,
   WebDAV: /^webdav folder/i,
 }
 
 /** The place step ("Where does your phone sync?"): one click on the place's button goes to its address. */
-export async function pickPlace(page: Page, place: 'Kemlock Server' | 'WebDAV'): Promise<void> {
+export async function pickPlace(page: Page, place: 'Klavidor Server' | 'WebDAV'): Promise<void> {
   await page.getByRole('button', { name: placeNames[place] }).click()
 }
 
@@ -163,10 +163,10 @@ export async function chooseOption(select: Locator, text: RegExp): Promise<void>
   await select.selectOption({ label })
 }
 
-/** "Remove Kemlock from this browser", with whatever confirmation the screen asks for. */
+/** "Remove Klavidor from this browser", with whatever confirmation the screen asks for. */
 export async function removeFromBrowser(page: Page): Promise<void> {
   page.once('dialog', (dialog) => void dialog.accept())
-  await control(page, /remove kemlock from this browser/i).click()
+  await control(page, /remove klavidor from this browser/i).click()
   const dialog = page.getByRole('dialog').or(page.getByRole('alertdialog'))
   if (await dialog.isVisible({ timeout: 1500 }).catch(() => false)) {
     await dialog.getByRole('button', { name: /remove|confirm|yes/i }).click()

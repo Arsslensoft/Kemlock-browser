@@ -4,7 +4,7 @@ Opera runs the Chrome build (`dist/chrome`, or the release's `kemlock-<version>-
 end-to-end tests (`npm run test:e2e`) run it in Chromium, not in Opera.
 
 **Checked on 2026-12-08: the APIs.** Opera 142.0.6098.9 (Chromium 159, Linux), the unpacked `dist/chrome`,
-evaluated in Kemlock's service worker. Present: `chrome.offscreen` (`createDocument` and `getContexts`, and an
+evaluated in Klavidor's service worker. Present: `chrome.offscreen` (`createDocument` and `getContexts`, and an
 offscreen document was created), `chrome.sidePanel` (`open` and `setOptions` succeeded), `chrome.identity`
 (`launchWebAuthFlow`, and `getRedirectURL` returns `https://<id>.chromiumapp.org/`), `idle`, `contextMenus`,
 `commands`, `scripting.registerContentScripts`, `declarativeNetRequest.updateSessionRules` and
@@ -26,39 +26,39 @@ Run it on a current Opera, in a new profile, and record the run at the end.
 
 - A build (`npm ci`, `cd core && dart pub get --enforce-lockfile`, `npm run build`, then `dist/chrome`), or
   the release's `kemlock-<version>-chrome.zip` unzipped.
-- A Kemlock Server account, its master password, and a site with a sign-in form and one that asks for
+- A Klavidor Server account, its master password, and a site with a sign-in form and one that asks for
   a one-time code. A second tab to paste into. A passkey site (webauthn.io) and, for step 7, a device
   with a platform authenticator.
 
 ## 1. Load unpacked
 
 1. Open `opera://extensions`, turn on Developer mode, Load unpacked, pick `dist/chrome`.
-2. Expect: Kemlock listed with no error, the icon in the toolbar (pin it if it isn't) and the setup tab.
+2. Expect: Klavidor listed with no error, the icon in the toolbar (pin it if it isn't) and the setup tab.
    Note its id (for step 9). Opera shows "Errors" on the card when the manifest has a key it doesn't know:
    copy any such message into the record.
 
 ## 2. The toolbar popup
 
-1. Set up with a Kemlock Server. Click the icon. Expect: the popup opens on Logins, with MFA codes in
+1. Set up with a Klavidor Server. Click the icon. Expect: the popup opens on Logins, with MFA codes in
    the next tab.
 2. Lock, unlock, close and open it. Expect: the same as on Chrome.
 
 ## 3. The device
 
-1. In Kemlock Server's account (or the extension's Account and devices), open the device list.
-2. Expect: one device named "Kemlock · Opera", not "Kemlock · Chrome", on any version of Kemlock Server.
+1. In Klavidor Server's account (or the extension's Account and devices), open the device list.
+2. Expect: one device named "Klavidor · Opera", not "Klavidor · Chrome", on any version of Klavidor Server.
 
 ## 4. Copy a code
 
 1. Copy a code from the popup, paste in the second tab. Expect: the code.
 2. Wait the clipboard time (30 seconds) and paste again. Expect: nothing.
-3. The copy goes through the offscreen document, which shows under "Inspect views" on Kemlock's card in
+3. The copy goes through the offscreen document, which shows under "Inspect views" on Klavidor's card in
    `opera://extensions` while it is open. Opera 142 has `chrome.offscreen`; on an Opera without it the copy
    fails: record that as a blocker, since Opera can't then be listed until the copy has another path.
 
 ## 5. Autofill and the in-page menu
 
-1. Allow all sites (Settings › Site access), open the sign-in page. Expect: Kemlock's button in the fields,
+1. Allow all sites (Settings › Site access), open the sign-in page. Expect: Klavidor's button in the fields,
    and the menu in a frame the page can't read.
 2. Pick the login. Expect: both fields filled. On the code page, pick the code: the digits in the field.
 3. The popup's Fill on a page without the all-sites access still fills the tab in front.
@@ -66,7 +66,7 @@ Run it on a current Opera, in a new profile, and record the run at the end.
 ## 6. Passkeys
 
 1. Settings › Passkeys on, grant the access asked for. On webauthn.io register a passkey, then sign
-   in with it. Expect: Kemlock answers both, and the passkey is in the vault.
+   in with it. Expect: Klavidor answers both, and the passkey is in the vault.
 2. A cross-site frame that asks for a passkey is not answered, or is answered with a warning.
 
 ## 7. Passkey and biometric unlock
@@ -84,19 +84,19 @@ Run it on a current Opera, in a new profile, and record the run at the end.
 ## 9. Single sign-on
 
 1. Add the id from step 1 to the server's `KEMLOCK_BROWSER_EXTENSION_IDS`, restart it.
-2. Sign in with SSO from setup, and with a passkey on the Kemlock Server. Expect: with `chrome.identity` a
+2. Sign in with SSO from setup, and with a passkey on the Klavidor Server. Expect: with `chrome.identity` a
    sign-in window opens and the account is signed in; without it, both single sign-on and passkey sign-in
-   to Kemlock Server are unavailable (hidden, or said not to be available here), and the master-password
+   to Klavidor Server are unavailable (hidden, or said not to be available here), and the master-password
    sign-in still works.
 
 ## 10. The context menu
 
-1. Right-click an editable field. Expect: Kemlock › Fill login, Fill code, New password.
-2. Right-click a setup QR image. Expect: "Add MFA code to Kemlock".
+1. Right-click an editable field. Expect: Klavidor › Fill login, Fill code, New password.
+2. Right-click a setup QR image. Expect: "Add MFA code to Klavidor".
 
 ## 11. Keyboard shortcuts
 
-1. `opera://extensions/shortcuts` lists Kemlock's commands (open, Fill login, Fill code, New password,
+1. `opera://extensions/shortcuts` lists Klavidor's commands (open, Fill login, Fill code, New password,
    Lock). Press Fill login's keys in a sign-in field. Expect: fields filled.
 2. Note a shortcut Opera keeps for itself (it takes some Chrome doesn't): then change it there.
 
@@ -108,7 +108,7 @@ Run it on a current Opera, in a new profile, and record the run at the end.
 
 ## 13. Live sync
 
-1. With a Kemlock Server, add a code on the phone. Expect: it shows in the open vault within moments,
+1. With a Klavidor Server, add a code on the phone. Expect: it shows in the open vault within moments,
    with no click on Sync now. This is the live connection, which the extension keeps with
    a `declarativeNetRequest` session rule (the Authorization and DPoP headers of the upgrade); if the code only shows after Sync now, live sync
    isn't working: write it down.

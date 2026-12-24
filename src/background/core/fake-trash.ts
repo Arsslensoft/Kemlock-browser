@@ -5,7 +5,7 @@ import type { TrashCount, TrashEntry, TrashKind } from '../../shared/trash-api'
 
 const day = 24 * 60 * 60 * 1000
 
-/** Days an item stays in the Trash, as Kemlock-core's `trashDays`. */
+/** Days an item stays in the Trash, as Klavidor-core's `trashDays`. */
 export const trashDays = 30
 
 /** An item in the fake's Trash, and what to do with it. */

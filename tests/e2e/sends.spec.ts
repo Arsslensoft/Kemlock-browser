@@ -1,5 +1,5 @@
 // Sends (docs/plans/add-sends.md): the Sends tab and the popup's list. The first group needs no server; the second makes, lists,
-// copies and opens a Send on a real Kemlock Server, and is skipped unless the run is pointed at one (see kemlock-server.spec.ts):
+// copies and opens a Send on a real Klavidor Server, and is skipped unless the run is pointed at one (see kemlock-server.spec.ts):
 //
 //   KEMLOCK_SERVER_URL=https://kemlock.example KEMLOCK_SERVER_EMAIL=me@example.com \
 //   KEMLOCK_SERVER_PASSWORD='master password' npm run test:e2e -- sends
@@ -18,11 +18,11 @@ async function sendsTab(kemlock: Kemlock, page: 'new' | 'open') {
   return tab
 }
 
-test.describe('Sends without Kemlock Server sync', () => {
+test.describe('Sends without Klavidor Server sync', () => {
   test('the Sends tab says where Sends are, and shows no form to make one', async ({ kemlock }) => {
     await kemlock.createVault()
     const tab = await sendsTab(kemlock, 'new')
-    await expect(tab.getByText(/Sends need Kemlock Server sync/)).toBeVisible()
+    await expect(tab.getByText(/Sends need Klavidor Server sync/)).toBeVisible()
     await expect(tab.getByRole('button', { name: 'Make the link' })).toHaveCount(0)
     await expect(tab.getByRole('button', { name: 'Set up sync' })).toBeVisible()
   })
@@ -31,7 +31,7 @@ test.describe('Sends without Kemlock Server sync', () => {
     await kemlock.createVault()
     const popup = await kemlock.popup()
     await popup.getByRole('button', { name: /^Sends/ }).click()
-    await expect(popup.getByText(/Sends need Kemlock Server sync/)).toBeVisible()
+    await expect(popup.getByText(/Sends need Klavidor Server sync/)).toBeVisible()
     await expect(popup.getByRole('button', { name: 'New Send' })).toBeDisabled()
     const opened = kemlock.context.waitForEvent('page')
     await popup.getByRole('button', { name: /^Open a Send/ }).click()
@@ -68,7 +68,7 @@ test.describe('Sends without Kemlock Server sync', () => {
   })
 })
 
-test.describe('Sends on Kemlock Server', () => {
+test.describe('Sends on Klavidor Server', () => {
   test.skip(
     !server || !email || !masterPassword,
     'set KEMLOCK_SERVER_URL, KEMLOCK_SERVER_EMAIL and KEMLOCK_SERVER_PASSWORD',

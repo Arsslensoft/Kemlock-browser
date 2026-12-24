@@ -278,7 +278,7 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
     else setError(t('transfer_error_oneFile'))
   }
 
-  // A Google Authenticator export an image's right-click menu read ("Add code to Kemlock") waits here once the vault is open; it
+  // A Google Authenticator export an image's right-click menu read ("Add code to Klavidor") waits here once the vault is open; it
   // is reviewed like any other import (null when there is none, and a failure leaves the choice of a file as it was)
   useEffect(() => {
     ask('takeImageCode', { which: 'migration' }).then(
@@ -487,7 +487,7 @@ export function ImportPanel(props: { onLocked: () => void; onApplied: () => void
             >
               {t('transfer_password_open')}
             </Button>
-            {/* Only Kemlock's own encrypted file can carry a kit's wrap: another app's export and the QR codes have none */}
+            {/* Only Klavidor's own encrypted file can carry a kit's wrap: another app's export and the QR codes have none */}
             {step.opened.format === 'kemlock' && (
               <Button
                 kind="ghost"

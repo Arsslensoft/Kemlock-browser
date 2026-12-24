@@ -1,4 +1,4 @@
-// A copy of Kemlock-core's test/features/spaces/chain_kit.dart as taken_ids_space_test.dart needs it (a person with a given
+// A copy of Klavidor-core's test/features/spaces/chain_kit.dart as taken_ids_space_test.dart needs it (a person with a given
 // signing key); chain_kit.dart here is the pinned core's.
 // Builds the chains the space tests check, with cheap fake signatures in place of
 // `sig1`'s (a MAC under the signer's public key, which is slow only in pure Dart

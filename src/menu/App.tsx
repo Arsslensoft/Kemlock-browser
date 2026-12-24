@@ -204,7 +204,7 @@ function MenuScreen({ channel, init }: AppProps) {
   const { view } = loaded
   if (!view.state.exists) return shell(<p class="muted">{t('menu_no_vault')}</p>)
   if (!view.state.unlocked)
-    // A menu the page's focus opened by itself never asks for the master password inside the page: the person unlocks in Kemlock's
+    // A menu the page's focus opened by itself never asks for the master password inside the page: the person unlocks in Klavidor's
     // own window. The one they asked for (the button, the down arrow) keeps the inline form.
     return shell(
       init.auto === true ? (
@@ -376,7 +376,7 @@ function List({ channel, init, view }: AppProps & { view: MenuView }) {
       channel.close(true, true)
     })
 
-  // Added by fill: the site's choice to have no Kemlock button in its fields (Settings › Excluded sites brings it back)
+  // Added by fill: the site's choice to have no Klavidor button in its fields (Settings › Excluded sites brings it back)
   const hideHere = (press: Press) =>
     guarded(press, async () => {
       await ask('hideButtonHere', {
@@ -792,7 +792,7 @@ function Guard({
   )
 }
 
-/* Locked, in a menu that opened by itself: the way to unlock is Kemlock's own window */
+/* Locked, in a menu that opened by itself: the way to unlock is Klavidor's own window */
 
 function LockedHere({ channel, init }: AppProps) {
   const { notice, guarded } = useGuarded(channel)

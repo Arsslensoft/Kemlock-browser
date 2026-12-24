@@ -382,7 +382,7 @@ describe('Open a Send', () => {
     expect(text(root)).toContain(sendsMessage('en', 'sends_notASend'))
     expect(fake.permissionRequests).toEqual([])
     expect(background.of('sendOpen')).toHaveLength(0)
-    // A key of 22 characters is not a Kemlock Send's
+    // A key of 22 characters is not a Klavidor Send's
     await paste(root, `https://kem.example/#/send/${'A'.repeat(22)}/${'B'.repeat(22)}`)
     expect(text(root)).toContain(sendsMessage('en', 'sends_notASend'))
     expect(background.of('sendOpen')).toHaveLength(0)
@@ -471,7 +471,7 @@ describe('Open a Send', () => {
     expect(blob.size).toBe(bytes.length)
   })
 
-  it('offers no Save for a file over what Kemlock downloads', async () => {
+  it('offers no Save for a file over what Klavidor downloads', async () => {
     background.reset({
       sendOpen: (() =>
         ok(
@@ -530,7 +530,7 @@ describe('when the vault locks', () => {
     await settle()
   }
 
-  it('clears what was typed for a new Send, and says that Kemlock is locked', async () => {
+  it('clears what was typed for a new Send, and says that Klavidor is locked', async () => {
     background.reset({ sends: (() => ok(available)) as never })
     const root = await mountTab(h(App, null))
     await change(input(root, 'Name'), 'Wi-Fi')

@@ -57,7 +57,7 @@ afterEach(() => {
   location.hash = ''
 })
 
-/** The handlers of a tab over Kemlock Server (or not), with the staging and the saves a test cares about. */
+/** The handlers of a tab over Klavidor Server (or not), with the staging and the saves a test cares about. */
 function handlers(
   over: Record<string, unknown> = {},
   fileSync: 'kemlock' | 'webdav' | 'local' | 'readOnly' = 'kemlock',
@@ -251,7 +251,7 @@ describe('a new file', () => {
     expect(text(root)).toContain(t('files_error_tooLarge'))
   })
 
-  it('says what Kemlock Server sync is when the core says it is not there', async () => {
+  it('says what Klavidor Server sync is when the core says it is not there', async () => {
     background.reset(
       handlers({
         saveFile: () => {

@@ -137,7 +137,7 @@ describe('the spaces list', () => {
     expect(text(root)).toContain('Invited')
   })
 
-  it('shows no card for a vault with no space and no Kemlock Server', async () => {
+  it('shows no card for a vault with no space and no Klavidor Server', async () => {
     background.reset({
       ...unlockedHandlers(world()),
       spaces: () => ({ available: false, server: [], webdav: [] }) satisfies SpacesView,
@@ -528,7 +528,7 @@ describe('the names of collections', () => {
   })
 })
 
-describe('a WebDAV space and its copy on Kemlock Server', () => {
+describe('a WebDAV space and its copy on Klavidor Server', () => {
   const dav = (over: Partial<SpaceRow> = {}): SpaceRow => ({
     id: 'd1',
     kind: 'webdav',
@@ -576,16 +576,16 @@ describe('a WebDAV space and its copy on Kemlock Server', () => {
   it('moves after a question, and only when there is an account on the server', async () => {
     const move = vi.fn()
     const root = await open([dav()], { moveDavSpace: move as never })
-    await click(button(root, 'Move to Kemlock Server'))
+    await click(button(root, 'Move to Klavidor Server'))
     expect(move).not.toHaveBeenCalled()
     await click(confirm(root))
     expect(move).toHaveBeenCalledWith({ id: 'd1' })
   })
 
-  it('offers no move without an account on Kemlock Server', async () => {
+  it('offers no move without an account on Klavidor Server', async () => {
     const root = await open([dav()], {}, { available: false })
-    expect(button(root, 'Move to Kemlock Server')).toBeNull()
-    expect(text(root)).not.toContain('Kemlock Server')
+    expect(button(root, 'Move to Klavidor Server')).toBeNull()
+    expect(text(root)).not.toContain('Klavidor Server')
   })
 
   it('closes the WebDAV copy of a bridged space only after a question', async () => {
@@ -599,8 +599,8 @@ describe('a WebDAV space and its copy on Kemlock Server', () => {
       ],
       { closeDavCopy: close as never },
     )
-    expect(text(root)).toContain('On Kemlock Server, and still through WebDAV')
-    expect(button(root, 'Move to Kemlock Server')).toBeNull()
+    expect(text(root)).toContain('On Klavidor Server, and still through WebDAV')
+    expect(button(root, 'Move to Klavidor Server')).toBeNull()
     await click(button(root, 'Close WebDAV copy'))
     expect(close).not.toHaveBeenCalled()
     await click(confirm(root))
@@ -618,7 +618,7 @@ describe('a WebDAV space and its copy on Kemlock Server', () => {
       { mergeDavSpace: merge as never },
     )
     expect(text(root)).toContain('Its Owner is Sam')
-    expect(button(root, 'Move to Kemlock Server')).toBeNull()
+    expect(button(root, 'Move to Klavidor Server')).toBeNull()
     await click(button(root, 'Merge into it'))
     expect(text(root)).toContain('Sam owns that space')
     expect(merge).not.toHaveBeenCalled()
@@ -661,7 +661,7 @@ describe('a WebDAV space and its copy on Kemlock Server', () => {
         throw new Error('space_move_notOwner')
       }) as never,
     })
-    await click(button(root, 'Move to Kemlock Server'))
+    await click(button(root, 'Move to Klavidor Server'))
     await click(confirm(root))
     expect(text(root)).toContain('Only the space’s Owner can move it.')
   })
@@ -1045,7 +1045,7 @@ describe('a space whose server was restored from a backup', () => {
           webdav: [row({ id: 'd1', kind: 'webdav', status: 'moved', problem: 'spaceRolledBack' })],
         }),
     })
-    expect(text(root)).toContain('Review the space in the Kemlock app')
+    expect(text(root)).toContain('Review the space in the Klavidor app')
     expect(button(root, 'Accept the server’s copy')).toBeNull()
     expect(background.of('spaceRestorePreview')).toHaveLength(0)
   })

@@ -220,7 +220,7 @@ describe('the list for a field', () => {
     expect(channel.close).not.toHaveBeenCalled()
   })
 
-  it('hides Kemlock’s button on the site, after the gate lets the click count, and closes', async () => {
+  it('hides Klavidor’s button on the site, after the gate lets the click count, and closes', async () => {
     handlers.menu = () => orbit
     handlers.hideButtonHere = () => undefined
     mount()
@@ -499,7 +499,7 @@ describe('new-password suggestions', () => {
 describe('the save prompt', () => {
   const prompt = init({ mode: 'save', fieldId: '' })
 
-  it('asks "Save to Kemlock?" with the site and username, and saves after the gate', async () => {
+  it('asks "Save to Klavidor?" with the site and username, and saves after the gate', async () => {
     handlers.pendingSave = (): PendingSave => ({ site: 'harbornotes.app', username: 'sam' })
     handlers.answerSave = () => undefined
     mount(prompt)
@@ -518,7 +518,7 @@ describe('the save prompt', () => {
     expect(channel.close).toHaveBeenCalledWith(false)
   })
 
-  it('asks "Update in Kemlock?" for a changed password', async () => {
+  it('asks "Update in Klavidor?" for a changed password', async () => {
     handlers.pendingSave = (): PendingSave => ({
       site: 'github.com',
       username: 'octo',
@@ -666,7 +666,7 @@ describe('a menu that opened by itself', () => {
     expect(document.activeElement).toBe(document.body)
   })
 
-  it('opens Kemlock’s own window to unlock, after the gate lets the click count, and closes (KB-5)', async () => {
+  it('opens Klavidor’s own window to unlock, after the gate lets the click count, and closes (KB-5)', async () => {
     handlers.menu = locked
     handlers.openUnlock = () => undefined
     mount(init({ auto: true }))
@@ -719,7 +719,7 @@ describe('in a browser that can’t tell whether the menu is covered', () => {
     logins: [login('l1', 'Orbit Cloud', 'alice')],
   })
 
-  it('does not fill a login the site is not offered, and opens Kemlock’s own window', async () => {
+  it('does not fill a login the site is not offered, and opens Klavidor’s own window', async () => {
     channel.tracked = false
     handlers.menu = () => unknown
     handlers.openUnlock = () => undefined

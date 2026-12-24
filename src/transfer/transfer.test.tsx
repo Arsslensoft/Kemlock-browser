@@ -259,16 +259,16 @@ describe('opening the tab', () => {
       return { ok: true, wrongPasswords: 2 }
     }
     await open()
-    expect(text()).toContain('Unlock Kemlock')
+    expect(text()).toContain('Unlock Klavidor')
 
-    await type('Kemlock password', 'wrong')
+    await type('Klavidor password', 'wrong')
     await click(button('Unlock'))
     expect(text()).toContain('That is not the password.')
     expect(text()).toContain('2 wrong passwords')
 
-    await type('Kemlock password', 'right')
+    await type('Klavidor password', 'right')
     await click(button('Unlock'))
-    expect(text()).not.toContain('Unlock Kemlock')
+    expect(text()).not.toContain('Unlock Klavidor')
     expect(container.querySelector('[role="tablist"]')).not.toBeNull()
     expect(text()).toContain('Choose what to import')
   })
@@ -278,7 +278,7 @@ describe('opening the tab', () => {
       throw new AskError('noVault')
     }
     await open()
-    expect(text()).toContain('no Kemlock vault in this browser')
+    expect(text()).toContain('no Klavidor vault in this browser')
   })
 
   it('opens on Export for #export, and the tabs switch the panel and the address', async () => {
@@ -543,7 +543,7 @@ describe('import', () => {
       expect(text()).toContain('What it holds')
     })
 
-    it('says what is wrong with a database Kemlock cannot read, and starts again', async () => {
+    it('says what is wrong with a database Klavidor cannot read, and starts again', async () => {
       handlers.transferOpen = () => opened({ format: 'keepass', encrypted: true })
       handlers.transferPreview = () => {
         throw new AskError('importKdbxCipher')
@@ -552,7 +552,7 @@ describe('import', () => {
       await chooseFile(new File(['x'], 'vault.kdbx'))
       await type('Password of the file', 'secret')
       await click(button('Open'))
-      expect(text()).toContain('cipher Kemlock does not have')
+      expect(text()).toContain('cipher Klavidor does not have')
       expect(text()).toContain('Choose what to import')
     })
   })
@@ -622,7 +622,7 @@ describe('import', () => {
       expect(text()).toContain('Password of the file')
     })
 
-    it('is offered for Kemlock’s own file only, not another app’s or the QR codes’', async () => {
+    it('is offered for Klavidor’s own file only, not another app’s or the QR codes’', async () => {
       handlers.transferOpen = () => opened({ format: 'aegis', encrypted: true })
       await open()
       await chooseFile(csvFile())
@@ -644,7 +644,7 @@ describe('import', () => {
         throw new AskError('locked')
       }
       await click(button('Open with the kit'))
-      expect(text()).toContain('Unlock Kemlock')
+      expect(text()).toContain('Unlock Klavidor')
       expect(text()).not.toContain('BMCKIT1')
     })
   })
@@ -657,7 +657,7 @@ describe('import', () => {
 
     await chooseFile(new File(['hello'], 'x.txt'))
 
-    expect(text()).toContain('Kemlock cannot read this.')
+    expect(text()).toContain('Klavidor cannot read this.')
     expect(text()).toContain('Choose what to import')
   })
 
@@ -735,7 +735,7 @@ describe('import', () => {
     await chooseFile(big)
 
     expect(calls('transferOpen')).toHaveLength(0)
-    expect(text()).toContain('larger than Kemlock reads (40 MiB)')
+    expect(text()).toContain('larger than Klavidor reads (40 MiB)')
   })
 
   it('lists what a Credential Exchange file leaves out, lets a place be left out, and plans again', async () => {
@@ -765,7 +765,7 @@ describe('import', () => {
 
     expect(text()).toContain('Credential Exchange file from Apple Passwords')
     expect(text()).toContain('Home wifi')
-    expect(text()).toContain('Kemlock does not keep Wi-Fi networks')
+    expect(text()).toContain('Klavidor does not keep Wi-Fi networks')
     expect(text()).toContain('GitHub passkey: imported without its extra secrets')
     expect(text()).toContain('2 items were left out')
     expect(text()).toContain('shared with others')
@@ -826,14 +826,14 @@ describe('import', () => {
 
     await chooseFile(csvFile())
 
-    expect(text()).toContain('Unlock Kemlock')
+    expect(text()).toContain('Unlock Klavidor')
   })
 })
 
 describe('export', () => {
   it('writes an encrypted file once both passwords are typed and the vault’s is given, and saves it', async () => {
     handlers.transferExport = () => ({
-      name: 'kemlock-export-2026-11-24T09-00-00.json',
+      name: 'klavidor-export-2026-11-24T09-00-00.json',
       mime: 'application/json',
       text: '{"encrypted":true}',
       counts: counts({ codes: 2, logins: 3 }),
@@ -848,7 +848,7 @@ describe('export', () => {
     await type('Type it again', 'transfer pX')
     expect(text()).toContain('The passwords do not match.')
     await type('Type it again', 'transfer pw')
-    await type('Your Kemlock password', 'my vault')
+    await type('Your Klavidor password', 'my vault')
     expect(button('Export and save').disabled).toBe(false)
     await click(button('Export and save'))
 
@@ -858,10 +858,10 @@ describe('export', () => {
       exportPassword: 'transfer pw',
     })
     expect(downloads).toEqual([
-      { name: 'kemlock-export-2026-11-24T09-00-00.json', href: 'blob:kemlock/1' },
+      { name: 'klavidor-export-2026-11-24T09-00-00.json', href: 'blob:kemlock/1' },
     ])
     expect(await created[0]!.text()).toBe('{"encrypted":true}')
-    expect(text()).toContain('Exported as kemlock-export-2026-11-24T09-00-00.json')
+    expect(text()).toContain('Exported as klavidor-export-2026-11-24T09-00-00.json')
     // The passwords are not kept in the page
     expect(
       container.querySelectorAll<HTMLInputElement>('input[type="password"]').length,
@@ -875,7 +875,7 @@ describe('export', () => {
 
   it('asks the person to say they know a plain file is not encrypted, as the app does', async () => {
     handlers.transferExport = () => ({
-      name: 'kemlock-logins.csv',
+      name: 'klavidor-logins.csv',
       mime: 'text/csv',
       text: 'x',
       counts: counts({ logins: 3 }),
@@ -887,19 +887,19 @@ describe('export', () => {
 
     await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][2]!)
     expect(text()).toContain('A CSV file is not encrypted')
-    await type('Your Kemlock password', 'my vault')
+    await type('Your Klavidor password', 'my vault')
     expect(button('Export and save').disabled).toBe(true)
 
     await click(container.querySelector('input[role="switch"]')!)
     await click(button('Export and save'))
 
     expect(calls('transferExport')[0]![1]).toEqual({ format: 'csv', password: 'my vault' })
-    expect(downloads[0]!.name).toBe('kemlock-logins.csv')
+    expect(downloads[0]!.name).toBe('klavidor-logins.csv')
   })
 
   it('writes a Bitwarden JSON file behind the same warning, and says which items it has no place for', async () => {
     handlers.transferExport = () => ({
-      name: 'kemlock-bitwarden.json',
+      name: 'klavidor-bitwarden.json',
       mime: 'application/json',
       text: '{"encrypted":false}',
       counts: counts({ logins: 3, notes: 1 }),
@@ -911,14 +911,14 @@ describe('export', () => {
 
     await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][4]!)
     expect(text()).toContain('A Bitwarden JSON file is not encrypted')
-    await type('Your Kemlock password', 'my vault')
+    await type('Your Klavidor password', 'my vault')
     expect(button('Export and save').disabled).toBe(true)
 
     await click(container.querySelector('input[role="switch"]')!)
     await click(button('Export and save'))
 
     expect(calls('transferExport')[0]![1]).toEqual({ format: 'bitwarden', password: 'my vault' })
-    expect(downloads[0]!.name).toBe('kemlock-bitwarden.json')
+    expect(downloads[0]!.name).toBe('klavidor-bitwarden.json')
     expect(text()).toContain('have no Bitwarden item')
   })
 
@@ -940,7 +940,7 @@ describe('export', () => {
     expect(boxes.map((box) => box.disabled)).toEqual([false, false, true, false, true, true, true])
     await click(boxes[1]!)
     await click(container.querySelector('input[role="switch"]')!)
-    await type('Your Kemlock password', 'my vault')
+    await type('Your Klavidor password', 'my vault')
     await click(button('Export and save'))
 
     expect(calls('transferExport')[0]![1]).toEqual({
@@ -958,13 +958,13 @@ describe('export', () => {
     await open('#export')
     await type('Password of the file', 'transfer pw')
     await type('Type it again', 'transfer pw')
-    await type('Your Kemlock password', 'wrong')
+    await type('Your Klavidor password', 'wrong')
 
     await click(button('Export and save'))
 
-    expect(text()).toContain('That is not your Kemlock password.')
+    expect(text()).toContain('That is not your Klavidor password.')
     expect(downloads).toHaveLength(0)
-    expect(field('Your Kemlock password').value).toBe('')
+    expect(field('Your Klavidor password').value).toBe('')
     expect(field('Password of the file').value).toBe('transfer pw')
   })
 
@@ -985,7 +985,7 @@ describe('export', () => {
   it('offers to include the attached files in an encrypted export only, and sends the choice', async () => {
     handlers.transferExportInfo = () => ({ ...exportInfo, attachedFiles: 2, fileBytes: 1000 })
     handlers.transferExport = () => ({
-      name: 'kemlock-export-x.zip',
+      name: 'klavidor-export-x.zip',
       mime: 'application/zip',
       text: '',
       data: btoa('PK-archive'),
@@ -1004,7 +1004,7 @@ describe('export', () => {
     await click(switchLabelled('Include attached files')!)
     await type('Password of the file', 'transfer pw')
     await type('Type it again', 'transfer pw')
-    await type('Your Kemlock password', 'my vault')
+    await type('Your Klavidor password', 'my vault')
     await click(button('Export and save'))
 
     expect(calls('transferExport')[0]![1]).toEqual({
@@ -1013,7 +1013,7 @@ describe('export', () => {
       exportPassword: 'transfer pw',
       includeFiles: true,
     })
-    expect(downloads[0]!.name).toBe('kemlock-export-x.zip')
+    expect(downloads[0]!.name).toBe('klavidor-export-x.zip')
     expect(created[0]!.type).toBe('application/zip')
     expect(created[0]!.size).toBe('PK-archive'.length)
     expect(text()).toContain('1 file could not be read')
@@ -1022,7 +1022,7 @@ describe('export', () => {
   it('does not send includeFiles when the switch is left off, and offers none without files', async () => {
     handlers.transferExportInfo = () => ({ ...exportInfo, attachedFiles: 1, fileBytes: 10 })
     handlers.transferExport = () => ({
-      name: 'kemlock-export-x.json',
+      name: 'klavidor-export-x.json',
       mime: 'application/json',
       text: '{}',
       counts: counts({ codes: 2 }),
@@ -1032,7 +1032,7 @@ describe('export', () => {
     await open('#export')
     await type('Password of the file', 'transfer pw')
     await type('Type it again', 'transfer pw')
-    await type('Your Kemlock password', 'my vault')
+    await type('Your Klavidor password', 'my vault')
     await click(button('Export and save'))
     expect(calls('transferExport')[0]![1]).toEqual({
       format: 'encrypted',
@@ -1055,7 +1055,7 @@ describe('export', () => {
     await open('#export')
     await type('Password of the file', 'transfer pw')
     await type('Type it again', 'transfer pw')
-    await type('Your Kemlock password', 'my vault')
+    await type('Your Klavidor password', 'my vault')
     expect(button('Export and save').disabled).toBe(false)
     await click(switchLabelled('Include attached files')!)
     expect(text()).toContain('over 38 MiB together')
@@ -1079,7 +1079,7 @@ describe('export', () => {
     await open('#export')
     await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][6]!)
     await click(container.querySelector('input[role="switch"]')!)
-    await type('Your Kemlock password', 'my vault')
+    await type('Your Klavidor password', 'my vault')
 
     await click(button('Show the QR codes'))
 
@@ -1106,7 +1106,7 @@ describe('export', () => {
     await open('#export')
     await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][6]!)
     await click(container.querySelector('input[role="switch"]')!)
-    await type('Your Kemlock password', 'my vault')
+    await type('Your Klavidor password', 'my vault')
     await click(button('Show the QR codes'))
     expect(container.querySelector('svg.qr')).not.toBeNull()
 
@@ -1130,7 +1130,7 @@ describe('export', () => {
     await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][6]!)
     const show = async () => {
       await click(container.querySelector('input[role="switch"]')!)
-      await type('Your Kemlock password', 'my vault')
+      await type('Your Klavidor password', 'my vault')
       await click(button('Show the QR codes'))
     }
     const wait = (ms: number) =>
@@ -1171,7 +1171,7 @@ describe('when the vault locks', () => {
 
     await lockIt()
 
-    expect(text()).toContain('Unlock Kemlock')
+    expect(text()).toContain('Unlock Klavidor')
     expect(text()).not.toContain('GitHub')
     expect(container.querySelector('table.counts')).toBeNull()
   })
@@ -1187,19 +1187,19 @@ describe('when the vault locks', () => {
     await open('#export')
     await click([...container.querySelectorAll<HTMLInputElement>('input[name="format"]')][6]!)
     await click(container.querySelector('input[role="switch"]')!)
-    await type('Your Kemlock password', 'my vault')
+    await type('Your Klavidor password', 'my vault')
     await click(button('Show the QR codes'))
     expect(container.querySelector('svg.qr')).not.toBeNull()
 
     await lockIt()
 
     expect(container.querySelector('svg.qr')).toBeNull()
-    expect(text()).toContain('Unlock Kemlock')
+    expect(text()).toContain('Unlock Klavidor')
   })
 
   it('lets go of the exported file’s address', async () => {
     handlers.transferExport = () => ({
-      name: 'kemlock-export-2026-11-24T09-00-00.json',
+      name: 'klavidor-export-2026-11-24T09-00-00.json',
       mime: 'application/json',
       text: '{"encrypted":true}',
       counts: counts({ codes: 2, logins: 3 }),
@@ -1210,7 +1210,7 @@ describe('when the vault locks', () => {
     await open('#export')
     await type('Password of the file', 'transfer pw')
     await type('Type it again', 'transfer pw')
-    await type('Your Kemlock password', 'my vault')
+    await type('Your Klavidor password', 'my vault')
     await click(button('Export and save'))
     expect(created).toHaveLength(1)
     expect(revoked).toEqual([])
@@ -1218,7 +1218,7 @@ describe('when the vault locks', () => {
     await lockIt()
 
     expect(revoked).toEqual(['blob:kemlock/1'])
-    expect(text()).toContain('Unlock Kemlock')
+    expect(text()).toContain('Unlock Klavidor')
   })
 
   it('asks again when the tab comes to the front and the vault is not open', async () => {
@@ -1229,7 +1229,7 @@ describe('when the vault locks', () => {
       document.dispatchEvent(new Event('visibilitychange'))
     })
     await settle()
-    expect(text()).toContain('Unlock Kemlock')
+    expect(text()).toContain('Unlock Klavidor')
   })
 
   it('listens only while it is open, and only to the extension', async () => {

@@ -1,5 +1,5 @@
 // Files of items (docs/plans/add-item-format.md): File items and notes' attachments listed without a key, staging in pieces, what needs
-// Kemlock Server, and the entry of a file that never went up taken out again. The upload itself goes through the sync's run, which the
+// Klavidor Server, and the entry of a file that never went up taken out again. The upload itself goes through the sync's run, which the
 // end-to-end tests have a server for.
 import 'dart:convert';
 import 'dart:typed_data';
@@ -50,7 +50,7 @@ Future<List<Map<String, Object?>>> list(CoreService core, String method, [List<O
 
 Matcher failure(String code) => throwsA(isA<CoreFailure>().having((e) => e.code, 'code', code));
 
-/// Makes the vault one that syncs with a Kemlock Server account (nobody is signed in: a call to the server fails).
+/// Makes the vault one that syncs with a Klavidor Server account (nobody is signed in: a call to the server fails).
 Future<void> useKemlock(CoreService core) => core.sync.saveSyncSettings(
   core.sync.syncSettings.copyWith(
     kemlock: const KemlockTarget(
@@ -187,7 +187,7 @@ void main() {
       ]);
     });
 
-    test('are none without Kemlock Server, and can’t be kept or deleted', () async {
+    test('are none without Klavidor Server, and can’t be kept or deleted', () async {
       expect(await core.call('heldItems'), isEmpty);
       await expectLater(core.call('keepHeld', [f1]), failure(CoreFailure.invalid));
       await expectLater(core.call('deleteHeld', [f1]), failure(CoreFailure.invalid));
@@ -675,7 +675,7 @@ void main() {
       await folderCore.call('lock');
     });
 
-    test('a file of a Kemlock Server space needs Kemlock Server', () async {
+    test('a file of a Klavidor Server space needs Klavidor Server', () async {
       await core.vault.applySynced(
         Lists(
           notes: [
@@ -708,8 +708,8 @@ void main() {
     });
   });
 
-  group('files kept here and Kemlock Server', () {
-    test('a file kept here goes up with its item once the vault syncs with Kemlock Server: the run reads it from this browser', () async {
+  group('files kept here and Klavidor Server', () {
+    test('a file kept here goes up with its item once the vault syncs with Klavidor Server: the run reads it from this browser', () async {
       await core.vault.applySynced(
         Lists(
           notes: [
@@ -998,7 +998,7 @@ void main() {
       await core.call('stageItemFile', [piece(1), staged['handle']]);
     });
 
-    test('one is removed without Kemlock Server too: this browser keeps its own files and the folder deletes its copy', () async {
+    test('one is removed without Klavidor Server too: this browser keeps its own files and the folder deletes its copy', () async {
       await core.call('removeAttachment', ['n1', 'a2']);
       expect(core.vault.lists.notes.single.files.map((f) => f.id), ['a1']);
     });

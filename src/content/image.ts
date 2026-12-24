@@ -1,4 +1,4 @@
-// The picture of an image on the page, for "Add code to Kemlock" (src/background/image-code.ts): the background asks the frame the image
+// The picture of an image on the page, for "Add code to Klavidor" (src/background/image-code.ts): the background asks the frame the image
 // is in when it can't fetch the address itself (a `blob:` address, an SVG, a site it has no access to). The script runs as the page
 // does, so it can read what the page can: a same-origin or `blob:` address is fetched, anything else drawn on a canvas, which refuses
 // (taints) a picture of another site served without CORS; then nothing is given, and the background tries the screen.

@@ -1,4 +1,4 @@
-// The sealed files of notes and File items, in the extension's IndexedDB (Kemlock-core's docs/item-files.md): one record per
+// The sealed files of notes and File items, in the extension's IndexedDB (Klavidor-core's docs/item-files.md): one record per
 // `<vault id>/<attachment id>` holding the `KMA1` bytes exactly as the vault keeps them, and a small record of its own beside it
 // (the vault, the id and the size) so a vault's files are listed without reading any bytes. Only ciphertext goes in: the file's key
 // is in its item, inside the vault. The page and the content scripts can't open this database; it is the extension's.

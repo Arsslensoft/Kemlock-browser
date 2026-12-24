@@ -37,7 +37,7 @@ afterEach(() => {
   h.done()
 })
 
-/** The vault syncs with Kemlock Server (the fake's Sends are on that place only). */
+/** The vault syncs with Klavidor Server (the fake's Sends are on that place only). */
 const syncsWithKemlock = () => {
   h.core.disk.sync = { place: 'kemlock', server: 'https://kem.example', running: false }
 }
@@ -123,7 +123,7 @@ describe('who may ask for Sends', () => {
 })
 
 describe('where Sends are', () => {
-  it('say so when the vault syncs with no Kemlock Server', async () => {
+  it('say so when the vault syncs with no Klavidor Server', async () => {
     expect(await fromTab({ kind: 'sends' })).toEqual({
       ok: true,
       value: { available: false, place: null },

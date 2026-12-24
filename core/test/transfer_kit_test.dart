@@ -1,5 +1,5 @@
-// An encrypted Kemlock export opened with pieces of its vault's Recovery Kit instead of its password (docs/plans/add-transfer.md): the kit
-// is made here the way the account's is (kit_pieces.dart), the file is written by Kemlock-core's own exportVault with that kit, and the
+// An encrypted Klavidor export opened with pieces of its vault's Recovery Kit instead of its password (docs/plans/add-transfer.md): the kit
+// is made here the way the account's is (kit_pieces.dart), the file is written by Klavidor-core's own exportVault with that kit, and the
 // core puts the pieces together, opens the file's second wrap with the key they rebuild, and says what is wrong when they don't.
 import 'dart:convert';
 

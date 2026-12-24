@@ -87,7 +87,7 @@ export interface MergeRecordView {
 }
 
 export interface DuplicateMatching {
-  /** The vault syncs with a Kemlock Server. */
+  /** The vault syncs with a Klavidor Server. */
   available: boolean
   on: boolean
 }

@@ -295,7 +295,7 @@ describe('the duplicate cleaner', () => {
     expect((await h.ok<DuplicatesView>({ kind: 'duplicates' })).groups).toHaveLength(1)
   })
 
-  it('offers server matching only to a vault that syncs with Kemlock Server', async () => {
+  it('offers server matching only to a vault that syncs with Klavidor Server', async () => {
     expect((await h.ok<DuplicatesView>({ kind: 'duplicates' })).matching).toEqual({
       available: false,
       on: false,

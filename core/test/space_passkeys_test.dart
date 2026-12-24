@@ -1,4 +1,4 @@
-// Passkeys in shared spaces over a fake browser (docs/space-passkeys.md in Kemlock-core): a passkey moves into a space and out of it,
+// Passkeys in shared spaces over a fake browser (docs/space-passkeys.md in Klavidor-core): a passkey moves into a space and out of it,
 // and a member signs in with it only as the verified chain says: confirmed, with access to its collection, while the policy "Members
 // can use shared passkeys" is on; read-only members and members whose passwords are hidden may, and nobody may without a verified
 // chain. The key is never in a view, and goes back to the vault only to a member who may be given it.

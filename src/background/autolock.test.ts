@@ -97,7 +97,7 @@ async function sleep(setup: Setup, ms: number) {
 
 describe('the idle time', () => {
   for (const idleMinutes of idleChoices.filter((choice) => choice > 0)) {
-    it(`locks after ${idleMinutes} minute(s) without Kemlock being used`, async () => {
+    it(`locks after ${idleMinutes} minute(s) without Klavidor being used`, async () => {
       const setup = setUp({ idleMinutes: idleMinutes as IdleMinutes })
       await setup.autoLock.unlocked()
       await pass(setup, idleMinutes * minute - 1000)
@@ -127,7 +127,7 @@ describe('the idle time', () => {
     expect(setup.locks).toEqual(['sleep'])
   })
 
-  it('starts over when Kemlock is used', async () => {
+  it('starts over when Klavidor is used', async () => {
     const setup = setUp({ idleMinutes: 5 })
     await setup.autoLock.unlocked()
     await pass(setup, 4 * minute)
@@ -177,7 +177,7 @@ describe('a locked screen', () => {
     expect(setup.locks).toEqual([])
   })
 
-  it("isn't the system being idle, which isn't Kemlock's idle time", async () => {
+  it("isn't the system being idle, which isn't Klavidor's idle time", async () => {
     const setup = setUp()
     await setup.autoLock.unlocked()
     await setup.autoLock.idleState('idle')

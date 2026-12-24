@@ -219,7 +219,7 @@ function Pips(props: { left: number; total: number; label: string }) {
 
 /**
  * Backup codes: how many are left, Copy for the next one and Mark used, and a service's own page
- * to edit them. Free, as everything in Kemlock for browsers is.
+ * to edit them. Free, as everything in Klavidor for browsers is.
  */
 export function BackupCodes(props: {
   backups: BackupCodeView[]

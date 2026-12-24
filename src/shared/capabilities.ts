@@ -115,7 +115,7 @@ export async function limitSessionToTrusted(): Promise<boolean> {
 
 /**
  * Keeps `storage.local`, which holds the sealed vault, from content scripts, where the browser can say so (Chrome, Edge and
- * Opera): a page that takes over its own process runs where Kemlock's content script does, and could otherwise copy, replace or
+ * Opera): a page that takes over its own process runs where Klavidor's content script does, and could otherwise copy, replace or
  * delete the vault. No content script reads it. Firefox and Safari have no such call, and there the area stays as it is.
  */
 export async function limitLocalToTrusted(): Promise<void> {

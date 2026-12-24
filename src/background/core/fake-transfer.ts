@@ -1,6 +1,6 @@
 // The fake core's import and export (the tests' and the development build's): files in a small format of its own (a plain or "encrypted"
 // JSON, a CSV of logins, or a list of otpauth:// links), merged into the fake vault's logins and codes. It follows `CoreApi`'s contract
-// (src/shared/api.ts), not the app's formats, which are Kemlock-core's and are tested there.
+// (src/shared/api.ts), not the app's formats, which are Klavidor-core's and are tested there.
 import type {
   CsvMapping,
   ExportedFile,
@@ -472,27 +472,27 @@ export class FakeTransfer {
         if (secret.length < 8) throw new TransferError('exportTooShort')
         // The fake vault holds no files, so there is nothing to carry: the archive is the export alone, as the core's is with none
         return file(
-          `kemlock-export-${this.stamp()}.json`,
+          `klavidor-export-${this.stamp()}.json`,
           'application/json',
           JSON.stringify({ app: 'BackMyCodes', version: 2, scheme: 'fake-encrypted', check: secret, payload: body }),
         )
       }
       case 'plain':
         return file(
-          `kemlock-export-${this.stamp()}.json`,
+          `klavidor-export-${this.stamp()}.json`,
           'application/json',
           JSON.stringify({ app: 'BackMyCodes', version: 2, scheme: 'plaintext', ...body }),
         )
       case 'csv':
         return file(
-          `kemlock-logins-${this.stamp()}.csv`,
+          `klavidor-logins-${this.stamp()}.csv`,
           'text/csv',
           `${['name,url,username,password', ...logins.map((l) => [l.name, l.websites[0] ?? '', l.username, l.password].map(csvField).join(','))].join('\n')}\n`,
           { logins: logins.length },
         )
       case 'bitwarden':
         return file(
-          `kemlock-bitwarden-${this.stamp()}.json`,
+          `klavidor-bitwarden-${this.stamp()}.json`,
           'application/json',
           JSON.stringify({
             encrypted: false,
@@ -506,7 +506,7 @@ export class FakeTransfer {
           { logins: logins.length },
         )
       case 'links':
-        return file(`kemlock-codes-${this.stamp()}.txt`, 'text/plain', links.length === 0 ? '' : `${links.join('\n')}\n`, {
+        return file(`klavidor-codes-${this.stamp()}.txt`, 'text/plain', links.length === 0 ? '' : `${links.join('\n')}\n`, {
           codes: links.length,
         })
       case 'cxf': {

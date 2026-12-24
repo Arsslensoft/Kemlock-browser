@@ -1,5 +1,5 @@
 // The passkeys of the vault, and the core as a passkey provider: made, listed, found for a sign-in, signed and deleted, over a fake
-// browser. The bytes themselves are held by Kemlock-core's own tests against the phone's fixture; these are the vault and the checks.
+// browser. The bytes themselves are held by Klavidor-core's own tests against the phone's fixture; these are the vault and the checks.
 import 'dart:convert';
 import 'dart:typed_data';
 

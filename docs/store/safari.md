@@ -23,7 +23,7 @@ upload, TestFlight and the release.
 input is an environment variable, and the defaults make an unsigned project that builds.
 
 - `KEMLOCK_SAFARI_APP_NAME`: the app's name, in the Dock and the Mac App Store. The extension takes it too.
-  Default `Kemlock`.
+  Default `Klavidor`.
 - `KEMLOCK_SAFARI_BUNDLE_ID`: the app's bundle identifier. The extension's is this plus `.Extension`. Default
   `com.kemlock.browser`.
 - `KEMLOCK_SAFARI_TEAM`: your Apple Developer team id (ten characters, in the membership page). Set, the project
@@ -42,7 +42,7 @@ say the same version. The bundle identifier is chosen once: the App Store Connec
 and the TestFlight builds are named by it. `com.kemlock.browser` is a suggestion beside the phone app's
 `com.kemlock.app`; the owner may want the Mac app under another name.
 
-The icon set is redrawn from `KEMLOCK_SAFARI_ICON`. The app's own master (`mobile/assets/brand` in the Kemlock
+The icon set is redrawn from `KEMLOCK_SAFARI_ICON`. The app's own master (`mobile/assets/brand` in the Klavidor
 app's repository) is the one to give: the repository holds only the extension's 128-pixel icon, which
 looks soft in the Dock.
 
@@ -56,7 +56,7 @@ extension still works, and copies through the page, which Safari lets write the 
    release's zip. Then, on the Mac, run `tool/safari/convert.sh <folder>` with `KEMLOCK_SAFARI_TEAM` and
    `KEMLOCK_SAFARI_BUILD` set. Or take the release's `kemlock-<version>-safari-xcode.zip`, the project made with the defaults,
    and set the team in Xcode.
-2. In Xcode, open `Kemlock.xcodeproj`. For each of the app and the extension targets, under Signing &
+2. In Xcode, open `Klavidor.xcodeproj`. For each of the app and the extension targets, under Signing &
    Capabilities: your team, "Automatically manage signing", the bundle identifiers above. The app sandbox is
    on for both (the converter sets it; the Mac App Store requires it). Nothing else is needed: the handler uses
    the pasteboard and the session's lock state, which the sandbox allows, and no network.
@@ -70,26 +70,26 @@ extension still works, and copies through the page, which Safari lets write the 
 
 ## App Store Connect
 
-- **Name**: Kemlock. **Subtitle** (30 characters): Codes and logins in Safari.
+- **Name**: Klavidor. **Subtitle** (30 characters): Codes and logins in Safari.
 - **Category**: Utilities; second, Productivity. **Price**: free, with no in-app purchase and no Premium.
 - **Age rating**: 4+. No user-generated content, no browsing of the web by the app itself.
-- **Promotional text** (170 characters): Your Kemlock one-time codes and logins in Safari, filled only on the sites
-  they belong to. Synced with your own Kemlock Server or WebDAV folder.
+- **Promotional text** (170 characters): Your Klavidor one-time codes and logins in Safari, filled only on the sites
+  they belong to. Synced with your own Klavidor Server or WebDAV folder.
 - **Description**: [chrome.md](chrome.md)'s, with "Chrome and Edge" read as "Safari", and this paragraph
   after it (it must be said, since the person looks for it):
 
   ```
   Turn it on in Safari › Settings › Extensions, and allow it on the websites you want its button on.
-  Single sign-on and passkey sign-in to Kemlock Server aren't available in Safari: sign in with your
+  Single sign-on and passkey sign-in to Klavidor Server aren't available in Safari: sign in with your
   password. The vault locks after the idle time, when the Mac sleeps, within a minute of its screen
   locking, and when Safari stops the extension's background page.
   ```
 
 - **Keywords** (100 characters): authenticator,2fa,totp,password manager,autofill,otp,passkey,vault,sync
-- **Support URL**: https://github.com/Arsslensoft/Kemlock-browser/issues
-  **Marketing URL**: https://github.com/Arsslensoft/Kemlock-browser
+- **Support URL**: https://github.com/Arsslensoft/Klavidor-browser/issues
+  **Marketing URL**: https://github.com/Arsslensoft/Klavidor-browser
 - **Privacy policy URL**:
-  https://github.com/Arsslensoft/Kemlock-browser#what-the-extension-keeps-and-where-it-goes
+  https://github.com/Arsslensoft/Klavidor-browser#what-the-extension-keeps-and-where-it-goes
 - **Languages**: English and French (the extension has both; the app Xcode generates is English only, its
   one window just points to Safari's settings).
 - **Screenshots**: the Mac App Store takes 1280×800, 1440×900, 2560×1600 or 2880×1800, at least one and up to
@@ -107,7 +107,7 @@ keep the two the same.
 ### Export compliance
 
 The app uses encryption (ML-KEM-1024, AES-256-GCM, scrypt, in the extension; HTTPS to the sync place). Answer
-the export questions as the Kemlock phone app's own record does, and keep the same answer for this one. The
+the export questions as the Klavidor phone app's own record does, and keep the same answer for this one. The
 build's `Info.plist` (the app's and the extension's) can say `ITSAppUsesNonExemptEncryption` once that is decided,
 so that each upload isn't asked again.
 
@@ -123,26 +123,26 @@ The same justifications as [chrome.md](chrome.md)'s, minus `offscreen`, `idle`, 
   it only if nothing changed it since (by the pasteboard's change count; it never reads it), and ask the Mac whether the
   screen is locked. Safari sends a native message only to the app that holds the
   extension. Nothing else is sent to the app, and nothing in the handler opens a network connection.
-- Optional, all websites: Kemlock's button in fields. Safari asks the person ("Always Allow on Every Website");
+- Optional, all websites: Klavidor's button in fields. Safari asks the person ("Always Allow on Every Website");
   refused, the toolbar popup and the right-click menu still fill the tab in front.
 - Optional, the sync server's address: one website, asked for at setup before any request to it.
 
 ### Notes for the reviewers
 
 ```
-Kemlock is a Safari extension that fills the person's one-time codes and logins from a vault kept in the
+Klavidor is a Safari extension that fills the person's one-time codes and logins from a vault kept in the
 extension's own storage, sealed (ML-KEM-1024 and AES-256-GCM, the key wrapped by scrypt of a password
-chosen for the browser). It syncs with a WebDAV folder or a Kemlock Server the person chooses;
+chosen for the browser). It syncs with a WebDAV folder or a Klavidor Server the person chooses;
 there is no server of ours, and no account with us. The app's window only points to Safari's extension settings.
 
-To see it work: turn Kemlock on in Safari › Settings › Extensions, click its toolbar button and set it up:
+To see it work: turn Klavidor on in Safari › Settings › Extensions, click its toolbar button and set it up:
 choose a password, then a WebDAV folder with a sync file made for this review: <address, username,
-password, passphrase>. Safari asks whether Kemlock may use that website: allow it. The codes then appear
-in the popup. To see it fill: allow Kemlock on all websites, open <a test sign-in page>, click in the field.
+password, passphrase>. Safari asks whether Klavidor may use that website: allow it. The codes then appear
+in the popup. To see it fill: allow Klavidor on all websites, open <a test sign-in page>, click in the field.
 
 The code is TypeScript and Preact, built with Vite, plus a core in Dart compiled to WebAssembly from
-https://github.com/Arsslensoft/Kemlock-core. The source and the build steps (reproducible: the extension's
-folder is the same bytes on any machine) are at https://github.com/Arsslensoft/Kemlock-browser, tag v<version>.
+https://github.com/Arsslensoft/Klavidor-core. The source and the build steps (reproducible: the extension's
+folder is the same bytes on any machine) are at https://github.com/Arsslensoft/Klavidor-browser, tag v<version>.
 ```
 
 ## Checks before each upload
@@ -155,7 +155,7 @@ folder is the same bytes on any machine) are at https://github.com/Arsslensoft/K
 
 ## Single sign-on
 
-Safari can't use Kemlock Server's single sign-on or passkey sign-in (it has no `identity.launchWebAuthFlow`, and
+Safari can't use Klavidor Server's single sign-on or passkey sign-in (it has no `identity.launchWebAuthFlow`, and
 the extension's address has a different random id for each person's install, so the server can't list it as it
 lists Chrome's and Firefox's). `KEMLOCK_BROWSER_EXTENSION_IDS` has nothing to add for Safari. The extension's
-device is named "Kemlock · Safari" in the account's device list, with device type 20 (Safari extension).
+device is named "Klavidor · Safari" in the account's device list, with device type 20 (Safari extension).

@@ -1,5 +1,5 @@
 // When the open vault locks by itself (browser-vault spec): after the
-// chosen time without Kemlock being used, when the screen locks, and when
+// chosen time without Klavidor being used, when the screen locks, and when
 // the computer sleeps. Times live in storage.session, so a background that
 // the browser stopped and woke again still knows them (design decision 5).
 
@@ -119,7 +119,7 @@ export class AutoLock {
     })
   }
 
-  /** Kemlock was used (the popup, the menu, a fill): locks if already expired, else starts the idle time over. */
+  /** Klavidor was used (the popup, the menu, a fill): locks if already expired, else starts the idle time over. */
   async used(): Promise<void> {
     const reason = await this.serial(async (): Promise<LockReason | null> => {
       const times = await this.times()

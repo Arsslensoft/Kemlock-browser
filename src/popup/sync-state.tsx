@@ -20,7 +20,7 @@ const retryProblems = ['network', 'older', 'kemlockOlder']
 
 const placeKey = 'kemlock_sync_place'
 
-/** The place Kemlock last synced with, kept in this browser so the lock screen can name it. */
+/** The place Klavidor last synced with, kept in this browser so the lock screen can name it. */
 export async function savedPlace(): Promise<SyncPlace | undefined> {
   try {
     const stored = (await chrome.storage.local.get(placeKey))[placeKey]
@@ -159,7 +159,7 @@ export function SyncBanner(props: {
   )
 }
 
-/** "Kemlock Server · synced 2 min ago", and how long until the vault locks by itself. */
+/** "Klavidor Server · synced 2 min ago", and how long until the vault locks by itself. */
 export function SyncFooter(props: { status: SyncStatus | null | undefined; settings: Settings }) {
   const { status } = props
   const minutes = props.settings.autoLockMinutes

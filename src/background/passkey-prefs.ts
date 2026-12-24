@@ -9,7 +9,7 @@ export const offKey = 'kemlock_passkeys_off_here'
 const maxHosts = 500
 
 export interface PasskeyPrefs {
-  /** Kemlock answers the browser's passkey requests (on unless the person turned it off). */
+  /** Klavidor answers the browser's passkey requests (on unless the person turned it off). */
   on: boolean
 }
 
@@ -52,7 +52,7 @@ function serialOff<T>(work: () => Promise<T>): Promise<T> {
   return next
 }
 
-/** Whether Kemlock stays out of the passkey requests of [host]. */
+/** Whether Klavidor stays out of the passkey requests of [host]. */
 export async function isOffHere(host: string): Promise<boolean> {
   return serialOff(async () => (await offList()).includes(await digest(host)))
 }

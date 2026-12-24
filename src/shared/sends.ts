@@ -1,5 +1,5 @@
 // What Sends carry between the extension's parts (docs/plans/add-sends.md). The core makes, lists and opens them through
-// Kemlock-core's own Sends client; these are the values it answers with and the pages ask with. Every one is JSON.
+// Klavidor-core's own Sends client; these are the values it answers with and the pages ask with. Every one is JSON.
 //
 // A Send's link, the key in it and its password are secrets: the owner's link goes from the core to the clipboard in the background
 // and to no page, and a received link's key stays in the core. What a page does hold is a received Send's content, which is what
@@ -40,7 +40,7 @@ export interface SendsOffline {
   at: number
 }
 
-/** Where Sends are: on Kemlock Server's list, or nowhere, and then where the vault syncs instead (or nowhere). */
+/** Where Sends are: on Klavidor Server's list, or nowhere, and then where the vault syncs instead (or nowhere). */
 export type SendsListing =
   | { available: false; place: SyncPlace | null }
   | { available: true; sends: SendView[]; offline?: SendsOffline }
@@ -53,7 +53,7 @@ export interface SendDetail extends SendView {
 
 /** What a Send call can fail with, in the words the pages know. */
 export type SendProblem =
-  /** The vault doesn't sync with Kemlock Server: `place` says where it syncs instead. */
+  /** The vault doesn't sync with Klavidor Server: `place` says where it syncs instead. */
   | 'noSync'
   /** The home server is away (the phone's "offline since"): `since`. */
   | 'away'
@@ -166,7 +166,7 @@ export interface ReceivedSendView {
   /** A file Send's media type and size. */
   mime?: string
   size?: number
-  /** A file over the limit Kemlock downloads. */
+  /** A file over the limit Klavidor downloads. */
   tooBig: boolean
   expiresAt?: number
   deletionAt: number

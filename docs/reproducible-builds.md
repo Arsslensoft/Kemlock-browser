@@ -33,7 +33,7 @@ any machine:
   checked against its published SHA-256. The npm packages are those `package-lock.json` names, each
   checked by npm against its recorded hash. The Dart packages are those `core/pubspec.lock` names
   (`dart pub get --enforce-lockfile` fails when the lock and `pubspec.yaml` disagree), each with its
-  content hash, which pub checks. Kemlock-core, which pub has no hash for, is fetched from GitHub with
+  content hash, which pub checks. Klavidor-core, which pub has no hash for, is fetched from GitHub with
   `git` at the full commit id the lock names (`resolved-ref`).
 - **The zip holds nothing of the moment.** Its entries are written in path order, each dated
   1 January 1980, with one mode and one compression level.

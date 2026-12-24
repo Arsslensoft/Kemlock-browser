@@ -14,7 +14,7 @@ import 'browser.dart';
 /// The pixels of an image as the QR reader takes them: `0xAARRGGBB`, row by row.
 typedef Pixels = ({int width, int height, Int32List argb});
 
-/// The device keys of Kemlock Server (design D6): ECDSA P-256 keys the browser holds, that nothing can copy out.
+/// The device keys of Klavidor Server (design D6): ECDSA P-256 keys the browser holds, that nothing can copy out.
 abstract interface class DeviceKeyStore {
   /// Makes the key under [tag], replacing one that was there.
   Future<DeviceKey> create(String tag);
@@ -91,11 +91,11 @@ class CorePlatform {
   /// An image's pixels, from a data URL; null where the browser can't decode one.
   final Future<Pixels?> Function(String dataUrl)? decodeImage;
 
-  /// Where the sealed (`KMA1`) files of notes and File items are kept for a vault that doesn't sync them with Kemlock Server: the
+  /// Where the sealed (`KMA1`) files of notes and File items are kept for a vault that doesn't sync them with Klavidor Server: the
   /// extension's IndexedDB. Only ciphertext goes in. Memory, where the platform gives none (tests).
   final AttachmentBlobs fileBlobs;
 
-  /// The extension's version, which Kemlock Server is told.
+  /// The extension's version, which Klavidor Server is told.
   final String version;
 
   final DateTime Function() clock;

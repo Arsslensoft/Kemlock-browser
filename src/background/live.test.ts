@@ -282,7 +282,7 @@ describe('the live socket', () => {
     expect(live.state).toBe('off')
   })
 
-  it('leaves the vault that does not sync with Kemlock Server alone for five minutes', async () => {
+  it('leaves the vault that does not sync with Klavidor Server alone for five minutes', async () => {
     next = null
     const live = new LiveManager(deps())
     live.start()

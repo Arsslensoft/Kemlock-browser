@@ -1,4 +1,4 @@
-// The passkeys of `FakeCore` (docs/plans/add-passkeys.md): real ES256 keys through WebCrypto, and the bytes Kemlock-core's provider
+// The passkeys of `FakeCore` (docs/plans/add-passkeys.md): real ES256 keys through WebCrypto, and the bytes Klavidor-core's provider
 // builds (features/passkeys/passkey_bytes.dart, held to the phone's fixtures), so the tests and a build with the fake core run a
 // request end to end and a page can verify what it is given. Only the relying-party check is an approximation: the real one
 // reads the Public Suffix List.

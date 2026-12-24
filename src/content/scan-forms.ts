@@ -1,4 +1,4 @@
-// What a frame holds that Kemlock may fill beyond sign-in and code fields: its card and identity fields (docs/plans/add-items.md),
+// What a frame holds that Klavidor may fill beyond sign-in and code fields: its card and identity fields (docs/plans/add-items.md),
 // found by src/content/forms.ts, named as the other fields are, and registered so a fill later names one by this registry. A
 // field the sign-in rules took stays a sign-in's, except a username in a frame with no password, which an address form's email may
 // be, and a field the code or sign-in rules took as a code or a password becomes a card's security code when it plainly is one

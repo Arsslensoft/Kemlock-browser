@@ -320,6 +320,6 @@ describe('the log', () => {
     expect(text).not.toContain('hunter2')
     expect(text).not.toContain('JBSWY3DP')
     expect(text).toContain('JSObject')
-    expect(text).toContain('Kemlock: unlock failed')
+    expect(text).toContain('Klavidor: unlock failed')
   })
 })

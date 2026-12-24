@@ -3,7 +3,7 @@ import 'package:kemlock_extension_core/src/sync_service.dart';
 import 'package:test/test.dart';
 
 void main() {
-  group('the Kemlock Server second step as the pages read it', () {
+  group('the Klavidor Server second step as the pages read it', () {
     test('lists each method once, the recovery code last, with nothing repeated', () {
       final view = kmSecondStepView(KmSecondStep.of(['totp', 'email', 'webauthn']));
       expect(view['methods'], ['authenticator', 'email', 'securityKey', 'recoveryCode']);

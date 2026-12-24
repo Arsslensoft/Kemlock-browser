@@ -48,7 +48,7 @@ void main() {
     expect(Browser.fromUserAgent(chromeOnIphone), Browser.chrome);
   });
 
-  test('Opera and Safari send no device type, which a Kemlock Server before the release that accepts 4 and 20 refuses', () {
+  test('Opera and Safari send no device type, which a Klavidor Server before the release that accepts 4 and 20 refuses', () {
     expect(Browser.chrome.sentDeviceType, 2);
     expect(Browser.firefox.sentDeviceType, 3);
     expect(Browser.edge.sentDeviceType, 5);
@@ -65,9 +65,9 @@ void main() {
     expect(Browser.opera.deviceType, 4);
     expect(Browser.edge.deviceType, 5);
     expect(Browser.safari.deviceType, 20);
-    expect(Browser.opera.deviceName, 'Kemlock · Opera');
-    expect(Browser.edge.deviceName, 'Kemlock · Edge');
-    expect(Browser.safari.deviceName, 'Kemlock · Safari');
+    expect(Browser.opera.deviceName, 'Klavidor · Opera');
+    expect(Browser.edge.deviceName, 'Klavidor · Edge');
+    expect(Browser.safari.deviceName, 'Klavidor · Safari');
     expect(Browser.named('firefox'), Browser.firefox);
     expect(Browser.named('safari'), Browser.safari);
     expect(Browser.named('opera'), Browser.opera);

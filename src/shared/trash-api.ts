@@ -1,4 +1,4 @@
-// The Trash (docs/trash.md in Kemlock-core): an item that is deleted stays 30 days, where it can be restored, and is then deleted for
+// The Trash (docs/trash.md in Klavidor-core): an item that is deleted stays 30 days, where it can be restored, and is then deleted for
 // good by the extension itself (the server never purges). `TrashCoreApi` is what the background calls in the Dart core
 // (core/lib/src/vault_trash.dart, answered by name with the arguments in order); `TrashPageApi` is what the popup may ask the
 // background, which checks the sender first. Everything is JSON, and none of it holds a secret: the Trash lists names and dates.

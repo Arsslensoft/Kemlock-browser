@@ -1,5 +1,5 @@
 // The passkeys of the vault, and the extension as a passkey provider (docs/plans/add-passkeys.md): what the popup lists, the
-// relying-party check, and making and signing a passkey. The bytes, the key and the checks are Kemlock-core's
+// relying-party check, and making and signing a passkey. The bytes, the key and the checks are Klavidor-core's
 // (features/passkeys/passkey_provider.dart), which the phone's providers are held to; this only reads and writes the vault.
 import 'dart:math';
 import 'dart:typed_data';

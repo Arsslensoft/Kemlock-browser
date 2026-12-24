@@ -1,4 +1,4 @@
-// The security reports of the open vault (docs/security-reports.md in Kemlock-core): the engine is Kemlock-core's
+// The security reports of the open vault (docs/security-reports.md in Klavidor-core): the engine is Klavidor-core's
 // (`features/reports/`); this builds its input from the vault, asks Pwned Passwords while the person's check is on and this device
 // has agreed to it, keeps the lists current, and writes what the person does with a finding (a dismissal, switching a login to https).
 // A part of the vault service, so it reads the open vault's lists and counts a change as the logins do. Nothing here is stored but the
@@ -130,7 +130,7 @@ extension VaultReports on VaultService {
 
   // ─── The settings ─────────────────────────────────────────────────────
 
-  /// The id of this account's settings item: the Kemlock Server user's, else the vault's own.
+  /// The id of this account's settings item: the Klavidor Server user's, else the vault's own.
   String get _settingsId {
     final owner = accountOwner?.call();
     return owner == null ? localSettingsItemId(registry.active) : settingsItemId(uuidText(owner.id));
@@ -788,7 +788,7 @@ extension VaultReports on VaultService {
   // ─── The space report ─────────────────────────────────────────────────
 
   /// The report of the items of [space] that [itemIds] name, for a person who manages them (`spaceReportScope`), with the findings
-  /// grouped by site and the sites of [criticalSites] put first (docs/security-reports.md in Kemlock-core, section 12). The items of
+  /// grouped by site and the sites of [criticalSites] put first (docs/security-reports.md in Klavidor-core, section 12). The items of
   /// [hiddenPasswordIds] go in with their password hidden: the password checks skip them and the site checks still apply.
   ///
   /// It is the engine over the lists of the open vault, as the personal report is, with this person's own dismissals and the answers

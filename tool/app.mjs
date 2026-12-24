@@ -1,4 +1,4 @@
-// Where the Kemlock app's checkout is, for what the extension takes from it:
+// Where the Klavidor app's checkout is, for what the extension takes from it:
 // its colours (tokens.mjs), its words (locales.mjs) and its logo
 // (icons/render.sh). It is $KEMLOCK_APP when set, and otherwise the
 // repository next to this one, ../kemlock. The build never reads it: what the
@@ -18,7 +18,7 @@ export const hasApp = existsSync(join(appMobile, 'pubspec.yaml'))
 export function inApp(...parts) {
   if (!hasApp) {
     throw new Error(
-      `The Kemlock app isn't at ${appRoot}: clone it next to this repository, or set KEMLOCK_APP`,
+      `The Klavidor app isn't at ${appRoot}: clone it next to this repository, or set KEMLOCK_APP`,
     )
   }
   return join(appMobile, ...parts)

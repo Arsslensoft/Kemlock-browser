@@ -358,7 +358,7 @@ describe('exporting', () => {
       password: 'correct horse',
     })
 
-    expect(file.name).toMatch(/^kemlock-export-.*\.json$/)
+    expect(file.name).toMatch(/^klavidor-export-.*\.json$/)
     expect(file.mime).toBe('application/json')
     expect(file.text).toContain('Orbit Cloud')
     expect(
@@ -385,7 +385,7 @@ describe('exporting', () => {
     })
 
     expect(csvFile.text).toContain('Orbit Cloud')
-    expect(bitwarden.name).toMatch(/^kemlock-bitwarden-.*\.json$/)
+    expect(bitwarden.name).toMatch(/^klavidor-bitwarden-.*\.json$/)
     expect(JSON.parse(bitwarden.text)).toMatchObject({ encrypted: false })
     expect(bitwarden.text).toContain('Orbit Cloud')
     expect(links.text).toMatch(/^otpauth:\/\/totp\//)

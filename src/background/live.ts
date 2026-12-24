@@ -1,4 +1,4 @@
-// Kemlock Server's live socket, `/kem/v1/live` (docs/plans/add-browser-account.md): while the vault is open the server tells the
+// Klavidor Server's live socket, `/kem/v1/live` (docs/plans/add-browser-account.md): while the vault is open the server tells the
 // browser at once that another device changed the vault, so a sync runs without waiting for the five-minute alarm. A frame carries only
 // its type (`sync`, or `approval` for a device asking to sign in), never what changed.
 //
@@ -34,7 +34,7 @@ export type LiveState = 'off' | 'connecting' | 'open'
 
 /** What the manager takes from its surroundings (the background gives the real ones; the tests, fakes). */
 export interface LiveDeps {
-  /** The upgrade request for the next attempt, or null when the vault doesn't sync with Kemlock Server. */
+  /** The upgrade request for the next attempt, or null when the vault doesn't sync with Klavidor Server. */
   upgrade(): Promise<LiveUpgrade | null>
   /** Another device changed the vault: sync now. */
   onSync(): Promise<unknown> | void
@@ -223,7 +223,7 @@ export class LiveManager {
       const upgrade = await this.d.upgrade()
       if (!this.wanted || round !== this.round) return
       if (upgrade === null) {
-        // Not a Kemlock Server vault: nothing to connect to, and no point asking every minute
+        // Not a Klavidor Server vault: nothing to connect to, and no point asking every minute
         this.nextAttemptAt = this.d.now() + maxDelayMs
         return
       }

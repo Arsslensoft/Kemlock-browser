@@ -280,7 +280,7 @@ export class Kemlock {
     return page
   }
 
-  /** Closes the bridge page, for a test that must not use Kemlock at all for a while. */
+  /** Closes the bridge page, for a test that must not use Klavidor at all for a while. */
   async closeBridge(): Promise<void> {
     await this.bridgePage?.close().catch(() => undefined)
     this.bridgePage = undefined
@@ -461,7 +461,7 @@ export class Kemlock {
   }
 
   /**
-   * Whether Kemlock's button is drawn over a field: something other than the field itself is at its
+   * Whether Klavidor's button is drawn over a field: something other than the field itself is at its
    * right edge. The button lives in a closed shadow root, which no selector reaches.
    */
   async hasButton(page: Page, field: ReturnType<Page['locator']>): Promise<boolean> {
@@ -470,7 +470,7 @@ export class Kemlock {
     return page.evaluate(({ x, y, width, height }) => {
       const inside = document.elementFromPoint(x + width - 12, y + height / 2)
       const beyond = document.elementFromPoint(x + width + 12, y + height / 2)
-      // A web component's host (an open shadow root) is the page's, around its fields; Kemlock's button has a closed root
+      // A web component's host (an open shadow root) is the page's, around its fields; Klavidor's button has a closed root
       const isField = (el: Element | null) =>
         el instanceof HTMLInputElement || el?.shadowRoot != null
       return (
@@ -487,7 +487,7 @@ export class Kemlock {
   /** Opens a field's menu the keyboard way (spec: "pressing the down arrow in the field"). */
   async openMenu(page: Page, field: ReturnType<Page['locator']>): Promise<Frame> {
     await field.focus()
-    // As a person would: once Kemlock's button shows in the field, so the page's fields have been found. A field too small for
+    // As a person would: once Klavidor's button shows in the field, so the page's fields have been found. A field too small for
     // the button (one box of a code split across several) has none, and the arrow still opens its menu: then it is waited for no
     // longer than that.
     await expect

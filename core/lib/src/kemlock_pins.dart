@@ -1,4 +1,4 @@
-// What this browser saw of a Kemlock Server's sign-in the first time, and holds it to afterwards: the protocol an address signed
+// What this browser saw of a Klavidor Server's sign-in the first time, and holds it to afterwards: the protocol an address signed
 // in with, and the server's `sig2` identity key. Sealed in the vault under the key and in the form the phone uses, and kept
 // across sign-out, so a server that answers for the address later with another key or the older protocol is refused.
 import 'dart:typed_data';

@@ -1,7 +1,7 @@
 // The contract between the extension's parts (design decisions 3 and 4).
 //
 // - `CoreApi` is what the background calls in the Dart core (core/, compiled with dart2wasm over
-//   Kemlock-core). Only the background holds it. Secrets stay inside it: a code's secret never
+//   Klavidor-core). Only the background holds it. Secrets stay inside it: a code's secret never
 //   leaves, and a password leaves only through `revealLogin`, which the background calls to copy or
 //   fill, never to answer a page.
 // - `PageApi` is what the extension's own pages (popup, setup, menu) may ask the background.
@@ -171,7 +171,7 @@ export interface LoginInput extends ItemExtrasInput, EditBase<LoginInput> {
   websiteRules?: WebsiteRuleView[]
   note?: string
   tags?: string[]
-  /** A login saved from "Save to Kemlock?": the app marks it `source: 'autofill'` (a new login only). */
+  /** A login saved from "Save to Klavidor?": the app marks it `source: 'autofill'` (a new login only). */
   fromAutofill?: boolean
 }
 
@@ -303,7 +303,7 @@ export interface AdminFieldDef {
 
 export interface CustomFieldDefs {
   fields: AdminFieldDef[]
-  /** The person may add fields of their own (true when there is no Kemlock Server to say otherwise). */
+  /** The person may add fields of their own (true when there is no Klavidor Server to say otherwise). */
   allowOwn: boolean
 }
 
@@ -390,12 +390,12 @@ export interface AttachmentView {
   size: number
   type?: string
   sha256?: string
-  /** The file is on Kemlock Server (it is only named until the vault has synced it). */
+  /** The file is on Klavidor Server (it is only named until the vault has synced it). */
   onServer: boolean
 }
 
 /**
- * Where a vault keeps its files: `kemlock` (Kemlock Server holds them), `webdav` (the sync folder holds them, beside the document) or
+ * Where a vault keeps its files: `kemlock` (Klavidor Server holds them), `webdav` (the sync folder holds them, beside the document) or
  * `local` (this browser keeps them, in the extension's own storage, and an export that includes files is the backup). `readOnly` is
  * for a locked vault: nothing can be changed.
  */
@@ -483,7 +483,7 @@ export interface NoteView extends ItemExtras {
   /** How many files are attached. */
   files: number
   changedAt: number
-  /** A note Kemlock made to keep a security key's PIV management key. */
+  /** A note Klavidor made to keep a security key's PIV management key. */
   keyNote?: boolean
   /** The shared space it is in, as the core describes it (docs/plans/add-spaces.md); absent for the vault's own. */
   space?: Record<string, unknown>
@@ -557,7 +557,7 @@ export interface CardInput extends ItemExtrasInput, EditBase<CardInput> {
   note?: string
   tags?: string[]
   pinned?: boolean
-  /** A card saved from "Save this card to Kemlock?" (a new card only). */
+  /** A card saved from "Save this card to Klavidor?" (a new card only). */
   fromAutofill?: boolean
 }
 
@@ -742,7 +742,7 @@ export interface SyncStatus {
   scopeSize?: number
   /** With `pendingRemovals`: what would go, by name and kind, when the run can tell ("Review"). */
   pendingRemovalItems?: RemovalItem[]
-  /** Added by item format: where files are kept (Kemlock Server, the WebDAV folder, or this browser alone). */
+  /** Added by item format: where files are kept (Klavidor Server, the WebDAV folder, or this browser alone). */
   fileSync?: FileSync
   /** By name, what the place refused to store: these entries are in this browser only. */
   blockedItems?: string[]
@@ -791,23 +791,23 @@ export type SignInStep =
       methods: SecondMethod[]
       unsupported: string[]
     }
-  /** Kemlock Server: approve from another device, which shows these five words. */
+  /** Klavidor Server: approve from another device, which shows these five words. */
   | { step: 'approval'; phrase: string[]; requestId: string }
   /**
-   * Kemlock Server, after an approval: the account's fingerprint, to compare with the approving device's before anything is
+   * Klavidor Server, after an approval: the account's fingerprint, to compare with the approving device's before anything is
    * kept. The groups [asked] names (from 1) are left out of it: the person types them.
    */
   | { step: 'compare'; fingerprint: string; asked: number[] }
-  /** Kemlock Server: the account key opens with the master password (no trusted device). */
+  /** Klavidor Server: the account key opens with the master password (no trusted device). */
   | { step: 'masterPassword' }
   /** A WebDAV folder asks for the sync passphrase. */
   | { step: 'passphrase' }
   /** The first sync is shown before it runs (spec). */
   | { step: 'firstSync'; adds: number; removes: number; leaves?: boolean }
-  /** Leaving the Kemlock Server account: shared items not sent yet, asked about before anything is taken off. */
+  /** Leaving the Klavidor Server account: shared items not sent yet, asked about before anything is taken off. */
   | { step: 'unsent'; spaces: UnsentSpace[] }
   /**
-   * Kemlock Server: the vault syncs with WebDAV, so it moves into Kemlock Server before the old
+   * Klavidor Server: the vault syncs with WebDAV, so it moves into Klavidor Server before the old
    * store is let go (docs/plans/add-browser-account.md). The sign-in is held, sealed, until the person says; the move runs through
    * the account's `moveStart`.
    */
@@ -827,7 +827,7 @@ export type SecondMethod =
   | 'authenticator'
   | 'email'
   | 'securityKey'
-  /** Kemlock Server: the account's recovery code, which every account takes as its second step. */
+  /** Klavidor Server: the account's recovery code, which every account takes as its second step. */
   | 'recoveryCode'
 
 export interface KemlockSignIn {
@@ -864,7 +864,7 @@ export interface Settings {
   /** Save and update prompts. */
   offerToSave: boolean
   clipboardSeconds: number
-  /** Added by passkeys: Kemlock answers the browser's passkey requests (absent means on). */
+  /** Added by passkeys: Klavidor answers the browser's passkey requests (absent means on). */
   passkeys?: boolean
   /**
    * Opt-in (absent means off): a login fills by itself when its page loads, only for the one login a https page's top frame
@@ -1007,7 +1007,7 @@ export interface CoreApi
 
   // Added by item format: custom fields, links and files. A hidden field's value and a file's key are one call each and never in a
   // list; a file's key never leaves the core.
-  /** The administrator's field definitions on this server (kept for the session; `refresh` asks again). None, and `allowOwn`, off Kemlock Server. */
+  /** The administrator's field definitions on this server (kept for the session; `refresh` asks again). None, and `allowOwn`, off Klavidor Server. */
   customFieldDefs(refresh?: boolean): Promise<CustomFieldDefs>
   /** One field's value, a hidden field's too. */
   revealField(ref: ItemRef, index: number): Promise<string>
@@ -1035,7 +1035,7 @@ export interface CoreApi
   files(): Promise<FileView[]>
   revealFile(id: string): Promise<FileFull>
   deleteFile(id: string): Promise<void>
-  /** Fails `unavailable` off Kemlock Server when `staged` is given. */
+  /** Fails `unavailable` off Klavidor Server when `staged` is given. */
   saveFile(id: string | null, input: FileInput): Promise<FileView>
   /** Adds a piece of a file (base64, at most 1 MiB) to the staged file under `handle`, or, with null, to a new one. */
   stageItemFile(data: string, handle: string | null): Promise<{ handle: string; length: number }>
@@ -1046,7 +1046,7 @@ export interface CoreApi
    * with `failed`, the handles of those that did not, still staged; when none did it fails `failed`.
    */
   addAttachments(noteId: string, files: StagedAttachment[]): Promise<NoteFull>
-  /** Needs Kemlock Server (`unavailable` otherwise): the server's file is deleted with it. */
+  /** Needs Klavidor Server (`unavailable` otherwise): the server's file is deleted with it. */
   removeAttachment(noteId: string, attachmentId: string): Promise<NoteFull>
   /** Fetches and opens a File item's file, or a note's attachment, and holds it for `readOpened`. */
   openItemFile(ref: ItemRef, attachmentId?: string): Promise<Opened>
@@ -1072,7 +1072,7 @@ export interface CoreApi
   takeRenamedIds?(): Promise<Record<string, string>>
   syncNow(): Promise<SyncStatus>
   /** The removal guard: go on with the run that would remove many. */
-  /** Takes what a restored Kemlock Server serves as the base, after a sync stopped on older data. */
+  /** Takes what a restored Klavidor Server serves as the base, after a sync stopped on older data. */
   acceptRestored(): Promise<SyncStatus>
   /** The items of the own vault the sync holds back, since nothing signed vouches for them. */
   heldItems(): Promise<HeldItemView[]>
@@ -1099,7 +1099,7 @@ export interface CoreApi
   /** `password` is needed to turn "never lock" on: the vault's key is then kept on this device, so the password is checked as an unlock checks it. */
   saveSettings(settings: Partial<Settings>, password?: string): Promise<Settings>
 
-  // Added by core: Kemlock Server's other ways in (design D4). Both answer as the sign-ins above do; the hooks they use (the
+  // Added by core: Klavidor Server's other ways in (design D4). Both answer as the sign-ins above do; the hooks they use (the
   // browser's identity flow, the passkey page) are given to the core when it loads (src/background/core/wasm.ts).
   /** SSO through `identity.launchWebAuthFlow`, on the provider the server names. */
   signInKemlockSso?(input: { server: string; email?: string }): Promise<SignInStep>
@@ -1118,7 +1118,7 @@ export interface CoreApi
   /** Opens the vault with a credential's answer; a failed try is counted, and the password is needed after too many. */
   unlockWithPasskey(answer: PasskeyUnlockAnswer): Promise<PasskeyUnlockResult>
   // Added by unlock (end)
-  // Added by sends (begin): Kemlock Server's Sends, and opening one from its link (src/shared/sends.ts). Each answers a `SendResult`,
+  // Added by sends (begin): Klavidor Server's Sends, and opening one from its link (src/shared/sends.ts). Each answers a `SendResult`,
   // so the server's own words reach the pages; what isn't a Send's failure (a locked vault) throws as everywhere.
   sendsList(): Promise<SendResult<SendsListing>>
   sendsGet(id: string): Promise<SendResult<SendDetail>>
@@ -1191,7 +1191,7 @@ export interface CoreApi
     emptyPassword?: boolean,
   ): Promise<TransferPreview>
   /**
-   * The same for an encrypted Kemlock export opened with pieces of its vault's Recovery Kit (two of the three) in place of the export
+   * The same for an encrypted Klavidor export opened with pieces of its vault's Recovery Kit (two of the three) in place of the export
    * password. The core puts the pieces together, opens the file's kit wrap with the key they rebuild, and wipes the key at once.
    */
   transferPreviewKit(token: string, pieces: string[]): Promise<TransferPreview>
@@ -1212,7 +1212,7 @@ export interface CoreApi
   account?(request: AccountRequest): Promise<AccountResult>
   /**
    * The upgrade request of the live socket (`/kem/v1/live`): its `wss` address and the headers of the upgrade (the access token and
-   * a fresh DPoP proof, good for one attempt). Only the background asks; null when the vault doesn't sync with Kemlock Server.
+   * a fresh DPoP proof, good for one attempt). Only the background asks; null when the vault doesn't sync with Klavidor Server.
    */
   liveUpgrade?(): Promise<LiveUpgrade | null>
 }
@@ -1233,7 +1233,7 @@ export type StepAnswer =
   | { step: 'passphrase'; passphrase: string }
   | { step: 'firstSync'; go: boolean }
   | { step: 'unsent'; choice: UnsentChoice | 'stay' }
-  /** Kemlock Server: opens an account that signed in without opening, with two pieces of its Recovery Kit. */
+  /** Klavidor Server: opens an account that signed in without opening, with two pieces of its Recovery Kit. */
   | { step: 'recoveryKit'; pieces: string[] }
 
 /* ----------------------------------------------------------------------------------------------- */
@@ -1255,7 +1255,7 @@ export interface PopupView {
 }
 
 // Added by setup (begin): what the setup tab needs beyond the sign-in steps.
-/** What `checkServer` found: the address answers as a Kemlock Server, or the app's problem. */
+/** What `checkServer` found: the address answers as a Klavidor Server, or the app's problem. */
 export type ServerCheck = { ok: true } | { ok: false; problem: SyncProblem }
 
 // Added by setup (end)
@@ -1269,7 +1269,7 @@ export interface PageApi
   /**
    * The tab in front, or the one named (the e2e tests open the popup as a tab with ?tabId=). From a tab or the side panel (`surface`)
    * it is the active tab of the last focused browser window, never the page's own. `refresh` is a page asking again because the tab in
-   * front changed, which is not Kemlock being used: it doesn't start the idle time over.
+   * front changed, which is not Klavidor being used: it doesn't start the idle time over.
    */
   popup(args?: { tabId?: number; surface?: Surface; refresh?: boolean }): Promise<PopupView>
   /**
@@ -1413,7 +1413,7 @@ export interface PageApi
   files(): Promise<FileView[]>
   revealFile(args: { id: string }): Promise<FileFull>
   deleteFile(args: { id: string }): Promise<void>
-  /** With `staged`: the files tab only, and `unavailable` off Kemlock Server. */
+  /** With `staged`: the files tab only, and `unavailable` off Klavidor Server. */
   saveFile(args: { id: string | null; input: FileInput }): Promise<FileView>
   /** A piece of a file (base64, at most 1 MiB): the first has no handle and is answered one, the others name it. Files tab only. */
   stageItemFile(args: {
@@ -1454,7 +1454,7 @@ export interface PageApi
   removePasskeyUnlock(args: { id: string }): Promise<PasskeyUnlockInfo>
   unlockWithPasskey(args: PasskeyUnlockAnswer): Promise<PasskeyUnlockResult>
   // End of added by unlock
-  // Added by sign-in: Kemlock Server's other ways in (the core's hooks do the browser's part).
+  // Added by sign-in: Klavidor Server's other ways in (the core's hooks do the browser's part).
   /** SSO on the provider the server names. Answers the steps a sign-in does; `email` only narrows which account the steps name. */
   signInKemlockSso(args: { server: string; email?: string }): Promise<SignInStep>
   /** A passkey or security key (with its PRF, which opens the account). */
@@ -1472,7 +1472,7 @@ export interface PageApi
   /** The in-page menu's list for the frame that opened it. */
   menu(args: { tabId: number; frameId: number; fieldId: string; token: string }): Promise<MenuView>
   /**
-   * From a menu or passkey card that opened by itself while the vault was locked: opens Kemlock's own window (the toolbar popup, or
+   * From a menu or passkey card that opened by itself while the vault was locked: opens Klavidor's own window (the toolbar popup, or
    * its page in a tab) to unlock in, instead of asking for the master password inside the page.
    */
   openUnlock(args: {
@@ -1495,7 +1495,7 @@ export interface PageApi
 
   // Added by setup (begin)
   /**
-   * Before the master password: the address answers as a Kemlock Server (its /kem/v1/config).
+   * Before the master password: the address answers as a Klavidor Server (its /kem/v1/config).
    * Sends nothing but the check; needs the access step.
    */
   checkServer(args: { server: string }): Promise<ServerCheck>
@@ -1524,7 +1524,7 @@ export interface PageApi
   sendClose(args: { handle: string }): Promise<void>
   /**
    * From the popup: "Send this note". Reads the note in the background and holds its title and text for the Sends tab, which takes
-   * them once with the token this answers (the text is in no address). Needs Sends: the vault syncs with Kemlock Server.
+   * them once with the token this answers (the text is in no address). Needs Sends: the vault syncs with Klavidor Server.
    */
   sendFromNote(args: { id: string }): Promise<SendResult<{ token: string }>>
   /**
@@ -1540,7 +1540,7 @@ export interface PageApi
   // Added by passkeys (begin): the popup's list, and the in-page card that asks the person (docs/plans/add-passkeys.md).
   passkeys(): Promise<PasskeyView[]>
   deletePasskey(args: { id: string }): Promise<void>
-  /** Whether Kemlock stays out of the passkey requests of a host ("Don't offer here"). */
+  /** Whether Klavidor stays out of the passkey requests of a host ("Don't offer here"). */
   passkeyHere(args: { host: string }): Promise<boolean>
   passkeyHereSet(args: { host: string; off: boolean }): Promise<void>
   /**
@@ -1714,7 +1714,7 @@ export interface ContentApi {
   /**
    * The field's menu was opened (decision 9); answers a one-time secret for the menu frame. `via` says how: a press on the button
    * (`click`), the down arrow (`key`), or by itself (`auto`, a field was selected). Only the first two count as the person using
-   * Kemlock (the idle time starts over); a menu that opened by itself does not.
+   * Klavidor (the idle time starts over); a menu that opened by itself does not.
    */
   openMenu(args: { fieldId: string; via?: 'click' | 'key' | 'auto' }): Promise<{ token: string }>
   /** The menu or save prompt closed: revokes its secret in the background. */
@@ -1734,7 +1734,7 @@ export interface ContentApi {
   }): Promise<PasskeyStart>
   /** The page aborted the request, or the script gave up on it. */
   passkeyCancel(args: { id: string }): Promise<void>
-  /** Whether Kemlock answers passkey requests in this frame now (for the availability checks). */
+  /** Whether Klavidor answers passkey requests in this frame now (for the availability checks). */
   passkeyStatus(args: Record<string, never>): Promise<{ active: boolean }>
   // Added by passkeys (end)
 }

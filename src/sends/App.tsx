@@ -1,6 +1,6 @@
 // The Sends tab's frame: its two pages, New Send and Open a Send, by the address's hash (`#new`, `#open`) the popup opens it with.
 // When the vault locks the pages go with what they held (a text being written, a received Send's text, a file going up), and the tab
-// says that Kemlock is locked.
+// says that Klavidor is locked.
 import { useEffect, useState } from 'preact/hooks'
 import { Wordmark } from '../shared/brand/brand'
 import { Button, Notice, Tabs } from '../shared/ui/components'

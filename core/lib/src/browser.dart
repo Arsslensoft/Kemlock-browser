@@ -1,4 +1,4 @@
-// Which browser the extension runs in, as Kemlock Server is told: a device named "Kemlock · Chrome" (add-kemlock-server-sync,
+// Which browser the extension runs in, as Klavidor Server is told: a device named "Klavidor · Chrome" (add-kemlock-server-sync,
 // design 2) and a device type number for it (2 Chrome, 3 Firefox, 4 Opera, 5 Edge, 20 Safari).
 
 /// The browsers the extension is built for.
@@ -17,17 +17,17 @@ enum Browser {
   /// The device type number the server records for the browser's extension.
   final int deviceType;
 
-  /// The device type number to send Kemlock Server, or null to leave it out. Kemlock Server before the release that accepts 4 and 20
+  /// The device type number to send Klavidor Server, or null to leave it out. Klavidor Server before the release that accepts 4 and 20
   /// refuses them (a 400 at sign-in); the device's name already says the browser, so Opera and Safari send none.
   int? get sentDeviceType => switch (this) {
     chrome || firefox || edge => deviceType,
     opera || safari => null,
   };
 
-  /// How the account's device list names this browser's extension: "Kemlock · Chrome".
-  String get deviceName => 'Kemlock · $label';
+  /// How the account's device list names this browser's extension: "Klavidor · Chrome".
+  String get deviceName => 'Klavidor · $label';
 
-  /// What a device of this browser is to Kemlock Server.
+  /// What a device of this browser is to Klavidor Server.
   static const kemlockKind = 'kemlock-browser';
 
   /// The browser a `User-Agent` names. Edge says `Edg/`, and says Chrome too; Opera (and Opera GX and Opera for Android) says `OPR/`, and

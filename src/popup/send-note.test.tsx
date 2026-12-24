@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// "Send this note" on a note's page: only where the vault syncs with Kemlock Server, through the background (which holds the text), and
+// "Send this note" on a note's page: only where the vault syncs with Klavidor Server, through the background (which holds the text), and
 // into the Sends tab with a token and never the text.
 import { h } from 'preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

@@ -1,5 +1,5 @@
 // Import and export through the core, as the transfer page asks for them: a file opened, previewed, planned and merged into an open
-// vault, and the vault written as a file or as QR codes. The formats are Kemlock-core's (tested there with the app's fixtures);
+// vault, and the vault written as a file or as QR codes. The formats are Klavidor-core's (tested there with the app's fixtures);
 // this is the merge into the browser's vault, the password every export asks for, and the QR codes being ones that read.
 import 'dart:convert';
 import 'dart:typed_data';
@@ -37,7 +37,7 @@ const link = 'otpauth://totp/Orbit:sam@orbit.test?secret=JBSWY3DPEHPK3PXP&issuer
 const clock = 1700000000000;
 
 /// A Bitwarden password-protected export written by a separate script (PBKDF2-SHA256 at 5000 rounds, AES-256-CBC, HMAC-SHA256): the
-/// same file as Kemlock-core's fixture, which opens with [bitwardenPassword].
+/// same file as Klavidor-core's fixture, which opens with [bitwardenPassword].
 const bitwardenPassword = 'correct horse battery staple';
 const bitwardenEncrypted =
     '{"encrypted":true,"passwordProtected":true,"salt":"c2FsdHNhbHRzYWx0c2FsdA==","kdfType":0,"kdfIterations":5000,"kdfMemory":null,"kdfParallelism":null,"encKeyValidation_DO_NOT_EDIT":"2.AAECAwQFBgcICQoLDA0ODw==|L4p5cmlm/L6nmIOL0spCKdfIlVbB7tPeF1WJYs5ZDP6xPllOAlrRBNBg/Kt7/z9V|mW7RqnsJafD+H2fYT2WEUiezbpIAJLvMAapWpwtkJbc=","data":"2.EBESExQVFhcYGRobHB0eHw==|+Tsvvi1Wmjp2RVIo9+d9jOj95uG+xQoeC56F+RMaQqSH5y+rFlYPJVkgsY3G8FAJY8v2QHdPqQC1ExZLexIFCNV22eIV8UH7Xr0AoCwfD0juX1j94lMuu44/Na7dNNUXry7wKHchfrMoMp5w5fMtpIjGyW7LjO2s3zRG20y8X52LvO9X8OAUIHL9i/IbQy459OaZ42N1EwmC5ThOyqm+pn7rWLSrMTvLTs5ZVegcNealImuYutVuks4VeokiPoYR/BkXUqdgLyVdC6PE9ihZqsVMGxlSckJ/BzT9SdNxIuJHjvl4lERw/7wtN7mjsJBjtigmYcH8B79Bgbuq1w8C/zyO6yLdsF2LLhRXjsw2HiOndFY6ELM5QHDm4FwPlfpxiK9ODiGiBoNltR8UcrgfzBPKY/XyN6zx6qe2LXDRRLTjdEoz5LAKj+pjqPaLby9yDrtaCDBCLcncfn2ictkldRnpeZ+qxf3/7b+/y14L1VzPa1ymZhFIKPZjmI6Hf+kbQep/+0u6A8j58VX2ogMamzjmeI4kY2SJiAhNTTkUfR7GkV+dAbL+VP1jnpgs03bF1jd5UDk1CxvpTCkaZciHPY+wBsql26UHmXQgNmVGg6IpDpV7xYC53APhAfEf1S28OZqIx7r4fiAKJagBG6L3K56CTz5ZnFYtf2QxfKtgHZq3DDTOQe5KXTTFy6XThaa8uI1BwiERSqIjW9oAGXlA2ZJA6p3C04dmGH4ysia5BigB/5VfB08fQfwX2v2BcezmzGOy+xtndbK6aEerpjqR0iDIA3gcGrXqr/aSg1IGvVDvcaanGG7GilYZ9dA/X0tF8ULemzfzCAD2TOIUfrpQiM3bF99ZYXnEaaCvAGLS2Txnb0UUqFAc/xNZdjSFBJi5WiU5ORzhGlNvUlJir6cMAHa6EPJrsx77Ck9t56pJoVC6/16GEBuFvTg7tuUvb3IOSHpdTB1O9zgZiQy3nS/WbhKj+5YrYJHCu4ZhBjyB99p3BR6QW2hjSIysI3PB3NcBbn+t1FM9m4hSEU1n0Vx4iXzkf62PgiEBR/o20N/OR80UylNJMxj+ctj2a15QGnq6bYKhOFcvegm+ja4EhzA+SUzhmhBfzBnOsRU6uielAgD7hXlMbihRPNZtA6jKZBLvBLQktw81xetBh+HzWHbEdgcY5klYzMBiBRtWHJ2wQp5uEHQGofm7OalrYp0lv7J/fPXX+J14ZVB8Wt6/Kglakx5qiiR89B+UurdxMOMCKgn8P3/gwgO+onk8bMZG3Jumy/xtw1HBj9F0MSpwfECxltbB7QoWrVN2GM6CRLYS0KGpJfr+bqT8UrHrVB92k4R3vx59iN05MHs1kLkiCGD+7vWm18vrYB60J92pTcpGG0yxFOfpYq4wxfi9e+EOHBLDm4bUGA645Lir0vkkY4zvD1e/hq/Sc3mrEK23rhgPkhx0KMAXe1b+QIm1U92gNs43DxMsR+vcnssURi2p180wZcdGlsm/VVw5rQt2plDmLN3TUfWId5OFjhrrgaZk8hIPTg+1+kP2l9qJvpRmrEsCnjkyFxKxckdPFwAaBElmzv8SEMKhye7Z+YzV1QFm0C7W|FA3EJvxQ1I6Tc6F62bEe3k9pJHTsYzVfBSbZCa30IgI="}';
@@ -111,11 +111,11 @@ void main() {
       into = await vaultWithItems();
     });
 
-    test("tells a Kemlock export's contents, what it adds, and merges it into the vault", () async {
+    test("tells a Klavidor export's contents, what it adds, and merges it into the vault", () async {
       final exported = await object(from, 'transferExport', [
         {'format': 'plain', 'password': password},
       ]);
-      expect(exported['name'], matches(RegExp(r'^kemlock-export-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.json$')));
+      expect(exported['name'], matches(RegExp(r'^klavidor-export-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.json$')));
       final opened = await object(into, 'transferOpen', [file(exported['text']! as String)]);
       expect((opened['format'], opened['encrypted']), ('kemlock', false));
       final token = opened['token']! as String;
@@ -497,7 +497,7 @@ void main() {
       expect((await list(into, 'codes')).map((c) => c['issuer']), ['Orbit']);
     });
 
-    test('Kemlock’s own QR transfer replaces the backup codes too, as the app does', () async {
+    test('Klavidor’s own QR transfer replaces the backup codes too, as the app does', () async {
       final from = await vaultWithItems();
       await addItems(from);
       const shared = BackupService(
@@ -911,7 +911,7 @@ void main() {
 
       final items = (jsonDecode(exported['text']! as String) as Map<String, Object?>)['items']! as List<Object?>;
       expect(items.single, containsPair('name', 'Orbit'));
-      expect(exported['name'], matches(RegExp(r'^kemlock-bitwarden-.*\.json$')));
+      expect(exported['name'], matches(RegExp(r'^klavidor-bitwarden-.*\.json$')));
       expect(exported['counts'], containsPair('logins', 1));
       // The code of the vault is no login's, so it has no Bitwarden item
       expect(exported['leftOut'], [
@@ -963,7 +963,7 @@ void main() {
       expect(parseGoogleMigration(read!)!.accounts.single.issuer, 'Orbit');
     });
 
-    test('Kemlock\'s own transfer opens with its password, from images of the codes', () async {
+    test('Klavidor\'s own transfer opens with its password, from images of the codes', () async {
       final from = await vaultWithItems();
       await addItems(from);
       final out = await object(from, 'transferExportQr', [
@@ -984,7 +984,7 @@ void main() {
       expect((await list(into, 'codes')).single['issuer'], 'Orbit');
     });
 
-    test('an image with no code is counted, and images of nothing Kemlock reads are refused', () async {
+    test('an image with no code is counted, and images of nothing Klavidor reads are refused', () async {
       final blank = (width: 100, height: 100, argb: Int32List(100 * 100)..fillRange(0, 100 * 100, 0xFFFFFFFF));
       final core = await vaultWithItems(decode: (url) async => blank);
 

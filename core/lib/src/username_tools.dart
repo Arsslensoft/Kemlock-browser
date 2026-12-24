@@ -1,4 +1,4 @@
-// The username generator in the browser (docs/username-generator.md in Kemlock-core): the kind of username, the person's address and
+// The username generator in the browser (docs/username-generator.md in Klavidor-core): the kind of username, the person's address and
 // catch-all domain, and each forwarding service's token, base URL and domain, kept encrypted inside the vault on this device; and the
 // generator itself, whose aliases are made by the service the person chose over the extension's own `fetch` client.
 //

@@ -52,7 +52,7 @@ export type SpaceStatus =
   | 'moved'
 
 /**
- * Where the copies of a WebDAV space stand once a Kemlock Server copy is involved (`SpaceOnServer` of Kemlock-core): `moving` (a move
+ * Where the copies of a WebDAV space stand once a Klavidor Server copy is involved (`SpaceOnServer` of Klavidor-core): `moving` (a move
  * began here and is not verified; the file alone syncs), `bridged` (this browser made the server space and syncs both, each way),
  * `offered` (a server space was found for this one and waits for the person to merge into it), `joining`, `joined`, and `closed`
  * (the WebDAV copy is closed; `reason` says why).
@@ -93,12 +93,12 @@ export interface SpaceRow {
   problem?: string
   /** A WebDAV space whose missing file `restartSyncFile` can start again. */
   canRestartFile?: boolean
-  /** A WebDAV space that has, or may have, a copy on Kemlock Server. */
+  /** A WebDAV space that has, or may have, a copy on Klavidor Server. */
   copy?: SpaceCopyView
 }
 
 export interface SpacesView {
-  /** The vault syncs with Kemlock Server, so there are spaces on it. */
+  /** The vault syncs with Klavidor Server, so there are spaces on it. */
   available: boolean
   server: SpaceRow[]
   webdav: SpaceRow[]
@@ -390,7 +390,7 @@ declare module './api' {
     syncSpaces?(): Promise<SpacesView>
     /** Replaces the keys the chain marks after a removal, and writes the items of the replaced collections again under them. */
     spaceReplaceKeys?(id: string, hold?: string[]): Promise<KeysReplaced>
-    /** Moves a WebDAV space to Kemlock Server: made there, filled, read back and compared before it counts as moved. */
+    /** Moves a WebDAV space to Klavidor Server: made there, filled, read back and compared before it counts as moved. */
     moveDavSpace?(id: string): Promise<void>
     /** The Owner closes the WebDAV copy of a moved space. */
     closeDavCopy?(id: string): Promise<void>

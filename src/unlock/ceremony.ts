@@ -213,7 +213,7 @@ export async function makeCredential(
   try {
     created = await credentialsApi().create({
       publicKey: {
-        rp: { name: 'Kemlock', ...(rpId === undefined ? {} : { id: rpId }) },
+        rp: { name: 'Klavidor', ...(rpId === undefined ? {} : { id: rpId }) },
         // A handle of its own for each credential, so an authenticator that keys them by it keeps them all
         user: { id: randomBytes(16), name, displayName: name },
         challenge: randomBytes(32),

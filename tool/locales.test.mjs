@@ -50,7 +50,7 @@ describe('pickAppStrings', () => {
       'sync.problem.auth': 'No',
       'sync.missing.wait': 'Wait',
       'sync.problem.spaceRolledBack': 'Older than what this phone saw',
-      'app.title': 'Kemlock',
+      'app.title': 'Klavidor',
       'sync.sheet.title': 'Sync',
     }
     expect(pickAppStrings({ en: app, fr: { ...app, 'sync.problem.auth': 'Non' } })).toEqual({
@@ -108,8 +108,8 @@ describe('toBrowserMessage', () => {
 
 describe('localeMessages', () => {
   it("joins the extension's strings and the app's", () => {
-    expect(localeMessages({ extName: 'Kemlock' }, { sync_problem_auth: 'No {name}' })).toEqual({
-      extName: { message: 'Kemlock' },
+    expect(localeMessages({ extName: 'Klavidor' }, { sync_problem_auth: 'No {name}' })).toEqual({
+      extName: { message: 'Klavidor' },
       sync_problem_auth: { message: 'No $name$', placeholders: { name: { content: '$1' } } },
     })
   })

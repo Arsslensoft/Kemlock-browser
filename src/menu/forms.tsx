@@ -72,7 +72,7 @@ function useGuarded(channel: Channel) {
 
 /**
  * Where the browser can't tell that a page drew nothing over this menu (no IntersectionObserver v2), what the site isn't offered,
- * and every card and identity, is not filled from here: the person goes on in Kemlock's own window.
+ * and every card and identity, is not filled from here: the person goes on in Klavidor's own window.
  */
 export function Elsewhere({
   channel,

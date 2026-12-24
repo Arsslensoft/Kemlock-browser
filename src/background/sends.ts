@@ -47,7 +47,7 @@ export interface SendsDeps {
   clipboard: ClipboardManager
   /** The vault must be open (throws `noVault` or `locked`). */
   needOpen(): Promise<void>
-  /** Kemlock was used: the idle time starts over. */
+  /** Klavidor was used: the idle time starts over. */
   touch(): Promise<void>
   /** The seconds the clipboard keeps what was copied (the setting). */
   clipboardSeconds(): Promise<number>
@@ -107,7 +107,7 @@ export function sendsHandlers(deps: SendsDeps): SendsHandlers {
     await deps.touch()
   }
 
-  /** Sends are Kemlock Server's: where the vault syncs with another place (or none), there is nothing to send to. */
+  /** Sends are Klavidor Server's: where the vault syncs with another place (or none), there is nothing to send to. */
   const needsKemlockSync = async (): Promise<SendResult<never> | undefined> => {
     const status = await core.syncStatus()
     if (status === null || status.place !== 'kemlock')

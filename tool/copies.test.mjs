@@ -14,7 +14,7 @@ const copies = [
   // The website rules' cases, which the core's Dart tests run through the matcher (add-browser-extension task 7.6)
   { ours: join('test', 'fixtures', 'websites'), app: join('test', 'fixtures', 'websites') },
   // The files the core reads: the Public Suffix List, EFF's word list and the 2FA directory. core/data/reports holds core's own
-  // data (copied from the pinned Kemlock-core's data/reports, not from the app), so only the files at the top are compared
+  // data (copied from the pinned Klavidor-core's data/reports, not from the app), so only the files at the top are compared
   { ours: join('core', 'data'), app: join('assets', 'data') },
   // The marks the pages show (src/shared/brand/brand.tsx beside them is the extension's own)
   { ours: join('src', 'shared', 'brand'), app: join('assets', 'brand'), only: '.svg' },

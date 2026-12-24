@@ -425,7 +425,7 @@ export class Controller {
     else setTimeout(run, 16)
   }
 
-  /** Whether a mutation record is about Kemlock's own elements, which must not trigger a rescan. */
+  /** Whether a mutation record is about Klavidor's own elements, which must not trigger a rescan. */
   ownMutation(record: MutationRecord): boolean {
     if (this.ownHosts.has(record.target as Element)) return true
     if (record.type !== 'childList') return false
@@ -607,7 +607,7 @@ export class Controller {
     return this.frame !== null
   }
 
-  /** Whether an event's path runs through one of Kemlock's own elements. */
+  /** Whether an event's path runs through one of Klavidor's own elements. */
   isOwn(path: EventTarget[]): boolean {
     return path.some((node) => this.ownHosts.has(node as Element))
   }
@@ -668,7 +668,7 @@ export class Controller {
 
   /**
    * Whether a focus now is the person's doing: a trusted press or key of theirs in this document within the last second. The
-   * browser's `userActivation` is not asked: it stays true for seconds after any press, a press in Kemlock's own frame included.
+   * browser's `userActivation` is not asked: it stays true for seconds after any press, a press in Klavidor's own frame included.
    */
   private activated(): boolean {
     return Date.now() - this.interactedAt < activeMs
@@ -689,7 +689,7 @@ export class Controller {
   }
 
   /**
-   * The Escape that dismisses the list is Kemlock's alone, its repeats and its release included: a page closes its own sign-in
+   * The Escape that dismisses the list is Klavidor's alone, its repeats and its release included: a page closes its own sign-in
    * dialog on it, and what was typed there goes with it.
    */
   escaped(event: KeyboardEvent): void {
@@ -1246,7 +1246,7 @@ export class Controller {
   /** A press on a button: a send, if the page then navigates or the form goes. */
   pressedPage(event: MouseEvent): void {
     // A page can click its own buttons; only a person's press is a send. A script's click that answers the person's own key press
-    // is not: the browser's user activation lasts seconds and a press in Kemlock's own frame gives it, so it proves nothing.
+    // is not: the browser's user activation lasts seconds and a press in Klavidor's own frame gives it, so it proves nothing.
     if (this.stopped || !event.isTrusted) return
     const target = event.composedPath()[0]
     if (!(target instanceof Element)) return

@@ -1,6 +1,6 @@
 // The duplicate cleaner, as the app's Duplicates screen has it: the groups of items the vault holds more than once with the reason
 // each matched, Review (what the merge keeps, the newest value preselected), "Not duplicates" with Undo, Check again, and Undo
-// merge for 30 days. With a Kemlock Server account, the switch for server matching, which lets the server suggest groups of logins.
+// merge for 30 days. With a Klavidor Server account, the switch for server matching, which lets the server suggest groups of logins.
 import { useState } from 'preact/hooks'
 import type { DuplicateGroup, MergePlan } from '../../shared/tools-api'
 import {

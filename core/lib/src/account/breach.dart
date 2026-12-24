@@ -1,4 +1,4 @@
-// Data breach by email (docs/security-reports.md of Kemlock-server, section 9; the web vault's `features/reports/BreachByEmail.tsx`):
+// Data breach by email (docs/security-reports.md of Klavidor-server, section 9; the web vault's `features/reports/BreachByEmail.tsx`):
 // which known breaches an email address was in. The server asks Have I Been Pwned on the operator's key, so it and Have I Been Pwned
 // see the addresses checked, and the page says so before anything is sent. The account's address is always offered; the addresses of
 // the vault's logins only when the operator allows them (`vaultEmails`). A server that can mail wants the account's address proven first.

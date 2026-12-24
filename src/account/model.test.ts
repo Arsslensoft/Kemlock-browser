@@ -29,7 +29,7 @@ import {
 
 const approval = (extra: Partial<ApprovalView> = {}): ApprovalView => ({
   id: 'r',
-  deviceName: 'Kemlock · Firefox',
+  deviceName: 'Klavidor · Firefox',
   deviceKind: 'kemlock-browser',
   ip: '203.0.113.0',
   phrase: ['a', 'b', 'c', 'd', 'e'],

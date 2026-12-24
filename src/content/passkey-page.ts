@@ -6,7 +6,7 @@
 //
 // Everything it knows the page knows too. What it must get right is small: never answer a request the person didn't allow (the
 // answer only ever comes from the background, over a port this script made for that request), and never take away the browser's
-// own way when Kemlock doesn't answer.
+// own way when Klavidor doesn't answer.
 import {
   fromBase64Url,
   toBase64Url,
@@ -277,7 +277,7 @@ function begin(
   }
 }
 
-/** Whether Kemlock answers passkey requests in this frame now; false when the bridge doesn't say. */
+/** Whether Klavidor answers passkey requests in this frame now; false when the bridge doesn't say. */
 function active(win: Win): Promise<boolean> {
   return new Promise((resolve) => {
     const channel = new win.MessageChannel()
@@ -367,7 +367,7 @@ export function installPasskeyPage(win: Win): boolean {
     scrubError(new win.DOMException(errorText[name], name))
   const isContainer = (value: unknown) => value instanceof win.CredentialsContainer
 
-  /** Gives the request to Kemlock and ends as the answer says; the browser's own function when it doesn't answer. */
+  /** Gives the request to Klavidor and ends as the answer says; the browser's own function when it doesn't answer. */
   function serve(
     type: 'create' | 'get',
     data: PasskeyCreationOptions | PasskeyRequestOptions,
@@ -417,7 +417,7 @@ export function installPasskeyPage(win: Win): boolean {
   }
 
   /**
-   * A conditional request: the browser's own request runs as it would, and Kemlock registers the page's with the background, so a
+   * A conditional request: the browser's own request runs as it would, and Klavidor registers the page's with the background, so a
    * field's menu can answer it. Whichever answers first wins, and the other is cancelled.
    */
   function serveConditional(
@@ -447,7 +447,7 @@ export function installPasskeyPage(win: Win): boolean {
         },
         (error: unknown) => {
           if (over) return
-          // Kemlock may still answer, unless the page itself ended the request
+          // Klavidor may still answer, unless the page itself ended the request
           if (oursPending && options.signal?.aborted !== true) {
             failed.native = { error }
             return
@@ -471,7 +471,7 @@ export function installPasskeyPage(win: Win): boolean {
             // Not a credential the page can take: the browser's own request goes on
           }
         }
-        // Kemlock steps aside; the browser's request already failed, so its failure is the answer
+        // Klavidor steps aside; the browser's request already failed, so its failure is the answer
         if (failed.native !== null) {
           over = true
           reject(failed.native.error)
@@ -536,7 +536,7 @@ export function installPasskeyPage(win: Win): boolean {
   Object.defineProperty(proto, 'create', { ...createDescriptor, value: create })
   Object.defineProperty(proto, 'get', { ...getDescriptor, value: get })
 
-  // A site decides whether to offer passkeys from these: true when Kemlock answers, the browser's own word otherwise
+  // A site decides whether to offer passkeys from these: true when Klavidor answers, the browser's own word otherwise
   const statics = win.PublicKeyCredential as unknown as Record<string, unknown> | undefined
   for (const name of [
     'isUserVerifyingPlatformAuthenticatorAvailable',

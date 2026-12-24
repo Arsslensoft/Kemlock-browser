@@ -159,7 +159,7 @@ const pick = async (label: string) => {
 }
 
 /** From the place step to the sign-in form of `place`, at the address typed. */
-const toForm = async (place: 'Kemlock Server' | 'WebDAV folder', address: string) => {
+const toForm = async (place: 'Klavidor Server' | 'WebDAV folder', address: string) => {
   handlers.checkServer = () => ({ ok: true })
   await click(place)
   await type(place === 'WebDAV folder' ? 'Folder address' : 'Server address', address)
@@ -174,7 +174,7 @@ const second = (methods: string[], unsupported: string[] = []) => ({
 })
 
 describe('first run', () => {
-  it('asks for the browser password twice, then offers the places, Kemlock Server first', async () => {
+  it('asks for the browser password twice, then offers the places, Klavidor Server first', async () => {
     handlers.popup = () => ({ state: { exists: false, unlocked: false, wrongPasswords: 0 } })
     handlers.createVault = () => undefined
     await open()
@@ -195,7 +195,7 @@ describe('first run', () => {
     expect(vi.mocked(ask)).toHaveBeenCalledWith('createVault', { password: 'Abcdefghijk1' })
     expect(heading()).toBe('Where does your phone sync?')
     const choices = [...container.querySelectorAll('.choice-title')].map((e) => e.textContent)
-    expect(choices).toEqual(['Kemlock Server', 'WebDAV folder'])
+    expect(choices).toEqual(['Klavidor Server', 'WebDAV folder'])
     expect(text()).toContain('Settings › Sync')
   })
 
@@ -212,10 +212,10 @@ describe('first run', () => {
 describe('the address and the access step', () => {
   it('refuses http, says only https, and asks for nothing', async () => {
     await open()
-    await click('Kemlock Server')
+    await click('Klavidor Server')
     await type('Server address', 'http://vault.example')
     await click('Continue')
-    expect(heading()).toBe('Address of Kemlock Server')
+    expect(heading()).toBe('Address of Klavidor Server')
     expect(text()).toContain('Use an https:// address.')
     expect(request).not.toHaveBeenCalled()
   })
@@ -224,7 +224,7 @@ describe('the address and the access step', () => {
     handlers.checkServer = () => ({ ok: true })
     request.mockResolvedValue(false)
     await open()
-    await click('Kemlock Server')
+    await click('Klavidor Server')
     await type('Server address', 'https://vault.riverstudio.co')
     await click('Continue')
     expect(heading()).toBe('Allow access to vault.riverstudio.co')
@@ -237,7 +237,7 @@ describe('the address and the access step', () => {
 
     request.mockResolvedValue(true)
     await click('Ask again')
-    expect(heading()).toBe('Sign in to Kemlock Server')
+    expect(heading()).toBe('Sign in to Klavidor Server')
     expect(vi.mocked(ask)).toHaveBeenCalledWith('checkServer', {
       server: 'https://vault.riverstudio.co',
     })
@@ -246,15 +246,15 @@ describe('the address and the access step', () => {
     )
   })
 
-  it('stops at the address when the server is not a Kemlock Server, before any password', async () => {
+  it('stops at the address when the server is not a Klavidor Server, before any password', async () => {
     handlers.checkServer = () => ({ ok: false, problem: 'kemlockAddress' })
     await open()
-    await click('Kemlock Server')
+    await click('Klavidor Server')
     await type('Server address', 'https://other.example')
     await click('Continue')
     await click('Allow access to')
-    expect(heading()).toBe('Address of Kemlock Server')
-    expect(text()).toContain('No Kemlock Server answers at that address.')
+    expect(heading()).toBe('Address of Klavidor Server')
+    expect(text()).toContain('No Klavidor Server answers at that address.')
     expect(container.querySelector('input[type=password]')).toBeNull()
   })
 })
@@ -296,15 +296,15 @@ describe('WebDAV', () => {
       status: { place: 'webdav', server: 'https://dav.example/kemlock', running: false },
     })
     await click('Start syncing')
-    expect(heading()).toBe('Kemlock is ready')
-    expect(text()).toContain('Pin Kemlock')
+    expect(heading()).toBe('Klavidor is ready')
+    expect(text()).toContain('Pin Klavidor')
   })
 })
 
-describe('Kemlock Server', () => {
+describe('Klavidor Server', () => {
   it('keeps nothing of an approval until every hidden group of the fingerprint is typed', async () => {
     await open()
-    await toForm('Kemlock Server', 'https://km.example')
+    await toForm('Klavidor Server', 'https://km.example')
     handlers.signInKemlock = () => ({
       step: 'compare',
       fingerprint: '11111 ..... 33333 ..... 55555 66666 77777 88888 ..... 00000 ..... 67890',
@@ -332,7 +332,7 @@ describe('Kemlock Server', () => {
 
   it('accepts a server’s new identity only on a second press', async () => {
     await open()
-    await toForm('Kemlock Server', 'https://km.example')
+    await toForm('Klavidor Server', 'https://km.example')
     handlers.signInKemlock = () => ({ step: 'error', problem: 'serverIdentity' })
     handlers.forgetServerIdentity = () => undefined
     await type('Email', 'me@km.example')
@@ -352,7 +352,7 @@ describe('Kemlock Server', () => {
 
   it('asks what becomes of shared items never sent before leaving the account', async () => {
     await open()
-    await toForm('Kemlock Server', 'https://km.example')
+    await toForm('Klavidor Server', 'https://km.example')
     handlers.signInKemlock = () => ({
       step: 'unsent',
       spaces: [{ id: 's1', name: 'Team', count: 2, cannotKeep: 1 }],
@@ -373,14 +373,14 @@ describe('Kemlock Server', () => {
     expect(vi.mocked(ask)).toHaveBeenCalledWith('answerStep', {
       answer: { step: 'unsent', choice: 'keep' },
     })
-    expect(heading()).toBe('Kemlock is ready')
+    expect(heading()).toBe('Klavidor is ready')
   })
 
   it('shows the five words and polls the approval every two seconds until it is approved', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     await open()
-    await toForm('Kemlock Server', 'https://km.example')
-    expect(heading()).toBe('Sign in to Kemlock Server')
+    await toForm('Klavidor Server', 'https://km.example')
+    expect(heading()).toBe('Sign in to Klavidor Server')
 
     const approval = {
       step: 'approval',
@@ -435,7 +435,7 @@ describe('Kemlock Server', () => {
 
   it('asks the master password when no device can approve', async () => {
     await open()
-    await toForm('Kemlock Server', 'https://km.example')
+    await toForm('Klavidor Server', 'https://km.example')
     handlers.signInKemlock = () => ({ step: 'masterPassword' })
     await type('Email', 'me@km.example')
     await type('Master password', 'pw')
@@ -451,13 +451,13 @@ describe('Kemlock Server', () => {
   })
 })
 
-describe('Kemlock Server, by SSO or a passkey', () => {
+describe('Klavidor Server, by SSO or a passkey', () => {
   const toKemlockForm = async () => {
     await open()
-    await toForm('Kemlock Server', 'https://km.example')
+    await toForm('Klavidor Server', 'https://km.example')
   }
 
-  it('offers both next to the email and master password, only for Kemlock Server', async () => {
+  it('offers both next to the email and master password, only for Klavidor Server', async () => {
     await toKemlockForm()
     expect(button('Sign in with SSO')).toBeTruthy()
     expect(button('Use a passkey or security key')).toBeTruthy()
@@ -495,7 +495,7 @@ describe('Kemlock Server, by SSO or a passkey', () => {
       status: { place: 'kemlock', server: 'https://km.example', running: false },
     })
     await click('Start syncing')
-    expect(heading()).toBe('Kemlock is ready')
+    expect(heading()).toBe('Klavidor is ready')
   })
 
   it('sends the typed email with a passkey, and waits for the approval', async () => {
@@ -535,7 +535,7 @@ describe('Kemlock Server, by SSO or a passkey', () => {
       message: 'abcdefgh',
     })
     await click('Sign in with SSO')
-    expect(heading()).toBe('Sign in to Kemlock Server')
+    expect(heading()).toBe('Sign in to Klavidor Server')
     expect(text()).toContain('KEMLOCK_BROWSER_EXTENSION_IDS')
     expect(text()).toContain('abcdefgh')
   })
@@ -544,7 +544,7 @@ describe('Kemlock Server, by SSO or a passkey', () => {
     await toKemlockForm()
     handlers.signInKemlockSso = () => ({ step: 'error', problem: 'cancelled' })
     await click('Sign in with SSO')
-    expect(heading()).toBe('Sign in to Kemlock Server')
+    expect(heading()).toBe('Sign in to Klavidor Server')
     expect(text()).toContain('The SSO sign-in was cancelled.')
 
     handlers.signInKemlockPasskey = () => ({ step: 'error', problem: 'cancelled' })
@@ -564,7 +564,7 @@ describe('Kemlock Server, by SSO or a passkey', () => {
     await toKemlockForm()
     handlers.signInKemlockSso = () => ({ step: 'error', problem: 'ssoRequired' })
     await click('Sign in with SSO')
-    expect(heading()).toBe('Sign in to Kemlock Server')
+    expect(heading()).toBe('Sign in to Klavidor Server')
     expect(container.querySelector('.problem')).not.toBeNull()
   })
 
@@ -581,7 +581,7 @@ describe('Kemlock Server, by SSO or a passkey', () => {
 describe('a second step', () => {
   it('offers an email code by sending it, and remembers the browser by default', async () => {
     await open()
-    await toForm('Kemlock Server', 'https://km.example')
+    await toForm('Klavidor Server', 'https://km.example')
     handlers.signInKemlock = () => second(['authenticator', 'email'], ['smartcard'])
     await type('Email', 'me@km.example')
     await type('Master password', 'pw')
@@ -624,17 +624,17 @@ describe('setting up again', () => {
     expect(text()).toContain('Step 1 of 3')
   })
 
-  it('removes Kemlock from the browser after a confirmation, then offers setup again', async () => {
+  it('removes Klavidor from the browser after a confirmation, then offers setup again', async () => {
     window.history.replaceState(null, '', '#remove')
     handlers.removeVault = () => undefined
     await open()
-    expect(heading()).toBe('Remove Kemlock from this browser?')
+    expect(heading()).toBe('Remove Klavidor from this browser?')
     expect(vi.mocked(ask)).not.toHaveBeenCalled()
     expect(text()).toContain("Your phone and your sync place aren't touched")
 
-    await click('Remove Kemlock from this browser')
+    await click('Remove Klavidor from this browser')
     expect(vi.mocked(ask)).toHaveBeenCalledWith('removeVault')
-    expect(heading()).toBe('Kemlock was removed from this browser')
+    expect(heading()).toBe('Klavidor was removed from this browser')
     await click('Set up again')
     expect(heading()).toBe('A password for this browser')
   })
@@ -645,7 +645,7 @@ describe('the last step and access to all sites', () => {
   const toEnd = async () => {
     await open()
     await click('Not now')
-    expect(heading()).toBe('Kemlock is ready')
+    expect(heading()).toBe('Klavidor is ready')
   }
 
   it('asks for all sites from the button’s own click, and says when it was given', async () => {
@@ -655,11 +655,11 @@ describe('the last step and access to all sites', () => {
     await click('Allow on all sites')
     expect(request).toHaveBeenCalledTimes(1)
     expect(request).toHaveBeenCalledWith({ origins: ['<all_urls>'] })
-    expect(text()).toContain('Kemlock can now offer your logins on every site.')
+    expect(text()).toContain('Klavidor can now offer your logins on every site.')
     expect(text()).not.toContain('Allow on all sites')
     // The background is told, to register the script where the browser doesn't say
     expect(vi.mocked(ask).mock.calls.filter(([kind]) => kind === 'allSitesGranted')).toHaveLength(2)
-    expect(button('Open Kemlock')).toBeDefined()
+    expect(button('Open Klavidor')).toBeDefined()
   })
 
   it('finishes all the same when access is refused, and can be asked again', async () => {
@@ -667,11 +667,11 @@ describe('the last step and access to all sites', () => {
     request.mockImplementation(() => Promise.resolve(false))
     await click('Allow on all sites')
     expect(text()).toContain('Access to all sites wasn’t given.')
-    expect(button('Open Kemlock')).toBeDefined()
+    expect(button('Open Klavidor')).toBeDefined()
     expect(button('Close this tab')).toBeDefined()
     request.mockImplementation(() => Promise.resolve(true))
     await click('Allow on all sites')
-    expect(text()).toContain('Kemlock can now offer your logins on every site.')
+    expect(text()).toContain('Klavidor can now offer your logins on every site.')
   })
 
   it('treats a prompt that fails as a refusal', async () => {
@@ -686,7 +686,7 @@ describe('the last step and access to all sites', () => {
     await click('Not now')
     expect(text()).not.toContain('Fill on every site')
     expect(request).not.toHaveBeenCalled()
-    expect(button('Open Kemlock')).toBeDefined()
+    expect(button('Open Klavidor')).toBeDefined()
   })
 
   it('does not ask for what the browser already gave', async () => {
@@ -711,7 +711,7 @@ describe('a sign-in the background forgot', () => {
   }
   const toMasterPassword = async () => {
     await open()
-    await toForm('Kemlock Server', 'https://km.example')
+    await toForm('Klavidor Server', 'https://km.example')
     handlers.signInKemlock = () => ({ step: 'masterPassword' })
     await type('Email', 'me@km.example')
     await type('Master password', 'pw')
@@ -723,7 +723,7 @@ describe('a sign-in the background forgot', () => {
     handlers.answerStep = forgotten
     await type('Master password', 'pw')
     await click('Continue')
-    expect(heading()).toBe('Sign in to Kemlock Server')
+    expect(heading()).toBe('Sign in to Klavidor Server')
     expect(text()).toContain('The sign-in was interrupted. Sign in again.')
   })
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // What the content script does for the autofill gaps: answer a shortcut with the field in focus, take its buttons away when the person
-// hid them, fill a login's custom fields where the page names them, and draw an image for "Add code to Kemlock".
+// hid them, fill a login's custom fields where the page names them, and draw an image for "Add code to Klavidor".
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Controller, type Call } from './controller'
 import type { Geometry } from './dom'
@@ -30,7 +30,7 @@ function make() {
     doc: document,
     call,
     pageUrl: 'chrome-extension://abc/src/menu/index.html',
-    label: 'Fill with Kemlock',
+    label: 'Fill with Klavidor',
     origin: 'https://orbit.test',
     isTop: true,
     geometry,
@@ -148,7 +148,7 @@ describe('custom fields', () => {
   })
 })
 
-describe('an image for Add code to Kemlock', () => {
+describe('an image for Add code to Klavidor', () => {
   it('answers with the picture, or not ok when there is none', async () => {
     document.body.innerHTML = page
     await make().scan()

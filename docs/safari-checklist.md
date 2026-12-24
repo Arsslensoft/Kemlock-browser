@@ -27,7 +27,7 @@ left over. Step 13 is for an iPhone or iPad.
     the core), then `npm run build:safari`; or
   - from a release: unzip `kemlock-<version>-safari.zip`, or take the release's
     `kemlock-<version>-safari-xcode.zip`, which is the project of step 1 already made.
-- A sync place you can reach over https that your phone's Kemlock also uses, or a throwaway one: a Kemlock
+- A sync place you can reach over https that your phone's Klavidor also uses, or a throwaway one: a Klavidor
   Server account (with a phone to approve the device), a WebDAV folder with a sync file the app wrote and its
   passphrase.
 - A website where you can sign in and sign up with a throwaway account, one that asks for a one-time code,
@@ -43,24 +43,24 @@ a real one.
 ## 1. The project and the install
 
 1. Make the project: `npm run safari:project` (it runs `tool/safari/convert.sh`; the inputs are listed at its
-   top and in [store/safari.md](store/safari.md)). Expect: `dist/safari-xcode/Kemlock/Kemlock.xcodeproj`, and
+   top and in [store/safari.md](store/safari.md)). Expect: `dist/safari-xcode/Klavidor/Klavidor.xcodeproj`, and
    no error. The script prints the version it took from the manifest.
-2. Open it in Xcode. Expect: two targets named Kemlock and Kemlock Extension (and the iOS pair, unless
+2. Open it in Xcode. Expect: two targets named Klavidor and Klavidor Extension (and the iOS pair, unless
    `KEMLOCK_SAFARI_PLATFORMS=macos`). Under Signing & Capabilities, choose your own team for both, or
    "Sign to Run Locally". Run the app's macOS scheme (Product › Scheme; `xcodebuild -list -project <the .xcodeproj>` names them, and `convert.sh` prints the one it found).
-3. Expect: a window that says Kemlock's extension is not turned on, with a button for Safari's extensions.
+3. Expect: a window that says Klavidor's extension is not turned on, with a button for Safari's extensions.
    If you don't sign, turn on Safari › Develop › Allow Unsigned Extensions first (it resets when Safari quits).
-4. In Safari › Settings › Extensions, tick Kemlock. Expect: its toolbar button, and the list of what it can
-   read: nothing yet ("Allow Kemlock on no websites"). The toolbar icon is grey.
-5. Open the background page's console: Develop › Web Extension Background Pages › Kemlock. Expect: no
-   "Kemlock: the core did not load" in it, and in it:
+4. In Safari › Settings › Extensions, tick Klavidor. Expect: its toolbar button, and the list of what it can
+   read: nothing yet ("Allow Klavidor on no websites"). The toolbar icon is grey.
+5. Open the background page's console: Develop › Web Extension Background Pages › Klavidor. Expect: no
+   "Klavidor: the core did not load" in it, and in it:
    - `typeof WebAssembly.JSTag` is `"function"` (dart2wasm's exceptions need it: Firefox 131 was the same
      step, and Firefox 130 failed at it);
    - `chrome.runtime.getManifest().version` is the version you built;
    - `await chrome.runtime.sendNativeMessage('application.id', {kemlock: 1, cmd: 'screenLocked'})` answers
      `{kemlock: 1, ok: true, locked: false}`. That is the Mac app's handler. An answer with `echo` in it is
      the converter's own handler: `convert.sh` didn't replace it.
-6. Click the toolbar button. Expect: the popup asks to set Kemlock up, and a tab opens.
+6. Click the toolbar button. Expect: the popup asks to set Klavidor up, and a tab opens.
 
 Record: the first Safari version at which 5 and 6 pass, and the version below it that fails, and why. That
 is the number for `strict_min_version`.
@@ -69,8 +69,8 @@ is the number for `strict_min_version`.
 
 1. Type two passwords that differ and continue. Expect: it doesn't go on, and says they don't match.
 2. Type the same password twice. Expect: the strength meter moves, and setup goes on.
-3. "Where does your phone sync?": Expect Kemlock Server and WebDAV folder.
-4. Kemlock Server: type the server's address. Expect: a Safari prompt to allow Kemlock on that website
+3. "Where does your phone sync?": Expect Klavidor Server and WebDAV folder.
+4. Klavidor Server: type the server's address. Expect: a Safari prompt to allow Klavidor on that website
    ("Always Allow" / "Allow for One Day" / "Don't Allow"; say who it is for), before anything is sent. The
    sign-in form has the email and password only: **no** "Sign in with SSO" and no "Use a passkey or security
    key", and the line "Single sign-on and passkeys aren't available in this browser…" instead. Sign in with the
@@ -82,10 +82,10 @@ is the number for `strict_min_version`.
 6. Refuse the access prompt once. Expect: setup stays on the access step and says sync needs it.
 7. Now with the right passphrase and the access allowed. Expect: the first sync is shown before it runs, with
    the counts. Go on.
-8. Kemlock Server, if you have one: sign in. Expect: the account's device list shows one device,
-   "Kemlock · Safari".
-9. Access to all websites: allow it when setup asks, or in Safari › Settings › Extensions › Kemlock. Expect:
-   Safari's own prompt, then "Always Allow on Every Website" shown for Kemlock. If setup's request shows no
+8. Klavidor Server, if you have one: sign in. Expect: the account's device list shows one device,
+   "Klavidor · Safari".
+9. Access to all websites: allow it when setup asks, or in Safari › Settings › Extensions › Klavidor. Expect:
+   Safari's own prompt, then "Always Allow on Every Website" shown for Klavidor. If setup's request shows no
    prompt, say so: Safari may need the setting changed there, and the settings screen should then say what it
    found (it reads the grant, never assumes it).
 
@@ -98,7 +98,7 @@ Record: any step above that behaved otherwise.
 2. Lock now. Expect: the lock screen; the icon is grey with no count; no item name anywhere.
 3. Type a wrong password three times, close the popup, open it. Expect: "3 wrong tries since the vault last
    opened" and the time of the last. The right password opens it and says it once.
-4. Settings › Auto-lock: pick 1 minute, close the popup, wait 90 seconds without using Kemlock. Expect: locked.
+4. Settings › Auto-lock: pick 1 minute, close the popup, wait 90 seconds without using Klavidor. Expect: locked.
    (The beat is the alarm each minute: allow for two.)
 5. **The screen**. Leave "Lock when the computer sleeps" on. Unlock, then lock the Mac's screen (Control +
    Command + Q), wait two minutes, log in again. Expect: the vault is locked. Safari has no `idle` API: it is
@@ -106,16 +106,16 @@ Record: any step above that behaved otherwise.
    still open.
 6. **Sleep**. Unlock, close the lid for three minutes (or `pmset sleepnow`), open it. Expect: locked.
 7. Quit Safari (Command + Q) and open it again. Expect: locked, and unlocking shows the same items.
-8. "Remove Kemlock from this browser" from the lock screen, confirm. Expect: the setup tab opens; nothing was
+8. "Remove Klavidor from this browser" from the lock screen, confirm. Expect: the setup tab opens; nothing was
    deleted on the sync server or the phone. Set it up again with a new password and the same sync: the same
    items are back.
 
 ## 4. A fill
 
-Use the site with the throwaway account, saved in Kemlock on the phone (or add the login in the popup first).
+Use the site with the throwaway account, saved in Klavidor on the phone (or add the login in the popup first).
 
 1. Open its sign-in page. Expect: nothing is filled by itself.
-2. With access to all websites: Kemlock's button is in the username and password fields. Click it, or press the
+2. With access to all websites: Klavidor's button is in the username and password fields. Click it, or press the
    down arrow in the field. Expect: a menu with the site's login, drawn by the extension. The page's own
    console (`document.querySelector('iframe')?.contentDocument`) can't read it.
 3. Wait half a second, pick the login. Expect: both fields filled, and the form's own sign-in works. Click a
@@ -126,23 +126,23 @@ Use the site with the throwaway account, saved in Kemlock on the phone (or add t
    with a certificate Safari trusts). Expect: "This isn't <the real site>", both addresses with the difference
    marked, "Don't fill" the main action. Otherwise write "skipped". Safari has no `IntersectionObserver` v2
    (`trackVisibility`): the menu leans on the content script's check and the delay, as in Firefox.
-6. Safari › Settings › Extensions › Kemlock: remove the all-websites access, reload the sign-in page. Expect:
+6. Safari › Settings › Extensions › Klavidor: remove the all-websites access, reload the sign-in page. Expect:
    no button. Open the popup on that tab: "Fill login" still fills it (activeTab). Allow it again: the button is
    back after the next page load.
-7. Right-click an editable field. Expect: Kemlock › Fill login, Fill code, New password. (Not on iOS.)
+7. Right-click an editable field. Expect: Klavidor › Fill login, Fill code, New password. (Not on iOS.)
 8. Sign-up page: click in the new-password field, pick "Use a strong password". Expect: the same password in
    the field and its confirmation, and under Recently generated in the popup.
 9. A page with a login in a frame from another site (a payment or sign-in iframe), and a page that builds its
    form late. Expect: the button in each, and a fill only into the frame that asked.
-10. Keyboard shortcuts (not on iOS): Settings › Keyboard shortcuts lists open Kemlock, Fill login, Fill code,
+10. Keyboard shortcuts (not on iOS): Settings › Keyboard shortcuts lists open Klavidor, Fill login, Fill code,
     New password. On a Mac they use Control (`MacCtrl`), not Command: check that the keys are honoured (the
     manifest's `MacCtrl+Shift+K` and the others are unverified until this step) and that Safari's own
     shortcuts and the page's are not taken. Click in the username field and press Fill login's keys. Expect:
     both fields filled. With the vault locked, the popup opens to unlock where Safari lets an extension open
     it from a shortcut (`action.openPopup`), or a tab with the popup does, and the fill follows the unlock.
     Write down which, and any key Safari refused.
-11. Settings › Excluded sites: add the throwaway site for "No Kemlock button in fields", reload. Expect: no
-    button; the popup's Fill works. The button menu's "Hide Kemlock's button on this site" does the same.
+11. Settings › Excluded sites: add the throwaway site for "No Klavidor button in fields", reload. Expect: no
+    button; the popup's Fill works. The button menu's "Hide Klavidor's button on this site" does the same.
 12. Custom fields, a card's PIN and the document numbers fill where the page names them (as the Firefox
     checklist's steps 11 and 12 do); the popup lists the cards and identities on such a page.
 13. The popup's Fill on an http page and in a frame of another site: the frame's address and a warning, and
@@ -152,9 +152,9 @@ Use the site with the throwaway account, saved in Kemlock on the phone (or add t
 ## 5. A save
 
 1. Create an account on the throwaway site (or change a password) and send the form. Expect: "Save to
-   Kemlock?" with the site, the username and the vault, after the next page loads.
+   Klavidor?" with the site, the username and the vault, after the next page loads.
 2. Click Save. Expect: a login for the site's host in the popup's Logins list.
-3. Change that account's password. Expect: "Update in Kemlock?". Update. Expect: the new password; the old one
+3. Change that account's password. Expect: "Update in Klavidor?". Update. Expect: the new password; the old one
    first under Previous passwords.
 4. Sign in with the password the vault holds. Expect: no prompt.
 
@@ -183,7 +183,7 @@ Safari copies through the Mac app, not the page: a background timer has no click
 1. On the phone, add a code and sync. In the browser: Sync now (Settings › Sync). Expect: the code is listed.
 2. In the browser, add a code ("Add a code", paste an `otpauth://` link, Add). Sync the phone. Expect: the
    phone has it.
-3. With Kemlock Server or WebDAV: save a login in the browser; after both sync, the phone has it.
+3. With Klavidor Server or WebDAV: save a login in the browser; after both sync, the phone has it.
 4. Sign out in Settings › Sync. Expect: sync stops, the browser keeps its items, nothing is deleted on the
    server.
 5. Take the network down and Sync now. Expect: it says when it last synced; codes and logins still fill.
@@ -200,7 +200,7 @@ Safari copies through the Mac app, not the page: a background timer has no click
    page's site is the account's website. (`tabs.captureVisibleTab` needs the click on the toolbar button:
    `activeTab`.)
 2. On a page whose only QR code holds a web address. Expect: "no code was found", nothing added.
-3. Right-click an image of a setup QR code. Expect: "Add MFA code to Kemlock", then Add a code with that account
+3. Right-click an image of a setup QR code. Expect: "Add MFA code to Klavidor", then Add a code with that account
    filled in, in the popup or in a tab. (Not on iOS.) Also a `data:` image, a `blob:` image and an image from
    another site, and one with no code: a notification says so where Safari shows one, and nothing otherwise.
 
@@ -213,7 +213,7 @@ Safari copies through the Mac app, not the page: a background timer has no click
 ## 10. What a page and a content script can reach
 
 1. Open a page and Web Inspector (Develop › Show Web Inspector). In the console's context picker, choose the
-   extension's content-script context (Kemlock). Run `await chrome.storage.session.get(null)`. Expect: an
+   extension's content-script context (Klavidor). Run `await chrome.storage.session.get(null)`. Expect: an
    error, or an object with no `kemlock_session` and no `kemlock.sessionKey`. Safari has no `setAccessLevel`,
    so this step is what stands in for the `TRUSTED_CONTEXTS` the other browsers are told. **If the keys are
    there, stop and report it. They are not written in Safari at all (the vault relocks when the background
@@ -229,8 +229,8 @@ Safari copies through the Mac app, not the page: a background timer has no click
 
 ## 11. The unavailable ones
 
-1. Safari has no sign-in window: confirm that no screen of Kemlock offers single sign-on or a passkey sign-in,
-   and that none of them logs a missing `identity`. (A Kemlock Server account that only has SSO can't be added
+1. Safari has no sign-in window: confirm that no screen of Klavidor offers single sign-on or a passkey sign-in,
+   and that none of them logs a missing `identity`. (A Klavidor Server account that only has SSO can't be added
    in Safari: setup says the password sign-in is the way, and the app's own screens say how to set a password.)
 2. Safari lacks `offscreen` and `idle`. In the background console: `typeof chrome.offscreen`,
    `typeof chrome.idle`. Expect: `"undefined"` for both (if one is a function in a newer Safari, the code
@@ -252,8 +252,8 @@ Safari copies through the Mac app, not the page: a background timer has no click
 
 The same web extension runs in Safari on iOS and iPadOS from the container app's iOS target.
 
-1. Run the "Kemlock (iOS)" scheme on a device. In Settings › Apps › Safari › Extensions, turn Kemlock on and
-   allow it on all websites. Expect: the aA menu in Safari lists Kemlock.
+1. Run the "Klavidor (iOS)" scheme on a device. In Settings › Apps › Safari › Extensions, turn Klavidor on and
+   allow it on all websites. Expect: the aA menu in Safari lists Klavidor.
 2. Set up as in step 2, with a sync place. Expect: no right-click menu items (iOS has none), the popup fits
    the screen, copying works (the app writes it, marked local-only, and iOS drops it after five minutes), and
    the lock after the idle time works. The screen lock isn't heard: an iPhone doesn't run the extension while
@@ -269,7 +269,7 @@ Date:
 macOS and Safari version:  (minimum, 18.4 or what step 1 found)
 Xcode version:
 Build:            (commit or release)
-Sync place:       Kemlock Server / WebDAV (server)
+Sync place:       Klavidor Server / WebDAV (server)
 1 The project and the install:
 2 Setup:
 3 Unlock and lock:
