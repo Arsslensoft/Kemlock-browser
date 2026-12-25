@@ -232,7 +232,9 @@ class SpacesService {
   /// Sends the `DELETE` of each of [requests] of a space and says which of them are settled (taken back, or refused with a `403`: this
   /// account may not clear them). When set, it stands in for the server: the tests give it, and the answer is theirs.
   Future<Set<KmChangePasswordRequest>> Function(String space, List<KmChangePasswordRequest> requests)? requestClearer;
-  List<Object?> _rows = const [];
+
+  /// The spaces of the last listing, or null when none was read since the vault was opened.
+  List<Object?>? _rows;
   String? _listProblem;
 
   /// The server spaces this browser still holds items of that the last listing no longer named: the account was removed from
@@ -248,7 +250,7 @@ class SpacesService {
     _collectionNames.clear();
     _groupNames.clear();
     _requests.clear();
-    _rows = const [];
+    _rows = null;
     _gone.clear();
     _restoreReviews.clear();
     _heldFiles.clear();
@@ -670,7 +672,7 @@ class SpacesService {
     await _forgetUnmade(newIds, made);
     if (made.isNotEmpty) await renamed?.call(made);
     _heldFiles.clear();
-    _rows = const [];
+    _rows = null;
     await _vault.store.flush();
   }
 
@@ -952,15 +954,16 @@ class SpacesService {
   }
 
   /// The spaces of the account on its server, each with its chain verified, and the WebDAV ones. A server that can't be reached
-  /// leaves the rows of the last listing, with the problem.
+  /// leaves the rows of the last listing, with the problem. Without [refresh] the last listing is answered as it is; when there is
+  /// none yet the server is asked all the same, since an empty answer would say that there is no space.
   Future<Map<String, Object?>> list({bool refresh = true}) async {
     final dav = _davRows();
     if (_host.kemlockTarget == null) return {'available': false, 'server': const <Object?>[], 'webdav': dav};
     try {
-      if (!refresh) {
+      if (!refresh && _rows != null) {
         return {
           'available': true,
-          'server': [..._rows, ..._goneRows()],
+          'server': [...?_rows, ..._goneRows()],
           'webdav': dav,
           'problem': ?_listProblem,
           'homeAway': ?_host.homeAway(),
@@ -1043,7 +1046,7 @@ class SpacesService {
     }
     return {
       'available': true,
-      'server': [..._rows, ..._goneRows()],
+      'server': [...?_rows, ..._goneRows()],
       'webdav': dav,
       'problem': ?_listProblem,
       'homeAway': ?_host.homeAway(),
@@ -1658,10 +1661,12 @@ class SpacesService {
     _holds.remove(id);
     _problems.remove(id);
     _gone.remove(id);
-    _rows = [
-      for (final row in _rows)
-        if (row is Map<String, Object?> && row['id'] != id) row,
-    ];
+    if (_rows case final rows?) {
+      _rows = [
+        for (final row in rows)
+          if (row is Map<String, Object?> && row['id'] != id) row,
+      ];
+    }
   }
 
   /// Invites the account that has [email] as [role]. The lookup's answer is checked (its bundle's signature); an invitation

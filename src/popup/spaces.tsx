@@ -54,9 +54,12 @@ export function SpacesCard(props: { onOpen: () => void }) {
       row.gone === true ||
       row.problem !== undefined,
   ).length
+  // A server that didn't answer has not said that there is no space
   const sub =
     rows.length === 0
-      ? t('spaces_cardNone')
+      ? view.problem !== undefined
+        ? undefined
+        : t('spaces_cardNone')
       : waiting > 0
         ? t('spaces_cardWaiting', rows.length, waiting)
         : t('spaces_cardCount', rows.length)
@@ -67,7 +70,7 @@ export function SpacesCard(props: { onOpen: () => void }) {
       </span>
       <span class="grow lines">
         <span class="name">{t('spaces_title')}</span>
-        <span class={waiting > 0 ? 'label warn-text' : 'label'}>{sub}</span>
+        {sub !== undefined && <span class={waiting > 0 ? 'label warn-text' : 'label'}>{sub}</span>}
       </span>
       <Icon name="chevron" size={16} weight={2} />
     </button>

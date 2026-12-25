@@ -31,4 +31,14 @@ void main() {
     expect(contact.containsKey('inviter'), isFalse);
     expect(contact['personName'], world.bob.id.substring(0, 8));
   });
+
+  test('the last listing is asked of the server when there is none yet', () async {
+    final rig = await world.newRig(invited: true);
+    final over = await world.over(rig);
+
+    expect((await over.spaces.list(refresh: false))['server'], hasLength(1));
+
+    over.spaces.unload();
+    expect((await over.spaces.list(refresh: false))['server'], hasLength(1), reason: 'the vault was locked and opened again');
+  });
 }
