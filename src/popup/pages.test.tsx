@@ -155,6 +155,16 @@ describe('a login’s page', () => {
     expect(text(root)).not.toContain('changed')
   })
 
+  it('shows no strength for a login without a password', async () => {
+    const bare = login({ id: 'l8', name: 'Door', hasPassword: false, strength: 0 })
+    background.reset(unlockedHandlers(world({ logins: [bare] })))
+    const root = await openPopup()
+    await click(button(root, 'Logins 1'))
+    await click(button(root, 'Open Door'))
+    expect(root.querySelector('.strength-line')).toBeNull()
+    expect(text(root)).not.toContain(message('en', 'popup_strength0'))
+  })
+
   it('lists the backup codes left, copies one and marks it used', async () => {
     let left = 8
     background.reset({

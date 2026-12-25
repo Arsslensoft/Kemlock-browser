@@ -95,9 +95,9 @@ export function LoginPage(props: {
   const tags = healthTags(login)
   const unlinked = vault.codes.filter((candidate) => candidate.loginId === undefined)
   const backups = code === undefined ? [] : backupsFor(vault.backups, code)
-  // A password the space hides has no strength to show: nothing of it, not even the line
+  // A password the space hides has no strength to show: nothing of it, not even the line. Neither has one that isn't there
   const strengthLabel =
-    login.strength === undefined
+    login.strength === undefined || !login.hasPassword
       ? undefined
       : t(`popup_strength${Math.max(0, Math.min(4, login.strength))}`)
   const backup = backups[0]
