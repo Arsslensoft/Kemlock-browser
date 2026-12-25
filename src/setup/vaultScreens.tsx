@@ -340,7 +340,9 @@ export function DoneScreen({ state }: Props) {
         <ol class="next">
           <li>{t('setup_next_pin')}</li>
           <li>{t('setup_next_open')}</li>
-          {status ? <li>{t('setup_next_sync')}</li> : null}
+          {status ? (
+            <li>{t(status.place === 'kemlock' ? 'setup_next_sync_live' : 'setup_next_sync')}</li>
+          ) : null}
         </ol>
       </div>
       <Actions>

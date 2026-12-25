@@ -207,8 +207,13 @@ class _PendingKemlock extends _Pending {
   final KmSignIn signIn;
   final http.Client client;
   final Uri server;
-  final String email;
+
+  /// The account's address: what was typed, then what the server says once SSO or a passkey has said who signed in.
+  String email;
   final String tag;
+
+  /// SSO or a passkey says who signs in, so what was typed (it may be nothing, or another account's) is only a hint.
+  var namedByServer = false;
 
   /// The sign-in the second step is for, or the approval waits on.
   KmSignedIn? signed;
@@ -667,6 +672,12 @@ class SyncService implements SpacesHost {
     return pending;
   }
 
+  /// The sign-in [pending] started again with the master password, for the address the server gave.
+  Future<_PendingKemlock> _restart(_PendingKemlock pending) async {
+    if (pending.signed case final signed?) await pending.endSession(signed.session);
+    return _startKemlock(pending.server.toString(), pending.email);
+  }
+
   /// What the open vault holds a server's sign-in to.
   KemlockPins kemlockPins() => KemlockPins(SealedValues(_store, _vault.requireSession()), flush: _vault.store.flush);
 
@@ -717,7 +728,8 @@ class SyncService implements SpacesHost {
     return _guard(() async {
       final redirect = _vault.platform.ssoRedirect;
       if (redirect == null) throw const CoreFailure(CoreFailure.unavailable, 'the browser gave no sign-in address');
-      final pending = await _startKemlock(input['server']! as String, (input['email'] as String?) ?? '');
+      final pending = await _startKemlock(input['server']! as String, (input['email'] as String?) ?? '')
+        ..namedByServer = true;
       try {
         return await _afterKemlock(pending, await kmSsoSignIn(pending.signIn, _vault.platform.browserAuth, returnTo: redirect));
       } on KmError catch (error) {
@@ -739,7 +751,8 @@ class SyncService implements SpacesHost {
     return _guard(() async {
       final asserter = _vault.platform.passkeys;
       if (asserter == null) throw const CoreFailure(CoreFailure.unavailable, 'the browser gave no passkey page');
-      final pending = await _startKemlock(input['server']! as String, (input['email'] as String?) ?? '');
+      final pending = await _startKemlock(input['server']! as String, (input['email'] as String?) ?? '')
+        ..namedByServer = true;
       return _afterKemlock(pending, await kmPasskeySignIn(pending.signIn, asserter, pending.email, prfEvalInput));
     });
   }
@@ -751,6 +764,7 @@ class SyncService implements SpacesHost {
         return _secondStepOfKemlock(step);
       case KmSignedIn():
         pending.signed = step;
+        if (pending.namedByServer) pending.email = await _accountEmail(pending, step.session);
         var account = step.account;
         // An account with no keys yet is one only the web vault or the phone makes: a browser holds no hardware key to
         // keep the copy that opens it (the sign-in says so)
@@ -765,6 +779,18 @@ class SyncService implements SpacesHost {
         if (account != null) return _finishKemlock(pending, step.session, account);
         return _openKemlock(pending);
     }
+  }
+
+  /// The address of the account that signed in, which a request for approval and this browser's settings name. What was typed
+  /// stands only when the server gives none.
+  Future<String> _accountEmail(_PendingKemlock pending, KmSession session) async {
+    try {
+      final profile = await pending.signIn.api.call('GET', pending.server, '/account/profile', token: session.tokens.access);
+      if (profile?['email'] case final String email when email.isNotEmpty) return email;
+    } on KmError {
+      if (pending.email.isEmpty) rethrow;
+    }
+    return pending.email;
   }
 
   Map<String, Object?> _secondStepOfKemlock(KmSecondStep step) => kmSecondStepView(step);
@@ -822,7 +848,9 @@ class SyncService implements SpacesHost {
         // The master password opens the account: a sign-in again, which opens it by the password
         pending.approval?.close();
         pending.approval = null;
-        return _afterKemlock(pending, await pending.signIn.password(pending.email, answer['password'] as String? ?? ''));
+        // An address the server gave: what this browser remembers of that account's sign-ins is read for it first
+        final again = pending.namedByServer ? await _restart(pending) : pending;
+        return _afterKemlock(again, await again.signIn.password(again.email, answer['password'] as String? ?? ''));
       case 'compare':
         final held = pending.compare;
         if (held == null) throw _noStep;

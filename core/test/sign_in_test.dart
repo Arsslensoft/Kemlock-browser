@@ -1,5 +1,6 @@
 // A sign-in to Klavidor Server, up to where it needs a server that answers: what it may touch before it is done.
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
@@ -14,7 +15,7 @@ import 'package:kemlock_core/crypto/opaque/opaque2_client.dart' show opaque2Serv
 import 'package:kemlock_core/features/sync/kemlock/km_session.dart' show keyKemlockSession;
 import 'package:kemlock_extension_core/src/account/account_context.dart' show maskedFingerprint;
 import 'package:kemlock_extension_core/src/core_service.dart';
-import 'package:kemlock_extension_core/src/platform.dart' show CoreData;
+import 'package:kemlock_extension_core/src/platform.dart' show CoreData, CorePlatform;
 import 'package:kemlock_extension_core/src/storage_area.dart';
 import 'package:kemlock_extension_core/src/sync_service.dart';
 import 'package:test/test.dart';
@@ -63,6 +64,56 @@ Future<http.Client> spoiledServer(({Uint8List publicKey, Uint8List privateKey}) 
   });
 }
 
+/// The provider's page, which says yes: the trip ends with a code, at the address the core knows (`js/host.dart` turns the
+/// extension's own into it).
+class YesBrowserAuth extends FakeBrowserAuth {
+  @override
+  Future<Uri?> authenticate(Uri url, {required String state}) async =>
+      Uri(scheme: 'kemlock', host: 'sso', queryParameters: {'code': 'once', 'state': state});
+}
+
+/// A server that signs [address] in by SSO and answers no approval request, which it keeps the address of.
+({http.Client client, List<Object?> asked}) ssoServer(String? address) {
+  final asked = <Object?>[];
+  final answers = <String, Object? Function(Map<String, Object?> body)>{
+    '/config': (_) => {
+      'server': 'kemlock-server',
+      'apiVersions': ['v1'],
+      'serverId': newUuid(),
+      'domain': 'example.com',
+      'version': '1.0.0',
+      'features': const <String>['account-keys'],
+      'setup': 'complete',
+    },
+    '/auth/methods': (_) => {
+      'methods': ['sso'],
+    },
+    '/auth/sso/start': (_) => {'authorizationUrl': 'https://id.example.com/authorize', 'providerName': 'Example'},
+    '/auth/sso/finish': (_) => {
+      'status': 'signed_in',
+      'tokens': {
+        'accessToken': 'access',
+        'expiresIn': 600,
+        'refreshToken': 'refresh',
+        'refreshExpiresIn': 86400,
+        'userId': '3f1c2a9e-5b7d-4c1e-8a2b-9d4e6f708192',
+        'deviceId': '6a0c9a52-5b7d-4c1e-8a2b-9d4e6f708192',
+      },
+    },
+    '/account/profile': (_) => address == null ? null : {'email': address, 'hasPassword': false},
+    '/auth/device/request': (body) {
+      asked.add(body['email']);
+      return null;
+    },
+  };
+  final client = MockClient((request) async {
+    final answer = answers.entries.where((entry) => request.url.path.endsWith(entry.key)).firstOrNull;
+    final body = answer?.value(request.body.isEmpty ? const {} : jsonDecode(request.body) as Map<String, Object?>);
+    return http.Response(jsonEncode(body ?? {'title': 'no'}), body == null ? 500 : 200, headers: {'content-type': 'application/json'});
+  });
+  return (client: client, asked: asked);
+}
+
 void main() {
   test('a bad signature is not called a changed server, and a changed key is', () async {
     final identity = await Sig2.generate();
@@ -97,6 +148,48 @@ void main() {
       {'server': 'https://kemlock.example.com', 'email': 'sam@example.com', 'password': password},
     ]);
     expect(keys.keys[tag], same(inUse));
+  });
+
+  group('after SSO, another device is asked to approve', () {
+    Future<List<Object?>> askedFor({String? typed, String? address}) async {
+      final server = ssoServer(address);
+      final fake = fakePlatform(MemoryArea(), clientFor: (_) => server.client);
+      final core = await CoreService.start(
+        CorePlatform(
+          storage: fake.storage,
+          clientFor: fake.clientFor,
+          deviceKeys: fake.deviceKeys,
+          browserAuth: YesBrowserAuth(),
+          ssoRedirect: Uri.parse('https://kemlockid.chromiumapp.org/'),
+          browser: fake.browser,
+          sessionKey: fake.sessionKey,
+          version: fake.version,
+          clock: fake.clock,
+        ),
+        CoreData(publicSuffixList: smallSuffixList, wordList: File('data/eff_large_wordlist.txt').readAsStringSync()),
+      );
+      await core.call('createVault', [password]);
+      await core.call('signInKemlockSso', [
+        {'server': 'https://kemlock.example.com', 'email': ?typed},
+      ]);
+      return server.asked;
+    }
+
+    test('for the account that signed in, when no address was typed', () async {
+      expect(await askedFor(address: 'ada@example.com'), ['ada@example.com']);
+    });
+
+    test('for the account that signed in, when another address was typed', () async {
+      expect(await askedFor(typed: 'sam@example.com', address: 'ada@example.com'), ['ada@example.com']);
+    });
+
+    test('for the address that was typed, when the server gives none', () async {
+      expect(await askedFor(typed: 'sam@example.com'), ['sam@example.com']);
+    });
+
+    test('for nobody, when there is no address at all', () async {
+      expect(await askedFor(), isEmpty);
+    });
   });
 
   test('the groups of a fingerprint that are asked for are left out of what the page is given', () {
