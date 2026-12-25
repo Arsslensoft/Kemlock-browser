@@ -82,6 +82,14 @@ export class SyncScheduler {
     return this.run(true)
   }
 
+  /** The browser is online again: sync now, and open the socket without waiting out what it backed off by meanwhile. */
+  async online(): Promise<void> {
+    if (!(await this.core.state()).unlocked) return
+    this.live?.stop()
+    this.live?.start()
+    await this.run()
+  }
+
   /** Something changed in the browser: sync in ten seconds, or in one while the live socket is open. */
   async changed(): Promise<void> {
     await this.runIn(this.live?.state === 'open' ? afterChangeLiveMs : afterChangeMs)

@@ -1838,6 +1838,10 @@ export class Background {
     return this.account.notificationClicked(id)
   }
 
+  onOnline(): Promise<void> {
+    return this.d.sync.online()
+  }
+
   onIdle(state: string): Promise<void> {
     return this.d.autoLock.idleState(state)
   }

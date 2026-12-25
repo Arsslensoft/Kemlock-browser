@@ -101,6 +101,7 @@ chrome.runtime.onConnect.addListener((port) => {
 chrome.runtime.onInstalled.addListener(() => whenReady((background) => background.setup()))
 chrome.runtime.onStartup.addListener(() => whenReady((background) => background.setup()))
 chrome.alarms.onAlarm.addListener((alarm) => whenReady((background) => background.onAlarm(alarm)))
+globalThis.addEventListener('online', () => whenReady((background) => background.onOnline()))
 // Safari has no idle API: the vault still locks after the idle time and when the computer sleeps, not when the screen locks
 if (can.idle)
   chrome.idle.onStateChanged.addListener((state) =>

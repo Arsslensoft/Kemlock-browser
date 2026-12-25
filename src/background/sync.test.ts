@@ -89,6 +89,18 @@ describe('SyncScheduler', () => {
     expect(syncRuns()).toBe(1)
   })
 
+  it('syncs and starts the live socket over when the browser is online again, unless the vault is locked', async () => {
+    const live = { start: vi.fn(), stop: vi.fn(), state: 'off' as const }
+    sync.live = live
+    await sync.online()
+    expect([live.stop.mock.calls.length, live.start.mock.calls.length, syncRuns()]).toEqual([
+      1, 1, 1,
+    ])
+    await core.lock()
+    await sync.online()
+    expect([live.start.mock.calls.length, syncRuns()]).toEqual([1, 1])
+  })
+
   it('starts the live socket over after a sign-in, and syncs', async () => {
     const said: string[] = []
     sync.live = {
