@@ -171,6 +171,7 @@
   "setup_next_pin": "Épinglez Klavidor : cliquez sur l'icône en forme de pièce de puzzle dans la barre d'outils, puis sur l'épingle à côté de Klavidor.",
   "setup_next_open": "Ouvrez Klavidor depuis la barre d'outils pour voir vos codes MFA et identifiants.",
   "setup_next_sync": "Klavidor se synchronise toutes les cinq minutes tant que le coffre est déverrouillé.",
+  "setup_next_sync_live": "Les changements de vos autres appareils arrivent en quelques secondes tant que le coffre est déverrouillé.",
   "setup_next_button": "Ouvrir Klavidor",
   "setup_next_close": "Fermer cet onglet",
   "setup_next_hint": "Cliquez sur l'icône de Klavidor dans la barre d'outils pour l'ouvrir.",

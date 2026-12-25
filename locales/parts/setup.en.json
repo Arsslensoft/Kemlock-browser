@@ -171,6 +171,7 @@
   "setup_next_pin": "Pin Klavidor: click the puzzle-piece icon in the toolbar, then the pin beside Klavidor.",
   "setup_next_open": "Open Klavidor from the toolbar to see your MFA codes and logins.",
   "setup_next_sync": "Klavidor syncs every five minutes while the vault is unlocked.",
+  "setup_next_sync_live": "Changes from your other devices arrive within seconds while the vault is unlocked.",
   "setup_next_button": "Open Klavidor",
   "setup_next_close": "Close this tab",
   "setup_next_hint": "Click Klavidor's icon in the toolbar to open it.",
