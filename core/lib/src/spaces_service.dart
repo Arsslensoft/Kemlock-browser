@@ -1462,8 +1462,16 @@ class SpacesService {
       'personName': ?(first.person == null ? null : named(first.person!)),
       'digits': ?first.bundle?.fingerprintDigits,
       'bundleSigned': first.bundleSigned,
+      // The names are the server's word, and two people may go by the same one: the id tells them apart
       'candidates': [
-        for (final candidate in first.candidates) {'id': candidate, 'name': named(candidate)},
+        for (final candidate in first.candidates)
+          {
+            'id': candidate,
+            'name': switch (names[candidate]) {
+              final name? => '$name (${_shortId(candidate)})',
+              null => named(candidate),
+            },
+          },
       ],
       'ownKeyMismatch': read.ownKeyMismatch,
       'members': state.members.values.where((member) => member.inSpace).length,

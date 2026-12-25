@@ -45,6 +45,7 @@
   "tools_dealtWithDone": "Marked as dealt with",
   "tools_dealtWithOf": "Mark {title} as dealt with",
   "tools_deleteBackup": "Delete",
+  "tools_deleteBackupBody_none": "The service is removed from the vault, on every device that syncs it. It has no codes.",
   "tools_deleteBackupBody_one": "Its only code is removed from the vault, on every device that syncs it.",
   "tools_deleteBackupBody_other": "Its {count} codes are removed from the vault, on every device that syncs it.",
   "tools_deleteBackupTitle": "Delete the recovery codes of {name}?",

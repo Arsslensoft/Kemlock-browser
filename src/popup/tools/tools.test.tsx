@@ -396,6 +396,15 @@ describe('backup codes', () => {
     expect(background.of('deleteBackupService')[0]?.args).toEqual({ serviceId: 'c1' })
   })
 
+  it('say that a service without codes has none when it is deleted', async () => {
+    background.reset(handlers({ backupDetail: (() => detail({ codes: [] })) as never }))
+    const root = await openPopup()
+    await openList(root)
+    await click(button(root, t('tools_manageCodesOf', 'Orbit Cloud')))
+    await click(button(root, t('tools_deleteBackup')))
+    expect(text(root)).toContain(t('tools_deleteBackupBody_none'))
+  })
+
   it('get more codes added, with the ones held left out by the core, and the note and name edited', async () => {
     background.reset(handlers())
     const root = await openPopup()

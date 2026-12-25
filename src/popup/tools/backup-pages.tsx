@@ -419,7 +419,11 @@ export function BackupServicePage(props: {
             danger
             busy={busy}
             title={t('tools_deleteBackupTitle', data.name)}
-            body={tCount('tools_deleteBackupBody', data.codes.length)}
+            body={
+              data.codes.length === 0
+                ? t('tools_deleteBackupBody_none')
+                : tCount('tools_deleteBackupBody', data.codes.length)
+            }
             confirmLabel={t('tools_deleteBackup')}
             cancelLabel={t('popup_cancel')}
             onCancel={() => setAsking(null)}

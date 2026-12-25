@@ -45,6 +45,7 @@
   "tools_dealtWithDone": "Marqué comme réglé",
   "tools_dealtWithOf": "Marquer {title} comme réglé",
   "tools_deleteBackup": "Supprimer",
+  "tools_deleteBackupBody_none": "Le service est retiré du coffre, sur chaque appareil qui le synchronise. Il n’a aucun code.",
   "tools_deleteBackupBody_one": "Son seul code est retiré du coffre, sur chaque appareil qui le synchronise.",
   "tools_deleteBackupBody_other": "Ses {count} codes sont retirés du coffre, sur chaque appareil qui le synchronise.",
   "tools_deleteBackupTitle": "Supprimer les codes de récupération de {name} ?",
