@@ -738,6 +738,8 @@ export interface SyncStatus {
   problem?: SyncProblem
   /** The server refused part of the last run for asking too often: the seconds until it takes requests again, a minute at most. */
   retryAfter?: number
+  /** In how many seconds a run is owed that reads every shared space, after a change that none of them explained. */
+  againIn?: number
   /** A removal guard asked first (spec): how many would go. */
   pendingRemovals?: number
   /** With `pendingRemovals`: how many entries the scope holds ("would remove 6 of 22 items"). */
@@ -1072,7 +1074,8 @@ export interface CoreApi
   answerStep(answer: StepAnswer): Promise<SignInStep>
   /** The ids entries took since this was last asked, old to new, for what is kept by id outside the core. */
   takeRenamedIds?(): Promise<Record<string, string>>
-  syncNow(): Promise<SyncStatus>
+  /** `changed` for a run that only follows a change: the shared spaces it didn't touch are left out. */
+  syncNow(args?: { changed?: boolean }): Promise<SyncStatus>
   /** The removal guard: go on with the run that would remove many. */
   /** Takes what a restored Klavidor Server serves as the base, after a sync stopped on older data. */
   acceptRestored(): Promise<SyncStatus>

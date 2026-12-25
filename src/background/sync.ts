@@ -25,8 +25,8 @@ export interface LiveSocketControl {
 
 export class SyncScheduler {
   private running: Promise<SyncStatus | null> | undefined
-  /** Set by a run asked for while one is under way, to whether the person asked: one more run follows. */
-  private again: boolean | undefined
+  /** Set by a run asked for while one is under way, to what it was asked with: one more run follows. */
+  private again: { asked: boolean; changed: boolean } | undefined
   /** Set by the background: the socket that nudges a sync at once, with the alarms as the floor. */
   live: LiveSocketControl | undefined
 
@@ -116,34 +116,38 @@ export class SyncScheduler {
     if (typeof due !== 'number' || this.now() < due - 500) return
     await chrome.storage.session.remove(dueKey)
     await chrome.alarms.clear(syncSoonAlarm)
-    await this.run()
+    await this.run(false, true)
   }
 
   /**
-   * One run at a time. `asked` is Sync now (or a sign-in): it runs even after a problem. Null when
-   * the vault is locked or sync isn't set up.
+   * One run at a time. `asked` is Sync now (or a sign-in): it runs even after a problem. `changed` is a
+   * run that only follows a change, here or on the server: the core leaves out the shared spaces it
+   * didn't touch. Null when the vault is locked or sync isn't set up.
    *
    * The run under way may be past what a request made meanwhile is for (a change saved, word of
    * one from the server), so it is followed by one more, and the answer is the last one's.
    */
-  run(asked = false): Promise<SyncStatus | null> {
+  run(asked = false, changed = false): Promise<SyncStatus | null> {
     if (this.running !== undefined) {
-      this.again = asked || this.again === true
+      this.again = {
+        asked: asked || this.again?.asked === true,
+        changed: changed && this.again?.changed !== false,
+      }
       return this.running
     }
-    this.running = this.runUntilDone(asked).finally(() => {
+    this.running = this.runUntilDone(asked, changed).finally(() => {
       this.running = undefined
       this.again = undefined
     })
     return this.running
   }
 
-  private async runUntilDone(asked: boolean): Promise<SyncStatus | null> {
-    let status = await this.runOnce(asked)
+  private async runUntilDone(asked: boolean, changed: boolean): Promise<SyncStatus | null> {
+    let status = await this.runOnce(asked, changed)
     while (this.again !== undefined) {
       const next = this.again
       this.again = undefined
-      status = await this.runOnce(next)
+      status = await this.runOnce(next.asked, next.changed)
     }
     return status
   }
@@ -153,7 +157,7 @@ export class SyncScheduler {
     await this.running?.catch(() => undefined)
   }
 
-  private async runOnce(asked: boolean): Promise<SyncStatus | null> {
+  private async runOnce(asked: boolean, changed: boolean): Promise<SyncStatus | null> {
     const state = await this.core.state()
     if (!state.unlocked) return null
     const status = await this.core.syncStatus()
@@ -164,7 +168,7 @@ export class SyncScheduler {
     }
     let result: SyncStatus
     try {
-      result = await this.core.syncNow()
+      result = await this.core.syncNow({ changed })
     } catch {
       result = { ...status, running: false, problem: 'network' }
     }
@@ -174,6 +178,12 @@ export class SyncScheduler {
     // Not left to the five-minute alarm: what another device just changed would show that much later
     if (result.retryAfter !== undefined && (await this.core.state()).unlocked)
       await this.runIn((result.retryAfter + 1) * 1000)
+    // A change none of the shared spaces explained: all of them are read, a moment after they last were
+    else if (result.againIn !== undefined && (await this.core.state()).unlocked) {
+      // A run that is due sooner finds out itself
+      const due = (await chrome.storage.session.get(dueKey))[dueKey]
+      if (typeof due !== 'number') await this.runIn((result.againIn + 1) * 1000)
+    }
     return result
   }
 

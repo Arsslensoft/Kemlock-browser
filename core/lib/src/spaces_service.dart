@@ -37,6 +37,7 @@ import 'package:kemlock_core/features/spaces/space_records.dart';
 import 'package:kemlock_core/features/spaces/space_replace.dart' show KeyReplacementError, KeyReplacementProblem;
 import 'package:kemlock_core/features/spaces/space_report_store.dart';
 import 'package:kemlock_core/features/spaces/space_restore.dart' show SpaceRestoreError, SpaceRestorePreview;
+import 'package:kemlock_core/features/spaces/space_runs.dart';
 import 'package:kemlock_core/features/spaces/space_scope.dart';
 import 'package:kemlock_core/features/spaces/space_state.dart';
 import 'package:kemlock_core/features/spaces/space_verify.dart' show ChainAnchor;
@@ -245,6 +246,8 @@ class SpacesService {
   void unload() {
     _holds.clear();
     _names.clear();
+    _spaceRuns = SpaceRuns(clock: _clock);
+    lastRunOwed = null;
     _problems.clear();
     _restartable.clear();
     _collectionNames.clear();
@@ -259,6 +262,7 @@ class SpacesService {
   }
 
   int get _millis => _vault.nowMs;
+  DateTime _clock() => DateTime.fromMillisecondsSinceEpoch(_millis);
   int get _seconds => _millis ~/ 1000;
 
   // ─── The engine for one space ───────────────────────────────────────
@@ -2331,15 +2335,28 @@ class SpacesService {
   /// How many seconds the server wants this browser to wait, when it refused part of the last [runAll] for asking too often.
   int? lastRunWait;
 
+  /// How long until a run that reads every server space, when a change came that no space explained.
+  Duration? lastRunOwed;
+
+  /// Says which server spaces a run reads.
+  late var _spaceRuns = SpaceRuns(clock: _clock);
+
   /// Syncs every space once, after the vault's own scope: the account's confirmed spaces on Klavidor Server, then the WebDAV ones, each
   /// by where its Klavidor Server copy stands (`bridgeStepFor`, the app's scheduler): a WebDAV space that moved syncs both, each way,
   /// while its copy is open. A space that fails shows its problem on its row and leaves the others going. Answers true when the person
   /// changed something meanwhile, so the run is made again. [deletedAt] dates the deletions from the Trash in every scope
   /// (`mergeScope`'s `deletedAt`); [lastRunClean] then says whether every scope of the run went through and was applied.
   /// [restartFiles] names the WebDAV spaces whose missing file the person said to start again; a run of one takes its name out.
-  Future<bool> runAll({RemovalChoice? choice, Map<String, int> deletedAt = const {}, Set<String>? restartFiles}) async {
+  Future<bool> runAll({
+    RemovalChoice? choice,
+    Map<String, int> deletedAt = const {},
+    Set<String>? restartFiles,
+    SpaceItemsSeen? seen,
+    bool changed = false,
+  }) async {
     lastRunClean = false;
     lastRunWait = null;
+    lastRunOwed = null;
     final settings = _host.syncSettings;
     final target = settings.kemlock;
     final davSpaces = [
@@ -2593,14 +2610,24 @@ class SpacesService {
         client.close();
       }
     }
+    // What to note of the server spaces this run read, once what it found is kept
+    final spacesRan = <void Function()>[];
     if (target != null && listed != null) {
+      final standings = {for (final space in listed) space.id: '${space.state} ${space.keyVersion}'};
+      lastRunOwed = _spaceRuns.begin(seen: seen, listed: standings, changed: changed);
       for (final space in listed) {
         // A space this vault synced before, which the server no longer lists as confirmed, is run too: its chain says whether the
         // account is still in it, and an account that is no longer takes its items off
         if (space.state != 'confirmed' && !states.containsKey(space.id)) continue;
         if (!handled.add(space.id)) continue;
+        final standing = standings[space.id]!;
+        if (states.containsKey(space.id) &&
+            !_spaceRuns.reads(space.id, seen: seen, standing: standing, local: scopeLists(lists, space.id))) {
+          continue;
+        }
+        var settled = false;
         // Not through [_wrap]: what the run throws is what the space's problem is named from
-        await scope(space.id, (local, state) async {
+        final went = await scope(space.id, (local, state) async {
           final result = await _host.withAccount<_ScopeRun?>((connection, account) async {
             final syncer = _sync(space.id, connection, account);
             // A restore the person accepted waits for its fingerprint: nothing of the space runs, and nothing is editable, until then
@@ -2631,6 +2658,7 @@ class SpacesService {
             }
             if (name != null) _names[space.id] = name;
             final kept = takeBridgeSignal(run.state).state;
+            settled = run.confirmed && run.skipped == 0 && run.takenIds.isEmpty && kmUnsentFilesOf(kept).isEmpty;
             return (
               doc: run.doc,
               known: run.known,
@@ -2642,6 +2670,8 @@ class SpacesService {
           });
           return result;
         });
+        final left = scopeLists(lists, space.id);
+        spacesRan.add(() => _spaceRuns.ran(space.id, clean: went && settled, seen: seen, standing: standing, local: left));
       }
     }
     // A server space the listing no longer names is not run: its chain is closed to this account, so its hold goes at once. On
@@ -2730,6 +2760,9 @@ class SpacesService {
         ..addAll(gone.where((id) => !dropped.contains(id)));
     }
     await _host.saveScopeStates();
+    for (final note in spacesRan) {
+      note();
+    }
     if (dropped.isNotEmpty) await _vault.store.flush();
     await _keepNotes(noted, startNotes);
     lastRunClean = problems.values.every((problem) => problem == null);

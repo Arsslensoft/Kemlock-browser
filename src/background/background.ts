@@ -1818,7 +1818,7 @@ export class Background {
   /** The server's live socket says something changed: a sync, and a look at whether a contact has asked for access. */
   async onSyncNudge(): Promise<void> {
     await Promise.all([
-      this.d.sync.run().then(() => this.d.sync.showIcon()),
+      this.d.sync.run(false, true).then(() => this.d.sync.showIcon()),
       this.account.checkRecovery(),
     ])
   }

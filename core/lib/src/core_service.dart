@@ -675,7 +675,7 @@ class CoreService {
         if (taken.isNotEmpty && vault.session != null) await vault.renamesDone(taken.keys);
         return taken;
       case 'syncNow':
-        return sync.syncNow();
+        return sync.syncNow(changed: args.isNotEmpty && _object(args, 0)['changed'] == true);
       case 'acceptRestored':
         return sync.acceptRestored();
       case 'confirmRemovals':
