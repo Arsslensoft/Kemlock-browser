@@ -98,6 +98,12 @@ KmAnchors kmAnchorsOf(SpaceAnchorStorage store, VaultSession session) => KmAncho
   save: (anchors) => store.save(SpaceAnchors.fromJson(anchors), session),
 );
 
+/// How many seconds the server wants this browser to wait, when [error] is its refusal of one request too many.
+int? waitOf(Object? error) => switch (error) {
+  KmError(problem: KmProblem.rateLimited, :final retryAfter) => (retryAfter ?? 60).clamp(5, 60),
+  _ => null,
+};
+
 /// The name of the collection every new space starts with.
 const everyoneName = 'Everyone';
 
@@ -2317,6 +2323,9 @@ class SpacesService {
   /// Whether the last [runAll] went through in every scope and applied what it merged: the moment the deletions it dated are carried.
   bool lastRunClean = false;
 
+  /// How many seconds the server wants this browser to wait, when it refused part of the last [runAll] for asking too often.
+  int? lastRunWait;
+
   /// Syncs every space once, after the vault's own scope: the account's confirmed spaces on Klavidor Server, then the WebDAV ones, each
   /// by where its Klavidor Server copy stands (`bridgeStepFor`, the app's scheduler): a WebDAV space that moved syncs both, each way,
   /// while its copy is open. A space that fails shows its problem on its row and leaves the others going. Answers true when the person
@@ -2325,6 +2334,7 @@ class SpacesService {
   /// [restartFiles] names the WebDAV spaces whose missing file the person said to start again; a run of one takes its name out.
   Future<bool> runAll({RemovalChoice? choice, Map<String, int> deletedAt = const {}, Set<String>? restartFiles}) async {
     lastRunClean = false;
+    lastRunWait = null;
     final settings = _host.syncSettings;
     final target = settings.kemlock;
     final davSpaces = [
@@ -2354,6 +2364,10 @@ class SpacesService {
     final noted = <String, SpaceOnServer>{};
     final startNotes = {for (final space in settings.spaces) space.id: space.onServer};
 
+    void noteWait(Object error) {
+      if (waitOf(error) case final wait? when wait > (lastRunWait ?? 0)) lastRunWait = wait;
+    }
+
     /// Runs one scope; true when it went through with nothing of it failing on either side (a bridged run's failed side is a failure).
     Future<bool> scope(String key, Future<_ScopeRun?> Function(Lists, ScopeState) sync) async {
       try {
@@ -2377,9 +2391,11 @@ class SpacesService {
         states[key] = ScopeState(known: known, lastSyncAt: now, extra: renamedNow.extra);
         learned.add(key);
         final failure = result.failure;
+        if (failure != null) noteWait(failure);
         problems[key] = failure == null ? null : _problemName(failure);
         return failure == null;
       } catch (error) {
+        noteWait(error);
         problems[key] = _problemName(error);
         return false;
       }
@@ -2422,6 +2438,7 @@ class SpacesService {
         listed = await _host.withAccount((connection, account) => _listed(connection));
         _listProblem = null;
       } catch (error) {
+        noteWait(error);
         _listProblem = problemOf(error).name;
       }
     }

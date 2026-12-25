@@ -38,6 +38,7 @@ import 'package:kemlock_core/features/sync/kemlock/km_move_server.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_move_source.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_passkey.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_phrase.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_reads.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_session.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_signin.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_sso.dart';
@@ -303,6 +304,9 @@ class SyncService implements SpacesHost {
 
   /// The scopes whose WebDAV file the person said to start again from this browser, each until one run of it has used that.
   final _restartFiles = <String>{};
+
+  /// How many seconds the server wants this browser to wait, when it refused part of the last run for asking too often.
+  int? _wait;
   _Pending? _pending;
 
   final Map<String, KmDpop> _dpops = {};
@@ -498,6 +502,7 @@ class SyncService implements SpacesHost {
       'lastSync': ?lastSync,
       'running': _running,
       'problem': ?(stopped ? 'moveUnfinished' : problem?.name),
+      'retryAfter': ?_wait,
       'pendingRemovals': ?(problem == SyncProblem.removals ? status?.count : null),
       'scopeSize': ?(problem == SyncProblem.removals && (status?.scope ?? 0) > 0 ? status?.scope : null),
       'pendingRemovalItems': ?(problem == SyncProblem.removals && (status?.items.isNotEmpty ?? false)
@@ -1130,6 +1135,7 @@ class SyncService implements SpacesHost {
     // The anchors of the account's spaces travel with the vault's own scope, as the phone's do
     anchors: kmAnchorsOf(anchors, _vault.requireSession()),
     clock: _clock,
+    reads: KmReads(clock: _clock),
     // Server matching (the duplicate cleaner): how a login's site is read for its `cred` tags, what the server suggested, and the
     // switch following the server's
     dedupSites: () async => SiteResolver(registrable: _vault.matcher.registrable, isShared: isSharedHost),
@@ -1270,11 +1276,15 @@ class SyncService implements SpacesHost {
         _merged = false;
         do {
           _again = false;
+          _wait = null;
+          // What the spaces were read as a moment ago may be what this run is for
+          _kemlock?.reads?.forget();
           // What this pass dates the deletions from the Trash at; the ids are settled once every scope of it went through
           final deletedAt = _vault.pendingDeletions.dates;
           final carried = await _runOnce(deletedAt);
           // The spaces go after the vault's own scope; one the person changed under is run again with the rest
           if (!_again && await spaces.runAll(deletedAt: deletedAt, restartFiles: _restartFiles)) _again = true;
+          if (spaces.lastRunWait case final wait? when wait > (_wait ?? 0)) _wait = wait;
           if (carried && !_again && spaces.lastRunClean) _vault.pendingDeletions.settle(deletedAt.keys);
         } while (_again);
         if (_merged) {
@@ -1364,6 +1374,7 @@ class SyncService implements SpacesHost {
         // A stop at the removal guard is a question about the same run, which keeps what was said of the file
         if (restart && error is! _FolderRemovals) _restartFiles.remove(key);
         final problem = problemOf(error);
+        _wait = waitOf(error);
         final count = _countOf(error);
         _status[key] = ScopeStatus(
           lastSyncAt: state.lastSyncAt,
