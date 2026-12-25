@@ -299,6 +299,24 @@ describe('the live socket', () => {
     expect(live.state).toBe('open')
   })
 
+  it('asks for one sync when it fails twice in a row, so the vault can move to its next server', async () => {
+    autoFail = true
+    const live = new LiveManager(deps())
+    live.start()
+    await settle()
+    expect(calls.sync).toBe(0)
+    await advance(2_000)
+    expect(live.failed).toBe(2)
+    expect(calls.sync).toBe(1)
+    await advance(4_000)
+    expect(live.failed).toBe(3)
+    expect(calls.sync).toBe(1)
+    autoFail = false
+    await advance(8_000)
+    expect(live.state).toBe('open')
+    expect(calls.sync).toBe(2)
+  })
+
   it('tries again soon when a socket that stayed open ends, and starts the back-off over', async () => {
     const live = new LiveManager(deps())
     live.start()
