@@ -82,9 +82,20 @@ export class SyncScheduler {
     return this.run(true)
   }
 
+  /** The browser is online again: sync now, and open the socket without waiting out what it backed off by meanwhile. */
+  async online(): Promise<void> {
+    if (!(await this.core.state()).unlocked) return
+    this.live?.stop()
+    this.live?.start()
+    await this.run()
+  }
+
   /** Something changed in the browser: sync in ten seconds, or in one while the live socket is open. */
   async changed(): Promise<void> {
-    const wait = this.live?.state === 'open' ? afterChangeLiveMs : afterChangeMs
+    await this.runIn(this.live?.state === 'open' ? afterChangeLiveMs : afterChangeMs)
+  }
+
+  private async runIn(wait: number): Promise<void> {
     const due = this.now() + wait
     await chrome.storage.session.set({ [dueKey]: due })
     // A timer for the wait, and an alarm for a worker stopped meanwhile (never sooner than
@@ -160,6 +171,9 @@ export class SyncScheduler {
     // A run may give an entry a new id
     await this.followRenames()
     await this.setOpenIcon(result.problem === undefined ? 'unlocked' : 'sync-stopped')
+    // Not left to the five-minute alarm: what another device just changed would show that much later
+    if (result.retryAfter !== undefined && (await this.core.state()).unlocked)
+      await this.runIn((result.retryAfter + 1) * 1000)
     return result
   }
 

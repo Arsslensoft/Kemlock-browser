@@ -62,6 +62,23 @@ describe('SyncScheduler', () => {
     expect(mock.alarms.has(syncSoonAlarm)).toBe(false)
   })
 
+  it('syncs again once the wait is over when the server refused one request too many', async () => {
+    const real = core.syncNow.bind(core)
+    core.syncNow = async () => ({ ...(await real()), problem: 'server', retryAfter: 20 })
+    await sync.alarm(syncAlarm)
+    expect(syncRuns()).toBe(1)
+    core.syncNow = real
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(syncRuns()).toBe(1)
+    await vi.advanceTimersByTimeAsync(1_500)
+    await sync.idle()
+    expect(syncRuns()).toBe(2)
+    // It went through: nothing is left to wait for
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(syncRuns()).toBe(2)
+    expect(mock.alarms.has(syncSoonAlarm)).toBe(false)
+  })
+
   it('syncs a second after a change while the live socket is open', async () => {
     sync.live = { start: vi.fn(), stop: vi.fn(), state: 'open' }
     await sync.changed()
@@ -70,6 +87,18 @@ describe('SyncScheduler', () => {
     await vi.advanceTimersByTimeAsync(200)
     await sync.idle()
     expect(syncRuns()).toBe(1)
+  })
+
+  it('syncs and starts the live socket over when the browser is online again, unless the vault is locked', async () => {
+    const live = { start: vi.fn(), stop: vi.fn(), state: 'off' as const }
+    sync.live = live
+    await sync.online()
+    expect([live.stop.mock.calls.length, live.start.mock.calls.length, syncRuns()]).toEqual([
+      1, 1, 1,
+    ])
+    await core.lock()
+    await sync.online()
+    expect([live.start.mock.calls.length, syncRuns()]).toEqual([1, 1])
   })
 
   it('starts the live socket over after a sign-in, and syncs', async () => {

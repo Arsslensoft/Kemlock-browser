@@ -34,7 +34,7 @@ keep the two the same.
 ### Description (English)
 
 ```
-Klavidor for browsers (formerly Kemlock) puts your Klavidor one-time codes and logins in Chrome and Edge,
+Klavidor for browsers puts your Klavidor one-time codes and logins in Chrome and Edge,
 and fills them into the sites they belong to.
 
 It syncs with the place your phone's Klavidor already syncs with: your own Klavidor Server
@@ -67,7 +67,7 @@ https://github.com/Arsslensoft/Klavidor-browser
 ### Description (Français)
 
 ```
-Klavidor pour les navigateurs (anciennement Kemlock) met vos codes à usage unique et vos identifiants
+Klavidor pour les navigateurs met vos codes à usage unique et vos identifiants
 Klavidor dans Chrome et Edge, et les remplit sur les sites auxquels ils appartiennent.
 
 Il se synchronise avec le lieu où le Klavidor de votre téléphone se synchronise déjà : votre propre

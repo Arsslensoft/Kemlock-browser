@@ -736,6 +736,8 @@ export interface SyncStatus {
   lastSync?: number
   running: boolean
   problem?: SyncProblem
+  /** The server refused part of the last run for asking too often: the seconds until it takes requests again, a minute at most. */
+  retryAfter?: number
   /** A removal guard asked first (spec): how many would go. */
   pendingRemovals?: number
   /** With `pendingRemovals`: how many entries the scope holds ("would remove 6 of 22 items"). */
