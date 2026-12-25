@@ -2625,9 +2625,11 @@ class SpacesService {
     }
     // What to note of the server spaces this run read, once what it found is kept
     final spacesRan = <void Function()>[];
+    // Whether a space that this run left out still waits for something
+    var waiting = false;
     if (target != null && listed != null) {
-      final standings = {for (final space in listed) space.id: '${space.state} ${space.keyVersion}'};
-      lastRunOwed = _spaceRuns.begin(seen: seen, listed: standings, changed: changed);
+      final standings = {for (final space in listed) space.id: '${space.state} ${space.keyVersion} ${space.head ?? ''}'};
+      lastRunOwed = _spaceRuns.begin(seen: seen, listed: standings, headed: listed.every((space) => space.head != null), changed: changed);
       for (final space in listed) {
         // A space this vault synced before, which the server no longer lists as confirmed, is run too: its chain says whether the
         // account is still in it, and an account that is no longer takes its items off
@@ -2636,6 +2638,8 @@ class SpacesService {
         final standing = standings[space.id]!;
         if (states.containsKey(space.id) &&
             !_spaceRuns.reads(space.id, seen: seen, standing: standing, local: scopeLists(lists, space.id))) {
+          // What held it back at its last run still does
+          if (_problems[space.id] != null) waiting = true;
           continue;
         }
         var settled = false;
@@ -2684,8 +2688,14 @@ class SpacesService {
           return result;
         });
         final left = scopeLists(lists, space.id);
-        spacesRan.add(() => _spaceRuns.ran(space.id, clean: went && settled, seen: seen, standing: standing, local: left));
+        final end = went && settled
+            ? SpaceRunEnd.done
+            : problems[space.id] == null || problems[space.id] == SyncProblem.spaceKeysPending.name
+            ? SpaceRunEnd.waits
+            : SpaceRunEnd.failed;
+        spacesRan.add(() => _spaceRuns.ran(space.id, end: end, seen: seen, standing: standing, local: left));
       }
+      spacesRan.add(_spaceRuns.ended);
     }
     // A server space the listing no longer names is not run: its chain is closed to this account, so its hold goes at once. On
     // the server's word alone only a few entries are taken off; more waits for the person, on the space's row
@@ -2778,7 +2788,7 @@ class SpacesService {
     }
     if (dropped.isNotEmpty) await _vault.store.flush();
     await _keepNotes(noted, startNotes);
-    lastRunClean = problems.values.every((problem) => problem == null);
+    lastRunClean = !waiting && problems.values.every((problem) => problem == null);
     // A request whose login's password changed since is taken back (a `DELETE` an edit missed), now that the logins are the run's
     await clearRequestsByDate();
     if (taken.isNotEmpty) await renamed?.call(taken);

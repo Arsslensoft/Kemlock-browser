@@ -13,7 +13,7 @@ dependencies:
   kemlock_core:
     git:
       url: https://github.com/Arsslensoft/Klavidor-core.git
-      ref: ddf58fc7d3086e7bd5f6181ff78d234fd8593bc7
+      ref: bdc444bf42e39a0152260eaa8db4b65fbb50c9e4
   web: ^1.1.1
   zxing2: ^0.2.4
 

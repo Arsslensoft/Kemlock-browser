@@ -181,8 +181,9 @@ export class SyncScheduler {
     // A change none of the shared spaces explained: all of them are read, a moment after they last were
     else if (result.againIn !== undefined && (await this.core.state()).unlocked) {
       // A run that is due sooner finds out itself
+      const wait = (result.againIn + 1) * 1000
       const due = (await chrome.storage.session.get(dueKey))[dueKey]
-      if (typeof due !== 'number') await this.runIn((result.againIn + 1) * 1000)
+      if (typeof due !== 'number' || due > this.now() + wait) await this.runIn(wait)
     }
     return result
   }
