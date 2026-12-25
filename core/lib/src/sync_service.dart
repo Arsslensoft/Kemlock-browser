@@ -1142,6 +1142,7 @@ class SyncService implements SpacesHost {
     dedupSites: () async => SiteResolver(registrable: _vault.matcher.registrable, isShared: isSharedHost),
     onHints: (hints) => kemlockHints = hints,
     onMatching: _followMatching,
+    onList: _followServers,
     // A renewed session is stored before it is used: the server has taken the old token by then
     flush: _vault.store.flush,
   );
@@ -1245,6 +1246,22 @@ class SyncService implements SpacesHost {
 
   /// Keeps [next] as the Klavidor Server settings (tools: the matching switch).
   Future<void> saveKemlockTarget(KemlockTarget next) => _saveSettings(_settings.copyWith(kemlock: next));
+
+  /// The servers that hold the vault changed: a copy was added or ended, or the home moved. The settings keep the list, since the
+  /// browser stops this script whenever it is idle, and a vault whose home is down is opened from the copy it knew.
+  Future<void> _followServers(KemlockTarget next) async {
+    final target = _settings.kemlock;
+    if (target == null || target.accountId != next.accountId || target.deviceId != next.deviceId) return;
+    try {
+      await _saveSettings(
+        _settings.copyWith(
+          kemlock: target.copyWith(servers: next.servers, homeEpoch: next.homeEpoch),
+        ),
+      );
+    } catch (_) {
+      // The vault locked meanwhile, or the browser's storage is full: the next run reads the list again
+    }
+  }
 
   /// Matching turned off on another device is off here too: the phone's switch follows the server's.
   void _followMatching(bool enabled) {
