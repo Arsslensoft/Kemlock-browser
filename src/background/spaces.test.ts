@@ -114,6 +114,15 @@ describe('the spaces’ requests', () => {
     }
   })
 
+  it('fetch the items of a space as soon as it is trusted', async () => {
+    const spaceTrust = vi.fn(async () => undefined)
+    const syncSpaces = vi.fn(async () => ({ available: true, server: [], webdav: [] }))
+    const handlers = handlersOf(coreWith({ spaceTrust, syncSpaces }))
+    await route({ kind: 'spaceTrust', id: 's1', digits: '12345' }, popup, self, handlers)
+    expect(spaceTrust).toHaveBeenCalledWith('s1', undefined, '12345')
+    expect(syncSpaces).toHaveBeenCalledOnce()
+  })
+
   it('send a grant, a move and a confirmation to the core with exactly what was asked', async () => {
     const spaceGrant = vi.fn(async () => undefined)
     const moveItem = vi.fn(async () => 'l1')
