@@ -109,7 +109,7 @@ class _Sync extends SyncService {
   Future<void> Function()? onSync;
 
   @override
-  Future<Map<String, Object?>> syncNow() async {
+  Future<Map<String, Object?>> syncNow({bool changed = false}) async {
     await onSync?.call();
     return const {};
   }
