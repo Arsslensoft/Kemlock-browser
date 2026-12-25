@@ -622,9 +622,21 @@ button.item-main:disabled {
   font-size: 12px;
 }
 
-.warn-icon {
+.warn-icon,
+.good-icon,
+.open-icon {
   display: flex;
   color: var(--warn);
+}
+
+/* Green is said nowhere else: the app's own "success" is its blue, which every link has too. */
+.good-icon,
+.good-text {
+  color: var(--all-good);
+}
+
+.open-icon {
+  color: var(--text-secondary);
 }
 
 .note {

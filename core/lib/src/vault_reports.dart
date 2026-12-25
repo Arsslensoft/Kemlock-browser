@@ -416,6 +416,13 @@ extension VaultReports on VaultService {
     return _health;
   }
 
+  /// How many findings ask for something: every severity but info. From what is known already, as [health]: the popup's home asks each
+  /// time it opens, so nothing is looked up, and a login newly on a breached site still counts as new to [securityReportView].
+  Future<int> openFindings() async {
+    final result = await securityReportResult();
+    return result.findings.where((finding) => finding.severity != Severity.info).length;
+  }
+
   /// The report as the Security page shows it: with the lists asked for newer ones first (at most once a day, while the refresh is on),
   /// and the passwords asked of Pwned Passwords while the check runs on this device.
   Future<Map<String, Object?>> securityReportView() async {

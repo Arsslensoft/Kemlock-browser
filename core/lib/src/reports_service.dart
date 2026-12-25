@@ -14,6 +14,7 @@ class ReportsService {
   /// The methods this answers, by name (each is a method of `ReportsCoreApi` in src/shared/reports-api.ts).
   static const methods = {
     'securityReport',
+    'openFindings',
     'dismissFinding',
     'restoreFinding',
     'switchToHttps',
@@ -64,6 +65,8 @@ class ReportsService {
     switch (method) {
       case 'securityReport':
         return vault.securityReportView();
+      case 'openFindings':
+        return vault.openFindings();
       case 'dismissFinding':
         await vault.dismissFinding(_string(args, 0));
         return null;

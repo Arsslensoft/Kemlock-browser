@@ -272,6 +272,11 @@ export interface HomeOnlyAnswer {
 export interface ReportsCoreApi {
   /** The report, with the passwords asked of Pwned Passwords first while the check is on and confirmed here. */
   securityReport(): Promise<SecurityReport>
+  /**
+   * How many findings ask for something (every severity but `info`), from what is known already: nothing is looked up, and a new
+   * breach still counts as new to the report. For Home, which opens with every popup.
+   */
+  openFindings(): Promise<number>
   /** Dismisses the finding named (its `id`); read-only shared logins get a dismissal on this device only. */
   dismissFinding(findingId: string): Promise<void>
   /** Brings a dismissed finding back (the Undo of a dismissal): the synced dismissal goes from the logins that can be edited, and this device's own from the rest. */
@@ -309,6 +314,7 @@ export interface ReportsCoreApi {
 /** What the extension's own pages (the popup, setup) may ask the background. */
 export interface ReportsPageApi {
   securityReport(): Promise<SecurityReport>
+  openFindings(): Promise<number>
   dismissFinding(args: { findingId: string }): Promise<void>
   restoreFinding(args: { findingId: string }): Promise<void>
   switchToHttps(args: { loginId: string }): Promise<HttpsSwitch>
