@@ -148,6 +148,9 @@ export class Controller {
   private pressedOn: Element | null = null
   /** The field whose list is meant to open, from the moment it is asked for until the frame is there. */
   private wanted: string | null = null
+  /** How many lists were asked for, and which of them is the person's own (a press, a key) and still waits for its token. */
+  private openings = 0
+  private pressing = 0
   /** The field of the menu on show. */
   private frameField: string | null = null
   /** Until when the focus and input events of what we just did open nothing. */
@@ -473,9 +476,13 @@ export class Controller {
   async openMenu(id: string, via: 'click' | 'key' | 'auto'): Promise<boolean> {
     const entry = this.registry.get(id) ?? (this.manual?.id === id ? this.manual : null)
     if (entry === null || this.stopped) return false
+    // The person's own is on its way: one that opens by itself doesn't take its place
+    if (via === 'auto' && this.pressing !== 0) return false
     this.reach = id
     if (via !== 'auto') this.wanted = null
     this.closeMenu(false)
+    const turn = ++this.openings
+    this.pressing = via === 'auto' ? 0 : turn
     let who: { tabId: number; frameId: number }
     let token: string
     try {
@@ -484,9 +491,17 @@ export class Controller {
       if (token === '') return false
     } catch {
       return false
+    } finally {
+      if (this.pressing === turn) this.pressing = 0
     }
+    // The background knows the last token it gave out only: of two asked for at once the last is shown, or its list would be refused.
     // A list that opens by itself is for the field the person is in: if they went on while the token was asked for, it is not wanted
-    if (this.frame !== null || this.stopped || (via === 'auto' && this.wanted !== id)) {
+    if (
+      turn !== this.openings ||
+      this.frame !== null ||
+      this.stopped ||
+      (via === 'auto' && this.wanted !== id)
+    ) {
       void this.deps.call('closeMenu', { token }).catch(() => undefined)
       return false
     }

@@ -1572,7 +1572,13 @@ export class Background {
       if (now() - after.at > keepMs) return await this.dropAfter(sender.tabId)
       if (!(await core.state()).unlocked) return
       if (!(await siteMatch(core, address)).logins.includes(after.loginId)) return
-      await this.dropAfter(sender.tabId)
+      // The page may report twice at once (by itself, and because it was asked to): the first takes it
+      const taken = await tabs.update(sender.tabId, (state) => {
+        const mine = state.after !== undefined
+        delete state.after
+        return mine
+      })
+      if (!taken) return
       const message: ToContent = { kind: 'openMenu', fieldId: code.id }
       await chrome.tabs.sendMessage(sender.tabId, message, { frameId: sender.frameId })
     } catch {
@@ -1841,8 +1847,8 @@ export class Background {
       this.loading.add(tabId)
       // Another page: what its frames reported before is not its any more
       if (change.url !== undefined) {
-        await this.forgetAutoFilled(tabId, true)
-        await this.d.tabs.forgetFrames(tabId)
+        // Both are put in line at once: a quick new page may report, and open a list, while the storage is waited for
+        await Promise.all([this.d.tabs.forgetFrames(tabId), this.forgetAutoFilled(tabId, true)])
         // The browser says the same of a single-page site changing its address, whose documents stay: their frames say their fields
         // again, or the button's menu finds none. A new document's script reports by itself; one that is gone answers nothing
         void chrome.tabs
