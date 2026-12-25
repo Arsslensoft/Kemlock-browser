@@ -624,6 +624,47 @@ describe('setting up again', () => {
     expect(text()).toContain('Step 1 of 3')
   })
 
+  it('asks for the password when the vault locked while the page was open, then goes on', async () => {
+    let locked = true
+    handlers.popup = () => ({ state: existing })
+    handlers.unlock = () => {
+      locked = false
+      return { ok: true, wrongPasswords: 0 }
+    }
+    const refuse = () => {
+      if (locked) throw Object.assign(new Error('locked'), { code: 'locked' })
+    }
+    await open()
+    await click('Klavidor Server')
+    await type('Server address', 'vault.example')
+    await click('Continue')
+    handlers.checkServer = () => {
+      refuse()
+      return { ok: true }
+    }
+    await click('Allow access to')
+    expect(heading()).toBe("Unlock this browser's vault")
+    expect(text()).not.toContain('Something went wrong')
+
+    await type('Browser password', 'good')
+    await click('Unlock')
+    expect(heading()).toBe('Allow access to vault.example')
+    await click('Allow access to')
+    expect(heading()).toBe('Sign in to Klavidor Server')
+
+    // The same at the sign-in itself
+    locked = true
+    handlers.signInKemlockPasskey = () => {
+      refuse()
+      return { step: 'error', problem: 'cancelled' }
+    }
+    await click('Use a passkey')
+    expect(heading()).toBe("Unlock this browser's vault")
+    await type('Browser password', 'good')
+    await click('Unlock')
+    expect(heading()).toBe('Sign in to Klavidor Server')
+  })
+
   it('removes Klavidor from the browser after a confirmation, then offers setup again', async () => {
     window.history.replaceState(null, '', '#remove')
     handlers.removeVault = () => undefined
