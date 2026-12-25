@@ -34,7 +34,7 @@ export function NewSend(props: {
   const [step, setStep] = useState<Step>('idle')
   const [percent, setPercent] = useState(0)
   const [error, setError] = useState<string | undefined>()
-  const [made, setMade] = useState<{ id: string; name: string } | undefined>()
+  const [made, setMade] = useState<{ id: string; name: string; hasPassword: boolean } | undefined>()
   const [draftGone, setDraftGone] = useState(false)
   const busy = step !== 'idle'
   // A file going up is held by the core for this tab: the background is held (a port, pinged) until the Send is made
@@ -152,7 +152,11 @@ export function NewSend(props: {
       const done = await ask('sendMake', { input })
       if (!done.ok) return setError(sendProblemText(done))
       // What was typed is let go as the Send is made: the form starts over, and the page keeps only the Send's id
-      setMade({ id: done.value.id, name: input.name })
+      setMade({
+        id: done.value.id,
+        name: input.name,
+        hasPassword: (input.password ?? '') !== '',
+      })
       setText('')
       setFile(undefined)
       setDraft(newDraft())
@@ -179,7 +183,7 @@ export function NewSend(props: {
         <Group pad accent>
           <h2 class="sends-title">{t('sends_linkTitle')}</h2>
           <p>{t('sends_linkMade', made.name)}</p>
-          <p class="muted">{t('sends_linkBody')}</p>
+          <p class="muted">{t(made.hasPassword ? 'sends_linkBodyPassword' : 'sends_linkBody')}</p>
           <div class="actions start">
             <Button kind="primary" icon="copy" tall onClick={() => void copyLink(made.id)}>
               {t('sends_copyLink')}
