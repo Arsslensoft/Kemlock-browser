@@ -13,7 +13,7 @@ import {
   useLoad,
   useToast,
 } from '../shared/ui/components'
-import { t } from '../shared/ui/i18n'
+import { t, tCount } from '../shared/ui/i18n'
 import { Icon } from '../shared/ui/icons'
 import type { Vault } from './data'
 import type { Route } from './route'
@@ -61,8 +61,8 @@ export function SpacesCard(props: { onOpen: () => void }) {
         ? undefined
         : t('spaces_cardNone')
       : waiting > 0
-        ? t('spaces_cardWaiting', rows.length, waiting)
-        : t('spaces_cardCount', rows.length)
+        ? `${tCount('spaces_cardCount', rows.length)} · ${tCount('spaces_needYou', waiting)}`
+        : tCount('spaces_cardCount', rows.length)
   return (
     <button type="button" class="link-card hov spaces-card" onClick={props.onOpen}>
       <span class="spaces-card-icon" aria-hidden="true">
@@ -192,8 +192,8 @@ function SpaceRows(props: {
               >
                 {[
                   statusText(row),
-                  row.members === undefined ? '' : t('spaces_members', row.members),
-                  t('spaces_items', row.items),
+                  row.members === undefined ? '' : tCount('spaces_members', row.members),
+                  tCount('spaces_items', row.items),
                 ]
                   .filter((part) => part !== '')
                   .join(' · ')}

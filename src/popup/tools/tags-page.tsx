@@ -18,7 +18,7 @@ import {
 } from '../../shared/ui/components'
 import type { PasskeyView } from '../../shared/passkeys'
 import type { ItemKind, TagChange } from '../../shared/tools-api'
-import { errorMessage, t } from '../../shared/ui/i18n'
+import { errorMessage, t, tCount } from '../../shared/ui/i18n'
 import { Icon } from '../../shared/ui/icons'
 import { codeName } from '../codes'
 import type { Vault } from '../data'
@@ -69,7 +69,7 @@ function TagRow(props: { name: string; count: number; onChanged: () => Promise<v
         danger
         busy={busy}
         title={t('tools_deleteTagTitle', props.name)}
-        body={t('tools_deleteTagBody', props.count)}
+        body={tCount('tools_deleteTagBody', props.count)}
         confirmLabel={t('tools_deleteTag')}
         cancelLabel={t('popup_cancel')}
         onCancel={() => setMode('view')}
@@ -77,7 +77,7 @@ function TagRow(props: { name: string; count: number; onChanged: () => Promise<v
           void run(
             () => ask('deleteTag', { name: props.name }),
             t('tools_tagDeleted'),
-            (changed, skipped) => t('tools_tagDeletedSkipped', changed, skipped),
+            (changed, skipped) => tCount('tools_tagDeletedSkipped', changed, skipped),
           )
         }
       />
@@ -91,7 +91,7 @@ function TagRow(props: { name: string; count: number; onChanged: () => Promise<v
           void run(
             () => ask('renameTag', { from: props.name, to }),
             t('tools_tagRenamed'),
-            (changed, skipped) => t('tools_tagRenamedSkipped', changed, skipped),
+            (changed, skipped) => tCount('tools_tagRenamedSkipped', changed, skipped),
           )
         }}
       >

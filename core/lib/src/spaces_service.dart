@@ -1023,6 +1023,7 @@ class SpacesService {
             'id': listed.id,
             'kind': 'server',
             'name': name ?? _knownName(listed.id) ?? _shortId(listed.id),
+            if (name == null && _knownName(listed.id) == null) 'unnamed': true,
             'status': _status(state, account.accountId, accepted: listed.accepted, compared: compared),
             'compared': compared,
             'inviter': ?inviter?.email,
@@ -1433,14 +1434,26 @@ class SpacesService {
     final read = await _readContact(connection, account, id, person: person);
     final first = read.first;
     final state = read.state;
-    final inviter = _inviterOf(state.member(account.accountId), _inviters[id]);
-    String named(String member) => member == inviter?.account ? inviter!.email : _shortId(member);
+    final me = state.member(account.accountId);
+    final inviter = _inviterOf(me, _inviters[id]);
+    // Whoever is in the space reads its member list, and needs a name to know whose digits to ask for. One who is only
+    // invited is told of nobody but the inviter the chain names
+    var names = const <String, String>{};
+    if (me != null && me.isConfirmed) {
+      try {
+        names = (await SpaceMembersClient(connection: connection, server: connection.server, space: id).read(state)).names;
+      } catch (_) {
+        names = const {};
+      }
+    }
+    String named(String member) => member == inviter?.account ? inviter!.email : names[member] ?? _shortId(member);
     final policies = state.policies;
     return {
       'id': id,
       'name': _knownName(id) ?? _shortId(id),
+      if (_knownName(id) == null) 'unnamed': true,
       'kind': first.kind.name,
-      'invited': state.member(account.accountId)?.status == MemberStatus.invited,
+      'invited': me?.status == MemberStatus.invited,
       'inviter': ?inviter?.email,
       'restored': read.restored,
       // Alone in a restored space, what is compared is this account's own fingerprint as the space records it

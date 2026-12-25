@@ -311,7 +311,7 @@ export function DuplicateReviewPage(props: { keyText: string; vault: Vault; onBa
         {plan.error !== undefined && <Notice kind="error">{toolsLoadError(plan.error)}</Notice>}
         {data.skipped !== undefined && data.skipped > 0 && (
           <p class="note-faint" role="note">
-            {t('tools_reviewSkipped', data.skipped)}
+            {tCount('tools_reviewSkipped', data.skipped)}
           </p>
         )}
         <Section title={t('tools_keepWhich')}>

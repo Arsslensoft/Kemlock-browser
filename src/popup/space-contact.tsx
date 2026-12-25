@@ -4,7 +4,7 @@
 import { useState } from 'preact/hooks'
 import type { SpaceContactView } from '../shared/spaces-api'
 import { Button, Group, Notice, PageHeader, useLoad } from '../shared/ui/components'
-import { t } from '../shared/ui/i18n'
+import { t, tCount } from '../shared/ui/i18n'
 import { ask } from './send'
 import { digitRows, spaceError, spaceTitle } from './spaces-ui'
 
@@ -92,9 +92,11 @@ export function SpaceContact(props: { id: string; onBack: () => void; onDone: ()
             <p>
               {view.invited
                 ? view.inviter === undefined
-                  ? t('spaces_inviteIntro', view.name, view.members)
-                  : t('spaces_inviteFromIntro', view.inviter, view.members)
-                : t('spaces_compareIntro', view.name)}
+                  ? tCount('spaces_inviteIntro', view.members)
+                  : tCount('spaces_inviteFromIntro', view.members, view.inviter)
+                : view.unnamed === true
+                  ? t('spaces_compareIntroUnnamed')
+                  : t('spaces_compareIntro', view.name)}
             </p>
             {view.accountRecovery && <Notice kind="warn">{t('spaces_recoveryNotice')}</Notice>}
             {view.restored === true && <Notice kind="warn">{t('spaces_restored_compare')}</Notice>}

@@ -24,7 +24,7 @@ import {
   useLoad,
   useToast,
 } from '../shared/ui/components'
-import { errorMessage, formatUtcDay, t } from '../shared/ui/i18n'
+import { errorMessage, formatUtcDay, t, tCount } from '../shared/ui/i18n'
 import { Icon } from '../shared/ui/icons'
 import type { Vault } from './data'
 import { EmailBreach } from './email-breach'
@@ -104,7 +104,7 @@ export function detailLine(finding: ReportFinding): string {
   const { detail } = finding
   switch (finding.kind) {
     case 'exposed':
-      return t('reports_detailExposed', detail.count ?? 0)
+      return tCount('reports_detailExposed', detail.count ?? 0)
     case 'compromisedSite':
       return t(
         'reports_detailCompromised',
@@ -428,7 +428,7 @@ export function HealthPage(props: {
             )}
             {newHits > 0 && <Notice kind="warn">{t('reports_newHits', newHits)}</Notice>}
             {data.leakFailed > 0 && (
-              <Notice kind="warn">{t('reports_leakFailed', data.leakFailed)}</Notice>
+              <Notice kind="warn">{tCount('reports_leakFailed', data.leakFailed)}</Notice>
             )}
             <ScoreRing score={data.score} />
             {data.findings.length > 0 && (

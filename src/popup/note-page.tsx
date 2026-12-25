@@ -17,7 +17,7 @@ import {
   useToast,
 } from '../shared/ui/components'
 import { sendProblemText } from '../shared/sends-text'
-import { errorMessage, t } from '../shared/ui/i18n'
+import { errorMessage, t, tCount } from '../shared/ui/i18n'
 import { useCopy } from './copy'
 import type { Vault } from './data'
 import {
@@ -347,7 +347,7 @@ export function EditNote(props: {
       return
     }
     if (over > 0) {
-      setError(t('items_noteTooLong', over))
+      setError(tCount('items_noteTooLong', over))
       return
     }
     if (extras.problem !== undefined) {
@@ -408,7 +408,9 @@ export function EditNote(props: {
             onInput={setText}
           />
           <p class={over > 0 ? 'char-count over' : 'char-count'} aria-live="polite">
-            {over > 0 ? t('items_noteTooLong', over) : `${shownText.length} / ${noteTextLimit}`}
+            {over > 0
+              ? tCount('items_noteTooLong', over)
+              : `${shownText.length} / ${noteTextLimit}`}
           </p>
           <Group>
             <Switch checked={shownPin} label={t('items_pin')} onChange={setPinned} />
