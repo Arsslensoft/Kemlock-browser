@@ -73,6 +73,9 @@ class _Account implements KmAccount {
 class _Host implements SpacesHost {
   List<Object?> listed = const [];
 
+  /// Thrown instead of the list while set.
+  Object? refusal;
+
   @override
   final _Anchors anchors = _Anchors();
 
@@ -95,8 +98,10 @@ class _Host implements SpacesHost {
   Future<void> saveScopeStates() async => onSave?.call();
 
   @override
-  Future<T> withAccount<T>(Future<T> Function(KmConnection connection, KmAccount account) action) =>
-      action(_Connection(listed), _Account());
+  Future<T> withAccount<T>(Future<T> Function(KmConnection connection, KmAccount account) action) async {
+    if (refusal case final refusal?) throw refusal;
+    return action(_Connection(listed), _Account());
+  }
 
   @override
   String? homeAway() => null;
@@ -151,6 +156,18 @@ void main() {
     expect(host.scopeStates[space]!.known, [noteId]);
     expect(host.scopeStates[space]!.lastSyncAt, 10);
     expect(spaces.problems, isEmpty);
+  });
+
+  test('a run the server refused for asking too often says how long to wait, and the next one forgets it', () async {
+    host.refusal = const KmError(KmProblem.rateLimited, status: 429, retryAfter: 20);
+    await spaces.runAll();
+    expect(spaces.lastRunWait, 20);
+    expect(core.vault.lists.notes.single.id, noteId);
+    host.refusal = const KmError(KmProblem.network);
+    await spaces.runAll();
+    expect(spaces.lastRunWait, isNull);
+    expect(waitOf(const KmError(KmProblem.rateLimited, retryAfter: 90000)), 60);
+    expect(waitOf(const KmError(KmProblem.rateLimited, retryAfter: 0)), 5);
   });
 
   test('an item the server never had stays when its space is no longer listed', () async {

@@ -62,6 +62,23 @@ describe('SyncScheduler', () => {
     expect(mock.alarms.has(syncSoonAlarm)).toBe(false)
   })
 
+  it('syncs again once the wait is over when the server refused one request too many', async () => {
+    const real = core.syncNow.bind(core)
+    core.syncNow = async () => ({ ...(await real()), problem: 'server', retryAfter: 20 })
+    await sync.alarm(syncAlarm)
+    expect(syncRuns()).toBe(1)
+    core.syncNow = real
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(syncRuns()).toBe(1)
+    await vi.advanceTimersByTimeAsync(1_500)
+    await sync.idle()
+    expect(syncRuns()).toBe(2)
+    // It went through: nothing is left to wait for
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(syncRuns()).toBe(2)
+    expect(mock.alarms.has(syncSoonAlarm)).toBe(false)
+  })
+
   it('syncs a second after a change while the live socket is open', async () => {
     sync.live = { start: vi.fn(), stop: vi.fn(), state: 'open' }
     await sync.changed()

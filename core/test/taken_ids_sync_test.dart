@@ -112,6 +112,14 @@ void main() {
         expect(await core.call('takeRenamedIds'), isEmpty);
         expect(held(), unorderedEquals([next, ids[1], ids[2]]));
         expect(server.items.keys.toSet(), sent);
+
+        // Refused for asking too often: the status says how long to wait, until a run goes through
+        server.respond = (_) async => server.problem(429, 'rate-limited', extra: {'retryAfter': 20}, headers: {'retry-after': '20'});
+        final refused = (await core.call('syncNow'))! as Map<String, Object?>;
+        expect((refused['problem'], refused['retryAfter']), ('server', 20));
+        server.respond = null;
+        final last = (await core.call('syncNow'))! as Map<String, Object?>;
+        expect((last['problem'], last['retryAfter']), (null, null));
       },
     );
   }
