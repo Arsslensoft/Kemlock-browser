@@ -174,7 +174,12 @@ describe('SyncScheduler', () => {
 describe('SyncScheduler with the live socket', () => {
   const socket = () => {
     const calls: string[] = []
-    return { calls, start: () => calls.push('start'), stop: async () => void calls.push('stop') }
+    return {
+      calls,
+      start: () => calls.push('start'),
+      stop: async () => void calls.push('stop'),
+      state: 'off' as const,
+    }
   }
 
   it('starts it when the vault opens or is restored, and stops it when it locks', async () => {
