@@ -63,7 +63,7 @@ describe('SyncScheduler', () => {
   })
 
   it('syncs a second after a change while the live socket is open', async () => {
-    sync.live = { start: vi.fn(), stop: vi.fn(async () => undefined), state: 'open' }
+    sync.live = { start: vi.fn(), stop: vi.fn(), state: 'open' }
     await sync.changed()
     await vi.advanceTimersByTimeAsync(900)
     expect(syncRuns()).toBe(0)
@@ -76,7 +76,7 @@ describe('SyncScheduler', () => {
     const said: string[] = []
     sync.live = {
       start: () => void said.push('start'),
-      stop: async () => void said.push('stop'),
+      stop: () => void said.push('stop'),
       state: 'off',
     }
     await sync.signedIn()
@@ -177,7 +177,7 @@ describe('SyncScheduler with the live socket', () => {
     return {
       calls,
       start: () => calls.push('start'),
-      stop: async () => void calls.push('stop'),
+      stop: () => void calls.push('stop'),
       state: 'off' as const,
     }
   }

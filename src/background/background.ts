@@ -49,7 +49,6 @@ import { ImageCodes, imageMenuId, type ImageProblem } from './image-code'
 import { openPopup } from './popup-open'
 import { browserExtensionId } from './identity'
 import { copyText, itemCopies, itemHandlers } from './items'
-import { detect } from '../shared/capabilities'
 import { ItemFileHandles, itemFileHandlers } from './item-files'
 import { createMenus, menuItems, type MenuAction } from './menus'
 import { passkeyUnlockHandlers } from './passkey-unlock'
@@ -199,7 +198,7 @@ export class Background {
       upgrade: async () => (await d.core.liveUpgrade?.()) ?? null,
       onSync: () => this.onSyncNudge(),
       onApproval: () => this.account.check(),
-      capable: () => detect().liveHeaders && d.core.liveUpgrade !== undefined,
+      capable: () => typeof WebSocket === 'function' && d.core.liveUpgrade !== undefined,
       now: () => d.now(),
       ping: () => void chrome.runtime.getPlatformInfo().catch(() => undefined),
     })
@@ -211,10 +210,8 @@ export class Background {
     this.handlers = { content: this.contentHandlers(), page: this.pageHandlers() }
   }
 
-  /** Clears stale socket rules and restores an open vault, or finishes locking an expired one. */
+  /** Restores an open vault, or finishes locking an expired one. */
   async init(): Promise<void> {
-    // A rule that outlived the last worker would still set the headers of the next socket it matches
-    await this.live.clearStale()
     await this.d.vault.restore()
   }
 

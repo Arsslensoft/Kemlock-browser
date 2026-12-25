@@ -19,7 +19,7 @@ const passing = new Set(['network', 'server', 'missing'])
 /** The live socket (live.ts), which the scheduler starts and stops with the open vault. */
 export interface LiveSocketControl {
   start(): void
-  stop(): Promise<void>
+  stop(): void
   readonly state: 'off' | 'connecting' | 'open'
 }
 
@@ -69,7 +69,7 @@ export class SyncScheduler {
     await chrome.alarms.clear(syncSoonAlarm)
     await chrome.alarms.clear(approvalsAlarm)
     await chrome.storage.session.remove(dueKey)
-    await this.live?.stop()
+    this.live?.stop()
   }
 
   /**
@@ -77,7 +77,7 @@ export class SyncScheduler {
    * its next one minutes away, so it starts over.
    */
   async signedIn(): Promise<SyncStatus | null> {
-    await this.live?.stop()
+    this.live?.stop()
     this.live?.start()
     return this.run(true)
   }

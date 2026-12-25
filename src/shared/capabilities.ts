@@ -29,11 +29,6 @@ export interface Capabilities {
    * (Orion, a WebKit browser, does), so this says only that the browser can be asked: `limitSessionToTrusted` asks for the vendor.
    */
   sessionTrustedByDefault: boolean
-  /**
-   * `chrome.declarativeNetRequest.updateSessionRules`: sets the headers of the live socket's upgrade, which a `WebSocket` can't
-   * (the server authenticates the upgrade with `Authorization` and `DPoP`). Without it the extension polls.
-   */
-  liveHeaders: boolean
 }
 
 /** Whether `path` leads, from `root`, to a function; an object or a missing link on the way is a no. */
@@ -70,9 +65,6 @@ export function detect(api: unknown = (globalThis as { chrome?: unknown }).chrom
     sessionTrustedByDefault:
       hasFunction(api, 'runtime', 'getBrowserInfo') &&
       hasFunction(api, 'storage', 'session', 'get'),
-    liveHeaders:
-      hasFunction(api, 'declarativeNetRequest', 'updateSessionRules') &&
-      typeof (globalThis as { WebSocket?: unknown }).WebSocket === 'function',
   }
 }
 

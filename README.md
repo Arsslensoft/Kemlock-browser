@@ -271,7 +271,7 @@ closed to content scripts). [docs/plans/add-safari.md](docs/plans/add-safari.md)
 **Opera.** It runs the Chrome build. Opera 142 (Chromium 159, Linux), loaded unpacked on 2026-12-08, has
 `chrome.offscreen` (an offscreen document was created), `chrome.sidePanel` (`open` and `setOptions` work) and
 `chrome.identity` (`launchWebAuthFlow`, and `getRedirectURL` gives `https://<id>.chromiumapp.org/`), and `idle`,
-`contextMenus`, `commands`, `scripting`, `declarativeNetRequest` session rules and `storage.session` access
+`contextMenus`, `commands`, `scripting` and `storage.session` access
 levels; every manifest permission was granted, and no site access at install. That was read from the extension's
 service worker: what a person sees and does (the side panel's look, autofill, passkeys, the clipboard from copy
 to clear, the single sign-on round trip) is checked by hand in [docs/opera-checklist.md](docs/opera-checklist.md).

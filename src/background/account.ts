@@ -105,7 +105,7 @@ export class AccountManager {
         return answer
       case 'deleteAccount':
         // The account is gone and this browser signed out of it: no socket, no more runs
-        await this.d.sync.live?.stop()
+        this.d.sync.live?.stop()
         await this.d.sync.showIcon()
         return answer
       default:
