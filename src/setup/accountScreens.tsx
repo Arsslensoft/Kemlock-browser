@@ -16,6 +16,7 @@ import {
   Note,
   PasswordField,
   Status,
+  anyFailure,
   stepFailed,
   useBusy,
   type Dispatch,
@@ -294,8 +295,8 @@ export function MoveScreen({ state, dispatch }: Props) {
         const synced = await ask('syncNow')
         if (live)
           dispatch({ type: 'step', step: { step: 'done', status: synced } satisfies SignInStep })
-      } catch {
-        if (live) dispatch({ type: 'failed', problem: 'setup', message: t('setup_error_failed') })
+      } catch (error) {
+        if (live) anyFailure(dispatch, error)
       }
     })()
     return () => {
