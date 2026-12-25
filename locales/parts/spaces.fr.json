@@ -308,5 +308,10 @@
   "spaces_forgetBody": "Vous avez été retiré de cet espace, ou il a été supprimé. Ses éléments sont retirés de ce navigateur, avec toute modification qui n’a jamais été synchronisée.",
   "spaces_asideTitle": "Mettre de côté les éléments qui ne s’ouvrent pas ({count}) ?",
   "spaces_asideBody": "Ceux-ci ne peuvent pas passer à la nouvelle clé : {names}. Ils ne s’ouvrent pas, ou rien ne montre qu’un membre autorisé à modifier les a écrits. Aucune clé n’a encore été remplacée. Si vous continuez, ils sont mis de côté comme éléments retenus, ne pourront plus être lus et ne pourront qu’être supprimés. Si un autre appareil peut les reprendre, essayez plutôt depuis celui-ci.",
-  "spaces_asideConfirm": "Mettre de côté et remplacer les clés"
+  "spaces_asideConfirm": "Mettre de côté et remplacer les clés",
+  "spaces_syncing": "Synchronisation",
+  "spaces_err_ssoRequired": "Cet espace impose l’authentification unique. Connectez-vous avec le SSO, puis réessayez.",
+  "spaces_err_policyTwoStep": "Cet espace impose la connexion en deux étapes. Activez-la sur le compte qui rejoint, puis réessayez.",
+  "spaces_err_policySingle": "Cet espace n’admet pas que ses membres soient dans un autre espace, et ce compte en a déjà un.",
+  "spaces_err_policyOtherSingle": "Ce compte est dans un espace qui n’admet pas que ses membres en rejoignent un autre."
 }

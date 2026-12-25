@@ -308,5 +308,10 @@
   "spaces_forgetBody": "You were removed from this space, or it was deleted. Its items are taken off this browser, with any change to them that was never synced.",
   "spaces_asideTitle": "Set aside the items that don’t open ({count})?",
   "spaces_asideBody": "These can’t be carried over to the new key: {names}. They don’t open, or nothing shows that a member who may edit wrote them. No key has been replaced yet. If you go on, they are set aside as held items, can’t be read again and can then only be deleted. If another device can carry them over, try from that one instead.",
-  "spaces_asideConfirm": "Set aside and replace keys"
+  "spaces_asideConfirm": "Set aside and replace keys",
+  "spaces_syncing": "Syncing",
+  "spaces_err_ssoRequired": "This space requires single sign-on. Sign in with SSO, then try again.",
+  "spaces_err_policyTwoStep": "This space requires two-step login. Turn it on for the account that joins, then try again.",
+  "spaces_err_policySingle": "This space allows its members in no other space, and this account is in one.",
+  "spaces_err_policyOtherSingle": "This account is in a space that allows its members in no other space."
 }

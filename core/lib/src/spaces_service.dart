@@ -356,6 +356,18 @@ class SpacesService {
   String _problemName(Object error) =>
       error is SpaceSyncError && error.manifest == SpaceManifestProblem.formerSigner ? 'spaceFormerSigner' : problemOf(error).name;
 
+  /// The code of a refusal by one of a space's rules, or null for any other failure.
+  String? _namedRefusal(KmError error) {
+    if (error.problem == KmProblem.ssoRequired) return 'space_ssoRequired';
+    return switch (error.slug?.split(':').last) {
+      'policy-two-step-required' => 'space_policyTwoStep',
+      'policy-single-space' => 'space_policySingle',
+      'policy-other-space-single' => 'space_policyOtherSingle',
+      'space-keys-pending' => 'space_keysPending',
+      _ => null,
+    };
+  }
+
   /// A failure of the engine as the failure the popup words (`space.*`): what a person can act on keeps its name.
   Future<T> _wrap<T>(Future<T> Function() body) async {
     try {
@@ -383,6 +395,11 @@ class SpacesService {
       throw CoreFailure('space_sync_cantBeChecked', e.detail);
     } on KmHomeAway {
       throw CoreFailure('space_action_homeAway', _host.homeAway() ?? '');
+    } on KmError catch (e) {
+      // A refusal the server names has its own sentence; every other failure is worded as it always was
+      final code = _namedRefusal(e);
+      if (code == null) rethrow;
+      throw CoreFailure(code, e.message ?? '');
     } on StateError catch (e) {
       throw CoreFailure('space_invalid', e.message);
     }
@@ -957,6 +974,13 @@ class SpacesService {
     _gone.remove(id);
   }
 
+  /// A row of the last listing with what has moved since it was made: how many items the space holds here, and its last sync.
+  Object? _counted(Object? row) {
+    final held = row! as Map<String, Object?>;
+    final id = held['id']! as String;
+    return {...held, 'items': _itemCount(id), 'lastSync': ?_host.scopeStates[id]?.lastSyncAt};
+  }
+
   /// The spaces of the account on its server, each with its chain verified, and the WebDAV ones. A server that can't be reached
   /// leaves the rows of the last listing, with the problem. Without [refresh] the last listing is answered as it is; when there is
   /// none yet the server is asked all the same, since an empty answer would say that there is no space.
@@ -967,7 +991,7 @@ class SpacesService {
       if (!refresh && _rows != null) {
         return {
           'available': true,
-          'server': [...?_rows, ..._goneRows()],
+          'server': [...?_rows?.map(_counted), ..._goneRows()],
           'webdav': dav,
           'problem': ?_listProblem,
           'homeAway': ?_host.homeAway(),

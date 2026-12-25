@@ -1,6 +1,6 @@
 // Shared spaces in the popup (docs/plans/add-spaces.md): the card on Home, the list of spaces with making one and joining a WebDAV
 // one, the badge a space's items wear, and the picker that says where an item lives.
-import { useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import type { SpaceNote, SpaceRow, SpacesView } from '../shared/spaces-api'
 import {
   Button,
@@ -154,13 +154,37 @@ export function SpacesPage(props: {
           onOpen={(row) =>
             row.kind === 'webdav'
               ? go({ name: 'space', id: row.id, dav: true })
-              : go({ name: row.compared ? 'space' : 'contact', id: row.id })
+              : // An invitation not answered yet is answered on the first contact page, compared already or not
+                go({
+                  name: row.compared && row.status !== 'invited' ? 'space' : 'contact',
+                  id: row.id,
+                })
           }
           onMake={() => go({ name: 'make' })}
           onJoin={() => go({ name: 'join' })}
         />
       )
   }
+}
+
+/**
+ * A space this browser may read and hasn't synced yet: its count of items isn't known, so none is shown.
+ * Joining one starts its first sync without waiting for it.
+ */
+function syncing(row: SpaceRow): boolean {
+  return (
+    row.lastSync === undefined &&
+    row.items === 0 &&
+    row.compared &&
+    row.problem === undefined &&
+    row.gone !== true &&
+    !['invited', 'accepted', 'compare', 'cantBeChecked', 'removed', 'moved'].includes(row.status)
+  )
+}
+
+function itemsText(row: SpaceRow): string {
+  if (row.lastSync !== undefined || row.items > 0) return tCount('spaces_items', row.items)
+  return syncing(row) ? t('spaces_syncing') : ''
 }
 
 function SpaceRows(props: {
@@ -193,7 +217,7 @@ function SpaceRows(props: {
                 {[
                   statusText(row),
                   row.members === undefined ? '' : tCount('spaces_members', row.members),
-                  tCount('spaces_items', row.items),
+                  itemsText(row),
                 ]
                   .filter((part) => part !== '')
                   .join(' · ')}
@@ -223,9 +247,27 @@ function SpaceList(props: {
   onJoin: () => void
 }) {
   const say = useToast()
-  const loaded = useLoad<SpacesView>(() => ask('spaces'))
+  // The wait for a first sync reads the last listing again; everything else asks the server
+  const cached = useRef(false)
+  const looks = useRef(0)
+  const loaded = useLoad<SpacesView>(() => {
+    const last = cached.current
+    cached.current = false
+    return ask('spaces', last ? { refresh: false } : undefined)
+  })
   const [busy, setBusy] = useState(false)
   const view = loaded.value
+  useEffect(() => {
+    if (view === undefined || ![...view.server, ...view.webdav].some(syncing)) return
+    // Half a minute at most: a sync that takes longer is read when the list is next opened
+    if (looks.current >= 15) return
+    const timer = setTimeout(() => {
+      looks.current += 1
+      cached.current = true
+      void loaded.reload()
+    }, 2000)
+    return () => clearTimeout(timer)
+  }, [view])
   const [forgetting, setForgetting] = useState<SpaceRow | undefined>()
   const forget = async (row: SpaceRow) => {
     setForgetting(undefined)
