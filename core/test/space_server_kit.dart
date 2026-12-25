@@ -642,13 +642,21 @@ class SpaceWorld {
   }
 
   /// An open vault, and the space service over [rig]'s server, which lists its one space to this account: with [invitedBy], as one
-  /// it is invited to by that account, whose email the server gives as [inviterEmail].
+  /// it is invited to by that account, whose email the server gives as [inviterEmail]. [memberNames] is what the server calls the
+  /// members, by account id.
   Future<({CoreService core, SpacesService spaces, FakeSpaceHost host})> over(
     SpaceRig rig, {
     String? invitedBy,
     String? inviterEmail,
+    Map<String, String> memberNames = const {},
   }) async {
     final client = MockClient((request) async {
+      if (request.method == 'GET' && request.url.path == '/kem/v1/spaces/$space/members' && memberNames.isNotEmpty) {
+        final members = [
+          for (final MapEntry(:key, :value) in memberNames.entries) {'user': key, 'name': value},
+        ];
+        return http.Response(jsonEncode({'members': members}), 200, headers: {'content-type': 'application/json'});
+      }
       if (request.method == 'GET' && request.url.path == '/kem/v1/spaces') {
         final listed = [
           {

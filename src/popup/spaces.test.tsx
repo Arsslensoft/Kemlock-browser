@@ -126,14 +126,23 @@ describe('the spaces list', () => {
       spaces: () =>
         listing([
           row(),
-          row({ id: 's2', name: 'Studio', status: 'invited', compared: false, role: undefined }),
+          row({
+            id: 's2',
+            name: 'Studio',
+            status: 'invited',
+            compared: false,
+            role: undefined,
+            members: 1,
+            items: 1,
+          }),
         ]),
     })
     const root = await openPopup()
-    expect(text(root.querySelector('.spaces-card')!)).toContain('2 spaces · 1 need you')
+    expect(text(root.querySelector('.spaces-card')!)).toContain('2 spaces · 1 needs you')
     await openList(root)
     expect(text(root)).toContain('Example Co')
     expect(text(root)).toContain('Admin · 4 members · 3 items')
+    expect(text(root)).toContain('1 member · 1 item')
     expect(text(root)).toContain('Invited')
   })
 
@@ -213,6 +222,22 @@ describe('first contact', () => {
     expect(answer).toHaveBeenCalledWith({ id: 's2', accept: true })
   })
 
+  it('says that the name is locked, not the start of an id, on a new browser of a member', async () => {
+    const unnamed = { name: '7a1f0c22', unnamed: true } as const
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([row({ id: 's2', status: 'compare', compared: false, ...unnamed })]),
+      spaceContact: () => contact({ ...unnamed, invited: false }),
+    })
+    const root = await openPopup()
+    await openList(root)
+    expect(text(root)).toContain('Space (name locked)')
+    await click(root.querySelector('.item-main'))
+    expect(text(root)).toContain('Before this space holds anything here, compare a fingerprint.')
+    expect(text(root)).toContain('Ana’s Klavidor shows')
+    expect(text(root)).not.toContain('7a1f0c22')
+  })
+
   it('names who invited you, as the space’s own name opens only once you are confirmed', async () => {
     const inviter = 'ana@example.com'
     background.reset({
@@ -224,7 +249,7 @@ describe('first contact', () => {
     await openList(root)
     expect(text(root)).toContain('Invitation from ana@example.com')
     await click(root.querySelector('.item-main'))
-    expect(text(root)).toContain('ana@example.com invites you to a space with 3 members')
+    expect(text(root)).toContain('You are invited to a space with 3 members, by ana@example.com.')
     expect(text(root)).not.toContain('7a1f0c22')
   })
 

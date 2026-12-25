@@ -7,6 +7,7 @@ import baseEn from '../../../locales/en.json'
 import popupEn from '../../../locales/parts/popup.en.json'
 import toolsEn from '../../../locales/parts/tools.en.json'
 import toolsFr from '../../../locales/parts/tools.fr.json'
+import { withCountForms } from '../../shared/ui/locale-testing'
 
 const src = fileURLToPath(new URL('../..', import.meta.url))
 
@@ -20,7 +21,9 @@ function sources(dir: string): string[] {
 
 const used = new Set(
   sources(src).flatMap((file) =>
-    [...readFileSync(file, 'utf8').matchAll(/['"`](tools_[A-Za-z0-9_]+)['"`]/g)].map((m) => m[1]!),
+    [
+      ...withCountForms(readFileSync(file, 'utf8')).matchAll(/['"`](tools_[A-Za-z0-9_]+)['"`]/g),
+    ].map((m) => m[1]!),
   ),
 )
 

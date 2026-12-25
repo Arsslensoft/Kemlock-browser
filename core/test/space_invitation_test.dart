@@ -32,6 +32,21 @@ void main() {
     expect(contact['personName'], world.bob.id.substring(0, 8));
   });
 
+  test('a member on a new device is told whose digits to ask for, by the member list', () async {
+    final rig = await world.newRig(invited: true);
+    rig.chain.confirm(world.bob, world.alice);
+    final names = {world.bob.id: 'Bob Reyes', world.alice.id: 'Alice Moreau'};
+    final over = await world.over(rig, memberNames: names);
+
+    final row = ((await over.spaces.list())['server']! as List<Object?>).single! as Map<String, Object?>;
+    expect((row['status'], row['unnamed']), ('compare', true));
+    final contact = await over.spaces.contact(SpaceWorld.space);
+    expect((contact['personName'], contact['invited'], contact['unnamed']), ('Bob Reyes', false, true));
+
+    final unknown = await world.over(rig);
+    expect((await unknown.spaces.contact(SpaceWorld.space))['personName'], world.bob.id.substring(0, 8));
+  });
+
   test('the last listing is asked of the server when there is none yet', () async {
     final rig = await world.newRig(invited: true);
     final over = await world.over(rig);

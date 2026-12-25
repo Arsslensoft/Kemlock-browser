@@ -5,6 +5,7 @@ import appEn from '../../locales/app/en.json'
 import baseEn from '../../locales/en.json'
 import accountEn from '../../locales/parts/account.en.json'
 import accountFr from '../../locales/parts/account.fr.json'
+import { withCountForms } from '../shared/ui/locale-testing'
 
 const here = import.meta.dirname
 const src = join(here, '..')
@@ -25,7 +26,7 @@ const files = [
   join(src, 'popup', 'email-breach.tsx'),
   join(src, 'background', 'account.ts'),
 ]
-const text = files.map((file) => readFileSync(file, 'utf8')).join('\n')
+const text = withCountForms(files.map((file) => readFileSync(file, 'utf8')).join('\n'))
 const asked = new Set([...text.matchAll(/account_[A-Za-z0-9_]+/g)].map((m) => m[0]))
 
 // A name that ends in an underscore is the start of one made in code (`account_error_${code}`)

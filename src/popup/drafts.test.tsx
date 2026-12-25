@@ -155,7 +155,7 @@ describe('a form the popup closed on', () => {
     await addCodes(await reopen())
     root = await resume()
     // The button counts the codes, once the core has read them
-    await vi.waitFor(() => expect(button(root, t('tools_saveCodes', '1'))).not.toBeNull())
+    await vi.waitFor(() => expect(button(root, t('tools_saveCodes_one', '1'))).not.toBeNull())
     await submit(root.querySelector('form'))
     expect(background.of('addBackupService')[0]?.args).toEqual({
       name: 'Google',

@@ -126,7 +126,7 @@ describe('tags', () => {
     await click(button(root, t('tools_renameTagOf', 'Work')))
     await change(input(root, t('tools_renameTagOf', 'Work')), 'Job')
     await click(button(root, t('popup_save')))
-    expect(text(root)).toContain(t('tools_tagRenamedSkipped', '1', '2'))
+    expect(text(root)).toContain(t('tools_tagRenamedSkipped_one', '1', '2'))
   })
 
   it('are deleted everywhere, after a question', async () => {
@@ -134,7 +134,7 @@ describe('tags', () => {
     const root = await openPopup()
     await click(button(root, t('tools_tagsTitle')))
     await click(button(root, t('tools_deleteTagTitle', 'Work')))
-    expect(text(root)).toContain(t('tools_deleteTagBody', '2'))
+    expect(text(root)).toContain(t('tools_deleteTagBody_other', '2'))
     expect(background.of('deleteTag')).toHaveLength(0)
     await click(confirmButton(root))
     expect(background.of('deleteTag')[0]?.args).toEqual({ name: 'Work' })
@@ -315,9 +315,9 @@ describe('backup codes', () => {
     await change(input(root, t('tools_serviceName')), 'Google')
     await change(input(root, t('tools_backupCodes')), 'abcd-1234 efgh-5678')
     await pause()
-    expect(text(root)).toContain(t('tools_codesDetected', '2'))
+    expect(text(root)).toContain(t('tools_codesDetected_other', '2'))
     expect(text(root)).toContain('efgh-5678')
-    await click(button(root, t('tools_saveCodes', '2')))
+    await click(button(root, t('tools_saveCodes_other', '2')))
     expect(background.of('addBackupService')[0]?.args).toEqual({
       name: 'Google',
       text: 'abcd-1234 efgh-5678',
@@ -331,10 +331,10 @@ describe('backup codes', () => {
     const root = await openPopup()
     await openList(root)
     await click(button(root, t('tools_addServiceCodes')))
-    expect(button(root, t('tools_saveCodes', '0'))?.disabled).toBe(true)
+    expect(button(root, t('tools_saveCodes_other', '0'))?.disabled).toBe(true)
     await change(input(root, t('tools_backupCodes')), '   ')
     await pause()
-    expect(button(root, t('tools_saveCodes', '0'))?.disabled).toBe(true)
+    expect(button(root, t('tools_saveCodes_other', '0'))?.disabled).toBe(true)
   })
 
   it('stay hidden on a service’s page until shown, then are marked used or unused by place', async () => {
@@ -561,7 +561,7 @@ describe('duplicates', () => {
     const root = await openPopup()
     await openPage(root)
     await click(button(root, t('tools_reviewGroup', t('tools_reason_sameSignIn'))))
-    expect(text(root)).toContain(t('tools_reviewSkipped', '1'))
+    expect(text(root)).toContain(t('tools_reviewSkipped_one', '1'))
     await click(button(root, t('tools_mergeItems', '2')))
     expect(text(root)).toContain(t('tools_mergedSkipped', '1', '1'))
   })
