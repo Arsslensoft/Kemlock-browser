@@ -12,7 +12,7 @@
   "unlock_errorDuplicate": "That passkey or key is already added.",
   "unlock_errorFailed": "Something went wrong. Try again, or use the password.",
   "unlock_errorLocked": "Unlock Klavidor with the password first, then add a passkey.",
-  "unlock_errorNoPrf": "This passkey or key can’t give Klavidor a secret to unlock with (it has no PRF). Try a security key, or another passkey.",
+  "unlock_errorNoPrf": "This passkey or security key can’t unlock Klavidor. Try a security key, or another passkey.",
   "unlock_errorNone": "No passkey or security key is set up.",
   "unlock_errorSecurity": "The browser refused to use a passkey from this extension.",
   "unlock_errorStale": "That passkey no longer matches the vault. Unlock with the password, then add it again.",
@@ -49,7 +49,7 @@
   "unlock_sectionSecurity": "Security",
   "unlock_tryAgain": "Try again",
   "unlock_twoPrompts": "Your browser will ask twice: once to create it, once to check that it opens the vault.",
-  "unlock_unsupported": "This browser can’t unlock Klavidor with a passkey or security key, because it doesn’t support the PRF extension this needs. The password still works.",
+  "unlock_unsupported": "This browser can’t unlock Klavidor with a passkey or security key. The password still works.",
   "unlock_unsupportedFirefox": "Firefox can’t give Klavidor a passkey of its own yet: a passkey made here would also answer to a web page. So passkeys and security keys don’t unlock Klavidor in Firefox. The password does.",
   "unlock_usePassword": "Use the password",
   "unlock_working": "Waiting for your browser…"

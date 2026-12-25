@@ -28,7 +28,7 @@
   "shell_confirmPassword": "New password again",
   "shell_passwordLength": "12 characters or more.",
   "shell_passwordMismatch": "The two passwords differ.",
-  "shell_passwordKeep": "Nothing is re-encrypted: only the password that opens the vault changes. Nothing can recover it if you forget it.",
+  "shell_passwordKeep": "Your items stay as they are: only the password that opens the vault changes. Nothing can recover it if you forget it.",
   "shell_passwordChanged": "The vault password is changed.",
   "shell_passwordWrong": "That isn’t the current password.",
   "shell_passwordInUse": "Another vault in this browser already uses that password. Choose another.",

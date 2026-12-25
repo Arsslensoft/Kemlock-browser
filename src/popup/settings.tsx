@@ -23,6 +23,7 @@ import { RemoveKemlock } from './lock'
 import { ask } from './send'
 import { ShortcutsSection } from './shortcuts-settings'
 import { SyncCard } from './sync-card'
+import { TechnicalDetails } from './technical-details'
 import { PinSection } from './pin'
 import {
   AppearanceSection,
@@ -211,6 +212,8 @@ export function SettingsPage(props: {
             </div>
           </Group>
         </Section>
+
+        <TechnicalDetails />
       </div>
     </div>
   )

@@ -78,7 +78,7 @@
   "sends_opensCount": "Nombre d’ouvertures",
   "sends_opensUsed": "Ouvertures utilisées : {count}.",
   "sends_password": "Mot de passe",
-  "sends_passwordHint": "Facultatif. Le destinataire le saisit pour ouvrir l’envoi. Seule une preuve en est transmise.",
+  "sends_passwordHint": "Facultatif. Le destinataire le saisit pour ouvrir l’envoi. Le serveur ne voit jamais le mot de passe.",
   "sends_passwordKeep": "Conserver le mot de passe",
   "sends_passwordChange": "Changer",
   "sends_passwordRemove": "Retirer",

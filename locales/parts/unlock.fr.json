@@ -12,7 +12,7 @@
   "unlock_errorDuplicate": "Cette clé d’accès ou de sécurité est déjà ajoutée.",
   "unlock_errorFailed": "Un problème est survenu. Réessayez, ou utilisez le mot de passe.",
   "unlock_errorLocked": "Déverrouillez d’abord Klavidor avec le mot de passe, puis ajoutez une clé d’accès.",
-  "unlock_errorNoPrf": "Cette clé d’accès ou de sécurité ne peut pas fournir à Klavidor un secret pour déverrouiller (elle n’a pas de PRF). Essayez une clé de sécurité, ou une autre clé d’accès.",
+  "unlock_errorNoPrf": "Cette clé d’accès ou de sécurité ne peut pas déverrouiller Klavidor. Essayez une clé de sécurité, ou une autre clé d’accès.",
   "unlock_errorNone": "Aucune clé d’accès ni clé de sécurité n’est configurée.",
   "unlock_errorSecurity": "Le navigateur a refusé d’utiliser une clé d’accès depuis cette extension.",
   "unlock_errorStale": "Cette clé d’accès ne correspond plus au coffre. Déverrouillez avec le mot de passe, puis ajoutez-la de nouveau.",
@@ -49,7 +49,7 @@
   "unlock_sectionSecurity": "Sécurité",
   "unlock_tryAgain": "Réessayer",
   "unlock_twoPrompts": "Votre navigateur vous le demandera deux fois : une pour la créer, une pour vérifier qu’elle ouvre le coffre.",
-  "unlock_unsupported": "Ce navigateur ne peut pas déverrouiller Klavidor avec une clé d’accès ou de sécurité, car il ne prend pas en charge l’extension PRF dont cela dépend. Le mot de passe fonctionne toujours.",
+  "unlock_unsupported": "Ce navigateur ne peut pas déverrouiller Klavidor avec une clé d’accès ou de sécurité. Le mot de passe fonctionne toujours.",
   "unlock_unsupportedFirefox": "Firefox ne peut pas encore donner à Klavidor une clé d’accès qui lui soit propre : une clé créée ici répondrait aussi à une page web. Les clés d’accès et les clés de sécurité ne déverrouillent donc pas Klavidor dans Firefox. Le mot de passe, lui, le fait.",
   "unlock_usePassword": "Utiliser le mot de passe",
   "unlock_working": "En attente de votre navigateur…"
