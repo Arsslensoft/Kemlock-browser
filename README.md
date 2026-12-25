@@ -46,8 +46,6 @@
 
 ---
 
-The extension was called Kemlock until December 2026.
-
 The Klavidor browser extension fills one-time codes and logins from a Klavidor vault into
 websites. It syncs with your own Klavidor Server or WebDAV folder, as the
 [phone app](https://github.com/Arsslensoft/Klavidor) does.
