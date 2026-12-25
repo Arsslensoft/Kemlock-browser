@@ -19,6 +19,8 @@ import type { LiveUpgrade } from '../shared/api'
 
 const firstDelayMs = 2_000
 const maxDelayMs = 5 * 60_000
+/** The failure in a row at which a sync runs once: only a sync finds out that the server is down, and moves to the vault's next one. */
+const syncAtFailure = 2
 /** How long a socket must have stayed open for the next failure to start the back-off over. */
 const steadyMs = 60_000
 const openTimeoutMs = 15_000
@@ -261,6 +263,7 @@ export class LiveManager {
   private fail(soon = false): void {
     if (!this.wanted) return
     this.failures += 1
+    if (this.failures === syncAtFailure) this.nudge('sync')
     const wait = soon ? firstDelayMs : delayAfter(this.failures)
     this.nextAttemptAt = this.d.now() + wait
     clearTimeout(this.retry)
