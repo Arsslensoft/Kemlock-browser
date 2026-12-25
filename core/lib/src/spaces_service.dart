@@ -1003,12 +1003,16 @@ class SpacesService {
           if (name != null) _names[listed.id] = name;
           final me = state?.member(account.accountId);
           final chain = state;
+          final inviter = _inviterOf(me, listed.inviter);
+          _inviters.remove(listed.id);
+          if (inviter != null) _inviters[listed.id] = inviter;
           rows.add({
             'id': listed.id,
             'kind': 'server',
             'name': name ?? _knownName(listed.id) ?? _shortId(listed.id),
             'status': _status(state, account.accountId, accepted: listed.accepted, compared: compared),
             'compared': compared,
+            'inviter': ?inviter?.email,
             if (me != null && me.inSpace) 'role': me.role.wire,
             if (state != null) 'members': state.members.values.where((member) => member.inSpace).length,
             // Whether a new item can be put in it: some collection this account may edit
@@ -1401,6 +1405,14 @@ class SpacesService {
 
   // ─── First contact ──────────────────────────────────────────────────
 
+  /// Who invited this account to each space it waits to be confirmed in, as the last listing gave them.
+  final _inviters = <String, SpaceInviter>{};
+
+  /// [listed], while [me] waits to be confirmed and the verified chain says that same account invited it: an email the server
+  /// gives for anyone else would name the wrong person beside the fingerprint to compare.
+  static SpaceInviter? _inviterOf(SpaceMember? me, SpaceInviter? listed) =>
+      me != null && me.status == MemberStatus.invited && me.invitedBy == listed?.account ? listed : null;
+
   /// What a person compares before a space holds anything here: the chain as verified, the inviter's (or confirmer's) fingerprint
   /// as it records it. Nothing is stored. [person] picks one of the Owners when the chain names no one to compare with.
   Future<Map<String, Object?>> contact(String id, {String? person}) => _run((connection, account) async {
@@ -1408,13 +1420,15 @@ class SpacesService {
     final read = await _readContact(connection, account, id, person: person);
     final first = read.first;
     final state = read.state;
-    String named(String member) => _shortId(member);
+    final inviter = _inviterOf(state.member(account.accountId), _inviters[id]);
+    String named(String member) => member == inviter?.account ? inviter!.email : _shortId(member);
     final policies = state.policies;
     return {
       'id': id,
       'name': _knownName(id) ?? _shortId(id),
       'kind': first.kind.name,
       'invited': state.member(account.accountId)?.status == MemberStatus.invited,
+      'inviter': ?inviter?.email,
       'restored': read.restored,
       // Alone in a restored space, what is compared is this account's own fingerprint as the space records it
       'own': first.person == account.accountId,

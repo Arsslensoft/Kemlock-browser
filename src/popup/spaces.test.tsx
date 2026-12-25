@@ -204,6 +204,21 @@ describe('first contact', () => {
     expect(answer).toHaveBeenCalledWith({ id: 's2', accept: true })
   })
 
+  it('names who invited you, as the space’s own name opens only once you are confirmed', async () => {
+    const inviter = 'ana@example.com'
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([{ ...invited, name: '7a1f0c22', inviter }]),
+      spaceContact: () => contact({ name: '7a1f0c22', inviter, personName: inviter }),
+    })
+    const root = await openPopup()
+    await openList(root)
+    expect(text(root)).toContain('Invitation from ana@example.com')
+    await click(root.querySelector('.item-main'))
+    expect(text(root)).toContain('ana@example.com invites you to a space with 3 members')
+    expect(text(root)).not.toContain('7a1f0c22')
+  })
+
   it('stores nothing when the digits differ', async () => {
     const trust = vi.fn()
     background.reset({

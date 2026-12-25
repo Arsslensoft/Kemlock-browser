@@ -373,12 +373,19 @@ class SpaceRig {
     required this.spaceKey,
     required this.collectionKey,
     KmFileStore? fileStore,
+    bool aliceInvited = false,
   }) : chain = ChainBuilder(space, seals: seals) {
-    chain
-      ..create(alice, collection: collection)
-      ..invite(alice, bob, grants: {collection: CollectionPermission.view})
-      ..confirm(alice, bob)
-      ..seal(alice, [const KeyRef.space(), KeyRef.collection(collection)]);
+    if (aliceInvited) {
+      chain
+        ..create(bob, collection: collection)
+        ..invite(bob, alice, grants: {collection: CollectionPermission.view});
+    } else {
+      chain
+        ..create(alice, collection: collection)
+        ..invite(alice, bob, grants: {collection: CollectionPermission.view})
+        ..confirm(alice, bob)
+        ..seal(alice, [const KeyRef.space(), KeyRef.collection(collection)]);
+    }
     server = FakeSpaceServer(space: space, chain: chain, seals: seals, caller: alice);
     final account = KmAccount(
       accountId: alice.id,
@@ -615,9 +622,11 @@ class SpaceWorld {
     return SpaceWorld._(alice, bob, aliceKx1Private, aliceSig1Private, seals);
   }
 
-  /// A new space on a new server, which this account made and compared.
-  Future<SpaceRig> newRig() async {
+  /// A new space on a new server, which this account made and compared; or [invited], one Bob made and invited it to, of which
+  /// nothing was compared here.
+  Future<SpaceRig> newRig({bool invited = false}) async {
     final rig = SpaceRig(
+      aliceInvited: invited,
       space: space,
       collection: everyone,
       alice: alice,
@@ -628,18 +637,24 @@ class SpaceWorld {
       spaceKey: _spaceKey,
       collectionKey: _everyoneKey,
     );
-    await rig.trustSpace();
+    if (!invited) await rig.trustSpace();
     return rig;
   }
 
-  /// An open vault, and the space service over [rig]'s server, which lists its one space to this account.
-  Future<({CoreService core, SpacesService spaces, FakeSpaceHost host})> over(SpaceRig rig) async {
+  /// An open vault, and the space service over [rig]'s server, which lists its one space to this account: with [invitedBy], as one
+  /// it is invited to by that account, whose email the server gives as [inviterEmail].
+  Future<({CoreService core, SpacesService spaces, FakeSpaceHost host})> over(
+    SpaceRig rig, {
+    String? invitedBy,
+    String? inviterEmail,
+  }) async {
     final client = MockClient((request) async {
       if (request.method == 'GET' && request.url.path == '/kem/v1/spaces') {
         final listed = [
           {
             'space': {'id': space},
-            'member': {'state': 'confirmed', 'acceptedAt': 1},
+            'member': invitedBy == null ? {'state': 'confirmed', 'acceptedAt': 1} : {'state': 'invited', 'invitedBy': invitedBy},
+            'inviterEmail': ?inviterEmail,
           },
         ];
         return http.Response(jsonEncode(listed), 200, headers: {'content-type': 'application/json'});
@@ -674,7 +689,7 @@ class SpaceWorld {
     );
     await core.call('createVault', ['correct horse battery staple']);
     // The fingerprint this device compared, as the person did it
-    await core.sync.anchors.remember(space, rig.anchor!, core.vault.session!, compared: true);
+    if (rig.anchor case final anchor?) await core.sync.anchors.remember(space, anchor, core.vault.session!, compared: true);
     final host = FakeSpaceHost(core.sync.anchors, connection, account);
     final spaces = SpacesService(
       core.vault,

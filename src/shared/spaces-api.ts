@@ -76,6 +76,8 @@ export interface SpaceRow {
   kind: 'server' | 'webdav'
   /** The space's name; the start of its id while it can't be opened. */
   name: string
+  /** The email of who invited this account, until it is confirmed: the name opens only then. */
+  inviter?: string
   status: SpaceStatus
   /** A fingerprint was compared for it: first contact is done. */
   compared: boolean
@@ -220,6 +222,8 @@ export interface SpaceContactView {
   /** `creator` and `vouched` have nothing to compare; `compare` shows `digits`; `pickOwner` asks whom to compare with. */
   kind: 'creator' | 'vouched' | 'compare' | 'pickOwner'
   invited: boolean
+  /** The email of who invited this account, which waits to be confirmed. */
+  inviter?: string
   person?: string
   personName?: string
   digits?: string

@@ -10,6 +10,11 @@ export function spaceError(error: unknown): string {
   return errorMessage(error)
 }
 
+/** What a space is called: its name, or who invited this account while the name doesn't open yet. */
+export function spaceTitle(space: { name: string; inviter?: string }): string {
+  return space.inviter === undefined ? space.name : t('spaces_invitationFrom', space.inviter)
+}
+
 /** The row's status in words: the role, or what the space is waiting for; a WebDAV space says where its copies stand. */
 export function statusText(row: Pick<SpaceRow, 'status' | 'copy'>): string {
   const copy = row.copy === undefined ? undefined : `spaces_copy_${row.copy.state}`

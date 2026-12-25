@@ -21,7 +21,7 @@ import { moveItem } from './move'
 import { ask } from './send'
 import { SpaceContact } from './space-contact'
 import { SpacePage } from './space-page'
-import { problemText, spaceError, statusText } from './spaces-ui'
+import { problemText, spaceError, spaceTitle, statusText } from './spaces-ui'
 import './spaces.css'
 
 /** A small mark on an item that lives in a space: the space's name. */
@@ -177,9 +177,9 @@ function SpaceRows(props: {
             disabled={row.gone === true}
             onClick={() => props.onOpen(row)}
           >
-            <Tile name={row.name} />
+            <Tile name={row.inviter ?? row.name} />
             <span class="grow lines">
-              <span class="name ellipsis">{row.name}</span>
+              <span class="name ellipsis">{spaceTitle(row)}</span>
               <span
                 class={
                   ['cantBeChecked', 'compare', 'invited', 'keysNeedReplacing'].includes(row.status)
