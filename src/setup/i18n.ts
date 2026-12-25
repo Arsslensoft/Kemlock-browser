@@ -27,5 +27,7 @@ export function tCount(name: string, count: number): string {
 
 /** A sync problem in the app's words (sync_problem_*), or the background's own message. */
 export function problemText(problem: string, message?: string): string {
+  // The app's words for this one speak of Vaultwarden, which no sign-in here is to
+  if (problem === 'unsupported') return t('setup_problem_unsupported')
   return maybe(`sync_problem_${problem}`) ?? message ?? t('setup_error_unknown')
 }

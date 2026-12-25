@@ -532,8 +532,9 @@ class SyncService implements SpacesHost {
 
   Map<String, Object?> _done() => {'step': 'done', 'status': _statusOrDone()};
 
-  /// An engine's failure as the step the sign-in ends with.
-  Map<String, Object?> _errorStep(Object error) {
+  /// An engine's failure as the step the sign-in ends with. [code]: it answers a second step, so a refusal is about the code or
+  /// the key, not about a session: there is none yet.
+  Map<String, Object?> _errorStep(Object error, {bool code = false}) {
     final failure = kmSignInFailure(error);
     final String problem;
     String? message;
@@ -543,8 +544,14 @@ class SyncService implements SpacesHost {
         problem = 'serverIdentity';
         message = null;
       case KmSignInError(:final issue, :final detail):
-        problem = issue == KmSignInIssue.wrongPassword ? 'auth' : issue.name;
+        problem = issue.name;
         message = detail;
+      case KmError(problem: KmProblem.auth):
+        problem = code ? 'wrongCode' : KmSignInIssue.wrongPassword.name;
+        message = null;
+      case KmError(problem: KmProblem.rateLimited):
+        problem = 'rateLimited';
+        message = null;
       case CoreFailure():
         throw failure;
       default:
@@ -557,7 +564,7 @@ class SyncService implements SpacesHost {
   /// Runs a step, and says how it failed as the step it ends with. A sign-in's first step that fails ends it; an answer that
   /// fails ([keep]: a wrong code, a wrong passphrase) leaves the sign-in waiting for another, unless the second step came too
   /// late, which only a sign-in started again can pass.
-  Future<Map<String, Object?>> _guard(Future<Map<String, Object?>> Function() step, {bool keep = false}) async {
+  Future<Map<String, Object?>> _guard(Future<Map<String, Object?>> Function() step, {bool keep = false, bool code = false}) async {
     try {
       return await step();
     } on CoreFailure {
@@ -568,7 +575,7 @@ class SyncService implements SpacesHost {
         _ => false,
       };
       if (!keep || tooLate) _dropPending();
-      return _errorStep(error);
+      return _errorStep(error, code: code);
     }
   }
 
@@ -580,19 +587,23 @@ class SyncService implements SpacesHost {
     final pending = _pending;
     final step = answer['step'];
     if (pending == null) throw _noStep;
-    return _guard(() async {
-      if (step == 'unsent') return _answerUnsent(pending, answer['choice']);
-      switch (pending) {
-        case _PendingKemlock():
-          return _answerKemlock(pending, answer);
-        case _PendingDav():
-          return switch (step) {
-            'passphrase' => _answerDav(pending, answer['passphrase'] as String? ?? ''),
-            'firstSync' => _firstSyncDav(pending, go: answer['go'] == true),
-            _ => throw _noStep,
-          };
-      }
-    }, keep: true);
+    return _guard(
+      () async {
+        if (step == 'unsent') return _answerUnsent(pending, answer['choice']);
+        switch (pending) {
+          case _PendingKemlock():
+            return _answerKemlock(pending, answer);
+          case _PendingDav():
+            return switch (step) {
+              'passphrase' => _answerDav(pending, answer['passphrase'] as String? ?? ''),
+              'firstSync' => _firstSyncDav(pending, go: answer['go'] == true),
+              _ => throw _noStep,
+            };
+        }
+      },
+      keep: true,
+      code: step == 'second',
+    );
   }
 
   /// Leaving the Klavidor Server account takes the shared spaces' items off this browser. What waits is sent by one run
