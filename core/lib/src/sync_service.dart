@@ -28,6 +28,7 @@ import 'package:kemlock_core/features/sync/kemlock/km_dpop.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_failover.dart' show KmHomeAway;
 import 'package:kemlock_core/features/sync/kemlock/km_files.dart' show KmFileStore, kmUnsentFilesOf;
 import 'package:kemlock_core/features/sync/kemlock/km_host.dart';
+import 'package:kemlock_core/features/sync/kemlock/km_kinds.dart' show kmEntriesOf, kmEntryId;
 import 'package:kemlock_core/features/sync/kemlock/km_models.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_move.dart';
 import 'package:kemlock_core/features/sync/kemlock/km_move_end.dart';
@@ -124,9 +125,8 @@ const _removalListLimit = 200;
 
 /// A folder's run the removal guard stopped: it knows what would go, which the two servers' engines don't say.
 class _FolderRemovals extends KmSyncError {
-  _FolderRemovals(int count, this.scope, this.items) : super(KmSyncIssue.removals, count: count);
+  _FolderRemovals(int count, int scope, this.items) : super(KmSyncIssue.removals, count: count, scope: scope);
 
-  final int scope;
   final List<RemovalItem> items;
 }
 
@@ -1380,8 +1380,8 @@ class SyncService implements SpacesHost {
           lastSyncAt: state.lastSyncAt,
           problem: problem,
           count: count,
-          // A folder's stop knows the scope and what would go; the servers' engines say the count only
-          scope: error is _FolderRemovals ? error.scope : (problem == SyncProblem.removals ? max(count, lists.ids.length) : 0),
+          // A folder's stop knows what would go; the servers' engines say how many
+          scope: error is KmSyncError ? error.scope : (problem == SyncProblem.removals ? max(count, lists.ids.length) : 0),
           items: error is _FolderRemovals ? error.items : const [],
         );
         return false;
@@ -1435,12 +1435,16 @@ class SyncService implements SpacesHost {
     final merged = mergeScope(await combineKeyCopies(local, remote), state.known, remote, now: now).doc.ids.toSet();
     final here = local.ids.toSet();
     final there = (remote?.ids ?? const <String>[]).toSet();
-    final removals = {...here, ...there}.difference(merged).length;
-    final removedHere = here.difference(merged).length;
+    final trashedThere = {
+      if (remote != null)
+        for (final entry in kmEntriesOf(remote))
+          if (entry.json['trashedAt'] != null) kmEntryId(entry),
+    };
+    final removed = countRemovals(here: here, there: there, merged: merged, trashedThere: trashedThere);
     final guard = checkRemovals(
-      removals: removals,
-      removedHere: removedHere,
-      scope: here.length > there.length ? here.length : there.length,
+      removals: removed.removals,
+      removedHere: removed.removedHere,
+      scope: removed.scope,
       recent: lostLately(state.extra, now),
       now: now,
       choice: choice,
@@ -1448,9 +1452,10 @@ class SyncService implements SpacesHost {
     if (guard.stop) {
       final names = {...entryNames(remote ?? const SyncDoc()), ...entryNames(local)};
       final items = [
-        for (final id in {...here, ...there}.difference(merged)) ?names[id],
+        for (final id in {...here, ...there}.difference(merged))
+          if (here.contains(id) || !trashedThere.contains(id)) ?names[id],
       ]..sort((a, b) => a.kind == b.kind ? a.name.toLowerCase().compareTo(b.name.toLowerCase()) : a.kind.compareTo(b.kind));
-      throw _FolderRemovals(removals, here.length > there.length ? here.length : there.length, items.take(_removalListLimit).toList());
+      throw _FolderRemovals(removed.removals, removed.scope, items.take(_removalListLimit).toList());
     }
     return guard.lostJson;
   }
