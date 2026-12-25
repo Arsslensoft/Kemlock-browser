@@ -39,8 +39,8 @@ input is an environment variable, and the defaults make an unsigned project that
 
 The marketing version is the extension's: `manifests/base.json`'s, or the release's tag, so the app and its zip
 say the same version. The bundle identifier is chosen once: the App Store Connect record
-and the TestFlight builds are named by it. `com.kemlock.browser` is a suggestion beside the phone app's
-`com.kemlock.app`; the owner may want the Mac app under another name.
+and the TestFlight builds are named by it. `com.kemlock.browser` is a suggestion beside the phone app's ids
+(`com.arsslensoft.kemlock` on iOS, `com.kemlock.app` on Android); the owner may want the Mac app under another name.
 
 The icon set is redrawn from `KEMLOCK_SAFARI_ICON`. The app's own master (`mobile/assets/brand` in the Klavidor
 app's repository) is the one to give: the repository holds only the extension's 128-pixel icon, which
