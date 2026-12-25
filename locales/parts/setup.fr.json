@@ -19,6 +19,7 @@
   "setup_error_load": "L'arrière-plan de Klavidor n'a pas répondu. Rechargez cet onglet, ou redémarrez le navigateur.",
   "setup_signin_lost": "La connexion a été interrompue. Reconnectez-vous.",
   "setup_error_unknown": "Une erreur s'est produite. Réessayez.",
+  "setup_problem_unsupported": "Ce serveur ne prend pas encore en charge cette étape. Mettez-le à jour, ou demandez-le à son administrateur.",
 
   "setup_password_title": "Un mot de passe pour ce navigateur",
   "setup_password_lead": "Ce mot de passe ouvre le coffre Klavidor de ce navigateur. Il est distinct de celui de votre téléphone : les éléments du téléphone arrivent par la synchronisation.",

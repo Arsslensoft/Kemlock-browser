@@ -13,6 +13,7 @@ import 'package:kemlock_core/crypto/account/sig1.dart';
 import 'package:kemlock_core/crypto/account/sig2.dart';
 import 'package:kemlock_core/crypto/opaque/opaque2_client.dart' show opaque2ServerKeySigningInput;
 import 'package:kemlock_core/features/sync/kemlock/km_session.dart' show keyKemlockSession;
+import 'package:kemlock_core/features/sync/kemlock/km_signin.dart' show KmSignInIssue;
 import 'package:kemlock_extension_core/src/account/account_context.dart' show maskedFingerprint;
 import 'package:kemlock_extension_core/src/core_service.dart';
 import 'package:kemlock_extension_core/src/platform.dart' show CoreData, CorePlatform;
@@ -189,6 +190,81 @@ void main() {
 
     test('for nobody, when there is no address at all', () async {
       expect(await askedFor(), isEmpty);
+    });
+  });
+
+  group('what a refusal is called', () {
+    /// A server that ends SSO with [status] and [body], and refuses every second step.
+    Future<CoreService> core(int status, Map<String, Object?> body) async {
+      final signedIn = ssoServer('ada@example.com').client;
+      final client = MockClient((request) async {
+        final path = request.url.path;
+        if (path.endsWith('/auth/sso/finish')) {
+          return http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
+        }
+        if (path.endsWith('/auth/two-factor')) {
+          return http.Response(
+            jsonEncode({'type': 'urn:kemlock:problem:unauthorized'}),
+            401,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response.fromStream(await signedIn.send(http.Request(request.method, request.url)..body = request.body));
+      });
+      final fake = fakePlatform(MemoryArea(), clientFor: (_) => client);
+      final core = await CoreService.start(
+        CorePlatform(
+          storage: fake.storage,
+          clientFor: fake.clientFor,
+          deviceKeys: fake.deviceKeys,
+          browserAuth: YesBrowserAuth(),
+          ssoRedirect: Uri.parse('https://kemlockid.chromiumapp.org/'),
+          browser: fake.browser,
+          sessionKey: fake.sessionKey,
+          version: fake.version,
+          clock: fake.clock,
+        ),
+        CoreData(publicSuffixList: smallSuffixList),
+      );
+      await core.call('createVault', [password]);
+      return core;
+    }
+
+    Future<Map<String, Object?>> signIn(CoreService core) async =>
+        (await core.call('signInKemlockSso', [
+              {'server': 'https://kemlock.example.com'},
+            ]))!
+            as Map<String, Object?>;
+
+    test('the reason the server names, not a wrong password', () async {
+      final step = await signIn(await core(403, {'type': 'urn:kemlock:problem:account-disabled'}));
+      expect(step, {'step': 'error', 'problem': 'accountDisabled'});
+      expect((await signIn(await core(403, {'type': 'urn:kemlock:problem:sso-no-account'})))['problem'], 'ssoNoAccount');
+    });
+
+    test('a wrong code, not a session that ended', () async {
+      final service = await core(200, {
+        'status': 'two_factor_required',
+        'challenge': 'sealed',
+        'methods': ['totp'],
+      });
+      expect((await signIn(service))['step'], 'second');
+      final step = await service.call('answerStep', [
+        {'step': 'second', 'method': 'authenticator', 'code': '000000', 'remember': false},
+      ]);
+      expect(step, {'step': 'error', 'problem': 'wrongCode'});
+    });
+
+    test('something both languages have words for, whatever stops a sign-in', () {
+      for (final language in ['en', 'fr']) {
+        final words = {
+          for (final part in ['app/$language', 'parts/account.$language', 'parts/signin.$language'])
+            ...jsonDecode(File('../locales/$part.json').readAsStringSync()) as Map<String, Object?>,
+        };
+        for (final problem in [for (final issue in KmSignInIssue.values) issue.name, 'wrongCode', 'rateLimited']) {
+          expect(words, contains('sync_problem_$problem'), reason: language);
+        }
+      }
     });
   });
 

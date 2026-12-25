@@ -18,6 +18,7 @@ const messages = {
   // The account's own screens are the setup tab's too
   ...read('locales/parts/account.en.json'),
   ...read('locales/parts/setup.en.json'),
+  ...read('locales/parts/signin.en.json'),
   ...read('locales/parts/safari.en.json'),
   ...read('locales/app/en.json'),
 }
@@ -328,6 +329,22 @@ describe('Klavidor Server', () => {
     expect(vi.mocked(ask)).toHaveBeenCalledWith('answerStep', {
       answer: { step: 'compare', groups: ['22222', '44444', '99999', '12345'] },
     })
+  })
+
+  it('says what stopped a password sign-in, in words about this server', async () => {
+    await open()
+    await toForm('Klavidor Server', 'https://km.example')
+    await type('Email', 'me@km.example')
+    const said = async (problem: string) => {
+      handlers.signInKemlock = () => ({ step: 'error', problem })
+      await type('Master password', 'pw')
+      await click('Sign in')
+      return container.querySelector('.problem')?.textContent
+    }
+    expect(await said('wrongPassword')).toBe('The email or password is wrong.')
+    expect(await said('accountDisabled')).toContain('This account is disabled.')
+    // The app's words for it speak of Vaultwarden
+    expect(await said('unsupported')).toContain("This server doesn't support this step yet.")
   })
 
   it('accepts a server’s new identity only on a second press', async () => {

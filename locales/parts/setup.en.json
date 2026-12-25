@@ -19,6 +19,7 @@
   "setup_error_load": "Klavidor's background didn't answer. Reload this tab, or restart the browser.",
   "setup_signin_lost": "The sign-in was interrupted. Sign in again.",
   "setup_error_unknown": "Something went wrong. Try again.",
+  "setup_problem_unsupported": "This server doesn't support this step yet. Update the server, or ask its administrator to.",
 
   "setup_password_title": "A password for this browser",
   "setup_password_lead": "This password opens the Klavidor vault in this browser. It is apart from your phone's password: your phone's items arrive through sync.",
