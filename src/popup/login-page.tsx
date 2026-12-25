@@ -334,13 +334,15 @@ export function LoginPage(props: {
               <p class="note-title">{t('popup_tagWithoutCode')}</p>
               <p class="note-body">{t('popup_warnNoCode')}</p>
               <div class="note-actions">
-                <button
-                  type="button"
-                  class="note-link"
-                  onClick={() => props.onRoute({ name: 'addCode' })}
-                >
-                  {t('popup_addCode')}
-                </button>
+                {login.space?.canEdit !== false && (
+                  <button
+                    type="button"
+                    class="note-link"
+                    onClick={() => props.onRoute({ name: 'addCode' })}
+                  >
+                    {t('popup_addCode')}
+                  </button>
+                )}
                 <button
                   type="button"
                   class="note-link"
@@ -360,82 +362,87 @@ export function LoginPage(props: {
           </div>
         )}
 
-        <Section title={t('popup_twoStepCode')}>
-          {code !== undefined ? (
-            <>
-              <Group>
-                <CodeLine
-                  code={code}
-                  live={live}
-                  variant="detail"
-                  sub={`${codeName(code)} · ${code.account}`}
-                />
-                {backup !== undefined && (
-                  <button
-                    type="button"
-                    class="link-row hov"
-                    onClick={() => props.onRoute({ name: 'backupCodes' })}
-                  >
-                    <span class="chip-bc" aria-hidden="true">
-                      BC
-                    </span>
-                    <span class="grow lines">
-                      <span class="name">{t('popup_backupCodes')}</span>
-                      <span class="label">{t('popup_backupCount', backup.left, backup.total)}</span>
-                    </span>
-                    <Icon name="chevron" size={16} weight={2} />
-                  </button>
+        {/* A login the space only lets this account view takes no link, so with no code there is nothing to say */}
+        {(code !== undefined || login.space?.canEdit !== false) && (
+          <Section title={t('popup_twoStepCode')}>
+            {code !== undefined ? (
+              <>
+                <Group>
+                  <CodeLine
+                    code={code}
+                    live={live}
+                    variant="detail"
+                    sub={`${codeName(code)} · ${code.account}`}
+                  />
+                  {backup !== undefined && (
+                    <button
+                      type="button"
+                      class="link-row hov"
+                      onClick={() => props.onRoute({ name: 'backupCodes' })}
+                    >
+                      <span class="chip-bc" aria-hidden="true">
+                        BC
+                      </span>
+                      <span class="grow lines">
+                        <span class="name">{t('popup_backupCodes')}</span>
+                        <span class="label">
+                          {t('popup_backupCount', backup.left, backup.total)}
+                        </span>
+                      </span>
+                      <Icon name="chevron" size={16} weight={2} />
+                    </button>
+                  )}
+                </Group>
+                <FieldsSection item={{ kind: 'otp', id: code.id }} fields={code.fields} />
+                {(code.links ?? 0) > 0 && (
+                  <LinksSection
+                    item={{ kind: 'otp', id: code.id }}
+                    onRoute={props.onRoute}
+                    onChanged={() => void vault.reload()}
+                    readOnly={code.space?.canEdit === false}
+                  />
                 )}
-              </Group>
-              <FieldsSection item={{ kind: 'otp', id: code.id }} fields={code.fields} />
-              {(code.links ?? 0) > 0 && (
-                <LinksSection
-                  item={{ kind: 'otp', id: code.id }}
-                  onRoute={props.onRoute}
-                  onChanged={() => void vault.reload()}
-                  readOnly={code.space?.canEdit === false}
+                {code.space?.canEdit !== false && (
+                  <div class="actions start">
+                    <Button
+                      kind="ghost"
+                      icon="edit"
+                      onClick={() => props.onRoute({ name: 'codeEdit', id: code.id })}
+                    >
+                      {t('extras_editCode')}
+                    </Button>
+                  </div>
+                )}
+              </>
+            ) : unlinked.length > 0 ? (
+              <Group pad>
+                <SelectField
+                  stacked
+                  label={t('popup_linkCode')}
+                  value=""
+                  options={[
+                    { value: '', label: t('popup_noCodeLinked') },
+                    ...unlinked.map((candidate) => ({
+                      value: candidate.id,
+                      label: `${codeName(candidate)} · ${candidate.account}`,
+                    })),
+                  ]}
+                  onChange={(value) => {
+                    if (value !== '')
+                      void run(
+                        () => ask('linkCode', { codeId: value, loginId: login.id }),
+                        t('popup_linked'),
+                      )
+                  }}
                 />
-              )}
-              {code.space?.canEdit !== false && (
-                <div class="actions start">
-                  <Button
-                    kind="ghost"
-                    icon="edit"
-                    onClick={() => props.onRoute({ name: 'codeEdit', id: code.id })}
-                  >
-                    {t('extras_editCode')}
-                  </Button>
-                </div>
-              )}
-            </>
-          ) : unlinked.length > 0 ? (
-            <Group pad>
-              <SelectField
-                stacked
-                label={t('popup_linkCode')}
-                value=""
-                options={[
-                  { value: '', label: t('popup_noCodeLinked') },
-                  ...unlinked.map((candidate) => ({
-                    value: candidate.id,
-                    label: `${codeName(candidate)} · ${candidate.account}`,
-                  })),
-                ]}
-                onChange={(value) => {
-                  if (value !== '')
-                    void run(
-                      () => ask('linkCode', { codeId: value, loginId: login.id }),
-                      t('popup_linked'),
-                    )
-                }}
-              />
-            </Group>
-          ) : (
-            <Group pad>
-              <p class="muted">{t('popup_noCodeLinked')}</p>
-            </Group>
-          )}
-        </Section>
+              </Group>
+            ) : (
+              <Group pad>
+                <p class="muted">{t('popup_noCodeLinked')}</p>
+              </Group>
+            )}
+          </Section>
+        )}
 
         <LoginPasskeys
           passkeys={passkeysOfWebsites(passkeys.value ?? [], login.websites)}
@@ -474,18 +481,22 @@ export function LoginPage(props: {
           </Section>
         )}
 
-        {/* Added by tools: the login's tags, changed in place */}
-        <Section title={t('tools_tags')}>
-          <Group pad>
-            <TagEditor
-              kind="login"
-              id={login.id}
-              tags={login.tags}
-              suggestions={allTags(vault.codes, vault.logins)}
-              onChange={() => void vault.reload()}
-            />
-          </Group>
-        </Section>
+        {/* Added by tools: the login's tags, changed in place; one in a space the account may only read shows them */}
+        {login.space?.canEdit === false ? (
+          login.tags.length > 0 && <p class="strength-line">{login.tags.join(' · ')}</p>
+        ) : (
+          <Section title={t('tools_tags')}>
+            <Group pad>
+              <TagEditor
+                kind="login"
+                id={login.id}
+                tags={login.tags}
+                suggestions={allTags(vault.codes, vault.logins)}
+                onChange={() => void vault.reload()}
+              />
+            </Group>
+          </Section>
+        )}
 
         <FieldsSection
           item={{ kind: 'login', id: login.id }}

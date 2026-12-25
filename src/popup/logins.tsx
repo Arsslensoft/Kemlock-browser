@@ -105,6 +105,7 @@ export function PasswordLine(props: { login: LoginView; variant?: 'inline' | 'de
   if (!login.hasPassword)
     return (
       <div class={`password-line ${variant}`}>
+        {variant === 'detail' && <span class="lead-label">{t('popup_password')}</span>}
         <span class="muted">{t('popup_noPassword')}</span>
       </div>
     )
@@ -112,6 +113,7 @@ export function PasswordLine(props: { login: LoginView; variant?: 'inline' | 'de
   if (login.space?.passwordHidden === true)
     return (
       <div class={`password-line ${variant}`}>
+        {variant === 'detail' && <span class="lead-label">{t('popup_password')}</span>}
         <span class="muted">{t('spaces_passwordHidden')}</span>
       </div>
     )

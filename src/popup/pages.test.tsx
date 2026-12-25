@@ -112,6 +112,20 @@ describe('a login’s page', () => {
     expect(background.of('copy')[0]?.args).toEqual({ what: 'username', id: 'l1' })
   })
 
+  it('offers no code to link and no tag to add on a login its space only lets be viewed', async () => {
+    const space = { id: 's1', name: 'Team', canEdit: false, passwordHidden: true }
+    background.reset(unlockedHandlers(world({ logins: [orbitLogin, { ...docs, space }] })))
+    const root = await openPopup()
+    await openLogin(root, 'Docs')
+    expect(text(root)).toContain(message('en', 'spaces_passwordHidden'))
+    expect(text(root)).toContain('Personal')
+    expect(
+      root.querySelector('.items-page select, .items-page input, .body select, .body input'),
+    ).toBeNull()
+    expect(button(root, message('en', 'popup_addCode'))).toBeNull()
+    expect(text(root)).not.toContain(message('en', 'popup_linkCode'))
+  })
+
   it('shows its note, as written, and no Note heading when it has none', async () => {
     const noted = login({
       id: 'l8',
