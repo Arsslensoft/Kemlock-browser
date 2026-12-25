@@ -729,6 +729,7 @@ const pageSpecs: PageSpecs = {
   signInKemlockPasskey: { server: req(address), email: opt(text(320)) },
   signInWebdav: { folder: req(address), username: req(text(1024)), password: req(password) },
   answerStep: { answer: req(stepAnswer) },
+  cancelSignIn: {},
   checkServer: { server: req(address) },
   syncNow: {},
   confirmRemovals: {},

@@ -128,9 +128,23 @@ export function App() {
   const [state, dispatch] = useReducer(reduce, initialState)
   const looked = useRef(false)
 
-  // The background is kept while a sign-in waits: stopped, it would forget it
-  const held = waiting.has(state.screen.name)
+  // The background is kept while a sign-in waits: stopped, it would forget it. It is held on the form
+  // and on the registration too, where a sign-in runs (SSO may take minutes), so that closing the
+  // page at any moment is seen and ends what was begun
+  const held = waiting.has(state.screen.name) || ['form', 'register'].includes(state.screen.name)
   useEffect(() => (held ? holdSignIn() : undefined), [held])
+
+  // Going back from a waiting step leaves the sign-in: it is ended, so no session stays behind on the server
+  const wasWaiting = useRef(false)
+  useEffect(() => {
+    const name = state.screen.name
+    // A lock takes the step away and brings it back, and ends the sign-in itself
+    if (name === 'loading' || name === 'unlock') return
+    if (wasWaiting.current && !waiting.has(name) && name !== 'done') {
+      void ask('cancelSignIn').catch(() => undefined)
+    }
+    wasWaiting.current = waiting.has(name)
+  }, [state.screen.name])
 
   // A sign-in held for a move (setup was left, or the browser stopped, before the answer) is shown again before any place is chosen
   useEffect(() => {

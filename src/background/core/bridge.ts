@@ -72,6 +72,7 @@ export const methods = [
   'signInKemlockPasskey',
   'signInWebdav',
   'answerStep',
+  'cancelSignIn',
   'syncNow',
   'takeRenamedIds',
   'confirmRemovals',
