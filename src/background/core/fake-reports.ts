@@ -392,6 +392,11 @@ export const fakeReportsMethods: Omit<ReportsCoreApi, keyof SpaceReportMethods> 
     }
   },
 
+  async openFindings(): Promise<number> {
+    const { findings } = fakeFindings(this.need(), this.now())
+    return findings.filter((finding) => finding.severity !== 'info').length
+  },
+
   async dismissFinding(findingId: string): Promise<void> {
     const disk = this.need()
     const found = fakeFindings(disk, this.now()).findings.find((f) => f.id === findingId)

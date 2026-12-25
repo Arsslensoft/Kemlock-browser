@@ -9,6 +9,7 @@ export function reportsPageSpecs(p: Primitives): ReportsPageSpecs {
   const { text, id, bool, int, list, obj, req, opt } = p
   return {
     securityReport: {},
+    openFindings: {},
     // A finding's id is its kind, the ids of its logins and its context (a day, or a login's group): short, but a group of logins
     // can be long
     dismissFinding: { findingId: req(text(100_000, 1)) },

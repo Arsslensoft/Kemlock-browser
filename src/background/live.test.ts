@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LiveUpgrade } from '../shared/api'
-import { delayAfter, liveAddress, liveRuleId, LiveManager, parseFrame, type LiveDeps } from './live'
+import {
+  delayAfter,
+  liveAddress,
+  LiveManager,
+  liveProtocols,
+  parseFrame,
+  type LiveDeps,
+} from './live'
 
 const upgrade: LiveUpgrade = {
   url: 'wss://km.example/kem/v1/live',
@@ -14,7 +21,10 @@ class FakeSocket {
   onclose: (() => void) | null = null
   onerror: (() => void) | null = null
   closed = false
-  constructor(readonly url: string) {}
+  constructor(
+    readonly url: string,
+    readonly protocols: string[],
+  ) {}
   open(): void {
     this.readyState = 1
     this.onopen?.()
@@ -35,14 +45,7 @@ class FakeSocket {
   }
 }
 
-interface Rules {
-  added: { id: number; action: unknown; condition: Record<string, unknown> }[]
-  removed: number[][]
-  present: boolean
-}
-
 let sockets: FakeSocket[]
-let rules: Rules
 let calls: { sync: number; approval: number; ping: number; upgrades: number }
 let next: LiveUpgrade | null
 let capable: boolean
@@ -60,8 +63,8 @@ const deps = (extra: Partial<LiveDeps> = {}): LiveDeps => ({
   },
   capable: () => capable,
   now: () => Date.now(),
-  connect: (url) => {
-    const socket = new FakeSocket(url)
+  connect: (url, protocols) => {
+    const socket = new FakeSocket(url, protocols)
     sockets.push(socket)
     // The browser opens it once the upgrade is on its way
     queueMicrotask(() => {
@@ -90,33 +93,10 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(1_000_000)
   sockets = []
-  rules = { added: [], removed: [], present: false }
   calls = { sync: 0, approval: 0, ping: 0, upgrades: 0 }
   next = upgrade
   capable = true
   autoFail = false
-  vi.stubGlobal('chrome', {
-    // As Firefox has it: the add-on's id is not the host of its pages
-    runtime: {
-      id: 'kemlock@arsslensoft.com',
-      getURL: (path: string) => `moz-extension://kemlock-extension-id/${path}`,
-    },
-    declarativeNetRequest: {
-      updateSessionRules: async (update: {
-        removeRuleIds?: number[]
-        addRules?: Rules['added']
-      }) => {
-        if (update.removeRuleIds !== undefined) {
-          rules.removed.push(update.removeRuleIds)
-          rules.present = false
-        }
-        for (const rule of update.addRules ?? []) {
-          rules.added.push(rule)
-          rules.present = true
-        }
-      },
-    },
-  })
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -172,38 +152,27 @@ describe('the live address', () => {
   })
 })
 
-describe('the live socket', () => {
-  it('removes a rule left by an earlier worker when the worker starts', async () => {
-    rules.present = true
-    await new LiveManager(deps()).clearStale()
-    expect(rules.present).toBe(false)
-    expect(rules.removed).toEqual([[liveRuleId]])
+describe('the live subprotocols', () => {
+  it('are none for a token or a proof that could end one and begin another', () => {
+    const bad = (headers: LiveUpgrade['headers']) => liveProtocols({ ...upgrade, headers })
+    expect(bad({ Authorization: 'DPoP a, b', DPoP: 'p' })).toBeNull()
+    expect(bad({ Authorization: 'Bearer a', DPoP: 'p' })).toBeNull()
+    expect(bad({ Authorization: 'DPoP a', DPoP: 'p q' })).toBeNull()
+    expect(bad({ Authorization: 'DPoP a', DPoP: '' })).toBeNull()
   })
+})
 
-  it('connects with a rule that sets the headers of that one upgrade, and removes it after', async () => {
+describe('the live socket', () => {
+  it('offers the token and the proof of that one upgrade as subprotocols', async () => {
     const live = new LiveManager(deps())
     live.start()
     await settle()
     expect(sockets.map((s) => s.url)).toEqual(['wss://km.example/kem/v1/live'])
-    expect(rules.added).toHaveLength(1)
-    const rule = rules.added[0]!
-    expect(rule.id).toBe(liveRuleId)
-    expect(rule.condition).toMatchObject({
-      resourceTypes: ['websocket'],
-      tabIds: [-1],
-      // Only the extension's own requests, and only to the server's host
-      initiatorDomains: ['kemlock-extension-id'],
-      requestDomains: ['km.example'],
-      urlFilter: '|wss://km.example/kem/v1/live|',
-    })
-    expect(rule.action).toMatchObject({
-      type: 'modifyHeaders',
-      requestHeaders: [
-        { header: 'Authorization', operation: 'set', value: 'DPoP access-token' },
-        { header: 'DPoP', operation: 'set', value: 'proof-jwt' },
-      ],
-    })
-    expect(rules.present).toBe(false)
+    expect(sockets[0]!.protocols).toEqual([
+      'kemlock-live',
+      'kemlock-access.access-token',
+      'kemlock-proof.proof-jwt',
+    ])
     expect(live.state).toBe('open')
   })
 
@@ -254,7 +223,7 @@ describe('the live socket', () => {
     await settle()
     await advance(76_000)
     expect(calls.ping).toBe(3)
-    await live.stop()
+    live.stop()
     expect(sockets[0]!.closed).toBe(true)
     await advance(60_000)
     expect(calls.ping).toBe(3)
@@ -306,7 +275,6 @@ describe('the live socket', () => {
     live.start()
     await settle()
     expect(sockets).toEqual([])
-    expect(rules.added).toEqual([])
     expect(live.failed).toBe(1)
   })
 
@@ -316,7 +284,6 @@ describe('the live socket', () => {
     live.start()
     await settle()
     expect(live.failed).toBe(1)
-    expect(rules.present).toBe(false)
     // Asked again before the wait is over: nothing
     live.start()
     await settle()
@@ -365,12 +332,10 @@ describe('the live socket', () => {
     const live = new LiveManager(deps())
     live.start()
     await settle()
-    await live.stop()
+    live.stop()
     autoFail = false
     await advance(10 * 60_000)
     expect(calls.upgrades).toBe(1)
-    expect(rules.present).toBe(false)
-    expect(rules.removed.at(-1)).toEqual([liveRuleId])
   })
 
   it('lets go of an attempt that finishes after stop, and keeps no socket', async () => {
@@ -380,11 +345,10 @@ describe('the live socket', () => {
     )
     live.start()
     await settle()
-    await live.stop()
+    live.stop()
     answer(upgrade)
     await settle()
     expect(sockets).toEqual([])
-    expect(rules.added).toEqual([])
     expect(live.state).toBe('off')
     // A new start is not stuck behind the old attempt
     live.start()

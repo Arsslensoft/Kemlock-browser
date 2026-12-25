@@ -34,7 +34,7 @@
   "keys_noticeRevoked": "This key was revoked by its owner. Don’t use it.",
   "keys_warn_weakRsa": "Weak key ({detail}). RSA under 3,072 bits no longer meets modern security standards — generate a post-quantum key instead.",
   "keys_warn_legacyAlgorithm": "Weak algorithm ({detail}). Deprecated and unsafe — generate a post-quantum key instead.",
-  "keys_warn_notPostQuantum": "Not quantum-resistant ({detail}). Classical keys can be broken by future quantum computers.",
+  "keys_warn_notPostQuantum": "Not quantum-safe ({detail}). Safe today, but a future quantum computer could break it.",
   "keys_warn_pgpPartialPostQuantum": "Partly post-quantum: encryption is quantum-resistant, but signatures use classical {detail}.",
   "keys_warn_weakCipher": "Weak cipher ({detail}). Encrypted with an older or unauthenticated cipher.",
   "keys_warn_weakKdf": "Weak passphrase derivation ({detail}). Easier to brute-force if the exported file is stolen.",
@@ -109,7 +109,7 @@
 
   "keys_addMode": "Add a key",
   "keys_badgeWeak": "Weak",
-  "keys_badgeNotPq": "Not PQ",
+  "keys_badgeNotPq": "Not quantum-safe",
   "keys_modeGenerate": "Make one",
   "keys_modeImport": "Import",
   "keys_generateKind": "Kind of key",

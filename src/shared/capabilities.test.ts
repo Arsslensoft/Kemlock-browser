@@ -18,7 +18,6 @@ const fullChrome = () => ({
     unregisterContentScripts: fn,
   },
   storage: { session: { setAccessLevel: fn } },
-  declarativeNetRequest: { updateSessionRules: fn },
 })
 
 /** What Safari 18 gives: no offscreen, idle or identity, and a session storage with no access level. */
@@ -43,7 +42,6 @@ const nothing = {
   registerContentScripts: false,
   sessionAccessLevel: false,
   sessionTrustedByDefault: false,
-  liveHeaders: false,
 }
 
 describe('detect', () => {
@@ -58,7 +56,6 @@ describe('detect', () => {
       registerContentScripts: true,
       sessionAccessLevel: true,
       sessionTrustedByDefault: false,
-      liveHeaders: true,
     })
   })
 
@@ -78,7 +75,6 @@ describe('detect', () => {
       registerContentScripts: true,
       sessionAccessLevel: false,
       sessionTrustedByDefault: false,
-      liveHeaders: false,
     })
   })
 
@@ -93,18 +89,6 @@ describe('detect', () => {
     expect(detect({ offscreen: { createDocument: fn }, runtime: {} }).offscreen).toBe(false)
     expect(detect({ idle: null }).idle).toBe(false)
     expect(detect({ idle: 'yes' }).idle).toBe(false)
-  })
-
-  it('finds the live socket only where the session rules can set the upgrade headers, and a WebSocket exists', () => {
-    expect(detect({ declarativeNetRequest: { updateSessionRules: fn } }).liveHeaders).toBe(true)
-    expect(detect({ declarativeNetRequest: {} }).liveHeaders).toBe(false)
-    const socket = (globalThis as { WebSocket?: unknown }).WebSocket
-    ;(globalThis as { WebSocket?: unknown }).WebSocket = undefined
-    try {
-      expect(detect({ declarativeNetRequest: { updateSessionRules: fn } }).liveHeaders).toBe(false)
-    } finally {
-      ;(globalThis as { WebSocket?: unknown }).WebSocket = socket
-    }
   })
 
   it('finds nothing without an extension API, and never throws', () => {

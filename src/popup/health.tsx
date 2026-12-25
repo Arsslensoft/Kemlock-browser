@@ -43,7 +43,7 @@ interface FlaggedKeyItem {
   weak: boolean
 }
 
-function flaggedKeys(keys: KeyView[], contacts: ContactView[]): FlaggedKeyItem[] {
+export function flaggedKeys(keys: KeyView[], contacts: ContactView[]): FlaggedKeyItem[] {
   const out: FlaggedKeyItem[] = []
   for (const key of keys) {
     if (key.warnings === undefined || key.warnings.length === 0) continue
@@ -372,9 +372,10 @@ export function HealthPage(props: {
     )
   }
 
-  const keySection = (title: string, items: FlaggedKeyItem[]) =>
+  const keySection = (title: string, items: FlaggedKeyItem[], note?: string) =>
     items.length === 0 || props.onOpenKey === undefined ? null : (
       <Section title={`${title} · ${items.length}`}>
+        {note === undefined ? null : <p class="muted small">{note}</p>}
         <Group>
           {items.map((item) => (
             <div class="health-item" key={item.id}>
@@ -456,7 +457,7 @@ export function HealthPage(props: {
             </div>
             {findingKinds.map(section)}
             {keySection(t('popup_sectionWeakKeys'), weakKeys)}
-            {keySection(t('popup_sectionNotPqKeys'), notPqKeys)}
+            {keySection(t('popup_sectionNotPqKeys'), notPqKeys, t('popup_sectionNotPqKeysNote'))}
             {nothing && (
               <div class="all-clear">
                 <span class="empty-icon solid" aria-hidden="true">

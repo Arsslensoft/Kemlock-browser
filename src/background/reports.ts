@@ -64,6 +64,10 @@ export function reportsHandlers(c: ReportsContext): ReportsImpl {
       if (report.newHits > 0) await notifyHits(report.newHits)
       return report
     },
+    openFindings: async (_message, sender) => {
+      await gate(sender)
+      return core.openFindings()
+    },
     dismissFinding: async ({ findingId }, sender) => {
       await gate(sender)
       await core.dismissFinding(findingId)

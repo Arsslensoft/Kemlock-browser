@@ -203,6 +203,7 @@ export const methods = [
   // End of added by tools
   // Added by reports: src/shared/reports-api.ts
   'securityReport',
+  'openFindings',
   'dismissFinding',
   'restoreFinding',
   'switchToHttps',

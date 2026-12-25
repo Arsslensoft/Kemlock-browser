@@ -22,6 +22,7 @@
   --knob: #ffffff;
   --digit: #1559c7;
   --symbol: #9a4a06;
+  --all-good: #1a7f37;
   /* The mockups' "sunken": a code's well inside a card, the lock screen's glow */
   --well: #f4f4f1;
   --lock-glow: rgba(31, 111, 235, 0.06);
@@ -34,6 +35,7 @@
     --off: #666b74;
     --digit: #7dbbff;
     --symbol: #ffa24c;
+    --all-good: #4ac26b;
     --well: #060607;
     --lock-glow: rgba(90, 169, 255, 0.12);
   }
@@ -46,6 +48,7 @@
   --off: #666b74;
   --digit: #7dbbff;
   --symbol: #ffa24c;
+  --all-good: #4ac26b;
   --well: #060607;
   --lock-glow: rgba(90, 169, 255, 0.12);
 }
@@ -56,6 +59,7 @@
   --off: #8b9098;
   --digit: #1559c7;
   --symbol: #9a4a06;
+  --all-good: #1a7f37;
   --well: #f4f4f1;
   --lock-glow: rgba(31, 111, 235, 0.06);
 }

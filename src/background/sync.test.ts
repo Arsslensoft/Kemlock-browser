@@ -62,6 +62,28 @@ describe('SyncScheduler', () => {
     expect(mock.alarms.has(syncSoonAlarm)).toBe(false)
   })
 
+  it('syncs a second after a change while the live socket is open', async () => {
+    sync.live = { start: vi.fn(), stop: vi.fn(), state: 'open' }
+    await sync.changed()
+    await vi.advanceTimersByTimeAsync(900)
+    expect(syncRuns()).toBe(0)
+    await vi.advanceTimersByTimeAsync(200)
+    await sync.idle()
+    expect(syncRuns()).toBe(1)
+  })
+
+  it('starts the live socket over after a sign-in, and syncs', async () => {
+    const said: string[] = []
+    sync.live = {
+      start: () => void said.push('start'),
+      stop: () => void said.push('stop'),
+      state: 'off',
+    }
+    await sync.signedIn()
+    expect(said).toEqual(['stop', 'start'])
+    expect(syncRuns()).toBe(1)
+  })
+
   it('runs once more for what was asked while a run was under way', async () => {
     const syncNow = core.syncNow.bind(core)
     let finish = () => {}
@@ -152,7 +174,12 @@ describe('SyncScheduler', () => {
 describe('SyncScheduler with the live socket', () => {
   const socket = () => {
     const calls: string[] = []
-    return { calls, start: () => calls.push('start'), stop: async () => void calls.push('stop') }
+    return {
+      calls,
+      start: () => calls.push('start'),
+      stop: () => void calls.push('stop'),
+      state: 'off' as const,
+    }
   }
 
   it('starts it when the vault opens or is restored, and stops it when it locks', async () => {

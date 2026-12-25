@@ -20,6 +20,8 @@ import { useCopy } from './copy'
 import { computable, type Vault } from './data'
 import { fileSyncOf, filesWritable, openFilesTab } from './file-actions'
 import { FilesPanel } from './files-rows'
+import { flaggedKeys } from './health'
+import { loadKeys } from './keys/data'
 import { allTags, codeMatches, healthCounts, hostOf, loginMatches } from './format'
 import { kindName } from './item-extras'
 import { fileMatches } from './items-data'
@@ -69,7 +71,14 @@ export const homeStart: HomeUi = { query: '', list: 'logins', tag: null }
 const byOrder = <T extends { id: string; order: number; pinned?: boolean }>(items: T[]): T[] =>
   byPinnedThenOrder(items)
 
-function healthLine(logins: LoginView[]): string {
+/** How much the Security page would warn about: the findings that ask for something, and the weak keys, which have none. */
+async function securityOpen(): Promise<number> {
+  const [findings, { keys, contacts }] = await Promise.all([ask('openFindings'), loadKeys()])
+  return findings + flaggedKeys(keys, contacts).filter((item) => item.weak).length
+}
+
+/** What the logins say of themselves, or null when they say nothing. */
+function healthLine(logins: LoginView[]): string | null {
   const counts = healthCounts(logins)
   const parts = [
     counts.breached > 0 ? t('popup_countBreached', counts.breached) : '',
@@ -79,7 +88,39 @@ function healthLine(logins: LoginView[]): string {
     counts.unsecured > 0 ? t('reports_countUnsecured', counts.unsecured) : '',
     counts.withoutItsCode > 0 ? t('popup_countWithoutCode', counts.withoutItsCode) : '',
   ].filter((part) => part !== '')
-  return parts.length > 0 ? parts.join(' · ') : t('popup_healthNoWarnings')
+  return parts.length > 0 ? parts.join(' · ') : null
+}
+
+/**
+ * The Security row's mark and line: a warning only when there is something to look at, and a green check only once the whole
+ * report says there is nothing (it also covers cards, identities and keys, which the logins say nothing of). Until the report
+ * answers, or when it can't, the row says neither.
+ */
+function SecurityState({ logins }: { logins: LoginView[] }) {
+  const open = useLoad(securityOpen, [logins])
+  const line = healthLine(logins)
+  const state = line !== null || (open.value ?? 0) > 0 ? 'warn' : open.value === 0 ? 'good' : 'open'
+  return (
+    <>
+      <span class={`${state}-icon`} aria-hidden="true">
+        <Icon
+          name={state === 'warn' ? 'warning' : state === 'good' ? 'checkCircle' : 'shield'}
+          size={16}
+          weight={2}
+        />
+      </span>
+      <span class="grow lines">
+        <span class="name">{t('popup_healthTitle')}</span>
+        {state === 'open' ? null : (
+          <span class={`label ${state}-text`}>
+            {state === 'good'
+              ? t('popup_healthNoWarnings')
+              : (line ?? t('popup_healthOpen', open.value ?? 0))}
+          </span>
+        )}
+      </span>
+    </>
+  )
 }
 
 /** "harbornotes.app · today": the newest password Klavidor made that no login holds. */
@@ -116,7 +157,8 @@ function RecentCard(props: { entry: GeneratedPassword; onRecent: () => void; onS
 function DuplicatesCard(props: { onOpen: () => void }) {
   return (
     <button type="button" class="link-card hov" onClick={props.onOpen}>
-      <span class="warn-icon" aria-hidden="true">
+      {/* The card is a way in, not a finding: it is there when nothing is held twice. */}
+      <span class="open-icon" aria-hidden="true">
         <ToolIcon name="layers" size={16} weight={2} />
       </span>
       <span class="grow lines">
@@ -635,13 +677,7 @@ export function Home(props: {
                 class="link-card hov"
                 onClick={() => props.onRoute({ name: 'health' })}
               >
-                <span class="warn-icon" aria-hidden="true">
-                  <Icon name="warning" size={16} weight={2} />
-                </span>
-                <span class="grow lines">
-                  <span class="name">{t('popup_healthTitle')}</span>
-                  <span class="label warn-text">{healthLine(vault.logins)}</span>
-                </span>
+                <SecurityState logins={vault.logins} />
                 <Icon name="chevron" size={16} weight={2} />
               </button>
             )}

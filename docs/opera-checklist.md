@@ -7,8 +7,7 @@ end-to-end tests (`npm run test:e2e`) run it in Chromium, not in Opera.
 evaluated in Klavidor's service worker. Present: `chrome.offscreen` (`createDocument` and `getContexts`, and an
 offscreen document was created), `chrome.sidePanel` (`open` and `setOptions` succeeded), `chrome.identity`
 (`launchWebAuthFlow`, and `getRedirectURL` returns `https://<id>.chromiumapp.org/`), `idle`, `contextMenus`,
-`commands`, `scripting.registerContentScripts`, `declarativeNetRequest.updateSessionRules` and
-`storage.session.setAccessLevel`. Every manifest permission was granted and no site access at install, as
+`commands`, `scripting.registerContentScripts`, and `storage.session.setAccessLevel`. Every manifest permission was granted and no site access at install, as
 designed. That is all that was checked: it needed no clicks. Everything below needs a person and has not
 been run.
 
@@ -109,8 +108,8 @@ Run it on a current Opera, in a new profile, and record the run at the end.
 ## 13. Live sync
 
 1. With a Klavidor Server, add a code on the phone. Expect: it shows in the open vault within moments,
-   with no click on Sync now. This is the live connection, which the extension keeps with
-   a `declarativeNetRequest` session rule (the Authorization and DPoP headers of the upgrade); if the code only shows after Sync now, live sync
+   with no click on Sync now. This is the live connection (it needs
+   server 0.5.1 or later); if the code only shows after Sync now, live sync
    isn't working: write it down.
 
 ## Record

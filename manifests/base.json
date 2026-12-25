@@ -28,7 +28,6 @@
     "activeTab",
     "scripting",
     "identity",
-    "declarativeNetRequestWithHostAccess",
     "notifications",
     "clipboardRead",
     "clipboardWrite"

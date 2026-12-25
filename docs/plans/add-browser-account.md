@@ -77,17 +77,17 @@ the phone.
   secret key stops with `passwordProtocol` before anything is sent. Erasing the account asks for the
   address typed back, the password, and a last question, then signs the browser out.
 - **The live socket.** `/kem/v1/live` authenticates its upgrade with `Authorization: DPoP` and a
-  `DPoP` proof, which a browser's `WebSocket` can't set. The background sets them with a
-  `declarativeNetRequest` session rule that names the exact `wss` address, only extension requests
-  (`tabIds: [-1]`) and the `websocket` resource type, and removes it as soon as the socket is open or
-  the attempt failed. The core makes the token and a fresh proof for each attempt (`liveUpgrade`).
+  `DPoP` proof, which a browser's `WebSocket` can't set. The background offers both as subprotocols
+  (`kemlock-access.` and `kemlock-proof.`), which a server from 0.5.1 on reads as those headers.
+  Until 2026-12-24 a `declarativeNetRequest` session rule was to set them, but Chrome applies no such
+  rule to a socket its service worker opens, so the socket never opened. The core makes the token and
+  a fresh proof for each attempt (`liveUpgrade`).
   A frame is only `sync` or `approval`: a sync runs at once (a frame during a run asks for one more
   after it), or the approvals are read. A worker the browser stops takes its socket with it, so the
   one-minute alarm and every wake that restores the vault ask the socket to start again; while the
   socket is open a cheap API call every 25 seconds keeps the idle timer from stopping the worker. A
   failed attempt backs off from 2 seconds to 5 minutes. The five-minute sync alarm stays as the floor,
-  so a socket that never opens (Safari has no such rule API, or the server refuses) only costs the
-  speed. New permission: `declarativeNetRequestWithHostAccess`.
+  so a socket that never opens (an older server refuses it) only costs the speed.
 - **Email breach monitoring.** The Security hub's report page has a card that asks the server's
   `/reports/breached-account` for the account's address, and for the addresses of the vault's logins
   when the operator allows them. It says that the server and Have I Been Pwned see the address, sends

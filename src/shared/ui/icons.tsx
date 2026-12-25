@@ -102,6 +102,12 @@ const shapes: Record<string, () => JSX.Element> = {
     </>
   ),
   check: () => <path d="M20 6 9 17l-5-5" />,
+  checkCircle: () => (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <path d="m9 12 2 2 4-4" />
+    </>
+  ),
   search: () => (
     <>
       <circle cx="11" cy="11" r="8" />
@@ -311,6 +317,7 @@ export type IconName =
   | 'edit'
   | 'refresh'
   | 'check'
+  | 'checkCircle'
   | 'search'
   | 'x'
   | 'shield'

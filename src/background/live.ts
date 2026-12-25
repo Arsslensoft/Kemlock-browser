@@ -2,9 +2,9 @@
 // browser at once that another device changed the vault, so a sync runs without waiting for the five-minute alarm. A frame carries only
 // its type (`sync`, or `approval` for a device asking to sign in), never what changed.
 //
-// The server authenticates the upgrade with `Authorization` and `DPoP` headers, which a `WebSocket` can't set. A session rule of
-// `declarativeNetRequest` sets them on the one request: the rule names the exact `wss` address, only the extension's own requests
-// (`tabIds: [-1]`, no tab), and goes as soon as the socket is open or the attempt failed. The core makes the token and the proof
+// A `WebSocket` can't set headers, and no `declarativeNetRequest` rule reaches one that a service worker opens (Chrome 160), so the
+// access token and the DPoP proof go as subprotocols, which the server (0.5.1 and later) reads as the `Authorization` and `DPoP`
+// headers. An older one refuses the upgrade, and the alarms do the work. The core makes the token and the proof
 // (`CoreApi.liveUpgrade`); a proof is good for one attempt, so each attempt asks for a fresh one.
 //
 // MV3 and the socket:
@@ -16,9 +16,6 @@
 //  - The five-minute sync alarm is the floor: a missed frame only delays a sync. A failed attempt backs off from 2 seconds, doubling to
 //    5 minutes, and the polling goes on whatever the socket does.
 import type { LiveUpgrade } from '../shared/api'
-
-/** The id of the one session rule the worker uses (the extension has no other). */
-export const liveRuleId = 7101
 
 const firstDelayMs = 2_000
 const maxDelayMs = 5 * 60_000
@@ -40,11 +37,11 @@ export interface LiveDeps {
   onSync(): Promise<unknown> | void
   /** Another device asks to sign in: read the requests. */
   onApproval(): Promise<unknown> | void
-  /** Whether this browser can set the upgrade's headers (`detect().liveHeaders`). */
+  /** Whether this browser has a `WebSocket` and the core can make the upgrade. */
   capable(): boolean
   now(): number
   /** Opens the socket; the global `WebSocket` by default. */
-  connect?: (url: string) => WebSocket
+  connect?: (url: string, protocols: string[]) => WebSocket
   /** Starts the idle timer of the worker over. */
   ping?: () => void
 }
@@ -71,7 +68,15 @@ export function delayAfter(failures: number): number {
   return Math.min(delay, maxDelayMs)
 }
 
-/** An upgrade is only used for the server's own live route, over `wss`, so a rule can't be made to set a token on another address. */
+/** The token and the proof as the subprotocols the server reads them from, or null for ones that can't be written as such. */
+export function liveProtocols(upgrade: LiveUpgrade): string[] | null {
+  const access = /^DPoP ([\w.~+-]+)$/.exec(upgrade.headers.Authorization)?.[1]
+  const proof = /^[\w.-]+$/.exec(upgrade.headers.DPoP)?.[0]
+  if (access === undefined || proof === undefined) return null
+  return ['kemlock-live', `kemlock-access.${access}`, `kemlock-proof.${proof}`]
+}
+
+/** An upgrade is only used for the server's own live route, over `wss`, so a token is never offered to another address. */
 export function liveAddress(upgrade: LiveUpgrade): URL | null {
   let url: URL
   try {
@@ -127,7 +132,7 @@ export class LiveManager {
   }
 
   /** The vault locked or sync ended: the socket closes and nothing is tried again. */
-  async stop(): Promise<void> {
+  stop(): void {
     this.wanted = false
     this.round += 1
     this.connecting = false
@@ -136,7 +141,6 @@ export class LiveManager {
     clearTimeout(this.retry)
     this.retry = undefined
     this.release()
-    await this.removeRule()
   }
 
   private release(): void {
@@ -153,48 +157,6 @@ export class LiveManager {
     } catch {
       // Closed already
     }
-  }
-
-  /** The worker started: a rule left by one that stopped, or by a browser that kept it, goes before anything is wanted. */
-  async clearStale(): Promise<void> {
-    await this.removeRule()
-  }
-
-  private async removeRule(): Promise<void> {
-    await chrome.declarativeNetRequest
-      ?.updateSessionRules({ removeRuleIds: [liveRuleId] })
-      .catch(() => undefined)
-  }
-
-  /** Puts the rule that sets the headers of this one upgrade. */
-  private async setRule(url: URL, upgrade: LiveUpgrade): Promise<void> {
-    // The host of the extension's own origin: its id in Chrome, an id made at install in Firefox, where `runtime.id` is no
-    // domain at all
-    const own = chrome.runtime?.getURL?.('')
-    // The browser's own enums are plain strings on the wire
-    const rule = {
-      id: liveRuleId,
-      priority: 1,
-      action: {
-        type: 'modifyHeaders',
-        requestHeaders: [
-          { header: 'Authorization', operation: 'set', value: upgrade.headers.Authorization },
-          { header: 'DPoP', operation: 'set', value: upgrade.headers.DPoP },
-        ],
-      },
-      condition: {
-        urlFilter: `|${url.href}|`,
-        resourceTypes: ['websocket'],
-        // Only the extension's own requests, never a page's, and only to the server's own host
-        tabIds: [-1],
-        ...(own === undefined ? {} : { initiatorDomains: [new URL(own).hostname] }),
-        requestDomains: [url.hostname],
-      },
-    } as unknown as chrome.declarativeNetRequest.Rule
-    await chrome.declarativeNetRequest.updateSessionRules({
-      removeRuleIds: [liveRuleId],
-      addRules: [rule],
-    })
   }
 
   private opened(socket: WebSocket): Promise<void> {
@@ -228,9 +190,12 @@ export class LiveManager {
         return
       }
       const url = liveAddress(upgrade)
-      if (url === null) throw new Error('address')
-      await this.setRule(url, upgrade)
-      socket = this.d.connect === undefined ? new WebSocket(url.href) : this.d.connect(url.href)
+      const protocols = liveProtocols(upgrade)
+      if (url === null || protocols === null) throw new Error('address')
+      socket =
+        this.d.connect === undefined
+          ? new WebSocket(url.href, protocols)
+          : this.d.connect(url.href, protocols)
       await this.opened(socket)
       if (!this.wanted || round !== this.round) {
         socket.close()
@@ -241,8 +206,6 @@ export class LiveManager {
       socket?.close()
       if (round === this.round) this.fail()
     } finally {
-      // The upgrade is over, one way or the other: no rule is left that carries a token
-      await this.removeRule()
       if (round === this.round) this.connecting = false
     }
   }
