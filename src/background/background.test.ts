@@ -601,6 +601,21 @@ describe('filling', () => {
     expect(fills(h)).toEqual([])
   })
 
+  it('offers the code once when the next page reports its fields twice at the same time', async () => {
+    const [login] = await logins()
+    await report(h, orbit, loginFields)
+    await h.ok({ kind: 'fill', tabId: 7, loginId: login.id })
+    h.mock.sentToTabs.length = 0
+    // By itself as it loads, and because the worker asked every frame of the tab again
+    const code = [{ id: 'c', kind: 'code' }]
+    await Promise.all([
+      report(h, 'https://accounts.orbit-cloud.com/code', code),
+      report(h, 'https://accounts.orbit-cloud.com/code', code),
+    ])
+    await flush()
+    expect(h.mock.sentToTabs).toHaveLength(1)
+  })
+
   it('does not offer the code on another site, nor when the setting is off', async () => {
     const [login] = await logins()
     await report(h, orbit, loginFields)

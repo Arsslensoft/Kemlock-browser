@@ -2,7 +2,7 @@
 // worker a page is loading, and the worker forgets what the tab's frames reported. It asks them to report again, or the button's
 // menu on that page finds no field (LinkedIn's /login becomes /login/ after the fields were reported).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { content, harness, report, useClock, type Harness } from './test/harness'
+import { content, harness, menuFrame, report, useClock, type Harness } from './test/harness'
 
 const signIn = 'https://www.orbit-cloud.com/login'
 const loginFields = [
@@ -47,6 +47,22 @@ describe('a tab whose address changed', () => {
     expect(await h.ok({ kind: 'openMenu', fieldId: 'u' }, content(`${signIn}/`))).toMatchObject({
       token: expect.stringMatching(/^[0-9a-f]{32}$/),
     })
+  })
+
+  it('keeps what the new page reported, and the list it opened, while the old page is being forgotten', async () => {
+    await report(h, signIn, loginFields)
+    const code = 'https://www.orbit-cloud.com/code'
+    // The new page is quicker than the storage the worker waits for
+    const forgotten = h.bg.onTabUpdated(7, { status: 'loading', url: code })
+    await report(h, code, [{ id: 'c', kind: 'code' }])
+    const { token } = await h.ok<{ token: string }>(
+      { kind: 'openMenu', fieldId: 'c' },
+      content(code),
+    )
+    await forgotten
+    expect(
+      await h.send({ kind: 'menu', tabId: 7, frameId: 0, fieldId: 'c', token }, menuFrame),
+    ).toMatchObject({ ok: true })
   })
 
   it("asks nothing when only the tab's state changed, not its address", async () => {
