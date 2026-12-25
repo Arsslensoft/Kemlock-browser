@@ -341,7 +341,7 @@ export class Background {
   /** Signed in: the first sync runs now (setup showed what it does), and the step ends with how it went. */
   private async afterSignIn(step: SignInStep): Promise<SignInStep> {
     if (step.step !== 'done') return step
-    const status = await this.d.sync.run(true)
+    const status = await this.d.sync.signedIn()
     await this.d.sync.showIcon()
     return status === null ? step : { step: 'done', status }
   }

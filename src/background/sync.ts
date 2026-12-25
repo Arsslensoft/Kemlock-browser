@@ -11,6 +11,8 @@ export const syncSoonAlarm = 'kemlock-sync-soon'
 const dueKey = 'kemlock_sync_due'
 const everyMinutes = 5
 const afterChangeMs = 10_000
+/** With the live socket open the other devices hear of a change at once, so it is not kept waiting: only long enough for several to go together. */
+const afterChangeLiveMs = 1_000
 /** Problems that may pass by themselves, so the five-minute run tries again; the others wait for the person. */
 const passing = new Set(['network', 'server', 'missing'])
 
@@ -18,6 +20,7 @@ const passing = new Set(['network', 'server', 'missing'])
 export interface LiveSocketControl {
   start(): void
   stop(): Promise<void>
+  readonly state: 'off' | 'connecting' | 'open'
 }
 
 export class SyncScheduler {
@@ -69,13 +72,24 @@ export class SyncScheduler {
     await this.live?.stop()
   }
 
-  /** Something changed in the browser: sync in ten seconds. */
+  /**
+   * Signed in: the first sync runs now. The socket's last try may have been before, when there was no server to connect to, and
+   * its next one minutes away, so it starts over.
+   */
+  async signedIn(): Promise<SyncStatus | null> {
+    await this.live?.stop()
+    this.live?.start()
+    return this.run(true)
+  }
+
+  /** Something changed in the browser: sync in ten seconds, or in one while the live socket is open. */
   async changed(): Promise<void> {
-    const due = this.now() + afterChangeMs
+    const wait = this.live?.state === 'open' ? afterChangeLiveMs : afterChangeMs
+    const due = this.now() + wait
     await chrome.storage.session.set({ [dueKey]: due })
-    // A timer for the ten seconds, and an alarm for a worker stopped meanwhile (never sooner than
+    // A timer for the wait, and an alarm for a worker stopped meanwhile (never sooner than
     // half a minute)
-    setTimeout(() => void this.runDue(), afterChangeMs)
+    setTimeout(() => void this.runDue(), wait)
     await chrome.alarms.create(syncSoonAlarm, { when: due })
   }
 

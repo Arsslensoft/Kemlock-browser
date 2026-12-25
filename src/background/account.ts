@@ -117,7 +117,7 @@ export class AccountManager {
   /** Signed in: the first sync runs now, and the step ends with how it went (as the sign-ins of the sync do). */
   private async afterSignIn(step: SignInStep): Promise<SignInStep> {
     if (step.step !== 'done') return step
-    const status = await this.d.sync.run(true)
+    const status = await this.d.sync.signedIn()
     await this.d.sync.showIcon()
     return status === null ? step : { step: 'done', status }
   }
