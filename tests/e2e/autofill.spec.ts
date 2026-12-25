@@ -19,14 +19,16 @@ async function gatedClick(menu: Frame, target: Locator): Promise<void> {
 
 /**
  * A menu that opened by itself (a field's list on focus) takes a click only after the person's pointer has moved over it and a
- * second has gone: a pointer that never moved, or a frame placed under it, is not a person coming in.
+ * second has gone: a pointer that never moved, or a frame placed under it, is not a person coming in. The second counts from when
+ * the menu was there to see, not from the move: the menu grows to its content as the pointer comes in, and a click right after
+ * that counts.
  */
 async function movedClick(menu: Frame, target: Locator): Promise<void> {
   const page = menu.page()
-  await page.waitForTimeout(GATE_MS)
+  await page.waitForTimeout(1_100)
   const box = (await target.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 })
-  await page.waitForTimeout(1_100)
+  await page.waitForTimeout(200)
   await target.click()
 }
 
@@ -289,6 +291,27 @@ test.describe('autofill, with access to all sites', () => {
       // Once the menu has been in view for half a second, the same click fills
       await page.waitForTimeout(GATE_MS)
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+      await expect(email(page)).toHaveValue(ORBIT.username)
+    })
+
+    test('a list that opened by itself takes the click of a pointer that just came in, though it grows then', async ({
+      kemlock,
+    }) => {
+      for (const username of ['work@example.com', 'home@example.com', 'club@example.com'])
+        await kemlock.call('saveLogin', {
+          id: null,
+          input: {
+            name: 'Orbit Cloud',
+            username,
+            password: 'Other-pw-12345!',
+            websites: ['orbit-cloud.com'],
+          },
+        })
+      const page = await kemlock.visit(hosts.orbit, '/signin')
+      await page.waitForTimeout(GATE_MS)
+      await email(page).click()
+      const menu = await kemlock.menu(page, 15_000)
+      await movedClick(menu, menu.getByText(ORBIT.username).first())
       await expect(email(page)).toHaveValue(ORBIT.username)
     })
 

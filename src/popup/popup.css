@@ -349,6 +349,11 @@ body {
   letter-spacing: 0.08em;
 }
 
+/* Words in place of a password may take two lines */
+.password-line.detail .muted {
+  padding: 8px 8px 8px 0;
+}
+
 .password-line.detail .secret {
   font-size: 13.5px;
 }

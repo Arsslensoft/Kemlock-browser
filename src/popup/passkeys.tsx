@@ -313,24 +313,30 @@ export function PasskeyPage(props: {
         {passkey.space?.keyHidden === true && <Notice>{t('passkeys_keyHidden')}</Notice>}
         <p class="strength-line">{t('passkeys_keyNote')}</p>
 
-        <Section title={t('tools_tags')}>
-          <Group pad>
-            <TagEditor
-              kind="passkey"
-              id={passkey.id}
-              tags={passkey.tags ?? []}
-              suggestions={allTags(
-                props.vault.codes,
-                props.vault.logins,
-                props.vault.notes,
-                props.vault.cards,
-                props.vault.identities,
-                (loaded.value ?? []).map((held) => ({ tags: held.tags ?? [] })),
-              )}
-              onChange={() => void loaded.reload()}
-            />
-          </Group>
-        </Section>
+        {passkey.space?.canEdit === false ? (
+          (passkey.tags ?? []).length > 0 && (
+            <p class="strength-line">{(passkey.tags ?? []).join(' · ')}</p>
+          )
+        ) : (
+          <Section title={t('tools_tags')}>
+            <Group pad>
+              <TagEditor
+                kind="passkey"
+                id={passkey.id}
+                tags={passkey.tags ?? []}
+                suggestions={allTags(
+                  props.vault.codes,
+                  props.vault.logins,
+                  props.vault.notes,
+                  props.vault.cards,
+                  props.vault.identities,
+                  (loaded.value ?? []).map((held) => ({ tags: held.tags ?? [] })),
+                )}
+                onChange={() => void loaded.reload()}
+              />
+            </Group>
+          </Section>
+        )}
 
         {logins.length > 0 && (
           <Section title={t('passkeys_logins')}>

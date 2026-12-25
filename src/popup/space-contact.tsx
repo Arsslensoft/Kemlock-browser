@@ -6,7 +6,7 @@ import type { SpaceContactView } from '../shared/spaces-api'
 import { Button, Group, Notice, PageHeader, useLoad } from '../shared/ui/components'
 import { t } from '../shared/ui/i18n'
 import { ask } from './send'
-import { digitRows, spaceError } from './spaces-ui'
+import { digitRows, spaceError, spaceTitle } from './spaces-ui'
 
 /** The 12 groups of 5 digits as three or four rows, set in the mono face so they are read and compared group by group. */
 export function Digits(props: { digits: string; label: string }) {
@@ -55,7 +55,7 @@ export function SpaceContact(props: { id: string; onBack: () => void; onDone: ()
     }
   }
 
-  const title = view?.name ?? t('spaces_title')
+  const title = view === undefined ? t('spaces_title') : spaceTitle(view)
   const matches = () =>
     run(async () => {
       await ask('spaceTrust', {
@@ -91,7 +91,9 @@ export function SpaceContact(props: { id: string; onBack: () => void; onDone: ()
           <>
             <p>
               {view.invited
-                ? t('spaces_inviteIntro', view.name, view.members)
+                ? view.inviter === undefined
+                  ? t('spaces_inviteIntro', view.name, view.members)
+                  : t('spaces_inviteFromIntro', view.inviter, view.members)
                 : t('spaces_compareIntro', view.name)}
             </p>
             {view.accountRecovery && <Notice kind="warn">{t('spaces_recoveryNotice')}</Notice>}

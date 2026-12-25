@@ -366,6 +366,55 @@ describe('the menu frame', () => {
     expect(controller.menuOpen).toBe(true)
   })
 
+  /** A controller whose every opening gets a token of its own: t1, t2, and so on. */
+  const counted = async () => {
+    document.body.innerHTML = signIn
+    let tokens = 0
+    const call = vi.fn(async (kind: string, args: unknown) => {
+      calls.push({ kind, args })
+      if (kind === 'fields') return { buttons: true }
+      if (kind === 'frame') return { tabId: 4, frameId: 0 }
+      if (kind === 'openMenu') return { token: `t${++tokens}` }
+      return undefined
+    }) as unknown as Call
+    controller = new Controller({
+      doc: document,
+      call,
+      pageUrl: 'chrome-extension://abc/src/menu/index.html',
+      label: 'Fill with Klavidor',
+      origin: 'https://orbit.test',
+      isTop: true,
+      geometry,
+    })
+    await controller.scan()
+    calls = []
+    return controller
+  }
+  const closed = () => calls.filter((c) => c.kind === 'closeMenu').map((c) => c.args)
+
+  it('shows the last of two lists asked for at once: the background knows only the last token', async () => {
+    const c = await counted()
+    const ask = { kind: 'openMenu', fieldId: 'f1' }
+    expect(await Promise.all([c.handle(ask), c.handle(ask)])).toEqual([{ ok: false }, { ok: true }])
+    expect(closed()).toEqual([{ token: 't1' }])
+    expect(c.menuOpen).toBe(true)
+    c.closeMenu(false)
+    expect(closed()).toEqual([{ token: 't1' }, { token: 't2' }])
+  })
+
+  it('lets no list that opens by itself take the place of one the person is opening', async () => {
+    const c = await counted()
+    const pressed = c.openMenu('f1', 'click')
+    expect(await c.handle({ kind: 'openMenu', fieldId: 'f2' })).toEqual({ ok: false })
+    expect(await pressed).toBe(true)
+    expect(calls.filter((call) => call.kind === 'openMenu').map((call) => call.args)).toEqual([
+      { fieldId: 'f1', via: 'click' },
+    ])
+    // Once it is open, or could not be, the next one may
+    c.closeMenu(false)
+    expect(await c.handle({ kind: 'openMenu', fieldId: 'f2' })).toEqual({ ok: true })
+  })
+
   it('opens on no field it does not know', async () => {
     document.body.innerHTML = signIn
     const c = make()
