@@ -137,6 +137,15 @@ describe('the spaces list', () => {
     expect(text(root)).toContain('Invited')
   })
 
+  it('does not say that there is no space when the server has not answered', async () => {
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([], { problem: 'network' }),
+    })
+    const root = await openPopup()
+    expect(text(root.querySelector('.spaces-card')!)).not.toContain('No space yet')
+  })
+
   it('shows no card for a vault with no space and no Klavidor Server', async () => {
     background.reset({
       ...unlockedHandlers(world()),

@@ -231,6 +231,17 @@ void main() {
       expect(file.body, held);
     });
 
+    test('entries deleted for good out of a Trash the file knows do not stop the run', () async {
+      final ids = [for (var i = 0; i < 5; i++) await save('login $i')];
+      for (final id in ids) {
+        await syncing.call('deleteLogin', [id]);
+      }
+      await syncing.call('syncNow');
+      await syncing.call('deleteFromTrash', [ids]);
+
+      expect((await object(syncing, 'syncNow'))['problem'], isNull);
+    });
+
     test('a sync asked for while the work after a merge runs is made', () async {
       Future<Object?>? asked;
       var writes = 0;
