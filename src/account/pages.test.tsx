@@ -277,7 +277,7 @@ describe('emergency access', () => {
     expect(text()).toContain('Asked for access')
     expect(text()).toContain('3 d left')
     await click('Approve')
-    expect(text()).toContain('gets your account key at once')
+    expect(text()).toContain('gets access to your vault at once')
     expect(sentOps()).not.toContain('emergencyStep')
     await type('Master password', fakePassword)
     await click('Approve now')

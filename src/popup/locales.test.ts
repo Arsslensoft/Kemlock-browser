@@ -31,6 +31,22 @@ const dynamic = [1, 5, 15, 60]
   .map((minutes) => `popup_lockAfter${minutes}`)
   .concat([0, 1, 2, 3, 4].map((level) => `popup_strength${level}`))
   .concat(counted.flatMap((name) => [`${name}_one`, `${name}_other`]))
+  // The rows of the technical details, a label and a value each
+  .concat(
+    [
+      'vault',
+      'password',
+      'passkey',
+      'items',
+      'exchange',
+      'signatures',
+      'accountKey',
+      'signIn',
+      'device',
+      'webdav',
+      'breach',
+    ].flatMap((row) => [`popup_technical_${row}`, `popup_technical_${row}_value`]),
+  )
 
 const placeholders = (text: string): string[] =>
   [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!).sort()
@@ -83,6 +99,8 @@ describe('the popup’s strings', () => {
       'popup_removalKindNote',
       'popup_secondsShort',
       'popup_strengthBits',
+      'popup_technical_passkey_value',
+      'popup_technical_signatures',
     ])
   })
 })

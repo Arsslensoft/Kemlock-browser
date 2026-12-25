@@ -199,6 +199,30 @@ describe('first contact', () => {
     role: undefined,
   })
 
+  it('opens an invitation compared already, but not answered, where it can be answered', async () => {
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([row({ ...invited, compared: true })]),
+      spaceContact: () => contact(),
+    })
+    const root = await openPopup()
+    await openList(root)
+    await click(root.querySelector('.item-main'))
+    expect(button(root, 'Accept')).toBeDefined()
+    expect(button(root, 'Decline')).toBeDefined()
+  })
+
+  it('shows no count of items before the space has synced, and says it is syncing', async () => {
+    background.reset({
+      ...unlockedHandlers(world()),
+      spaces: () => listing([row({ items: 0, lastSync: undefined })]),
+    })
+    const root = await openPopup()
+    await openList(root)
+    expect(text(root)).toContain('Syncing')
+    expect(text(root)).not.toContain('0 items')
+  })
+
   it('stores nothing until the digits match, and accepts only after', async () => {
     const trust = vi.fn()
     const answer = vi.fn()
@@ -485,7 +509,7 @@ describe('replacing the keys of a space', () => {
       }),
       { spaceReplaceKeys: replace as never },
     )
-    expect(text(root)).toContain('still sealed with the old keys')
+    expect(text(root)).toContain('still use the old keys')
     await click(button(root, 'Finish replacing keys'))
     expect(replace).toHaveBeenCalledWith({ id: 's1' })
     expect(text(root)).toContain('An admin has to enter it again')

@@ -724,7 +724,7 @@ describe('import', () => {
     await settle()
 
     expect(calls('transferOpenQr')).toHaveLength(0)
-    expect(text()).toContain('32 MiB in all')
+    expect(text()).toContain('32 MB in all')
   })
 
   it('refuses a file over the limit without sending it', async () => {
@@ -735,7 +735,7 @@ describe('import', () => {
     await chooseFile(big)
 
     expect(calls('transferOpen')).toHaveLength(0)
-    expect(text()).toContain('larger than Klavidor reads (40 MiB)')
+    expect(text()).toContain('larger than Klavidor reads (40 MB)')
   })
 
   it('lists what a Credential Exchange file leaves out, lets a place be left out, and plans again', async () => {
@@ -1058,7 +1058,7 @@ describe('export', () => {
     await type('Your Klavidor password', 'my vault')
     expect(button('Export and save').disabled).toBe(false)
     await click(switchLabelled('Include attached files')!)
-    expect(text()).toContain('over 38 MiB together')
+    expect(text()).toContain('over 38 MB together')
     expect(button('Export and save').disabled).toBe(true)
     await click(switchLabelled('Include attached files')!)
     expect(button('Export and save').disabled).toBe(false)
