@@ -51,6 +51,25 @@ describe('where setup starts', () => {
     expect(run([{ type: 'unlocked' }], locked).screen.name).toBe('place')
   })
 
+  it('goes back to the step the vault locked under, with the address kept', () => {
+    const access = run([
+      { type: 'loaded', mode: 'again', vault: vault() },
+      { type: 'place', place: 'kemlock' },
+      { type: 'address', text: 'vault.example' },
+      { type: 'accessRefused' },
+    ])
+    const locked = run([{ type: 'locked' }], access)
+    expect(locked.screen).toMatchObject({ name: 'unlock', wrongPasswords: 0 })
+    expect(locked.error).toBeNull()
+    // Said twice (two requests under way) and a wrong password in between: the step is still remembered
+    const wrong = run([{ type: 'locked' }, { type: 'wrongPassword', wrongPasswords: 1 }], locked)
+    expect(wrong.screen).toMatchObject({ name: 'unlock', wrongPasswords: 1 })
+    const open = run([{ type: 'unlocked' }], wrong)
+    expect(open.screen).toEqual({ name: 'access', refused: false })
+    expect(open.address).toBe(access.address)
+    expect(open.place).toBe('kemlock')
+  })
+
   it('opens the remove confirmation without reading the vault', () => {
     expect(run([{ type: 'loaded', mode: 'remove', vault: null }]).screen.name).toBe('remove')
   })

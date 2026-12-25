@@ -16,7 +16,8 @@ export type Mode = 'first' | 'again' | 'signin' | 'remove'
 
 export type Screen =
   | { name: 'loading' }
-  | { name: 'unlock'; wrongPasswords: number }
+  /** `then`: the vault locked while setup was open, and this is the step to go on with. */
+  | { name: 'unlock'; wrongPasswords: number; then?: Screen }
   | { name: 'password' }
   | { name: 'place' }
   | { name: 'address' }
@@ -76,6 +77,8 @@ export const initialState: FlowState = {
 export type FlowEvent =
   /** The page opened: how, and the vault's state (null for #remove, which needs none). */
   | { type: 'loaded'; mode: Mode; vault: VaultState | null }
+  /** The vault locked by itself while setup was open: its password first, then the same step again. */
+  | { type: 'locked' }
   | { type: 'unlocked' }
   | { type: 'wrongPassword'; wrongPasswords: number }
   | { type: 'created' }
@@ -107,6 +110,15 @@ function afterUnlock(state: FlowState): FlowState {
   if (state.mode === 'signin' && state.place !== null && state.address !== '')
     return withScreen(state, { name: 'address' })
   return withScreen(state, { name: 'place' })
+}
+
+/** The vault locked under a step: what the person chose (place, address) is kept, and the step comes back once it is open. */
+function locked(state: FlowState): FlowState {
+  const { screen } = state
+  if (screen.name === 'unlock') return state
+  // Asked again after the unlock: whether access was refused before says nothing then
+  const then: Screen = screen.name === 'access' ? { name: 'access', refused: false } : screen
+  return withScreen(state, { name: 'unlock', wrongPasswords: 0, then })
 }
 
 function loaded(state: FlowState, mode: Mode, vault: VaultState | null): FlowState {
@@ -216,10 +228,20 @@ export function reduce(state: FlowState, event: FlowEvent): FlowState {
   switch (event.type) {
     case 'loaded':
       return loaded(state, event.mode, event.vault)
+    case 'locked':
+      return locked(state)
     case 'unlocked':
-      return afterUnlock(state)
+      return state.screen.name === 'unlock' && state.screen.then !== undefined
+        ? withScreen(state, state.screen.then)
+        : afterUnlock(state)
     case 'wrongPassword':
-      return { ...state, screen: { name: 'unlock', wrongPasswords: event.wrongPasswords } }
+      return {
+        ...state,
+        screen: {
+          ...(state.screen.name === 'unlock' ? state.screen : { name: 'unlock' }),
+          wrongPasswords: event.wrongPasswords,
+        },
+      }
     case 'created':
       return withScreen(state, { name: 'place' })
     case 'place':

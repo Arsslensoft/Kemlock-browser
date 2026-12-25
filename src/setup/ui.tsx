@@ -258,8 +258,16 @@ export function Checkbox(props: {
   )
 }
 
-const anyFailure = (dispatch: Dispatch): void =>
-  dispatch({ type: 'failed', problem: 'setup', message: t('setup_error_failed') })
+const codeOf = (error: unknown): unknown => (error as { code?: unknown } | null)?.code
+
+/**
+ * What the background refusing or failing means for a step that waits on nothing: a vault that locked by itself meanwhile (the
+ * idle time runs on while the person looks up an address) is unlocked first, and any other failure is said.
+ */
+export function anyFailure(dispatch: Dispatch, error: unknown): void {
+  if (codeOf(error) === 'locked') dispatch({ type: 'locked' })
+  else dispatch({ type: 'failed', problem: 'setup', message: t('setup_error_failed') })
+}
 
 /**
  * What a failed answer to a sign-in's step means. The sign-in waits in the background's memory only: when the background stopped
@@ -267,10 +275,10 @@ const anyFailure = (dispatch: Dispatch): void =>
  * unlocked first, which the page's start asks for.
  */
 export function stepFailed(dispatch: Dispatch, error: unknown): void {
-  const code = (error as { code?: unknown } | null)?.code
+  const code = codeOf(error)
   if (code === 'invalid') dispatch({ type: 'lost', message: t('setup_signin_lost') })
   else if (code === 'locked') window.location.reload()
-  else anyFailure(dispatch)
+  else anyFailure(dispatch, error)
 }
 
 /**
