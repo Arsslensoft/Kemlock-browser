@@ -116,7 +116,7 @@ describe('the spaces’ requests', () => {
 
   it('fetch the items of a space as soon as it is trusted', async () => {
     const spaceTrust = vi.fn(async () => undefined)
-    const syncSpaces = vi.fn(async () => undefined)
+    const syncSpaces = vi.fn(async () => ({ available: true, server: [], webdav: [] }))
     const handlers = handlersOf(coreWith({ spaceTrust, syncSpaces }))
     await route({ kind: 'spaceTrust', id: 's1', digits: '12345' }, popup, self, handlers)
     expect(spaceTrust).toHaveBeenCalledWith('s1', undefined, '12345')
