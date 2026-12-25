@@ -157,7 +157,8 @@ function RecentCard(props: { entry: GeneratedPassword; onRecent: () => void; onS
 function DuplicatesCard(props: { onOpen: () => void }) {
   return (
     <button type="button" class="link-card hov" onClick={props.onOpen}>
-      <span class="warn-icon" aria-hidden="true">
+      {/* The card is a way in, not a finding: it is there when nothing is held twice. */}
+      <span class="open-icon" aria-hidden="true">
         <ToolIcon name="layers" size={16} weight={2} />
       </span>
       <span class="grow lines">
