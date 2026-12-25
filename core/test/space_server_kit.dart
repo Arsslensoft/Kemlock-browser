@@ -162,6 +162,12 @@ class FakeSpaceServer {
   /// The `from` of each read of the chain.
   final chainReads = <String?>[];
 
+  /// Whether the list of spaces names the last record of the chain, as servers do from 0.5.1 on.
+  var namesHeads = true;
+
+  /// Set while the chain can't be read.
+  var failsChain = false;
+
   /// The most records this server puts in one page of the chain, or null for a server without pages.
   int? chainPage;
 
@@ -221,6 +227,7 @@ class FakeSpaceServer {
     }
     if (request.method == 'GET' && path == '$spacePrefix/chain') {
       chainReads.add(request.url.queryParameters['from']);
+      if (failsChain) return http.Response('', 503);
       final from = int.parse(request.url.queryParameters['from'] ?? '0');
       final records = [
         for (final entry in chain.entries)
@@ -663,6 +670,7 @@ class SpaceWorld {
             'space': {'id': space},
             'member': invitedBy == null ? {'state': 'confirmed', 'acceptedAt': 1} : {'state': 'invited', 'invitedBy': invitedBy},
             'inviterEmail': ?inviterEmail,
+            if (rig.server.namesHeads) 'chainHead': {'seq': rig.chain.entries.length, 'link': 'x'},
           },
         ];
         return http.Response(jsonEncode(listed), 200, headers: {'content-type': 'application/json'});

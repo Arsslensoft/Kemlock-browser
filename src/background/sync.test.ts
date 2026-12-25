@@ -180,6 +180,18 @@ describe('SyncScheduler', () => {
     expect(syncRuns()).toBe(2)
   })
 
+  it('does not wait for a run due later than the one the core owes', async () => {
+    const real = core.syncNow.bind(core)
+    core.syncNow = async () => ({ ...(await real()), retryAfter: 120 })
+    await sync.run(false, true)
+    core.syncNow = async () => ({ ...(await real()), againIn: 20 })
+    await sync.run(false, true)
+    core.syncNow = real
+    expect(syncRuns()).toBe(2)
+    await vi.advanceTimersByTimeAsync(22_000)
+    expect(syncRuns()).toBe(3)
+  })
+
   it('syncs from the alarm when the timer was lost with a stopped worker', async () => {
     await sync.changed()
     vi.setSystemTime(Date.now() + 31_000)
