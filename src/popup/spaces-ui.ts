@@ -10,9 +10,10 @@ export function spaceError(error: unknown): string {
   return errorMessage(error)
 }
 
-/** What a space is called: its name, or who invited this account while the name doesn't open yet. */
-export function spaceTitle(space: { name: string; inviter?: string }): string {
-  return space.inviter === undefined ? space.name : t('spaces_invitationFrom', space.inviter)
+/** What a space is called: its name, or who invited this account, or that the name is locked, while it doesn't open yet. */
+export function spaceTitle(space: { name: string; inviter?: string; unnamed?: boolean }): string {
+  if (space.inviter !== undefined) return t('spaces_invitationFrom', space.inviter)
+  return space.unnamed === true ? t('spaces_nameLocked') : space.name
 }
 
 /** The row's status in words: the role, or what the space is waiting for; a WebDAV space says where its copies stand. */

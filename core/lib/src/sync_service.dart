@@ -503,6 +503,7 @@ class SyncService implements SpacesHost {
       'running': _running,
       'problem': ?(stopped ? 'moveUnfinished' : problem?.name),
       'retryAfter': ?_wait,
+      'againIn': ?spaces.lastRunOwed?.inSeconds,
       'pendingRemovals': ?(problem == SyncProblem.removals ? status?.count : null),
       'scopeSize': ?(problem == SyncProblem.removals && (status?.scope ?? 0) > 0 ? status?.scope : null),
       'pendingRemovalItems': ?(problem == SyncProblem.removals && (status?.items.isNotEmpty ?? false)
@@ -1211,6 +1212,7 @@ class SyncService implements SpacesHost {
   /// Runs the spaces' scopes alone (a vault that syncs nowhere else, or the person's "Refresh").
   Future<void> syncSpacesNow() async {
     _vault.requireSession();
+    _readAll = true;
     if (_running) {
       _again = true;
       await _current;
@@ -1252,10 +1254,15 @@ class SyncService implements SpacesHost {
     }
   }
 
-  /// Runs the vault's sync once: the place the settings name, then whatever changed meanwhile.
-  Future<Map<String, Object?>> syncNow() async {
+  /// Whether the next pass reads every server space, or only those that changed ([SpaceRuns]).
+  var _readAll = true;
+
+  /// Runs the vault's sync once: the place the settings name, then whatever changed meanwhile. [changed] when the run only
+  /// follows a change, made here or told by the server: the server spaces it didn't touch are left out.
+  Future<Map<String, Object?>> syncNow({bool changed = false}) async {
     _vault.requireSession();
     if (!_settings.syncsOwnEntries && _settings.spaces.isEmpty) throw const CoreFailure(CoreFailure.invalid, 'sync is off');
+    if (!changed) _readAll = true;
     if (_running) {
       _again = true;
       await _current;
@@ -1277,13 +1284,19 @@ class SyncService implements SpacesHost {
         do {
           _again = false;
           _wait = null;
+          final all = _readAll;
+          _readAll = false;
           // What the spaces were read as a moment ago may be what this run is for
           _kemlock?.reads?.forget();
           // What this pass dates the deletions from the Trash at; the ids are settled once every scope of it went through
           final deletedAt = _vault.pendingDeletions.dates;
           final carried = await _runOnce(deletedAt);
           // The spaces go after the vault's own scope; one the person changed under is run again with the rest
-          if (!_again && await spaces.runAll(deletedAt: deletedAt, restartFiles: _restartFiles)) _again = true;
+          if (!_again) {
+            final seen = carried && _settings.kemlock != null ? await _kmHost().spaceItemsSeen() : null;
+            if (await spaces.runAll(deletedAt: deletedAt, restartFiles: _restartFiles, seen: seen, changed: !all)) _again = true;
+          }
+          if (all && _again) _readAll = true;
           if (spaces.lastRunWait case final wait? when wait > (_wait ?? 0)) _wait = wait;
           if (carried && !_again && spaces.lastRunClean) _vault.pendingDeletions.settle(deletedAt.keys);
         } while (_again);

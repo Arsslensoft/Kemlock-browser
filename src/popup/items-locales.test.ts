@@ -8,6 +8,7 @@ import contentEn from '../../locales/parts/content.en.json'
 import itemsEn from '../../locales/parts/items.en.json'
 import itemsFr from '../../locales/parts/items.fr.json'
 import popupEn from '../../locales/parts/popup.en.json'
+import { withCountForms } from '../shared/ui/locale-testing'
 
 const src = fileURLToPath(new URL('..', import.meta.url))
 
@@ -22,7 +23,7 @@ function sources(dir: string): string[] {
 const used = new Set(
   sources(src).flatMap((file) =>
     [
-      ...readFileSync(file, 'utf8').matchAll(
+      ...withCountForms(readFileSync(file, 'utf8')).matchAll(
         /['"`]((?:items_|bgMenuFill(?:Card|Identity))[A-Za-z0-9_]*)['"`]/g,
       ),
     ]

@@ -136,6 +136,62 @@ describe('SyncScheduler', () => {
     expect(syncRuns()).toBe(2)
   })
 
+  it('says to the core whether a run only follows a change', async () => {
+    const asked: unknown[] = []
+    const syncNow = core.syncNow.bind(core)
+    let finish = () => {}
+    let held: Promise<void> | undefined
+    core.syncNow = async (args?: { changed?: boolean }) => {
+      asked.push(args?.changed)
+      const status = await syncNow()
+      await held
+      return status
+    }
+    await sync.changed()
+    await vi.advanceTimersByTimeAsync(11_000)
+    await sync.run(false, true)
+    await sync.alarm(syncAlarm)
+    await sync.run(true)
+    expect(asked).toEqual([true, true, false, false])
+
+    // Sync now pressed beside a change, while a run is under way: the run after it is not one for a change alone
+    asked.length = 0
+    held = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    const first = sync.run(false, true)
+    await vi.advanceTimersByTimeAsync(0)
+    void sync.run(true)
+    void sync.run(false, true)
+    held = undefined
+    finish()
+    await first
+    expect(asked).toEqual([true, false])
+  })
+
+  it('runs again when the core owes a run that reads every shared space', async () => {
+    const real = core.syncNow.bind(core)
+    core.syncNow = async () => ({ ...(await real()), againIn: 20 })
+    await sync.run(false, true)
+    core.syncNow = real
+    await vi.advanceTimersByTimeAsync(19_000)
+    expect(syncRuns()).toBe(1)
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(syncRuns()).toBe(2)
+  })
+
+  it('does not wait for a run due later than the one the core owes', async () => {
+    const real = core.syncNow.bind(core)
+    core.syncNow = async () => ({ ...(await real()), retryAfter: 120 })
+    await sync.run(false, true)
+    core.syncNow = async () => ({ ...(await real()), againIn: 20 })
+    await sync.run(false, true)
+    core.syncNow = real
+    expect(syncRuns()).toBe(2)
+    await vi.advanceTimersByTimeAsync(22_000)
+    expect(syncRuns()).toBe(3)
+  })
+
   it('syncs from the alarm when the timer was lost with a stopped worker', async () => {
     await sync.changed()
     vi.setSystemTime(Date.now() + 31_000)

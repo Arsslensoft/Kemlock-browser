@@ -76,6 +76,8 @@ export interface SpaceRow {
   kind: 'server' | 'webdav'
   /** The space's name; the start of its id while it can't be opened. */
   name: string
+  /** The name isn't open yet, so [name] is the start of the id. */
+  unnamed?: boolean
   /** The email of who invited this account, until it is confirmed: the name opens only then. */
   inviter?: string
   status: SpaceStatus
@@ -219,6 +221,8 @@ export interface SpaceRestoreView {
 export interface SpaceContactView {
   id: string
   name: string
+  /** The name isn't open yet, so [name] is the start of the id. */
+  unnamed?: boolean
   /** `creator` and `vouched` have nothing to compare; `compare` shows `digits`; `pickOwner` asks whom to compare with. */
   kind: 'creator' | 'vouched' | 'compare' | 'pickOwner'
   invited: boolean

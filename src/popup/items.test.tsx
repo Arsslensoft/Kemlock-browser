@@ -528,7 +528,7 @@ describe('a note’s page', () => {
     await click(button(root, message('en', 'popup_edit')))
     await change(root.querySelector('textarea'), 'x'.repeat(10_005))
     await settle()
-    expect(text(root)).toContain(t('items_noteTooLong', '5'))
+    expect(text(root)).toContain(t('items_noteTooLong_other', '5'))
     await submit(root.querySelector('form'))
     expect(background.of('saveNote')).toHaveLength(0)
   })

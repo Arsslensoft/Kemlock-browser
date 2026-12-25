@@ -162,6 +162,12 @@ class FakeSpaceServer {
   /// The `from` of each read of the chain.
   final chainReads = <String?>[];
 
+  /// Whether the list of spaces names the last record of the chain, as servers do from 0.5.1 on.
+  var namesHeads = true;
+
+  /// Set while the chain can't be read.
+  var failsChain = false;
+
   /// The most records this server puts in one page of the chain, or null for a server without pages.
   int? chainPage;
 
@@ -221,6 +227,7 @@ class FakeSpaceServer {
     }
     if (request.method == 'GET' && path == '$spacePrefix/chain') {
       chainReads.add(request.url.queryParameters['from']);
+      if (failsChain) return http.Response('', 503);
       final from = int.parse(request.url.queryParameters['from'] ?? '0');
       final records = [
         for (final entry in chain.entries)
@@ -642,19 +649,28 @@ class SpaceWorld {
   }
 
   /// An open vault, and the space service over [rig]'s server, which lists its one space to this account: with [invitedBy], as one
-  /// it is invited to by that account, whose email the server gives as [inviterEmail].
+  /// it is invited to by that account, whose email the server gives as [inviterEmail]. [memberNames] is what the server calls the
+  /// members, by account id.
   Future<({CoreService core, SpacesService spaces, FakeSpaceHost host})> over(
     SpaceRig rig, {
     String? invitedBy,
     String? inviterEmail,
+    Map<String, String> memberNames = const {},
   }) async {
     final client = MockClient((request) async {
+      if (request.method == 'GET' && request.url.path == '/kem/v1/spaces/$space/members' && memberNames.isNotEmpty) {
+        final members = [
+          for (final MapEntry(:key, :value) in memberNames.entries) {'user': key, 'name': value},
+        ];
+        return http.Response(jsonEncode({'members': members}), 200, headers: {'content-type': 'application/json'});
+      }
       if (request.method == 'GET' && request.url.path == '/kem/v1/spaces') {
         final listed = [
           {
             'space': {'id': space},
             'member': invitedBy == null ? {'state': 'confirmed', 'acceptedAt': 1} : {'state': 'invited', 'invitedBy': invitedBy},
             'inviterEmail': ?inviterEmail,
+            if (rig.server.namesHeads) 'chainHead': {'seq': rig.chain.entries.length, 'link': 'x'},
           },
         ];
         return http.Response(jsonEncode(listed), 200, headers: {'content-type': 'application/json'});

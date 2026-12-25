@@ -14,7 +14,7 @@ import {
   useLoad,
   useToast,
 } from '../../shared/ui/components'
-import { t } from '../../shared/ui/i18n'
+import { t, tCount } from '../../shared/ui/i18n'
 import type { Vault } from '../data'
 import { useDraft } from '../use-draft'
 import { isStale, toolsError } from './errors'
@@ -51,7 +51,7 @@ function Detected(props: { text: string; codes: string[] | undefined }) {
   if (props.codes.length === 0) return <Notice kind="warn">{t('tools_noCodesDetected')}</Notice>
   return (
     <div class="stack">
-      <p class="muted small">{t('tools_codesDetected', props.codes.length)}</p>
+      <p class="muted small">{tCount('tools_codesDetected', props.codes.length)}</p>
       <ul class="plain code-chips">
         {props.codes.map((code) => (
           <li key={code} class="mono code-chip">
@@ -140,7 +140,7 @@ export function AddBackupPage(props: {
             {t('popup_cancel')}
           </Button>
           <Button kind="primary" tall type="submit" busy={busy} disabled={!canSave}>
-            {t('tools_saveCodes', codes?.length ?? 0)}
+            {tCount('tools_saveCodes', codes?.length ?? 0)}
           </Button>
         </div>
       </form>
@@ -419,7 +419,11 @@ export function BackupServicePage(props: {
             danger
             busy={busy}
             title={t('tools_deleteBackupTitle', data.name)}
-            body={t('tools_deleteBackupBody', data.codes.length)}
+            body={
+              data.codes.length === 0
+                ? t('tools_deleteBackupBody_none')
+                : tCount('tools_deleteBackupBody', data.codes.length)
+            }
             confirmLabel={t('tools_deleteBackup')}
             cancelLabel={t('popup_cancel')}
             onCancel={() => setAsking(null)}

@@ -123,6 +123,7 @@ describe('New Send', () => {
     })
     expect(text(root)).toContain(sendsMessage('en', 'sends_linkTitle'))
     expect(text(root)).not.toContain('https://')
+    expect(text(root)).toContain(sendsMessage('en', 'sends_linkBody'))
     // What was typed is gone with the form
     expect(text(root)).not.toContain('the password is on the fridge')
     await click(button(root, 'Copy link'))
@@ -146,6 +147,8 @@ describe('New Send', () => {
     await submit(root.querySelector('form'))
     const sent = background.of('sendMake')[0]?.args.input as Record<string, unknown>
     expect(sent).toMatchObject({ password: 'hunter2', maxAccess: 3, deleteInDays: 7 })
+    // The link alone does not open this one
+    expect(text(root)).toContain(sendsMessage('en', 'sends_linkBodyPassword'))
   })
 
   it('asks for what is missing, before asking the core', async () => {

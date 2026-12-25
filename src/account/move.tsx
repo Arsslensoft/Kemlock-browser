@@ -3,7 +3,7 @@
 // stopped, and is refused while another device's move is half done. A sign-in to Klavidor Server from a vault on the old store begins it
 // (setup shows what moves and what stays first); this panel follows it, and goes on with one that stopped.
 import { Button, Group, Notice, Section } from '../shared/ui/components'
-import { hasMessage, t } from '../shared/ui/i18n'
+import { hasMessage, t, tCount } from '../shared/ui/i18n'
 import { moveFraction, moveStepNumber, moveSteps } from './model'
 import { movedCount, problemName, useMove } from './move-run'
 
@@ -45,7 +45,7 @@ export function MovePanel() {
         <Group pad>
           <Notice kind="ok">
             <strong>{t('account_move_done')}</strong>
-            <p>{t('account_move_doneCount', movedCount(status.result))}</p>
+            <p>{tCount('account_move_doneCount', movedCount(status.result))}</p>
             {status.result?.oldStore !== undefined ? (
               <p>
                 {t(

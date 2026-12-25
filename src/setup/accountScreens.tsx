@@ -5,7 +5,7 @@ import { useMove, problemName } from '../account/move-run'
 import { account } from '../account/send'
 import type { SignInStep } from '../shared/api'
 import type { FlowState } from './flow'
-import { t } from './i18n'
+import { t, tCount } from './i18n'
 import { ask } from './send'
 import { canMakeVault, useStrength } from './strength'
 import {
@@ -321,13 +321,13 @@ export function MoveScreen({ state, dispatch }: Props) {
       lead={t('account_move_screenLeadWebdav')}
       error={state.error}
     >
-      {files > 0 ? <Alert>{t('account_move_screenFiles', files)}</Alert> : null}
+      {files > 0 ? <Alert>{tCount('account_move_screenFiles', files)}</Alert> : null}
       {move.error !== null ? <Alert>{move.error}</Alert> : null}
       {problem !== undefined && !running ? (
         <Alert tone="warn">{t(`account_move_problem_${problemName(problem)}`)}</Alert>
       ) : null}
       <div class="move-lists">
-        <h2>{t('account_move_screenMoves', total)}</h2>
+        <h2>{tCount('account_move_screenMoves', total)}</h2>
         <ul class="facts">
           {Object.entries(step.counts).map(([kind, count]) => (
             <li key={kind}>
