@@ -75,7 +75,7 @@ void main() {
 
   test('the report needs the vault open, but the estimator does not', () async {
     await core.call('lock');
-    for (final method in ['securityReport', 'reportSettings', 'checkNow']) {
+    for (final method in ['securityReport', 'openFindings', 'reportSettings', 'checkNow']) {
       await expectLater(core.call(method), failure(CoreFailure.locked), reason: method);
     }
     expect((await object(core, 'passwordStrength', ['password', <String>[]]))['score'], 0);
@@ -87,6 +87,7 @@ void main() {
       final report = await object(core, 'securityReport');
       expect(report['findings'], isEmpty);
       expect(report['counts'], isEmpty);
+      expect(await core.call('openFindings'), 0);
       expect(report['lists'], containsPair('breachesUpdated', matches(RegExp(r'^\d{4}-\d{2}-\d{2}$'))));
     });
 
@@ -112,6 +113,14 @@ void main() {
       expect(unsecured['itemIds'], ['u1']);
       expect((unsecured['detail']! as Map<String, Object?>)['uris'], ['http://example.com/login']);
       expect(unsecured['severity'], 'high');
+    });
+
+    test('are counted for the popup\'s home without those that are only information', () async {
+      await addLogin('Orbit', 'password');
+      final all = ((await object(core, 'securityReport'))['findings']! as List<Object?>).cast<Map<String, Object?>>();
+      final asking = all.where((finding) => finding['severity'] != 'info').length;
+      expect(asking, greaterThan(0));
+      expect(await core.call('openFindings'), asking);
     });
 
     test('name a site that was breached after the password was set', () async {

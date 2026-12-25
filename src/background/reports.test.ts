@@ -76,6 +76,23 @@ describe('the list-hit notification', () => {
   })
 })
 
+describe('the count for the popup’s home', () => {
+  it('is of the findings that ask for something, and notifies of nothing', async () => {
+    await withHits(2)
+    const { findings } = await h.core.securityReport()
+    const asking = findings.filter((finding) => finding.severity !== 'info').length
+    expect(asking).toBeGreaterThan(0)
+    expect(await h.ok<number>({ kind: 'openFindings' })).toBe(asking)
+    expect(h.mock.notifications.size).toBe(0)
+  })
+
+  it('is not for a content script, nor while the vault is locked', async () => {
+    expect((await h.send({ kind: 'openFindings' }, content('https://example.com/'))).ok).toBe(false)
+    await h.ok({ kind: 'lock' })
+    expect(await h.send({ kind: 'openFindings' })).toEqual({ ok: false, error: 'locked' })
+  })
+})
+
 describe('the settings the pages may write', () => {
   it('keep the age of an old password in the synced settings, and 0 turns the report off', async () => {
     expect(

@@ -74,6 +74,7 @@ describe('the vault', () => {
       'codes',
       'logins',
       'securityReport',
+      'openFindings',
       'backupCodes',
       'settings',
       'syncStatus',

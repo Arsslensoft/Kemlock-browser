@@ -205,6 +205,58 @@ describe('the Codes list', () => {
   })
 })
 
+describe('the Security row', () => {
+  /** The row's words and its mark: a triangle, a green check, or a plain shield. */
+  const row = async (over: Partial<World>, answers: Record<string, unknown>) => {
+    background.reset({ ...unlockedHandlers(world(over)), ...(answers as object) })
+    const root = await openPopup()
+    await settle()
+    const card = [...root.querySelectorAll<HTMLElement>('.link-card')].find((element) =>
+      element.textContent.includes('Security'),
+    )
+    const mark = ['warn', 'good', 'open'].find((name) => card?.querySelector(`.${name}-icon`))
+    return { mark, words: card?.textContent }
+  }
+  const clean = [login({ id: 'l1' })]
+
+  it('is a green check when the whole report asks for nothing', async () => {
+    expect(
+      await row({ logins: clean }, { openFindings: () => 0, keys: () => [], contacts: () => [] }),
+    ).toEqual({ mark: 'good', words: 'SecurityNo warnings' })
+  })
+
+  it('warns of what the logins do not say: a finding elsewhere in the vault', async () => {
+    const { mark, words } = await row(
+      { logins: clean },
+      { openFindings: () => 2, keys: () => [], contacts: () => [] },
+    )
+    expect(mark).toBe('warn')
+    expect(words).toBe(`Security${message('en', 'popup_healthOpen', ['2'])}`)
+  })
+
+  it('warns of a weak key, and not of one that is only not quantum-safe', async () => {
+    const key = (severity: string) => () => [
+      { id: 'k1', name: 'Old key', line: 'RSA 2048', warnings: [{ severity, kind: severity }] },
+    ]
+    const answers = { openFindings: () => 0, contacts: () => [] }
+    expect(await row({ logins: clean }, { ...answers, keys: key('weak') })).toMatchObject({
+      mark: 'warn',
+    })
+    expect(await row({ logins: clean }, { ...answers, keys: key('notPostQuantum') })).toMatchObject(
+      { mark: 'good' },
+    )
+  })
+
+  it('says neither while the report has no answer', async () => {
+    const refuse = () => {
+      throw new Error('locked')
+    }
+    expect(
+      await row({ logins: clean }, { openFindings: refuse, keys: () => [], contacts: () => [] }),
+    ).toEqual({ mark: 'open', words: 'Security' })
+  })
+})
+
 describe('the Logins list', () => {
   it('shows health tags and the counts row, and a click copies the password', async () => {
     background.reset(unlockedHandlers(world()))
