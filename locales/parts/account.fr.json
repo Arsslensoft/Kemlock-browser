@@ -435,5 +435,10 @@
   "sync_problem_challengeExpired": "La deuxième étape est arrivée trop tard : la connexion recommence. Saisissez à nouveau votre mot de passe.",
   "sync_problem_approvalMismatch": "Les empreintes ne correspondaient pas : rien n'a été enregistré et ce navigateur a été déconnecté. Si elles diffèrent vraiment, quelqu'un interfère peut-être avec votre serveur : ne réessayez pas avant de savoir pourquoi.",
   "account_fingerprint_title": "L'empreinte de votre compte",
-  "account_fingerprint_lead": "Un appareil que vous approuvez affiche ces chiffres. Vérifiez qu'ils correspondent, et saisissez-y les groupes qu'il demande."
+  "account_fingerprint_lead": "Un appareil que vous approuvez affiche ces chiffres. Vérifiez qu'ils correspondent, et saisissez-y les groupes qu'il demande.",
+  "account_error_ssoRequired": "Votre organisation impose l’authentification unique. Connectez-vous avec le SSO.",
+  "account_error_accountDisabled": "Ce compte est désactivé. Demandez à l’administrateur du serveur de le réactiver.",
+  "account_error_accountChanged": "Votre compte a changé pendant l’enregistrement : rien n’a été écrit. Réessayez.",
+  "account_error_ssoManaged": "La connexion de votre organisation gère cela pour vous : ce n’est pas modifiable ici.",
+  "account_error_stale": "Cela a changé entre-temps, ou n’est pas possible en l’état. Réessayez."
 }

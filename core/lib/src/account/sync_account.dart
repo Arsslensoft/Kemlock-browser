@@ -125,6 +125,8 @@ extension SyncAccount on SyncService {
           );
         } on KmError catch (error) {
           final problem = switch (error.status) {
+            // An organization that signs in by SSO refuses with the same 403 as closed sign-ups
+            403 when error.problem == KmProblem.ssoRequired => 'ssoRequired',
             403 => 'signupsClosed',
             409 => 'accountExists',
             400 || 422 => 'registerRefused',

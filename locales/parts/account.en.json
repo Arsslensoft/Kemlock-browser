@@ -435,5 +435,10 @@
   "sync_problem_challengeExpired": "The second step came too late, so the sign-in starts again. Enter your password once more.",
   "sync_problem_approvalMismatch": "The fingerprints didn't match, so nothing was saved and this browser was signed out. If they really differ, someone may be interfering with your server: don't try again until you know why.",
   "account_fingerprint_title": "Your account's fingerprint",
-  "account_fingerprint_lead": "A device you approve shows these numbers. Check that they match, and type there the groups it asks for."
+  "account_fingerprint_lead": "A device you approve shows these numbers. Check that they match, and type there the groups it asks for.",
+  "account_error_ssoRequired": "Your organization requires single sign-on. Sign in with SSO instead.",
+  "account_error_accountDisabled": "This account is disabled. Ask the server’s administrator to enable it.",
+  "account_error_accountChanged": "Your account changed while this was being saved, so nothing was written. Try again.",
+  "account_error_ssoManaged": "Your organization’s sign-in manages this for you, so it can’t be changed here.",
+  "account_error_stale": "This changed meanwhile, or can’t be done as things are now. Try again."
 }
