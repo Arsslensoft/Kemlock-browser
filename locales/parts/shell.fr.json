@@ -28,7 +28,7 @@
   "shell_confirmPassword": "Nouveau mot de passe, encore",
   "shell_passwordLength": "12 caractères ou plus.",
   "shell_passwordMismatch": "Les deux mots de passe diffèrent.",
-  "shell_passwordKeep": "Rien n’est rechiffré : seul le mot de passe qui ouvre le coffre change. Rien ne peut le récupérer si vous l’oubliez.",
+  "shell_passwordKeep": "Vos éléments restent tels quels : seul le mot de passe qui ouvre le coffre change. Rien ne peut le récupérer si vous l’oubliez.",
   "shell_passwordChanged": "Le mot de passe du coffre est changé.",
   "shell_passwordWrong": "Ce n’est pas le mot de passe actuel.",
   "shell_passwordInUse": "Un autre coffre de ce navigateur utilise déjà ce mot de passe. Choisissez-en un autre.",

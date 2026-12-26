@@ -233,14 +233,20 @@ class _PendingKemlock extends _Pending {
     signIn.close();
     final compared = compare;
     final held = leaving;
+    final begun = signed;
     compare = null;
     leaving = null;
+    signed = null;
     // Signed in and never confirmed: the session ends, and nothing of the account is kept
     if (compared != null) {
       unawaited(compared.reject().whenComplete(client.close));
     } else if (held != null) {
       held.account?.wipeSecrets();
       unawaited(endSession(held.session).whenComplete(client.close));
+    } else if (begun != null) {
+      // The server gave tokens and the sign-in stopped before this browser kept them: left as it is, the session stays in the
+      // account's list of devices
+      unawaited(endSession(begun.session).whenComplete(client.close));
     } else {
       client.close();
     }
@@ -570,7 +576,25 @@ class SyncService implements SpacesHost {
   /// Runs a step, and says how it failed as the step it ends with. A sign-in's first step that fails ends it; an answer that
   /// fails ([keep]: a wrong code, a wrong passphrase) leaves the sign-in waiting for another, unless the second step came too
   /// late, which only a sign-in started again can pass.
-  Future<Map<String, Object?>> _guard(Future<Map<String, Object?>> Function() step, {bool keep = false, bool code = false}) async {
+  Future<Map<String, Object?>> _guard(Future<Map<String, Object?>> Function() step, {bool keep = false, bool code = false}) {
+    final run = _guarded(step, keep: keep, code: code);
+    _underWay = run.then<void>((_) {}, onError: (Object _) {});
+    return run;
+  }
+
+  /// The last step of a sign-in: done once it has ended.
+  Future<void>? _underWay;
+
+  /// The setup page left the sign-in (closed, or gone back from a waiting step): a session the server gave for it and this
+  /// browser never kept is ended. A step still running is waited for, so a session being kept is not ended under it; a
+  /// sign-in started meanwhile is left alone.
+  Future<void> cancelSignIn() async {
+    final step = _underWay;
+    if (step != null) await step;
+    if (identical(step, _underWay)) _dropPending();
+  }
+
+  Future<Map<String, Object?>> _guarded(Future<Map<String, Object?>> Function() step, {required bool keep, required bool code}) async {
     try {
       return await step();
     } on CoreFailure {
@@ -646,6 +670,7 @@ class SyncService implements SpacesHost {
   Future<Map<String, Object?>> _finishLeaving(_PendingKemlock pending, KmSignedIn held, String spaceItems) async {
     // Not held while it goes on: dropping the sign-in now mustn't end the session that is being kept
     pending.leaving = null;
+    pending.signed = null;
     try {
       return await _finishKemlock(pending, held.session, held.account!, spaceItems: spaceItems);
     } catch (_) {
@@ -691,7 +716,10 @@ class SyncService implements SpacesHost {
 
   /// The sign-in [pending] started again with the master password, for the address the server gave.
   Future<_PendingKemlock> _restart(_PendingKemlock pending) async {
-    if (pending.signed case final signed?) await pending.endSession(signed.session);
+    if (pending.signed case final signed?) {
+      pending.signed = null;
+      await pending.endSession(signed.session);
+    }
     return _startKemlock(pending.server.toString(), pending.email);
   }
 
@@ -881,6 +909,7 @@ class SyncService implements SpacesHost {
         } on KmApprovalError {
           // The session ended with the answer
           pending.compare = null;
+          pending.signed = null;
           return _refuseCompare();
         }
         pending.compare = null;
@@ -980,7 +1009,21 @@ class SyncService implements SpacesHost {
       }
     }
     final values = SealedValues(_store, _vault.requireSession());
-    await kmKeepSignIn(values, KmSignedIn(session: session, account: account));
+    // Dropped while the above went on (cancelled, locked, another sign-in started): nothing of it is kept
+    if (!identical(_pending, pending)) {
+      account.wipeSecrets();
+      unawaited(pending.endSession(session));
+      throw _noStep;
+    }
+    // From here the session is kept: dropping the sign-in mustn't end it
+    final begun = pending.signed;
+    pending.signed = null;
+    try {
+      await kmKeepSignIn(values, KmSignedIn(session: session, account: account));
+    } catch (_) {
+      pending.signed = begun;
+      rethrow;
+    }
     // The session before this one is replaced: its key goes
     await _deleteDeviceKeys(keep: pending.tag);
     final target = KemlockTarget(

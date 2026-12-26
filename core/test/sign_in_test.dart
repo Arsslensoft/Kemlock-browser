@@ -74,8 +74,9 @@ class YesBrowserAuth extends FakeBrowserAuth {
 }
 
 /// A server that signs [address] in by SSO and answers no approval request, which it keeps the address of.
-({http.Client client, List<Object?> asked}) ssoServer(String? address) {
+({http.Client client, List<Object?> asked, List<String> signedOut}) ssoServer(String? address) {
   final asked = <Object?>[];
+  final signedOut = <String>[];
   final answers = <String, Object? Function(Map<String, Object?> body)>{
     '/config': (_) => {
       'server': 'kemlock-server',
@@ -108,11 +109,15 @@ class YesBrowserAuth extends FakeBrowserAuth {
     },
   };
   final client = MockClient((request) async {
+    if (request.url.path.endsWith('/devices/sign-out')) {
+      signedOut.add(request.body);
+      return http.Response('', 204);
+    }
     final answer = answers.entries.where((entry) => request.url.path.endsWith(entry.key)).firstOrNull;
     final body = answer?.value(request.body.isEmpty ? const {} : jsonDecode(request.body) as Map<String, Object?>);
     return http.Response(jsonEncode(body ?? {'title': 'no'}), body == null ? 500 : 200, headers: {'content-type': 'application/json'});
   });
-  return (client: client, asked: asked);
+  return (client: client, asked: asked, signedOut: signedOut);
 }
 
 void main() {
@@ -190,6 +195,55 @@ void main() {
 
     test('for nobody, when there is no address at all', () async {
       expect(await askedFor(), isEmpty);
+    });
+  });
+
+  group('a sign-in that stops after the server gave tokens', () {
+    Future<({CoreService core, List<String> signedOut, Map<String, Object?> step})> signIn({bool approval = true}) async {
+      final server = ssoServer('ada@example.com');
+      final fake = fakePlatform(MemoryArea(), clientFor: (_) => server.client);
+      final core = await CoreService.start(
+        CorePlatform(
+          storage: fake.storage,
+          clientFor: fake.clientFor,
+          deviceKeys: fake.deviceKeys,
+          browserAuth: YesBrowserAuth(),
+          ssoRedirect: Uri.parse('https://kemlockid.chromiumapp.org/'),
+          browser: fake.browser,
+          sessionKey: fake.sessionKey,
+          version: fake.version,
+          clock: fake.clock,
+        ),
+        // With the word list, another device is asked, which this server fails at; without it, the master password is asked
+        CoreData(publicSuffixList: smallSuffixList, wordList: approval ? File('data/eff_large_wordlist.txt').readAsStringSync() : null),
+      );
+      await core.call('createVault', [password]);
+      final step = await core.call('signInKemlockSso', [
+        {'server': 'https://kemlock.example.com'},
+      ]);
+      // The session is ended without the answer waiting for it
+      await pumpEventQueue();
+      return (core: core, signedOut: server.signedOut, step: step! as Map<String, Object?>);
+    }
+
+    test('signs that session out when a later request fails', () async {
+      final result = await signIn();
+      expect(result.step['step'], 'error');
+      expect(result.signedOut, hasLength(1));
+      expect(result.signedOut.single, contains('6a0c9a52-5b7d-4c1e-8a2b-9d4e6f708192'));
+    });
+
+    test('signs that session out when the person leaves it', () async {
+      final result = await signIn(approval: false);
+      expect(result.step['step'], 'masterPassword');
+      expect(result.signedOut, isEmpty);
+      await result.core.call('cancelSignIn');
+      await pumpEventQueue();
+      expect(result.signedOut, hasLength(1));
+      // Cancelling again, with nothing waiting, asks the server nothing
+      await result.core.call('cancelSignIn');
+      await pumpEventQueue();
+      expect(result.signedOut, hasLength(1));
     });
   });
 

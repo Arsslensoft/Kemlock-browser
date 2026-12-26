@@ -78,7 +78,7 @@
   "sends_opensCount": "Number of opens",
   "sends_opensUsed": "Opens used so far: {count}.",
   "sends_password": "Password",
-  "sends_passwordHint": "Optional. The recipient types it to open the Send. Only a proof of it is sent.",
+  "sends_passwordHint": "Optional. The recipient types it to open the Send. The server never sees the password.",
   "sends_passwordKeep": "Keep the password",
   "sends_passwordChange": "Change",
   "sends_passwordRemove": "Remove",
@@ -86,7 +86,7 @@
   "sends_hideEmail": "Hide my email",
   "sends_hideEmailHint": "The recipient isn’t told who sent it. Your server’s rules may not allow this.",
   "sends_make": "Make the link",
-  "sends_making": "Sealing the Send and sending it…",
+  "sends_making": "Encrypting the Send and sending it…",
   "sends_deriving": "Working out the password’s proof. This can take a moment.",
   "sends_sendingFile": "Preparing the file… {percent}%",
   "sends_linkTitle": "Your Send is ready",
@@ -146,5 +146,7 @@
   "sends_qrLabel": "QR code of the link to {name}",
   "sends_qrWarning": "Anyone who scans this opens the Send. It hides again after a minute.",
   "sends_sendPassword": "Send the password",
-  "sends_offlineNotice": "The server can’t be reached. This is the list as it was on {time}: nothing can be opened, changed or made until the server answers."
+  "sends_offlineNotice": "The server can’t be reached. This is the list as it was on {time}: nothing can be opened, changed or made until the server answers.",
+  "sends_errorPolicyOnlyDelete": "A rule of one of your shared spaces lets you only delete a Send you already have.",
+  "sends_errorPolicyShowEmail": "A rule of one of your shared spaces requires your email to be shown on your Sends."
 }

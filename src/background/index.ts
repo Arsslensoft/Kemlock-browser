@@ -92,7 +92,7 @@ chrome.runtime.onConnect.addListener((port) => {
   } else if (port.name === lockWatchPort) {
     acceptLockWatchPort(port, self)
   } else if (port.name === setupKeepAlivePort) {
-    acceptSetupPort(port, self)
+    acceptSetupPort(port, self, () => whenReady((background) => background.cancelSignIn()))
   } else {
     acceptSendsPort(port, self)
   }

@@ -715,6 +715,11 @@ void main() {
       expect(code(const KmError(KmProblem.stale, status: 409, slug: 'last-way-in')), 'lastWayIn');
       expect(code(const KmError(KmProblem.stale, status: 409, slug: 'email-change-stale')), 'emailChangeStale');
       expect(code(const KmError(KmProblem.server, status: 422, slug: 'urn:kemlock:problem:add-passkey-first')), 'addPasskeyFirst');
+      expect(code(const KmError(KmProblem.auth, status: 403, slug: 'urn:kemlock:problem:account-disabled')), 'accountDisabled');
+      expect(code(const KmError(KmProblem.auth, status: 403, slug: 'sso-managed')), 'ssoManaged');
+      expect(code(const KmError(KmProblem.stale, status: 409, slug: 'account-changed')), 'accountChanged');
+      expect(code(const KmError(KmProblem.stale, status: 409, slug: 'mail-off')), 'noMail');
+      expect(code(const KmError(KmProblem.ssoRequired, status: 403)), 'ssoRequired');
       // Unknown slugs fall back to the status code and detail matching as before
       expect(code(const KmError(KmProblem.server, status: 400, slug: 'other', message: 'a fresh proof is needed')), 'proofNeeded');
       expect(code(const KmError(KmProblem.server, status: 409, slug: 'other')), 'conflict');

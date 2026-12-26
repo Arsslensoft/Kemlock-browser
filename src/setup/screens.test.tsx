@@ -443,6 +443,9 @@ describe('Klavidor Server', () => {
     expect(polls).toBe(2)
     expect(heading()).toBe('The first sync')
 
+    // Going on from a waiting step to another leaves nothing to cancel
+    expect(vi.mocked(ask)).not.toHaveBeenCalledWith('cancelSignIn')
+
     // Leaving the step stops the polling
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10000)
@@ -529,6 +532,21 @@ describe('Klavidor Server, by SSO or a passkey', () => {
       email: 'me@km.example',
     })
     expect(heading()).toBe('Approve this browser')
+  })
+
+  it('ends the sign-in when the person goes back from a waiting step', async () => {
+    await toKemlockForm()
+    handlers.signInKemlockPasskey = () => ({
+      step: 'approval',
+      phrase: ['maple', 'river', 'stone', 'quiet', 'ember'],
+      requestId: 'r9',
+    })
+    handlers.cancelSignIn = () => undefined
+    await click('Use a passkey or security key')
+    expect(vi.mocked(ask)).not.toHaveBeenCalledWith('cancelSignIn')
+    await click('Cancel')
+    expect(heading()).toBe('Sign in to Klavidor Server')
+    expect(vi.mocked(ask)).toHaveBeenCalledWith('cancelSignIn')
   })
 
   it('says it is waiting for the window while it is open', async () => {

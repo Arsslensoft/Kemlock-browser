@@ -335,6 +335,11 @@ export class Background {
       : step
   }
 
+  /** The setup page left a sign-in under way (closed, or gone back from a waiting step). */
+  async cancelSignIn(): Promise<void> {
+    await this.d.core.cancelSignIn?.()
+  }
+
   /** Signed in: the first sync runs now (setup showed what it does), and the step ends with how it went. */
   private async afterSignIn(step: SignInStep): Promise<SignInStep> {
     if (step.step !== 'done') return step
@@ -900,6 +905,10 @@ export class Background {
         this.check(sender, pages)
         await this.needOpen()
         return this.afterSignIn(await core.answerStep(answer))
+      },
+      cancelSignIn: async (_message, sender) => {
+        this.check(sender, pages)
+        await this.cancelSignIn()
       },
       checkServer: async ({ server }, sender) => {
         this.check(sender, pages)

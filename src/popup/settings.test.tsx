@@ -277,6 +277,15 @@ describe('the settings', () => {
     expect(fake.tabsCreated.at(-1)).toBe('chrome-extension://kemlock/src/setup/index.html')
   })
 
+  it('keeps the algorithm names in a section closed at first', async () => {
+    setUp()
+    const root = await openSettings()
+    const details = root.querySelector<HTMLDetailsElement>('details.technical')
+    expect(details?.open).toBe(false)
+    expect(details?.querySelector('summary')?.textContent).toBe('Technical details')
+    expect(details?.textContent).toContain('ML-KEM-1024')
+  })
+
   it('shows no Premium anywhere', async () => {
     setUp()
     status = syncStatus({ place: 'kemlock' })

@@ -102,6 +102,11 @@ String? _slugRefusal(String? slug) {
     'sign-in-again' => 'signInAgain',
     'last-way-in' => 'lastWayIn',
     'email-change-stale' => 'emailChangeStale',
+    'account-disabled' => 'accountDisabled',
+    'account-changed' => 'accountChanged',
+    'sso-managed' => 'ssoManaged',
+    'mail-off' || 'no-mail' => 'noMail',
+    'already-exists' => 'conflict',
     _ => null,
   };
 }

@@ -164,6 +164,7 @@ class CoreService {
     'signInKemlockPasskey',
     'signInWebdav',
     'answerStep',
+    'cancelSignIn',
     'syncNow',
     'takeRenamedIds',
     'confirmRemovals',
@@ -669,6 +670,9 @@ class CoreService {
         return sync.signInWebdav(_object(args, 0));
       case 'answerStep':
         return sync.answer(_object(args, 0));
+      case 'cancelSignIn':
+        await sync.cancelSignIn();
+        return null;
       case 'takeRenamedIds':
         final taken = {..._renamedIds};
         _renamedIds.clear();

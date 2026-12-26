@@ -1072,6 +1072,8 @@ export interface CoreApi
   signInWebdav(input: WebdavSignIn): Promise<SignInStep>
   /** Answers the step the last sign-in returned (a code, a passphrase, `approve` to poll). */
   answerStep(answer: StepAnswer): Promise<SignInStep>
+  /** The setup page left the sign-in: ends a session the server gave for it and this browser never kept. */
+  cancelSignIn?(): Promise<void>
   /** The ids entries took since this was last asked, old to new, for what is kept by id outside the core. */
   takeRenamedIds?(): Promise<Record<string, string>>
   /** `changed` for a run that only follows a change: the shared spaces it didn't touch are left out. */
@@ -1440,6 +1442,7 @@ export interface PageApi
   forgetServerIdentity(args: { server: string }): Promise<void>
   signInWebdav(args: WebdavSignIn): Promise<SignInStep>
   answerStep(args: { answer: StepAnswer }): Promise<SignInStep>
+  cancelSignIn(): Promise<void>
   syncNow(): Promise<SyncStatus>
   acceptRestored(): Promise<SyncStatus>
   heldItems(): Promise<HeldItemView[]>

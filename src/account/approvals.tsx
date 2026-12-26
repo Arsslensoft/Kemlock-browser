@@ -4,7 +4,7 @@ import { useState } from 'preact/hooks'
 import type { ApprovalView } from '../shared/account'
 import { Button, Group, Notice, Section, useToast } from '../shared/ui/components'
 import { t } from '../shared/ui/i18n'
-import { kindName, relativeAge } from './format'
+import { kindName, plainNetwork, relativeAge } from './format'
 import { canApprove } from './model'
 import { OwnFingerprint } from './own-fingerprint'
 import { account } from './send'
@@ -27,7 +27,7 @@ function Request({ approval, reload }: { approval: ApprovalView; reload: () => P
       <div class="request-head">
         <span class="strong">{approval.deviceName}</span>
         <span class="muted small">
-          {t('account_approvals_from', kindName(approval.deviceKind), approval.ip)} ·{' '}
+          {t('account_approvals_from', kindName(approval.deviceKind), plainNetwork(approval.ip))} ·{' '}
           {relativeAge(approval.ageSeconds)}
         </span>
       </div>

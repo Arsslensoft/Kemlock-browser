@@ -86,6 +86,11 @@ export function sendProblemText(failure: SendFailure, received = false): string 
     case 'network':
       return t('sends_errorNetwork')
     case 'policy':
+      // The two rules of a shared space have sentences of their own; any other reason is shown in the server's words
+      if (failure.detail?.includes('only to delete an existing Send') === true)
+        return t('sends_errorPolicyOnlyDelete')
+      if (failure.detail?.includes('requires Sends to show your email') === true)
+        return t('sends_errorPolicyShowEmail')
       return failure.detail === undefined || failure.detail === ''
         ? t('sends_errorPolicyPlain')
         : t('sends_errorPolicy', failure.detail)
