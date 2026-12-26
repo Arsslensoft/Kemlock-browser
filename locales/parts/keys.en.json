@@ -49,7 +49,7 @@
   "keys_expiresIn_one": "In {years} year",
   "keys_expiresIn_other": "In {years} years",
   "keys_neverExpires": "Never",
-  "keys_postQuantum": "Ready for quantum computers",
+  "keys_postQuantum": "Quantum-safe",
   "keys_subkey": "Subkey",
   "keys_use_certify": "certify",
   "keys_use_sign": "sign",
